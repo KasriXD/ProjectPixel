@@ -16,7 +16,7 @@ together. Nothing here needs programming.
 1. Open the download page:
    **<https://github.com/KasriXD/ProjectPixel/releases/latest>**
 2. Under **Assets**, click the file named like
-   `ProjectPixel-0.11.0-windows-x64.zip`.
+   `ProjectPixel-0.12.0-windows-x64.zip`.
 3. Open your **Downloads** folder, **right-click** the zip file and choose
    **Extract All...**, then **Extract**. Put it wherever you like (for
    example your Documents folder).
@@ -28,8 +28,9 @@ together. Nothing here needs programming.
 | `px-player` | **Player**: play games |
 | `Start Here` | this guide |
 | `Play together - host`, `Play together - join` | play with a friend on the same Wi-Fi (section 4) |
+| `Start website` | your own website for the games, with communities (section 5) |
 | `examples`, `library`, `docs` | the example games, the ready-made things in Studio's Toolbox and the guides. Keep them next to the programs. |
-| `px-server`, `px-headless`, `px-platform` | tools that the others start for you, and for advanced use |
+| `px-server`, `px-headless`, `px-platform`, `web-player` | tools that the others start for you, and for advanced use |
 
 **"Windows protected your PC"?** The first time you open each program,
 Windows may show a blue box, because the programs are new and not signed
@@ -144,21 +145,30 @@ of the download):
 To play your own game together, your friend needs a copy of its folder
 (choose 3 in *Play together* and type or drag the folder in).
 
-Over the internet, players meet on a platform (next section).
+Over the internet, players meet on a website (next section).
 
-## 5. Share your game online
+## 5. Your own website
 
-A **platform** is a website where people publish games, play them together,
-add friends and see best scores. To try it on your own computer:
+Project Pixel has a **website**: every game with its own page, likes, best
+scores, people's pages, **communities** where people talk, and a
+**Moderation** page for you. Try it on your computer:
 
-1. Double-click **px-platform**. A black window opens and stays open while
-   the platform runs (close it to stop it).
-2. In Studio: **Platform > Publish, Play and Log In...**. Make an account,
-   then publish the open game.
-3. Players log in under **Play online** in the Player with the address
-   `http://localhost:8730` and play it.
+1. Double-click **Start website** and press **Enter**. Your web browser
+   opens it (at `http://127.0.0.1:8730/play`), with the two example games
+   already on it. Keep the black window open while you use it.
+2. Click **Log in**, then **Create account**. **The first account is the
+   administrator**: you.
+3. Look around: open a game, give it a heart, start a community and post in
+   it.
+4. To put your own game on it, in Studio: **Platform > Publish, Play and
+   Log In...**, log in with the address `http://127.0.0.1:8730`, then
+   **Create Game and Publish**.
 
-Putting a platform on the internet for other people is a job for a server
+Players can also log in under **Play online** in the Player with the same
+address. Everything about the website, including letting phones on your
+Wi-Fi open it: [the website guide](website.md).
+
+Putting a website on the internet for other people is a job for a server
 computer: see the [deployment guide](deployment.md) and the
 [platform guide](platform.md).
 
@@ -173,6 +183,8 @@ computer: see the [deployment guide](deployment.md) and the
 | Studio's panels are in a mess | **View > Layout > Reset Layout**. |
 | The game shows a red message | A script has a mistake: the message says which file and line. Studio's **Output** shows it too. |
 | A friend cannot join | Both of you need the same version; the address must be the host's; allow `px-player` through the firewall when Windows asks. |
+| The website does not open | Is its black window still open? Open `http://127.0.0.1:8730/play` yourself. "Address in use": it is already running in another window. |
+| "has a word that is not allowed here" | The website's word list refused it: choose other words ([the word list](website.md#the-word-list)). |
 | Something else | Studio: look in **Output**. Then tell us what you did and what you saw. |
 
 ## 7. Build it yourself
@@ -206,7 +218,9 @@ Building on Linux and macOS, the tests and every option:
 | **Asset** | A file the game uses: a picture, sound, font, script or level. |
 | **Script** / behaviour | Instructions that make a thing do something, like a coin adding points. Written in Luau. |
 | **Toolbox** | Ready-made things to drag into a level. |
-| **Platform** | A website (on a server) where games are published and played together. |
+| **Website** / platform | Where games are published and played together, with people's pages and communities. `px-platform` runs it. |
+| **Community** | A group on the website with a wall of posts. |
 
 The other guides go deeper: [Studio](studio.md), [scripting](scripting.md),
-[sound](audio.md), [text](text.md), [playing together](multiplayer.md).
+[sound](audio.md), [text](text.md), [playing together](multiplayer.md),
+[the website](website.md).

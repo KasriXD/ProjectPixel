@@ -2,8 +2,11 @@
 
 What players see of each other on a platform: profiles, friends, presence,
 joining friends, invitations, blocking and reports. Players use them in the
-launcher and the browser page ([launcher.md](launcher.md)); programs use
-the HTTP API below. Design: [ADR 0027](adr/0027-friends-presence-and-blocking.md).
+launcher and on the website ([launcher.md](launcher.md),
+[website.md](website.md), which also has communities and likes); programs
+use the HTTP API below. Design: [ADR 0027](adr/0027-friends-presence-and-blocking.md).
+Bios and names go through the website's word list
+([website.md](website.md#the-word-list)).
 
 **Status:** implemented in the platform (schema version 2), the launcher and
 the browser page; covered by unit tests with real game servers (presence,

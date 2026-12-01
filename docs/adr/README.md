@@ -38,5 +38,6 @@
 | [0034](0034-audio.md) | Our own mixer on SDL's audio device; the platform stores sounds as QOA | Accepted |
 | [0035](0035-bitmap-fonts.md) | Text uses bitmap fonts baked in Studio; players never read TrueType | Accepted |
 | [0036](0036-ready-to-run-downloads.md) | A ready-to-run Windows download, built by CI, and a tutorial inside Studio | Accepted |
+| [0037](0037-website-communities-and-moderation.md) | The website: communities, likes, a word list and a website on your own computer | Accepted |
 
 New ADRs: copy [0000-template.md](0000-template.md).

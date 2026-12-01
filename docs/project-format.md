@@ -41,6 +41,11 @@ Assets, scenes, entities and projects are identified by GUIDs
 GUID; file paths appear in exactly one place, the manifest's asset list. Moving
 or renaming a file therefore means editing one `path` entry.
 
+A `thumbnail.png` in the project folder (not listed as an asset, not part of
+the game) is the game's picture on a website: Studio and
+`px-headless --publish` send it, and `--examples` uses it
+([website.md](website.md#your-games-on-the-website)).
+
 ## project.json
 
 ```json
@@ -77,6 +82,7 @@ or renaming a file therefore means editing one `path` entry.
 | `format`, `formatVersion` | yes | `"px.project"`, `2` |
 | `id` | yes | project GUID |
 | `name` | yes | display name, not empty |
+| `description` | no | a few sentences about the game, at most 1000 bytes: the description of a new game on a website ([website.md](website.md#your-games-on-the-website)). Saved only when not empty; engines before 0.12.0 refuse a project with it |
 | `engineVersion` | no | engine version that last saved the file (informational) |
 | `startScene` | yes | GUID of a `scene` asset |
 | `settings.gameType` | no (`"platformer"`) | the kind of game: `"platformer"` (side view with gravity) or `"topdown"` (seen from above). Studio uses it to choose the player preset, default input actions and which Toolbox items to show; the runtime does not depend on it (movement comes from the player's controller component) |

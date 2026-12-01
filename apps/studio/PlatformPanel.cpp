@@ -7,6 +7,7 @@
 #include "StudioApp.hpp"
 #include "UiHelpers.hpp"
 
+#include "px/core/FileSystem.hpp"
 #include "px/core/Log.hpp"
 #include "px/online/PlatformClient.hpp"
 #include "px/project/Package.hpp"
@@ -169,8 +170,9 @@ void PlatformPanel::draw(StudioApp& app) {
 }
 
 void PlatformPanel::drawLogin() {
-    ImGui::TextWrapped("Log in to a platform to publish your game and play other people's. Start one on this "
-                       "computer with px-platform (see docs/platform.md).");
+    ImGui::TextWrapped("Log in to a website to publish your game and play other people's. To have one on this "
+                       "computer, double-click \"Start website\" in the Project Pixel folder; its address is "
+                       "http://localhost:8730 (docs/website.md).");
     ImGui::Spacing();
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 18.0f);
     ImGui::InputText("Platform", &m_url);
@@ -209,6 +211,7 @@ void PlatformPanel::loadLink(StudioApp& app) {
     m_linkedProject = root;
     m_linkedGame = 0;
     m_title = project != nullptr ? project->manifest().name : "";
+    m_description = project != nullptr ? project->manifest().description : "";
     std::ifstream in(linkFile(root));
     if (!in) return;
     try {
@@ -257,11 +260,25 @@ void PlatformPanel::drawPublish(StudioApp& app) {
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 18.0f);
     ImGui::InputText("Notes", &m_notes);
     ui::tooltip("What changed in this version (shown to you in the version list)");
-    ImGui::Checkbox("Picture of the open scene", &m_sendPicture);
-    ui::tooltip("Also send what the game's camera shows in the open scene, as the game's picture in the catalog");
+    // The game's picture: thumbnail.png in the project folder when there is
+    // one (docs/website.md#pictures), else what the camera shows.
+    const std::filesystem::path pictureFile = app.project()->root() / "thumbnail.png";
+    std::error_code noFile;
+    const bool havePictureFile = std::filesystem::is_regular_file(pictureFile, noFile);
+    ImGui::Checkbox(havePictureFile ? "Send the picture (thumbnail.png)" : "Picture of the open scene", &m_sendPicture);
+    ui::tooltip(havePictureFile ? "Also send thumbnail.png from the project folder, as the game's picture on the website"
+                                : "Also send what the game's camera shows in the open scene, as the game's picture on the "
+                                  "website. Put a thumbnail.png (320x180) in the project folder to choose your own.");
     ImGui::BeginDisabled(busy() || (m_linkedGame == 0 && m_title.empty()));
     if (ImGui::Button(m_linkedGame != 0 ? "Publish New Version" : "Create Game and Publish")) {
-        const std::vector<std::uint8_t> picture = m_sendPicture ? capturePicture(app) : std::vector<std::uint8_t>{};
+        std::vector<std::uint8_t> picture;
+        if (m_sendPicture) {
+            if (havePictureFile) {
+                if (auto read = readLocalFile(pictureFile)) picture = std::move(read.value());
+            } else {
+                picture = capturePicture(app);
+            }
+        }
         if (app.saveAll()) {
             const std::filesystem::path root = app.project()->root();
             const std::int64_t gameId = m_linkedGame;
@@ -303,6 +320,13 @@ void PlatformPanel::drawPublish(StudioApp& app) {
     }
     ImGui::EndDisabled();
     if (m_linkedGame != 0) {
+        ImGui::SameLine();
+        if (ImGui::Button("Open on the Website")) {
+            std::string url = m_url;
+            while (url.ends_with('/')) url.pop_back();
+            SDL_OpenURL(std::format("{}/play#game={}", url, m_linkedGame).c_str());
+        }
+        ui::tooltip("The game's page in your web browser: its picture, likes, leaderboards and what people say");
         ImGui::SameLine();
         if (ImGui::Button("Unlink")) {
             m_linkedGame = 0;

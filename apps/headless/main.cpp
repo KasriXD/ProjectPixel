@@ -139,6 +139,7 @@ void printUsage() {
                  "       px-headless <project-dir or FILE.pxpkg> ...   (packages run like project folders)\n"
                  "       px-headless <project-dir> --platform URL --user NAME --password TEXT [--register]\n"
                  "                   --publish [--game ID | --title TEXT] [--notes TEXT] [--thumbnail PICTURE]\n"
+                 "                   (default picture: thumbnail.png in the project folder)\n"
                  "                                            (publish the game on a platform)\n"
                  "       px-headless --platform URL --user NAME --password TEXT [--register] --play ID\n"
                  "                   [--input-script FILE] [--ticks N] [--expect-...]\n"
@@ -437,7 +438,7 @@ int publishCommand(const Options& o) {
     if (gameId == 0) {
         auto manifest = project::loadProjectManifest(*package->toFileSystem());
         const std::string title = o.title.empty() ? (manifest ? manifest->name : std::string("My Game")) : o.title;
-        auto game = client->createGame(title, "", online::Visibility::Public);
+        auto game = client->createGame(title, manifest ? manifest->description : std::string(), online::Visibility::Public);
         if (!game) {
             log::error("{}", game.error().message);
             return 1;
@@ -452,8 +453,14 @@ int publishCommand(const Options& o) {
     }
     std::printf("published game=%lld version=%d bytes=%llu package=%s\n", gameId, version->number,
                 static_cast<unsigned long long>(version->bytes), version->packageHash.c_str());
-    if (!o.thumbnail.empty()) {
-        auto picture = readLocalFile(o.thumbnail);
+    // The picture: --thumbnail, else thumbnail.png in the project folder.
+    std::filesystem::path thumbnail = o.thumbnail;
+    std::error_code noFile;
+    if (thumbnail.empty() && std::filesystem::is_regular_file(std::filesystem::path(o.projectDir) / "thumbnail.png", noFile)) {
+        thumbnail = std::filesystem::path(o.projectDir) / "thumbnail.png";
+    }
+    if (!thumbnail.empty()) {
+        auto picture = readLocalFile(thumbnail);
         if (!picture) {
             log::error("{}", picture.error().message);
             return 1;

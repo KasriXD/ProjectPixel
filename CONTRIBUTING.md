@@ -181,15 +181,18 @@ single header in `third_party/` and record it in `third_party/VERSIONS.md`.
 
 ## Releases
 
-A release is a version tag; CI does the rest.
+A release is a new version on `main`; CI does the rest.
 
 1. Raise the version in `CMakeLists.txt` (`project(... VERSION x.y.z)`) and
    in `platforms/android/app/build.gradle`; resave the examples
-   (`px-headless examples/<name> --resave`).
-2. Push, and wait for CI to pass.
-3. `git tag vx.y.z && git push origin vx.y.z`. The *Windows download* job
-   builds the zip, checks it and puts it on the Releases page (it refuses a
-   tag that is not the version in `CMakeLists.txt`).
+   (`px-headless examples/<name> --resave`). Update
+   `tools/package/release-notes.md` if the first steps changed.
+2. Push to `main`. When CI passes, the *Windows download* job tags the
+   commit `vx.y.z`, makes the release with the notes and puts the zip on the
+   Releases page. Later pushes of the same version leave the release alone.
+
+Pushing a tag `vx.y.z` yourself works too (CI refuses a tag that is not the
+version in `CMakeLists.txt`, and replaces the zip of an existing release).
 
 Change `docs/start-here.md` when anything a beginner sees changes: the
 download, the first screens, the tutorial's steps. Its pictures come from

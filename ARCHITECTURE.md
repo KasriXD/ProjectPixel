@@ -1,6 +1,6 @@
 # Architecture
 
-This describes the system **as it exists now** (v0.11.0). Planned parts are
+This describes the system **as it exists now** (v0.12.0). Planned parts are
 marked as such. Decisions and their alternatives are recorded in
 [docs/adr/](docs/adr/).
 
@@ -106,9 +106,12 @@ Applications compose modules:
 - **px-platform** = `services/platform` (+ online, net, crypto, SQLite,
   cpp-httplib, Mbed TLS): the platform service ([docs/platform.md](docs/platform.md),
   [ADR 0021](docs/adr/0021-platform-service.md)), over HTTP and HTTPS. It
-  also serves the browser page (`/play`, built into it from
-  `services/platform/web`: the browser's launcher) and the WebAssembly
-  player. Friends, presence and invitations (`Social.cpp`,
+  also serves the website (`/play`, built into it from
+  `services/platform/web`: games, people's pages, communities, moderation;
+  [docs/website.md](docs/website.md)) and the WebAssembly player.
+  Communities, posts and reports about them (`Communities.cpp`) and the
+  word list (`TextFilter.cpp`, [ADR 0037](docs/adr/0037-website-communities-and-moderation.md))
+  join friends, presence and invitations (`Social.cpp`,
   [ADR 0027](docs/adr/0027-friends-presence-and-blocking.md)) and
   leaderboards (`Leaderboards.cpp`, [ADR 0028](docs/adr/0028-leaderboards.md))
   share the service's context (`ServiceContext.hpp`), as do accounts and

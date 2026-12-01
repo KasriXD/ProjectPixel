@@ -175,7 +175,10 @@ def crlf(text):
     return text.replace("\r\n", "\n").replace("\n", "\r\n")
 
 
-def make(build, config, out, name):
+WEB_PLAYER_FILES = ("px-player.js", "px-player.wasm", "px-player.data")
+
+
+def make(build, config, out, name, web_player=""):
     folder_name = name or f"ProjectPixel-{version()}-windows-x64"
     staging = tempfile.mkdtemp(prefix="px-package-")
     target = os.path.join(staging, folder_name)
@@ -188,12 +191,24 @@ def make(build, config, out, name):
             print(f"note: {program} was not built; the download goes without it", file=sys.stderr)
             continue
         shutil.copy2(path, target)
+    # The browser player from the WebAssembly build: px-platform serves it
+    # from web-player/ next to itself (playing on the website).
+    if web_player:
+        missing = [f for f in WEB_PLAYER_FILES if not os.path.isfile(os.path.join(web_player, f))]
+        if missing:
+            print(f"note: no browser player in {web_player} (missing {', '.join(missing)}); "
+                  "the website plays games only in the app", file=sys.stderr)
+        else:
+            os.makedirs(os.path.join(target, "web-player"))
+            for f in WEB_PLAYER_FILES:
+                shutil.copy2(os.path.join(web_player, f), os.path.join(target, "web-player", f))
     ignore = shutil.ignore_patterns("*.pxpkg", "__pycache__", ".*")
     shutil.copytree(os.path.join(ROOT, "examples"), os.path.join(target, "examples"), ignore=ignore)
     shutil.copytree(os.path.join(ROOT, "library"), os.path.join(target, "library"), ignore=ignore)
     start = write_docs(target)
     open(os.path.join(target, "Start Here.html"), "w", encoding="utf-8").write(start)
-    for helper, file_name in (("host.cmd", "Play together - host.cmd"), ("join.cmd", "Play together - join.cmd")):
+    for helper, file_name in (("host.cmd", "Play together - host.cmd"), ("join.cmd", "Play together - join.cmd"),
+                              ("website.cmd", "Start website.cmd")):
         text = open(os.path.join(ROOT, "tools", "package", "windows", helper), encoding="utf-8").read()
         open(os.path.join(target, file_name), "w", encoding="utf-8", newline="").write(crlf(text))
     open(os.path.join(target, "THIRD-PARTY NOTICES.txt"), "w", encoding="utf-8", newline="").write(
@@ -210,6 +225,84 @@ def make(build, config, out, name):
                 z.write(full, os.path.relpath(full, staging))
     shutil.rmtree(staging)
     return zip_path
+
+
+def check_website(top, exe, folder, prefix, env):
+    """The website as "Start website" runs it: the examples are published
+    (checked by px-headless, with their pictures), the first account is the
+    administrator, and a bot plays an example through a game server the
+    website starts (px-server)."""
+    import json
+    import time
+    import urllib.request
+    port = 18730
+    url = f"http://127.0.0.1:{port}"
+    log_path = os.path.join(folder, "website.log")
+    command = prefix + [os.path.join(top, "px-platform" + exe), "--data", os.path.join(folder, "website"),
+                        "--port", str(port), "--server-ports", "28960:10", "--first-account-admin",
+                        "--examples", os.path.join(top, "examples")]
+    print("$", " ".join(command), flush=True)
+    with open(log_path, "w") as log:
+        website = subprocess.Popen(command, cwd=folder, env=env, stdout=log, stderr=subprocess.STDOUT)
+
+    def get(path, body=None, token=None):
+        request = urllib.request.Request(url + path, data=json.dumps(body).encode() if body is not None else None,
+                                         headers={"Content-Type": "application/json",
+                                                  **({"Authorization": "Bearer " + token} if token else {})})
+        with urllib.request.urlopen(request, timeout=30) as answer:
+            return json.loads(answer.read() or b"{}")
+
+    def fail(why):
+        website.kill()
+        website.wait()
+        print(open(log_path, encoding="utf-8", errors="replace").read()[-4000:])
+        sys.exit("the website: " + why)
+
+    try:
+        games = []
+        for _ in range(240):
+            time.sleep(0.5)
+            if website.poll() is not None:
+                fail("px-platform stopped")
+            try:
+                games = get("/api/v1/games")["games"]
+            except OSError:
+                continue
+            if len(games) >= 2:
+                break
+        if len(games) < 2:
+            fail("the example games were not published")
+        if not all(g.get("thumbnail") for g in games):
+            fail("an example has no picture")
+        page = urllib.request.urlopen(url + "/play", timeout=30).read().decode()
+        if "/play/play.js" not in page:
+            fail("no website at /play")
+        web_player = os.path.isdir(os.path.join(top, "web-player"))
+        if get("/api/v1/platform").get("webPlayer") != web_player:
+            fail("the browser player is not served" if web_player else "a browser player that is not there")
+        owner = get("/api/v1/accounts", {"username": "Owner", "password": "owner-password-1"})
+        if owner["user"]["role"] != "admin":
+            fail("the first account is not the administrator")
+        platformer = next(g for g in games if g["gameType"] == "platformer")
+        games_dir = os.path.join(top, "examples")
+        bot = prefix + [os.path.join(top, "px-headless" + exe), "--platform", url, "--user", "Tester", "--password",
+                        "tester-password-1", "--register", "--play", str(platformer["id"]), "--input-script",
+                        os.path.join(games_dir, "platformer", "tests", "full_run.input"), "--ticks", "1200"]
+        print("$", " ".join(bot), flush=True)
+        played = subprocess.run(bot, cwd=folder, env=env, capture_output=True, text=True, timeout=300)
+        output = played.stdout + played.stderr
+        print(output[-2000:])
+        if played.returncode != 0 or "levelCompleted=true" not in output:
+            fail("the bot did not finish the level through a game server")
+        print(f"The website works: {len(games)} examples with pictures, the first account is the administrator, "
+              "a bot finished the platformer on a game server")
+    finally:
+        if website.poll() is None:
+            website.terminate()
+            try:
+                website.wait(timeout=20)
+            except subprocess.TimeoutExpired:
+                website.kill()
 
 
 def check(zip_path, runner):
@@ -250,7 +343,10 @@ def check(zip_path, runner):
     run("px-studio", "--smoke-test", "--projects-folder", os.path.join(folder, "my games"),
         "--welcome-screenshot", os.path.join(folder, "welcome.png"), "--screenshot", os.path.join(folder, "tutorial.png"),
         expect="Smoke test passed")
-    for page in ("Start Here.html", os.path.join("docs", "start-here.html"), os.path.join("docs", "studio.html")):
+    if os.path.isfile(os.path.join(top, "px-platform" + exe)):
+        check_website(top, exe, folder, prefix, env)
+    for page in ("Start Here.html", "Start website.cmd", os.path.join("docs", "start-here.html"),
+                 os.path.join("docs", "website.html")):
         if not os.path.isfile(os.path.join(top, page)):
             sys.exit(f"the download has no {page}")
     print(f"The download works from {top}")
@@ -263,10 +359,12 @@ def main():
     parser.add_argument("--config", default="", help="Release, RelWithDebInfo, ... (Visual Studio builds)")
     parser.add_argument("--out", default="dist")
     parser.add_argument("--name", default="", help="the folder (and zip) name")
+    parser.add_argument("--web-player", default="", help="px-player.js/.wasm/.data from the WebAssembly build")
     parser.add_argument("--check", action="store_true", help="run the programs from an unzipped copy")
     parser.add_argument("--runner", default="", help="with --check: run the programs through this (e.g. wine)")
     args = parser.parse_args()
-    zip_path = make(os.path.abspath(args.build_dir), args.config, args.out, args.name)
+    zip_path = make(os.path.abspath(args.build_dir), args.config, args.out, args.name,
+                    os.path.abspath(args.web_player) if args.web_player else "")
     print(zip_path)
     if args.check:
         check(zip_path, args.runner)

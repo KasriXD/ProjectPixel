@@ -293,17 +293,19 @@ closed, so you can test that your game remembers things.
 *Platform > Publish, Play and Log In...* opens the **Platform** panel
 ([platform.md](platform.md)):
 
-- **Log in** to a platform (a `px-platform` on this computer is
-  `http://127.0.0.1:8730`) or create an account. Studio remembers the login,
-  and so does the player.
-- **Publish**: title, description and visibility, then *Create Game and
-  Publish*. Studio saves the project, packs it and uploads it; the platform
-  checks the whole game first and says what is wrong if it refuses it.
-  Afterwards *Publish New Version* uploads the current state. The link to
-  the published game is kept in the project's `.px/publish.json`. With
-  *Picture of the open scene*, what the game's camera shows in the open
-  scene also becomes the game's picture in the catalog
-  ([launcher.md](launcher.md#game-pictures)).
+- **Log in** to a website (*Start website* on this computer is
+  `http://127.0.0.1:8730`, [website.md](website.md)) or create an account.
+  Studio remembers the login, and so does the player.
+- **Publish**: title, description (from *Project Settings > Description*)
+  and visibility, then *Create Game and Publish*. Studio saves the project,
+  packs it and uploads it; the platform checks the whole game first and says
+  what is wrong if it refuses it. Afterwards *Publish New Version* uploads
+  the current state. The link to the published game is kept in the
+  project's `.px/publish.json`. The game's picture on the website is
+  `thumbnail.png` in the project folder when there is one, else what the
+  game's camera shows in the open scene
+  ([launcher.md](launcher.md#game-pictures)). *Open on the Website* shows
+  the game's page in your web browser.
 - **My Games**: your games with their versions, plays and players right now;
   *Edit* changes title, description, visibility and players per server and
   shows a player's saved data.

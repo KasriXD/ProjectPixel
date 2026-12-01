@@ -2,7 +2,8 @@
 
 The platform is where games are published and played: accounts, a catalog
 of games with pictures, game servers it starts on demand, saved player
-data, leaderboards, friends and moderation. It is one program, **px-platform**, with an HTTP API that
+data, leaderboards, friends, communities and moderation, with a website
+for people ([website.md](website.md)). It is one program, **px-platform**, with an HTTP API that
 Studio, the player, game servers and tools use
 ([ADR 0021](adr/0021-platform-service.md)). It runs on one computer or one
 server; [deployment.md](deployment.md) puts it on the internet (container
@@ -25,8 +26,11 @@ cmake --build build/dev                  # builds px-platform, px-server, px-hea
 build/dev/services/platform/px-platform  # http://127.0.0.1:8730, data in ./platform-data
 ```
 
-Open http://127.0.0.1:8730 in a browser for a list of the published games.
-Make yourself an administrator (once you have an account):
+Open http://127.0.0.1:8730 in a browser for the website
+([website.md](website.md)). With `--first-account-admin` the first account
+made becomes an administrator, and `--examples examples` puts the example
+games on a new platform (what *Start website* does). Otherwise, make
+yourself an administrator (once you have an account):
 
 ```sh
 px-platform --data platform-data --make-admin YourName
@@ -255,8 +259,11 @@ The example platformer saves each player's lifetime coins.
 
 ## Moderation
 
-Anyone logged in can **report** a game (*Report* in the Play tab). Players
-see nothing of reports. Administrators get a **Moderation** tab:
+Anyone logged in can **report** a game (*Report* in the Play tab, or on the
+game's page on the website). Players see nothing of reports. On the
+website, administrators have a **Moderation** page for reports about games,
+people, posts and communities ([website.md](website.md#moderation)); in
+Studio's Platform panel they get a **Moderation** tab:
 
 - open reports, each with *Dismiss*, *Hide Game* or *Ban Owner*;
 - hide or unhide any game by id: a hidden game disappears from the catalog,
@@ -317,6 +324,7 @@ game server when it starts it.
 | email address, password changes and resets, deleting the account, its data | (Bearer) | see [accounts.md](accounts.md#http-api) |
 | `GET /admin/backups`, `POST /admin/backups` | admin | the backups; make one now ([deployment.md](deployment.md#backups)) |
 | profiles, friends, invitations, blocks, reports about accounts | Bearer | see [social.md](social.md#http-api) |
+| likes, kinds of games, communities, posts, reports about them | Bearer | see [website.md](website.md#for-developers-the-http-api) |
 | `GET /games/{id}/leaderboards`, `POST /server/leaderboards`, ... | | see [leaderboards.md](leaderboards.md#http-api) |
 
 Outside `/api/v1`: `GET /` (a list of games), `GET /play` and

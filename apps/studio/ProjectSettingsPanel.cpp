@@ -64,6 +64,11 @@ void ProjectSettingsPanel::draw(StudioApp& app, bool& open) {
     ImGui::SeparatorText("Project");
     ImGui::SetNextItemWidth(em * 18.0f);
     ImGui::InputText("Name", &m_edit.name);
+    ImGui::InputTextMultiline("Description", &m_edit.description, {em * 18.0f, em * 3.6f});
+    ui::helpMarker("A few sentences about the game. Publishing a new game puts it on the game's page on the website.");
+    if (m_edit.description.size() > project::kMaxProjectDescriptionBytes) {
+        ImGui::TextColored(ui::kErrorColor, "Too long: at most %zu letters", project::kMaxProjectDescriptionBytes);
+    }
     const auto* start = m_edit.assets.find(m_edit.startScene);
     ImGui::SetNextItemWidth(em * 18.0f);
     if (ImGui::BeginCombo("Start scene", start != nullptr ? start->name.c_str() : "(none)")) {

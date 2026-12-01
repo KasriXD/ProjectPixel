@@ -179,11 +179,22 @@ jobs:
   # the Releases page.
   windows-download:
     name: Windows download
+    # The browser player comes from the WebAssembly job (the website's Play
+    # button); without it the download still works, playing in the app only.
+    needs: wasm
+    if: ${{ !cancelled() }}
     runs-on: windows-2022
     permissions:
       contents: write
     steps:
       - uses: actions/checkout@v4
+
+      - name: Browser player from the WebAssembly job
+        continue-on-error: true
+        uses: actions/download-artifact@v4
+        with:
+          name: px-player-web
+          path: web-download
 
       - name: Build with Build.cmd
         shell: cmd
@@ -195,8 +206,11 @@ jobs:
         shell: bash
         run: |
           python -m pip install --disable-pip-version-check -q markdown==3.7
+          web=
+          [ -f web-download/build/wasm/apps/player/px-player.wasm ] && web="--web-player web-download/build/wasm/apps/player"
+          [ -z "$web" ] && echo "::warning title=Windows download::no browser player from the WebAssembly job"
           python tools/package/make_package.py --build-dir build/windows --config RelWithDebInfo \
-            --out dist --check 2>&1 | tee package.log
+            --out dist $web --check 2>&1 | tee package.log
           test "${PIPESTATUS[0]}" -eq 0
           size=$(ls -l dist/*.zip | awk '{printf "%s: %.1f MB", $9, $5/1048576}')
           echo "::notice title=Windows download::${size}"
@@ -224,20 +238,31 @@ jobs:
             package.log
           if-no-files-found: ignore
 
-      - name: Put it on the Releases page (version tags)
-        if: startsWith(github.ref, 'refs/tags/v')
+      # A new version on main (CMakeLists.txt's VERSION) is released by
+      # itself: the tag v<version> on this commit, the release notes and the
+      # zip (CONTRIBUTING.md#releases). Later pushes of the same
+      # version leave the release alone. A pushed v* tag releases too.
+      - name: Put it on the Releases page (new versions)
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          tag="${GITHUB_REF_NAME}"
           version=$(sed -n 's/^ *VERSION \([0-9.]*\)$/\1/p' CMakeLists.txt | head -1)
-          if [ "${tag#v}" != "$version" ]; then
-            echo "::error title=Release::the tag ${tag} is not the version in CMakeLists.txt (${version})"
+          tag="v${version}"
+          if [ "${GITHUB_REF_TYPE}" = tag ] && [ "${GITHUB_REF_NAME}" != "$tag" ]; then
+            echo "::error title=Release::the tag ${GITHUB_REF_NAME} is not the version in CMakeLists.txt (${version})"
             exit 1
           fi
-          gh release view "$tag" > /dev/null 2>&1 ||
-            gh release create "$tag" --title "Project Pixel ${version}" --notes-file tools/package/release-notes.md
+          if gh release view "$tag" > /dev/null 2>&1; then
+            if [ "${GITHUB_REF_TYPE}" != tag ]; then
+              echo "::notice title=Release::${tag} is released already; this push changes nothing there"
+              exit 0
+            fi
+          else
+            gh release create "$tag" --target "$GITHUB_SHA" --title "Project Pixel ${version}" \
+              --notes-file tools/package/release-notes.md
+          fi
           gh release upload "$tag" dist/*.zip --clobber
           echo "::notice title=Release::https://github.com/${GITHUB_REPOSITORY}/releases/tag/${tag}"
 
@@ -435,6 +460,24 @@ jobs:
           done
           exit $failed
 
+      # The website as "Start website" runs it (docs/website.md): a visitor,
+      # the first account as the administrator, likes, a person's page, a
+      # community with posts, a report and moderation.
+      - name: The website in the browser
+        shell: bash
+        run: |
+          set +e
+          failed=0
+          for screen in desktop phone; do
+            tools/browser/website_test.sh build/headless "website-$screen" "$screen" > "website-$screen.log" 2>&1
+            status=$?
+            cat "website-$screen.log"
+            body=$(tail -c 6000 "website-$screen.log" | sed -e 's/%/%25/g' -e 's/\r//g' | awk '{printf "%s%%0A", $0}')
+            if [ $status -ne 0 ]; then echo "::error title=Website ($screen)::${body}"; failed=1;
+            else echo "::notice title=Website ($screen)::${body}"; fi
+          done
+          exit $failed
+
       - name: Upload cross-play results
         if: always()
         uses: actions/upload-artifact@v4
@@ -450,6 +493,8 @@ jobs:
             accounts-*.log
             accounts-*/*.png
             accounts-*/*.log
+            website-*.log
+            website-*/*.png
 
   # The platform's container image (docs/deployment.md): built from the
   # Dockerfile, then played through: HTTPS, a sandboxed checker and game

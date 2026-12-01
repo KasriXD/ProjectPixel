@@ -5,7 +5,17 @@ Status key: **Done** (implemented and verified), **Partial**, **Planned**.
 
 ## Current focus
 
-Milestones 0-11 are done. Milestone 11 made the first minutes easy: a
+Milestones 0-12 are done. Milestone 12 made the platform a website:
+anyone can look at the games, a page for each game (with likes) and each
+person, communities with posts, owners and moderators, reports and a
+Moderation page, and a word list; `Start website` in the Windows download
+runs it on your own computer with the example games on it, and the first
+account is its administrator. Releases now happen by themselves when the
+version changes. Recommended next: use the website for a while with two or
+three people (on one Wi-Fi), then make the engine more capable by making
+two or three real games with it.
+
+Milestone 11 made the first minutes easy: a
 ready-to-run Windows download (no compiling) on the Releases page, a plain
 [start guide](docs/start-here.md), a step-by-step tutorial inside Studio,
 the player opening on the games on this computer, and double-click
@@ -45,6 +55,7 @@ and mail delivery are where the remaining unknowns are), then Milestone 11
 | Multiplayer played only on one computer (separate processes over real UDP) and in simulated networks so far | Behaviour over Wi-Fi and the internet (latency spikes, NAT, firewalls) unconfirmed | Founder runs Studio's *Test Multiplayer*, then `px-server` on one PC and `px-player --connect` from another on the same network |
 | The platform not yet deployed on a public server (CI runs the container image, certificates are development ones, mail goes to a local SMTP server) | Let's Encrypt issuance, real mail delivery (SPF/DKIM), NAT and firewalls on the way to game servers unconfirmed | Founder: a small VPS with a DNS name, `docker compose -f deploy/compose.yaml up -d` ([deployment.md](docs/deployment.md)), a mail service, then people joining from home networks and phones |
 | Sound not yet heard by a person (CI mixes it and checks it is not silent; the player's device path runs on SDL's disk and dummy drivers) | Loudness, balance between effects and music, the feel of positional sound, browser and phone audio rules unconfirmed | Founder: play both examples with sound on a PC, in a browser and on a phone; change the volumes in the menu |
+| The website not yet used by several people at once (CI drives it in a browser, desktop and phone sizes) | How communities, reports and moderation feel with real people; whether the word list refuses innocent words | Founder: *Start website*, share it on the Wi-Fi, two or three people make accounts, start a community and report something |
 | The Windows download and the start guide not yet tried by someone new | Whether a beginner gets from the download to a first game without help | Founder and two or three friends: download from the Releases page, follow *Start Here* only, note where they hesitate |
 | Studio used only by its developers and the founder (Windows 11) so far | Usability problems for new creators unknown | Two or three creators build a small level and report friction; the Toolbox tutorial in docs/studio.md is the script |
 
@@ -540,10 +551,54 @@ screens, and a simple guide ([ADR 0036](docs/adr/0036-ready-to-run-downloads.md)
 Not done: signing the programs (SmartScreen asks once), an installer,
 downloads for macOS and Linux.
 
-## Milestone 12: Creator ecosystem and scaling (**Planned**)
+## Milestone 12: The website (**Done**)
 
-Persistent worlds, social hubs, chat and moderation, collaboration,
-marketplace, analytics, monetization, scalable hosting.
+Scope chosen by the founder: "a website where you can log in and see all
+the public games, with your own profile, communities, etc.", that they can
+host on their own PC for testing before the engine work continues
+([ADR 0037](docs/adr/0037-website-communities-and-moderation.md),
+[guide](docs/website.md)).
+
+- [x] The website at `/play` (and `/`): anyone can look around; playing,
+      liking, posting and friends lead to logging in and back
+- [x] Games: kinds (platformers, top-down), sorting by likes, likes on a
+      game's page, its maker edits the title and description there
+- [x] People's pages: portrait, bio, games, communities, add friend, block,
+      report
+- [x] Communities: start one (name, description, picture), join and leave,
+      posts (newest first, older on request), owners and moderators who
+      remove posts and remove or ban people, handing a community over,
+      editing and deleting it; hidden between people who blocked each other
+- [x] Reports about posts and communities with a copy of what was
+      reported; a Moderation page for administrators (posts, communities,
+      games, people), banning by name, what moderators did, a badge with the
+      number of open reports; *Show again* for hidden games and communities
+- [x] A word list for names, titles, descriptions, bios, community names and
+      posts (built in, plus `blocked-words.txt`, reloaded when it changes)
+- [x] `--first-account-admin` and `--examples`; `project.json` can carry a
+      `description`; `thumbnail.png` in a project folder is its picture
+      (Studio, `px-headless --publish` and the examples)
+- [x] *Start website* in the Windows download (with the browser player in
+      `web-player/`) and `Website.cmd` in the repository
+- [x] Studio: the description in Project Settings, the project's
+      `thumbnail.png` as the picture, *Open on the Website*
+- [x] Releases happen by themselves when the version on `main` changes
+- [x] Tests: the word list, likes and kinds, communities, roles, bans,
+      blocks, reports and moderation, account deletion handing communities
+      over, the examples on a new website (C++ against a real platform); the
+      website in headless Chromium at computer and phone sizes; the website
+      started from the unzipped download on Windows with a bot playing an
+      example through a game server
+
+Not done: chat, replies, notifications, pictures in posts, community
+moderators' own report queue, more than English in the word list; putting
+the website on the internet (Milestone 9's deployment guide still applies).
+
+## Milestone 13: Creator ecosystem and scaling (**Planned**)
+
+Persistent worlds, social hubs, chat, collaboration, marketplace,
+analytics, monetization, scalable hosting. Before that, the founder's
+choice: a more capable engine, guided by making two or three real games.
 
 ---
 

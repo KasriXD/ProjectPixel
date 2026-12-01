@@ -1,0 +1,210 @@
+# The website
+
+Project Pixel comes with a **website**: the games people made, with a page
+for each game, a page for each person, **communities** where people talk,
+and a **Moderation** page for the person who runs it. You can run it on your
+own computer to try everything, and later put it on the internet.
+
+It runs in your web browser, like any website, but it lives on your
+computer: nothing goes to the internet unless you put it there.
+
+## Start it
+
+1. In the Project Pixel folder, double-click **Start website**.
+2. A black window asks whether phones and other computers on your Wi-Fi may
+   open it. Just press **Enter** for "only this computer", or type **y**
+   and press Enter to share it on your Wi-Fi.
+3. Your web browser opens the website a moment later, at
+   **<http://127.0.0.1:8730/play>** (`http://localhost:8730/play` works too).
+
+**Keep the black window open** while you use the website. Close it to stop
+the website. Everything on it is kept for next time, in
+`%LOCALAPPDATA%\Project Pixel\website` (on Linux and Macs: the folder you
+give with `--data`).
+
+The first time, the website already has the two example games on it, put
+there by an account called `Pixel_Examples`.
+
+![The website's Games page: the two examples with their pictures and likes](images/website-games.png)
+
+### Your account: the administrator
+
+Click **Log in**, type a name and a password and click **Create account**.
+**The first account made on a new website is its administrator**: you. You
+can then:
+
+- see the **Moderation** page, where reports from other people arrive;
+- remove posts, hide games and communities, and ban accounts.
+
+Every account after that is a normal account. Make a second one (in another
+browser, or a private window) to see the website the way other people do.
+
+### On other devices
+
+If you typed **y** when starting it, the black window shows an address like
+`http://192.168.1.23:8730`. Open that on a phone or another computer on the
+same Wi-Fi. If Windows asks whether **px-platform** may use the network,
+allow it.
+
+## What is on it
+
+| Page | What you find |
+|---|---|
+| **Games** | every published game with its picture. Pick a kind (**Platformers**, **Top-down**), search, and sort by **Popular**, **New**, **Most liked** or **Playing now** |
+| A game's page | its picture, description, who made it, plays, **likes** (the heart), leaderboards, **Play**, and **Report** if something is wrong. Its maker can **Edit** the title and description |
+| A person's page | their portrait, bio, games and communities, with **Add friend**, **Block** and **Report** |
+| **Communities** | groups for people who like the same games (below) |
+| **Friends** | your friends, who is playing what, friend requests |
+| **You** | your portrait, bio, who may join your games, email, password, your data, deleting your account |
+| **Moderation** | for administrators: reports, banning, and what moderators did |
+
+Anyone can look around without an account. Playing, liking, posting,
+joining communities and adding friends need one.
+
+### Playing
+
+**Play** on a game's page plays it in the browser when the website has the
+browser player (the Windows download has it in the `web-player` folder). Or
+play it in the app: open **px-player**, choose **Play online**, type the
+website's address (`http://127.0.0.1:8730`) and log in with the same
+account.
+
+### Your games on the website
+
+In Studio, open **Platform > Publish, Play and Log In...**, log in with the
+website's address (`http://127.0.0.1:8730`), and click **Create Game and
+Publish** on the **Publish** tab. **Open on the Website** shows its page.
+
+- The **description** comes from **Project > Project Settings >
+  Description**; you can change it on the game's page later.
+- The **picture** is `thumbnail.png` in the project folder if you put one
+  there (320 x 180 pixels looks best), otherwise what the game's camera shows
+  in the open scene.
+
+## Communities
+
+A community is a group with a wall of posts: for a game, a kind of game,
+speedrunning, pixel art, anything.
+
+- **Start a community** on the Communities page: a name, what it is about
+  and a picture. You **own** it.
+- People **Join** it to post in it. Anyone can read it.
+- The owner can make members **moderators** (on the **Members** tab), and
+  hand the community over to someone else with **Make owner**.
+- The owner and moderators can **remove posts**, and **remove** or **ban**
+  people from the community. A banned person cannot join again until
+  unbanned.
+- Anyone can **report** a post or a whole community to the website's
+  administrators.
+
+![A community: its description, a box to write a post, and posts with a moderator's badge](images/website-community.png)
+
+People who blocked each other do not see each other's posts. If someone
+deletes their account, their posts go, and a community they owned goes to
+its longest-serving moderator (or member).
+
+## Moderation
+
+Reports arrive on the **Moderation** page (the number next to it says how
+many are waiting):
+
+| Report about | What you can do |
+|---|---|
+| A post or a community | **Dismiss** it, **Remove the post** / **Hide the community**, or **Ban** its author |
+| A game | **Dismiss** it, **Hide the game**, or **Ban the owner** |
+| A person | **Dismiss** it, **Clear their page** (bio and portrait), or **Ban** them |
+
+You can add a note each time; it goes into the list of **what moderators
+did** at the bottom of the page. **Ban or unban an account** there by name.
+Banned people are logged out, cannot log in, and their games disappear.
+
+Removing a post cannot be undone; hiding a game or a community can: open
+its page (administrators still see it) and click **Show again**.
+
+## The word list
+
+Some words are not allowed anywhere on the website: in account names, game
+titles and descriptions, bios, community names and posts. Someone who uses
+one is asked to choose other words. A short list is built in (swearing,
+sexual words, slurs, "kill yourself" and the like), and it also catches
+look-alikes: `B4D` and `b a d` count as `bad`.
+
+Add your own words to **`blocked-words.txt`** in the website's data folder
+(`%LOCALAPPDATA%\Project Pixel\website\blocked-words.txt`), one per line:
+
+```
+# a comment
+word          the whole word, in any case
+word*         any word that starts with it
+two words     those words one after the other
+```
+
+The website reads the file again within a minute of a change. The list is a
+first line of defence only: it does not understand meaning, so reports and
+moderators are still needed.
+
+## Without the Windows download
+
+`Start website` runs this:
+
+```
+px-platform --data DATA_FOLDER --first-account-admin --examples examples
+```
+
+- `--first-account-admin`: a new account becomes an administrator while
+  the website has none.
+- `--examples DIR`: a website with no games yet publishes the projects in
+  `DIR` (each with its `thumbnail.png` and the description from its
+  `project.json`).
+- `--web-player DIR`: the browser player (`px-player.js`, `.wasm`, `.data`
+  from the WebAssembly build); the download's `web-player` folder is found
+  by itself.
+- `--bind 0.0.0.0 --public-host ADDRESS --public-url http://ADDRESS:8730`:
+  other devices on your network.
+
+Everything else (HTTPS, email, backups) is in the
+[platform guide](platform.md); putting a website on the internet is in the
+[deployment guide](deployment.md).
+
+## For developers: the HTTP API
+
+The website uses the platform's HTTP API like the apps do
+([platform.md](platform.md#http-api), [social.md](social.md#http-api)). New
+in 0.12.0:
+
+| Request | Does |
+|---|---|
+| `GET /api/v1/games?type=platformer&sort=liked` | games of one kind; `sort` also takes `liked` |
+| `PUT` / `DELETE /api/v1/games/{id}/like` | like a game or stop; answers `{"likes", "liked"}`. Games carry `likes` and, for the person asking, `liked` |
+| `GET /api/v1/communities?search=&sort=members\|active\|new` | communities |
+| `POST /api/v1/communities` `{name, description, emblem}` | start one (at most 5 per account) |
+| `GET` / `PATCH` / `DELETE /api/v1/communities/{id}` | one community (with your `role` in it); the owner changes or deletes it |
+| `POST /api/v1/communities/{id}/members` | join |
+| `GET /api/v1/communities/{id}/members` | members by role (and, for moderators, `banned`) |
+| `DELETE /api/v1/communities/{id}/members/{name}[?ban=1]` | leave, or remove someone (and ban them) |
+| `PUT /api/v1/communities/{id}/members/{name}/role` `{role}` | the owner: `member`, `moderator` or `owner` (hands it over) |
+| `DELETE /api/v1/communities/{id}/bans/{name}` | unban |
+| `GET /api/v1/communities/{id}/posts?before=ID&limit=30` | posts, newest first, with `more` |
+| `POST /api/v1/communities/{id}/posts` `{body}` | post (members; 1000 characters, 20 lines) |
+| `DELETE /api/v1/communities/{id}/posts/{post}` | remove a post (its author, moderators) |
+| `POST /api/v1/communities/{id}/posts/{post}/reports`, `POST /api/v1/communities/{id}/reports` `{reason}` | report a post or a community |
+| `GET /api/v1/users/{name}/communities` | the communities someone is in |
+| `GET /api/v1/admin/content-reports[?state=all]` | administrators: reports about posts and communities |
+| `POST /api/v1/admin/content-reports/{id}/resolve` `{action, note}` | `dismiss`, `remove` or `ban_author` |
+| `POST /api/v1/admin/communities/{id}/hide` `{hidden, note}` | hide a community or show it again |
+
+Text that breaks the word list is refused with `400 blocked_words`.
+`GET /api/v1/platform` says `"firstAccountAdmin": true` while the next new
+account would become the administrator.
+
+## Limitations
+
+- The website on your computer is for trying things out and for people on
+  your Wi-Fi. For the internet it needs a server, an address and HTTPS
+  ([deployment guide](deployment.md)).
+- Communities have posts only: no chat, replies, pictures or links that
+  open. Posts are plain text.
+- The word list knows English only and matches words, not meaning.
+- The Windows download's website runs without email, so there are no
+  password resets by email: an administrator can make a reset link with
+  `px-platform --data DATA_FOLDER --reset-link NAME`.
