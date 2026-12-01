@@ -112,6 +112,8 @@ async function main() {
     await page.fill('#username', 'ana');
     await page.fill('#password', 'first-password');
     await page.click('#register');
+    await visible('#home'); // members start on their home page
+    await page.click('#nav a[data-page=games]');
     await visible('#catalog');
     await visible(`#games a.open[href="#game=${o.game}"]`);
     if (await page.isVisible('#games button:has-text("Play")')) throw new Error('Play buttons without a player');
@@ -121,7 +123,7 @@ async function main() {
     log('Account made; games listed without Play buttons; the game page says to use the app');
 
     // An email address, confirmed by the link in the mail.
-    await page.click('#nav a[data-page=you]');
+    await page.click('#who-link');
     await visible('#email-form');
     // (The account settings arrive after the page opens.) Polled from here:
     // waitForFunction would poll inside the page with eval, which the page's
@@ -162,7 +164,7 @@ async function main() {
     await messageSays('a used link', /used already/);
 
     // Changing the password: other sessions end, this page stays logged in.
-    await page.click('#nav a[data-page=you]');
+    await page.click('#who-link');
     await visible('#password-form');
     await page.fill('#current-password', 'first-password');
     await page.fill('#new-password', 'second-password');
@@ -175,7 +177,7 @@ async function main() {
     log('Password changed');
 
     // Downloading the data.
-    await page.click('#nav a[data-page=you]');
+    await page.click('#who-link');
     await visible('#export');
     const [download] = await Promise.all([page.waitForEvent('download'), page.click('#export')]);
     const file = path.join(o.out, prefix + 'ana-account.json');
@@ -219,11 +221,11 @@ async function main() {
     if (await login('ana', 'second-password') !== 401) throw new Error('the old password still works');
     await page.fill('#password', 'third-password');
     await page.click('#login-form button[type=submit]');
-    await visible('#catalog');
+    await visible('#catalog'); // back where "Log in" was clicked
     log('Password reset from the mail; logged in with the new one');
 
     // Deleting the account.
-    await page.click('#nav a[data-page=you]');
+    await page.click('#who-link');
     await visible('#delete-account');
     await page.click('#delete-account');
     await visible('#delete-dialog');

@@ -12,12 +12,13 @@
 <header>
   <a class="brand" href="/play" id="platform-name">Project Pixel</a>
   <nav id="nav" aria-label="Pages">
+    <a href="#home" data-page="home" class="members-only">Home</a>
+    <a href="#charts" data-page="charts">Charts</a>
     <a href="#games" data-page="games">Games</a>
     <a href="#communities" data-page="communities">Communities</a>
     <a href="#items" data-page="items">Catalog</a>
     <a href="#avatar" data-page="avatar" class="members-only">Avatar</a>
     <a href="#friends" data-page="friends" class="members-only">Friends<span id="friends-badge" class="badge" hidden></span></a>
-    <a href="#you" data-page="you" class="members-only">You</a>
     <a href="#moderation" data-page="moderation" class="admins-only">Moderation<span id="reports-badge" class="badge" hidden></span></a>
   </nav>
   <a id="pixels-link" href="#pixels" class="balance" hidden title="Your Pixels"><span class="pixel-icon" aria-hidden="true"></span><span id="pixels-balance">0</span><span class="sr-only"> Pixels</span></a>
@@ -64,6 +65,50 @@
       <label>The same again <input id="reset-repeat" type="password" autocomplete="new-password" required minlength="8" maxlength="200"></label>
       <div class="buttons"><button type="submit">Save the new password</button></div>
     </form>
+  </section>
+
+  <section id="home" hidden>
+    <div class="hello">
+      <div id="home-figure" class="figure"></div>
+      <div class="grow">
+        <h1 id="home-hello">Hey!</h1>
+        <p class="meta" id="home-status"></p>
+      </div>
+      <div class="buttons">
+        <button type="button" id="home-daily" hidden>Claim your daily Pixels</button>
+        <a class="button secondary" href="#avatar">Change your avatar</a>
+      </div>
+    </div>
+
+    <div class="row-head">
+      <h2>Friends <span id="home-friend-count" class="count"></span></h2>
+      <a href="#friends">See all<span id="home-requests" class="badge" hidden></span></a>
+    </div>
+    <ul id="home-friends" class="friend-row"></ul>
+    <p id="home-no-friends" class="empty" hidden>No friends yet. <a href="#friends">Add someone</a> to see what they play and join them.</p>
+
+    <div class="row-head"><h2>Continue</h2></div>
+    <ul id="home-continue" class="game-row"></ul>
+    <p id="home-no-continue" class="empty" hidden>Games you play show up here, so you can jump back in.</p>
+
+    <div class="row-head"><h2>Recommended for you</h2><a href="#charts">Charts</a></div>
+    <ul id="home-recommended" class="game-row"></ul>
+    <p id="home-no-recommended" class="empty" hidden>Nothing new to recommend: you have played everything here!</p>
+  </section>
+
+  <section id="charts" hidden>
+    <div class="bar">
+      <h1 id="charts-title">Charts</h1>
+      <a href="#charts" id="charts-back" class="back" hidden>&larr; All charts</a>
+    </div>
+    <div id="chart-types" class="chips" role="radiogroup" aria-label="Kind of game">
+      <button type="button" class="chip" data-type="" aria-pressed="true">All</button>
+      <button type="button" class="chip" data-type="platformer" aria-pressed="false">Platformers</button>
+      <button type="button" class="chip" data-type="topdown" aria-pressed="false">Top-down</button>
+    </div>
+    <div id="chart-list"></div>
+    <ol id="chart-ranks" class="ranks" hidden></ol>
+    <p id="no-chart" class="empty" hidden>No games on this chart yet.</p>
   </section>
 
   <section id="catalog" hidden>
@@ -126,6 +171,9 @@
     </div>
     <div id="boards" class="boards"></div>
     <p id="no-boards" class="lead" hidden>This game has no leaderboards.</p>
+    <div class="row-head"><h2>Communities about this game</h2></div>
+    <ul id="details-communities" class="people wide"></ul>
+    <p id="details-no-communities" class="empty" hidden>None yet. <a href="#communities" class="members-only">Start one</a> and link it to this game.</p>
   </section>
 
   <section id="game" hidden>
@@ -149,18 +197,35 @@
   </section>
 
   <section id="person" hidden>
+    <div id="person-banner" class="banner b0"></div>
     <div class="profile-head">
       <div id="person-figure" class="figure"></div>
       <div class="grow">
         <h1 id="person-name"><span id="person-avatar" class="avatar"></span> <span id="person-name-text"></span></h1>
+        <p class="status" id="person-status" hidden></p>
         <p class="meta" id="person-meta"></p>
       </div>
       <span class="buttons" id="person-actions"></span>
     </div>
+    <ul id="person-stats" class="stats"></ul>
     <p id="person-bio" class="bio"></p>
+    <div id="person-favorites-box" hidden>
+      <div class="row-head"><h2>Favourites</h2></div>
+      <ul id="person-favorites" class="game-row"></ul>
+    </div>
     <h2>Games</h2>
     <ul id="person-games" class="cards"></ul>
     <p id="person-no-games" class="meta" hidden>No games yet.</p>
+    <div id="person-liked-box" hidden>
+      <div class="row-head"><h2>Likes</h2></div>
+      <ul id="person-liked" class="game-row"></ul>
+      <p id="person-no-liked" class="empty" hidden>No liked games yet.</p>
+    </div>
+    <div id="person-friends-box" hidden>
+      <div class="row-head"><h2 id="person-friends-heading">Friends</h2></div>
+      <ul id="person-friends" class="friend-row"></ul>
+      <p id="person-no-friends" class="empty" hidden>No friends yet.</p>
+    </div>
     <h2>Communities</h2>
     <ul id="person-communities" class="people"></ul>
     <p id="person-no-communities" class="meta" hidden>Not in any community yet.</p>
@@ -188,7 +253,12 @@
         <legend>Picture</legend>
         <div id="community-emblems" class="avatar-picker"></div>
       </fieldset>
-      <p class="meta">You will own it: you can make members moderators, remove posts and remove people. Everyone has to follow this website's rules.</p>
+      <fieldset>
+        <legend>Who can join</legend>
+        <label class="check"><input type="radio" name="new-join-mode" value="open" checked> Anyone</label>
+        <label class="check"><input type="radio" name="new-join-mode" value="approval"> People you accept</label>
+      </fieldset>
+      <p class="meta">You will own it: you can make members moderators, remove posts and remove people, and change more (rules, a banner, the game it is about) with <em>Edit</em>. Everyone has to follow this website's rules.</p>
       <div class="buttons">
         <button type="submit">Start it</button>
         <button type="button" id="community-form-cancel" class="secondary">Cancel</button>
@@ -200,6 +270,7 @@
 
   <section id="community" hidden>
     <a href="#communities" class="back">&larr; Communities</a>
+    <div id="community-banner" class="banner b0"></div>
     <div class="profile-head">
       <span id="community-emblem" class="avatar big"></span>
       <div class="grow">
@@ -209,6 +280,11 @@
       <span class="buttons" id="community-actions"></span>
     </div>
     <p id="community-about" class="bio"></p>
+    <a id="community-game" class="game-chip" hidden></a>
+    <details id="community-rules-box" class="rules" hidden>
+      <summary>Rules</summary>
+      <p id="community-rules"></p>
+    </details>
     <p id="community-hidden" class="warning" hidden></p>
     <form id="community-edit" hidden>
       <label>Name <input id="edit-community-name" maxlength="40" minlength="3" required></label>
@@ -217,6 +293,25 @@
         <legend>Picture</legend>
         <div id="edit-community-emblems" class="avatar-picker"></div>
       </fieldset>
+      <fieldset>
+        <legend>Banner</legend>
+        <div id="edit-community-banner" class="swatches" role="radiogroup" aria-label="Banner colour"></div>
+      </fieldset>
+      <fieldset>
+        <legend>Who can join</legend>
+        <label class="check"><input type="radio" name="join-mode" value="open"> Anyone</label>
+        <label class="check"><input type="radio" name="join-mode" value="approval"> People you accept (they ask first)</label>
+        <label class="check"><input type="radio" name="join-mode" value="closed"> Nobody new for now</label>
+      </fieldset>
+      <fieldset>
+        <legend>Who can post</legend>
+        <label class="check"><input type="radio" name="post-mode" value="members"> Every member</label>
+        <label class="check"><input type="radio" name="post-mode" value="moderators"> Only the owner and moderators (news)</label>
+      </fieldset>
+      <label>Rules <textarea id="edit-community-rules" maxlength="1000" rows="4" placeholder="One rule per line"></textarea></label>
+      <label>The game it is about
+        <select id="edit-community-game"><option value="">None</option></select>
+      </label>
       <div class="buttons">
         <button type="submit">Save</button>
         <button type="button" id="community-edit-cancel" class="secondary">Cancel</button>
@@ -226,6 +321,7 @@
     <div class="tabs" role="tablist">
       <button type="button" role="tab" id="tab-posts" aria-selected="true">Posts</button>
       <button type="button" role="tab" id="tab-members" aria-selected="false">Members</button>
+      <button type="button" role="tab" id="tab-requests" aria-selected="false" hidden>Requests <span id="requests-badge" class="badge" hidden></span></button>
     </div>
     <div id="posts-panel">
       <form id="post-form" class="post-form" hidden>
@@ -233,9 +329,15 @@
         <div class="buttons"><button type="submit">Post</button><span class="meta">Be kind. Moderators remove posts that break the rules.</span></div>
       </form>
       <p id="post-join-hint" class="meta" hidden></p>
+      <ul id="pinned" class="posts pinned" hidden></ul>
       <ul id="posts" class="posts"></ul>
       <p id="no-posts" class="meta" hidden>No posts yet.</p>
       <p class="buttons"><button type="button" id="older-posts" class="secondary" hidden>Show older posts</button></p>
+    </div>
+    <div id="requests-panel" hidden>
+      <p class="meta">People who asked to join. Accept them to make them members.</p>
+      <ul id="request-list" class="people"></ul>
+      <p id="no-requests" class="empty" hidden>Nobody is waiting.</p>
     </div>
     <div id="members-panel" hidden>
       <ul id="member-list" class="people"></ul>
@@ -398,8 +500,25 @@
         <legend>Portrait (next to your name in lists)</legend>
         <div id="avatar-picker" class="avatar-picker"></div>
       </fieldset>
+      <label>Status <input id="status" maxlength="60" placeholder="What are you up to?"></label>
       <label>About you <textarea id="bio" maxlength="200" rows="3"></textarea></label>
       <p class="meta" id="bio-count"></p>
+      <fieldset>
+        <legend>Banner (the colour at the top of your page)</legend>
+        <div id="banner-picker" class="swatches" role="radiogroup" aria-label="Banner colour"></div>
+      </fieldset>
+      <fieldset>
+        <legend>Favourite games (up to 6, shown on your page)</legend>
+        <ul id="favorite-list" class="chosen-list"></ul>
+        <div class="inline-pick">
+          <select id="favorite-add" aria-label="Add a favourite game"><option value="">Add a game…</option></select>
+        </div>
+      </fieldset>
+      <fieldset>
+        <legend>On your page</legend>
+        <label class="check"><input type="checkbox" id="show-likes"> Show the games I like</label>
+        <label class="check"><input type="checkbox" id="show-friends"> Show my friends</label>
+      </fieldset>
       <fieldset>
         <legend>Who can join you in games</legend>
         <label class="check"><input type="radio" name="join-policy" value="friends"> Friends</label>

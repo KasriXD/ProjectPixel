@@ -89,6 +89,8 @@ async function main() {
     await page.fill('#username', o.user);
     await page.fill('#password', o.password);
     await page.click('#login-form button[type=submit]');
+    await page.waitForSelector('#home:not([hidden])', { timeout: 20000 }); // members start on their home page
+    await page.click('#nav a[data-page=games]');
     await page.waitForSelector('#catalog:not([hidden])', { timeout: 20000 });
     log(`Logged in as ${o.user}`);
 
@@ -148,7 +150,7 @@ async function main() {
     await shot('friends.png');
 
     // You: a portrait, a bio and who may join; the header follows.
-    await page.click('#nav a[data-page=you]');
+    await page.click('#who-link');
     await page.waitForSelector('#avatar-picker .pick');
     await page.click('#avatar-picker .pick:nth-child(4)');
     await page.fill('#bio', 'Gem hunter.');

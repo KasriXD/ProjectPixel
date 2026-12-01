@@ -236,6 +236,104 @@ async function main() {
     await shot('pixels.png');
     log(`Pixels from the daily reward and a gift, buying and wearing a hat, a new skin saved: ${look}`);
 
+    // Home: hello, a friend, what you played, what to play next.
+    const ownerToken = await page.evaluate(() => sessionStorage.getItem('px.token'));
+    const examples = (await api('GET', '/games')).games;
+    const platformer = examples.find((g) => g.gameType === 'platformer');
+    await api('POST', `/games/${platformer.id}/join`, ownerToken); // a play, as if from the app
+    await api('POST', '/friends/requests', kind.token, { username: 'Owner' });
+    await api('POST', '/friends/requests/Kind/accept', ownerToken);
+    await api('PATCH', '/me', kind.token, { status: 'Collecting every coin' });
+    await page.click('#nav a[data-page=home]');
+    await visible('#home');
+    await waitFor('the hello', async () => (await text('#home-hello')) === 'Hey, Owner!');
+    await waitFor('the friend', async () => (await page.$$('#home-friends li')).length === 1);
+    if (!(await text('#home-friends')).includes('Kind')) throw new Error('friends: ' + (await text('#home-friends')));
+    await waitFor('their avatar', async () => (await page.$$('#home-friends canvas')).length === 1);
+    await waitFor('continue', async () => (await page.$$('#home-continue li')).length === 1);
+    if (!(await text('#home-continue')).includes(platformer.title)) throw new Error('continue: ' + (await text('#home-continue')));
+    await waitFor('recommended', async () => (await page.$$('#home-recommended li')).length === 1);
+    if (await page.isVisible('#home-daily')) throw new Error('the daily reward was claimed already');
+    await fits('home');
+    await shot('home.png');
+    log('Home: hello, a friend with their avatar, Continue and Recommended');
+
+    // Charts: rows, then one chart ranked.
+    await page.click('#nav a[data-page=charts]');
+    await visible('#charts');
+    await waitFor('the charts', async () => (await page.$$('#chart-list .game-row')).length >= 3);
+    if ((await page.$$('[data-chart=trending] li')).length !== 1) throw new Error('trending: one game was played');
+    await fits('charts');
+    await shot('charts.png');
+    await page.click('a[href="#chart=played"]');
+    await waitFor('the ranks', async () => (await page.$$('#chart-ranks li')).length === 2);
+    if ((await text('#chart-ranks li:first-child .rank')) !== '1') throw new Error('no rank');
+    await page.click('#chart-types .chip[data-type=topdown]');
+    await waitFor('one kind', async () => (await page.$$('#chart-ranks li')).length === 1);
+    await page.click('#chart-types .chip[data-type=""]');
+    log('Charts: trending, most played and the rest; one chart ranked, one kind');
+
+    // Your page: a status, a banner, a favourite game, friends hidden.
+    await page.click('#who-link');
+    await visible('#you');
+    await page.fill('#status', 'Testing everything');
+    await page.click('#banner-picker .swatch:nth-child(5)');
+    await waitFor('the choices', async () => (await page.$$('#favorite-add option')).length >= 2);
+    await page.selectOption('#favorite-add', String(platformer.id));
+    await waitFor('the favourite', async () => (await page.$$('#favorite-list li')).length === 1);
+    await page.uncheck('#show-friends');
+    await page.click('#save-profile');
+    await waitFor('saving', async () => (await text('#notice')).includes('Saved'));
+    await page.click('#you-public');
+    await visible('#person');
+    await waitFor('the status', async () => (await text('#person-status')) === 'Testing everything');
+    if (!(await page.getAttribute('#person-banner', 'class')).includes('b4')) throw new Error('the banner');
+    await waitFor('the favourites', async () => (await page.$$('#person-favorites li')).length === 1);
+    if (!(await text('#person-stats')).includes('1 friend')) throw new Error('stats: ' + (await text('#person-stats')));
+    const seen = await api('GET', '/users/Owner', kind.token);
+    if (seen.profile.friendList) throw new Error('friends shown to others');
+    if (!seen.profile.liked || seen.profile.liked.length !== 1) throw new Error('liked games not shown');
+    await fits('profile');
+    await shot('profile.png');
+    log('Your page: status, banner, a favourite game; friends hidden from others');
+
+    // Community settings: asking to join, rules, a banner, the game it is about, a pinned post.
+    const coins = (await api('GET', '/communities?search=Coin')).communities[0];
+    await page.goto(o.url + `/play#community=${coins.id}`);
+    await visible('#community');
+    await waitFor('the community', async () => (await text('#community-title')) === 'Coin Collectors');
+    await page.click('#community-actions button:has-text("Edit")');
+    await visible('#community-edit');
+    await page.check('input[name=join-mode][value=approval]');
+    await page.fill('#edit-community-rules', 'Be kind.\nShare your routes.');
+    await page.click('#edit-community-banner .swatch:nth-child(3)');
+    await waitFor('the games', async () => (await page.$$('#edit-community-game option')).length >= 3);
+    await page.selectOption('#edit-community-game', String(platformer.id));
+    await page.click('#community-edit button[type=submit]');
+    await waitFor('saved', async () => (await text('#notice')).includes('Saved'));
+    await visible('#community-rules-box');
+    await visible('#community-game');
+    const newbie = await api('POST', '/accounts', null, { username: 'Newbie', password: 'newbie-pass-123' });
+    const asked = await fetch(o.url + `/api/v1/communities/${coins.id}/members`, {
+      method: 'POST', headers: { Authorization: 'Bearer ' + newbie.token } });
+    if (asked.status !== 202) throw new Error('asking to join: ' + asked.status);
+    await page.reload();
+    await visible('#tab-requests');
+    await waitFor('the badge', async () => (await text('#requests-badge')) === '1');
+    await page.click('#tab-requests');
+    await waitFor('the request', async () => (await text('#request-list')).includes('Newbie'));
+    await page.click('#request-list button:has-text("Accept")');
+    await waitFor('accepted', async () => (await text('#notice')).includes('member now'));
+    await page.click('#tab-posts');
+    await page.click('#posts li:has-text("best times") button:has-text("Pin")');
+    await waitFor('pinned', async () => (await page.$$('#pinned li')).length === 1);
+    if ((await page.$$('#posts li:has-text("best times")')).length !== 0) throw new Error('the pinned post twice');
+    await fits('community settings');
+    await shot('community-settings.png');
+    const games = await api('GET', `/games/${platformer.id}/communities`);
+    if (games.communities.length !== 1) throw new Error('the game does not list its community');
+    log('Community: ask to join, a request accepted, rules, a banner, the game, a pinned post');
+
     // Logging out: a visitor again.
     await page.click('#logout');
     await visible('#catalog');

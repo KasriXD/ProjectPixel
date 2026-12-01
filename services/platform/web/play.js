@@ -5,7 +5,8 @@
 // can look around; playing, liking, posting and friends need an account.
 // All text from the platform goes in with textContent.
 //
-// Pages (the address's #): games, game=ID (a game's page), user=NAME,
+// Pages (the address's #): home (members: hello, friends, Continue,
+// Recommended), charts, chart=ID, games, game=ID (a game's page), user=NAME,
 // communities, community=ID, friends, you, moderation, login, play=ID,
 // join=NAME (a friend's game). play= and join= start the player only after a
 // click on this page (see route()). Links in the platform's email:
@@ -16,7 +17,7 @@
 
 (() => {
   const $ = (id) => document.getElementById(id);
-  const sections = ['login', 'forgot-page', 'reset-page', 'catalog', 'details', 'person', 'communities-page', 'community',
+  const sections = ['login', 'forgot-page', 'reset-page', 'home', 'charts', 'catalog', 'details', 'person', 'communities-page', 'community',
     'moderation', 'game', 'friends', 'you', 'avatar-page', 'items-page', 'pixels-page'];
   const store = {
     get: (k) => { try { return sessionStorage.getItem(k); } catch { return null; } },
@@ -81,7 +82,7 @@
       : name === 'community' || name === 'communities-page' ? 'communities'
         : name === 'items-page' ? 'items' : name === 'avatar-page' ? 'avatar' : name;
     for (const a of document.querySelectorAll('#nav a')) a.classList.toggle('current', a.dataset.page === page);
-    $('invitations').hidden = !(name === 'catalog' || name === 'friends') || social.invitations.length === 0;
+    $('invitations').hidden = !(name === 'home' || name === 'catalog' || name === 'friends') || social.invitations.length === 0;
   }
 
   function message(text) {
@@ -140,7 +141,7 @@
 
   // Pages that need an account: log in first, then come back.
   function needLogin(hash) {
-    store.set('px.after', hash || location.hash || '#games');
+    store.set('px.after', hash || location.hash || '#home');
     if (location.hash !== '#login') history.replaceState(null, '', location.pathname + location.search + '#login');
     loginPage();
   }
@@ -259,7 +260,7 @@
       }
       const after = store.get('px.after');
       store.del('px.after');
-      const next = after && after !== '#login' ? after : '#games';
+      const next = after && after !== '#login' ? after : '#home';
       if (location.hash === next) route();
       else location.hash = next;
     } catch (e) {
@@ -312,8 +313,15 @@
     store.del('px.intent');
     let m;
     if (hash === 'login') {
-      if (user) catalog();
+      if (user) homePage();
       else loginPage();
+    } else if (hash === 'home' || hash === '') {
+      if (user) homePage();
+      else catalog();
+    } else if (hash === 'charts') {
+      chartsPage('');
+    } else if ((m = /^chart=([a-z]{1,20})$/.exec(hash))) {
+      chartsPage(m[1]);
     } else if ((m = /^play=(\d{1,18})$/.exec(hash))) {
       if (!user) needLogin(`#game=${m[1]}`);
       else if (asked && platform.webPlayer) play(m[1]);
@@ -386,6 +394,146 @@
     }
   }
 
+  // --- Home and charts (docs/website.md#home-and-charts) -------------------------------------
+
+  // A game as a small tile in a row: picture, title and one line about it.
+  function gameTile(g, line, { rank, play } = {}) {
+    const open = el('a', { href: `#game=${g.id}`, className: 'open' },
+      pictureBox(g, 'picture'),
+      rank ? el('span', { className: 'rank', ariaLabel: `Number ${rank}` }, String(rank)) : null,
+      el('span', { className: 'title' }, g.title),
+      el('span', { className: 'meta' }, line));
+    const item = el('li', { className: 'game-tile', dataset: { game: String(g.id) } }, open);
+    if (play) {
+      const b = el('button', { type: 'button', className: 'needs-player secondary small' }, 'Play');
+      b.addEventListener('click', () => go(`#play=${g.id}`));
+      item.append(b);
+    }
+    return item;
+  }
+
+  function gameLine(g) {
+    const bits = [];
+    if (g.playing) bits.push(`${g.playing} playing`);
+    bits.push(plural(g.plays, 'play', 'plays'));
+    if (g.likes) bits.push(`\u2665 ${g.likes}`);
+    return bits.join(' \u00b7 ');
+  }
+
+  // A friend (or anyone) with their avatar: on home and people's pages.
+  function personTile(f) {
+    const state = f.presence ? f.presence.state : '';
+    const link = el('a', { href: `#user=${name(f.username)}`, className: 'open' },
+      el('span', { className: 'figure-box' + (state ? ' ' + state : '') }),
+      el('span', { className: 'name' }, f.username),
+      f.presence ? el('span', { className: 'presence ' + state }, presenceText(f.presence)) : null);
+    figure(f.look || '', { scale: 2 }).then((c) => link.firstChild.replaceChildren(c)).catch(() => {});
+    const item = el('li', { className: 'person-tile', dataset: { user: f.username } }, link);
+    if (f.presence && f.presence.joinable && platform.webPlayer) {
+      item.append(button('Join', () => go(`#join=${name(f.username)}`), 'small'));
+    }
+    return item;
+  }
+
+  async function homePage() {
+    if (!user) {
+      catalog();
+      return;
+    }
+    show('home');
+    message('');
+    document.title = platform.name || 'Project Pixel';
+    $('home-hello').textContent = `Hey, ${user.username}!`;
+    try {
+      const home = await api('GET', '/api/v1/home');
+      if (shown !== 'home') return;
+      figure(home.user.look, { scale: 3 }).then((c) => $('home-figure').replaceChildren(c)).catch(() => {});
+      $('home-status').textContent = home.user.status || '';
+      $('home-status').hidden = !home.user.status;
+      setBalance(home.pixels.balance);
+      $('home-daily').hidden = !home.pixels.canClaimDaily;
+      $('home-daily').textContent = `Claim your daily ${home.pixels.daily} Pixels`;
+      const online = home.friends.filter((f) => f.presence.state !== 'offline').length;
+      $('home-friend-count').textContent = home.friends.length
+        ? `${home.friends.length}${online ? ` \u00b7 ${online} online` : ''}` : '';
+      $('home-requests').textContent = String(home.friendRequests);
+      $('home-requests').hidden = !home.friendRequests;
+      $('home-friends').replaceChildren(...home.friends.map(personTile));
+      $('home-no-friends').hidden = home.friends.length > 0;
+      $('home-continue').replaceChildren(...home.continue.map((g) => gameTile(g, `Played ${when(g.lastPlayed)}`, { play: true })));
+      $('home-no-continue').hidden = home.continue.length > 0;
+      $('home-recommended').replaceChildren(...home.recommended.map((g) => gameTile(g, g.reason)));
+      $('home-no-recommended').hidden = home.recommended.length > 0;
+    } catch (e) {
+      message(e.message);
+    }
+  }
+
+  async function claimFromHome() {
+    await act(async () => {
+      const data = await api('POST', '/api/v1/me/pixels/daily');
+      setBalance(data.balance);
+      $('home-daily').hidden = true;
+      notice(`+${data.daily} Pixels! You have ${data.balance} now. Spend them in the Catalog.`);
+    });
+  }
+
+  const CHART_UNITS = {
+    trending: (v) => `${plural(v, 'play', 'plays')} this week`,
+    playing: (v) => `${v} playing now`,
+    played: (v) => plural(v, 'play', 'plays'),
+    liked: (v) => `\u2665 ${v}`,
+    new: (v) => `New ${when(v)}`,
+  };
+  let chartType = '';
+
+  async function chartsPage(only) {
+    show('charts');
+    message('');
+    document.title = 'Charts';
+    for (const chip of document.querySelectorAll('#chart-types .chip')) chip.setAttribute('aria-pressed', String(chip.dataset.type === chartType));
+    $('charts-back').hidden = !only;
+    $('chart-list').hidden = !!only;
+    $('chart-ranks').hidden = !only;
+    $('no-chart').hidden = true;
+    try {
+      const q = new URLSearchParams({ limit: only ? '50' : '12' });
+      if (only) q.set('chart', only);
+      if (chartType) q.set('type', chartType);
+      const { charts } = await api('GET', '/api/v1/charts?' + q.toString());
+      if (shown !== 'charts') return;
+      const unit = (c, g) => (CHART_UNITS[c.id] || String)(g.value);
+      if (only) {
+        const c = charts[0];
+        $('charts-title').textContent = c.title;
+        document.title = c.title;
+        $('chart-ranks').replaceChildren(...c.games.map((g) => el('li', { dataset: { game: String(g.id) } },
+          el('span', { className: 'rank' }, String(g.rank)),
+          el('a', { href: `#game=${g.id}`, className: 'open' }, pictureBox(g, 'picture small'),
+            el('span', { className: 'stack grow' }, el('span', { className: 'title' }, g.title),
+              el('span', { className: 'meta' }, `by ${g.owner.username} \u00b7 ${unit(c, g)}`))))));
+        $('no-chart').hidden = c.games.length > 0;
+        return;
+      }
+      $('charts-title').textContent = 'Charts';
+      const box = $('chart-list');
+      box.replaceChildren();
+      for (const c of charts) {
+        box.append(el('div', { className: 'row-head' },
+          el('div', { className: 'stack' }, el('h2', null, c.title), el('span', { className: 'meta' }, c.about)),
+          c.games.length ? el('a', { href: `#chart=${c.id}` }, 'See all') : null));
+        if (!c.games.length) {
+          box.append(el('p', { className: 'empty' }, c.id === 'playing' ? 'Nobody is playing right now.' : 'Nothing here yet.'));
+          continue;
+        }
+        box.append(el('ul', { className: 'game-row', dataset: { chart: c.id } },
+          ...c.games.map((g) => gameTile(g, unit(c, g), { rank: g.rank }))));
+      }
+    } catch (e) {
+      message(e.message);
+    }
+  }
+
   let shownGame = null;
   async function details(id) {
     show('details');
@@ -430,6 +578,9 @@
       }
       boards = leaderboards;
       drawBoards();
+      const { communities } = await api('GET', `/api/v1/games/${game.id}/communities`);
+      $('details-communities').replaceChildren(...communities.map((c) => communityItem(c)));
+      $('details-no-communities').hidden = communities.length > 0;
     } catch (e) {
       message(e.message);
     }
@@ -534,7 +685,7 @@
           await refreshSocial();
         }), 'secondary')));
     }
-    const page = $('catalog').hidden && $('friends').hidden;
+    const page = $('home').hidden && $('catalog').hidden && $('friends').hidden;
     list.hidden = page || social.invitations.length === 0;
   }
 
@@ -653,18 +804,34 @@
       document.title = p.user.username;
       $('person-avatar').className = `avatar av${p.avatar}`;
       $('person-name-text').textContent = p.user.username;
-      api('GET', `/api/v1/users/${name(p.user.username)}/avatar`)
-        .then(({ look }) => figure(look, { scale: 4 }))
-        .then((f) => $('person-figure').replaceChildren(f)).catch(() => {});
-      const role = p.user.role === 'admin' ? ' · administrator' : '';
-      const presence = p.presence ? ` · ${presenceText(p.presence)}` : '';
-      $('person-meta').textContent = `Joined ${day(p.user.created)} · ${plural(p.friends, 'friend', 'friends')}${role}${presence}`;
+      $('person-banner').className = `banner b${p.banner || 0}`;
+      figure(p.look || '', { scale: 4 }).then((f) => $('person-figure').replaceChildren(f)).catch(() => {});
+      $('person-status').textContent = p.status || '';
+      $('person-status').hidden = !p.status;
+      const role = p.user.role === 'admin' ? ' \u00b7 administrator' : '';
+      const presence = p.presence ? ` \u00b7 ${presenceText(p.presence)}` : '';
+      $('person-meta').textContent = `Joined ${day(p.user.created)}${role}${presence}`;
+      const st = p.stats || {};
+      $('person-stats').replaceChildren(...[
+        [st.friends, 'friend', 'friends'], [st.games, 'game', 'games'], [st.plays, 'play of their games', 'plays of their games'],
+        [st.likes, 'like', 'likes'], [st.communities, 'community', 'communities'],
+      ].map(([n, one, many]) => el('li', null, el('strong', null, Number(n || 0).toLocaleString('en')), ' ', (n === 1 ? one : many))));
       $('person-bio').textContent = p.bio || '';
       $('person-bio').hidden = !p.bio;
       drawPersonActions(p);
+      const favorites = p.favorites || [];
+      $('person-favorites-box').hidden = favorites.length === 0;
+      $('person-favorites').replaceChildren(...favorites.map((g) => gameTile(g, gameLine(g))));
       const games = $('person-games');
       games.replaceChildren(...(p.games || []).filter((g) => g.latestVersion).map(gameCard));
       $('person-no-games').hidden = games.children.length > 0;
+      $('person-liked-box').hidden = !p.liked;
+      $('person-liked').replaceChildren(...(p.liked || []).map((g) => gameTile(g, gameLine(g))));
+      $('person-no-liked').hidden = !p.liked || p.liked.length > 0;
+      $('person-friends-box').hidden = !p.friendList;
+      $('person-friends-heading').textContent = st.friends ? `Friends (${st.friends})` : 'Friends';
+      $('person-friends').replaceChildren(...(p.friendList || []).map(personTile));
+      $('person-no-friends').hidden = !p.friendList || p.friendList.length > 0;
       const list = $('person-communities');
       list.replaceChildren(...communities.map((c) => communityItem(c, c.theirRole)));
       $('person-no-communities').hidden = communities.length > 0;
@@ -745,7 +912,9 @@
         el('span', { className: 'meta' }, `${plural(c.members, 'member', 'members')} · started by ${c.owner.username}`),
         about ? el('span', { className: 'meta about' }, about) : null),
       role && role !== 'member' ? el('span', { className: 'tag' }, roleText[role] || role) : null,
-      c.role && !role ? el('span', { className: 'tag good' }, 'Joined') : null);
+      c.role && !role ? el('span', { className: 'tag good' }, 'Joined') : null,
+      !c.role && c.joinMode === 'approval' ? el('span', { className: 'tag' }, 'Ask to join') : null,
+      !c.role && c.joinMode === 'closed' ? el('span', { className: 'tag' }, 'Closed') : null);
   }
 
   async function communitiesPage() {
@@ -778,8 +947,10 @@
 
   async function createCommunity() {
     await act(async () => {
+      const mode = document.querySelector('input[name=new-join-mode]:checked');
       const { community } = await api('POST', '/api/v1/communities', {
         name: $('community-name').value.trim(), description: $('community-description').value, emblem: newEmblem,
+        joinMode: mode ? mode.value : 'open',
       });
       $('community-form').hidden = true;
       $('community-name').value = '';
@@ -801,6 +972,7 @@
       drawCommunity();
       await loadPosts(true);
       if (!$('members-panel').hidden) await loadMembers();
+      if (!$('requests-panel').hidden) await loadRequests();
     } catch (e) {
       message(e.message);
     }
@@ -815,14 +987,35 @@
       ` on ${day(c.created)}` + (role ? ` · you are ${role === 'member' ? 'a member' : 'its ' + role}` : ''));
     $('community-about').textContent = c.description || '';
     $('community-about').hidden = !c.description;
+    $('community-banner').className = `banner b${c.banner || 0}`;
+    $('community-rules').textContent = c.rules || '';
+    $('community-rules-box').hidden = !c.rules;
+    $('community-game').hidden = !c.game;
+    if (c.game) {
+      $('community-game').href = `#game=${c.game.id}`;
+      $('community-game').replaceChildren(pictureBox(c.game, 'picture tiny'), el('span', null, 'About ', el('strong', null, c.game.title)));
+    }
+    const moderator = role === 'owner' || role === 'moderator' || isAdmin();
+    $('tab-requests').hidden = !moderator || (c.joinMode !== 'approval' && !c.requests);
+    $('requests-badge').textContent = String(c.requests || 0);
+    $('requests-badge').hidden = !c.requests;
+    if ($('tab-requests').hidden && !$('requests-panel').hidden) showTab('posts');
     $('community-hidden').hidden = !c.hidden;
     $('community-hidden').textContent = c.hidden ? 'Hidden by a moderator' + (c.moderationNote ? `: ${c.moderationNote}` : '') + '.' : '';
     const box = $('community-actions');
     box.replaceChildren();
     if (c.banned) {
       box.append(el('span', { className: 'tag bad' }, 'Banned from this community'));
+    } else if (!role && c.requested) {
+      box.append(el('span', { className: 'tag' }, 'Asked to join'));
+      box.append(button('Take back', () => act(async () => {
+        await api('DELETE', `/api/v1/communities/${c.id}/requests/${name(user.username)}`);
+        await communityPage(c.id);
+      }), 'secondary'));
+    } else if (!role && c.joinMode === 'closed') {
+      box.append(el('span', { className: 'tag' }, 'Not taking new members'));
     } else if (!role) {
-      box.append(button('Join', () => joinCommunity()));
+      box.append(button(c.joinMode === 'approval' ? 'Ask to join' : 'Join', () => joinCommunity()));
     } else if (role !== 'owner') {
       box.append(button('Leave', () => leaveCommunity(), 'secondary'));
     }
@@ -839,10 +1032,13 @@
         'What is wrong with this community? A moderator of the website reads every report.'), 'quiet'));
     }
     const member = !!role && !c.banned;
-    $('post-form').hidden = !member;
-    $('post-join-hint').hidden = member;
-    $('post-join-hint').textContent = c.banned ? 'You cannot post here.' : user ? 'Join the community to post here.'
-      : 'Log in and join the community to post here.';
+    const mayPost = member && (c.postMode !== 'moderators' || role === 'owner' || role === 'moderator');
+    $('post-form').hidden = !mayPost;
+    $('post-join-hint').hidden = mayPost;
+    $('post-join-hint').textContent = c.banned ? 'You cannot post here.'
+      : member ? 'Only the owner and moderators post here: it is for news.'
+        : c.requested ? 'You can post once the owner or a moderator accepts you.'
+          : user ? 'Join the community to post here.' : 'Log in and join the community to post here.';
   }
 
   async function joinCommunity() {
@@ -851,9 +1047,11 @@
       return;
     }
     await act(async () => {
-      ({ community: shownCommunity } = await api('POST', `/api/v1/communities/${shownCommunity.id}/members`));
+      const data = await api('POST', `/api/v1/communities/${shownCommunity.id}/members`);
+      shownCommunity = data.community;
       drawCommunity();
-      notice(`Welcome to ${shownCommunity.name}!`);
+      notice(data.requested ? `You asked to join ${shownCommunity.name}. The owner or a moderator will answer.`
+        : `Welcome to ${shownCommunity.name}!`);
       if (!$('members-panel').hidden) await loadMembers();
     });
   }
@@ -875,14 +1073,34 @@
     $('edit-community-description').value = c.description || '';
     editEmblem = c.emblem;
     emblemPicker($('edit-community-emblems'), editEmblem, (i) => { editEmblem = i; });
+    editBanner = c.banner || 0;
+    drawSwatches($('edit-community-banner'), editBanner, (i) => { editBanner = i; });
+    for (const r of document.querySelectorAll('input[name=join-mode]')) r.checked = r.value === (c.joinMode || 'open');
+    for (const r of document.querySelectorAll('input[name=post-mode]')) r.checked = r.value === (c.postMode || 'members');
+    $('edit-community-rules').value = c.rules || '';
+    const select = $('edit-community-game');
+    select.replaceChildren(el('option', { value: '' }, 'None'));
+    if (c.game) select.append(el('option', { value: String(c.game.id) }, c.game.title));
+    select.value = c.game ? String(c.game.id) : '';
+    api('GET', '/api/v1/games?limit=100').then(({ games }) => {
+      for (const g of games) {
+        if (!c.game || g.id !== c.game.id) select.append(el('option', { value: String(g.id) }, g.title));
+      }
+    }).catch(() => {});
     $('community-edit').hidden = false;
     $('edit-community-name').focus();
   }
+  let editBanner = 0;
 
   async function saveCommunity() {
     await act(async () => {
+      const joinMode = document.querySelector('input[name=join-mode]:checked');
+      const postMode = document.querySelector('input[name=post-mode]:checked');
+      const game = $('edit-community-game').value;
       ({ community: shownCommunity } = await api('PATCH', `/api/v1/communities/${shownCommunity.id}`, {
         name: $('edit-community-name').value.trim(), description: $('edit-community-description').value, emblem: editEmblem,
+        banner: editBanner, joinMode: joinMode ? joinMode.value : 'open', postMode: postMode ? postMode.value : 'members',
+        rules: $('edit-community-rules').value, gameId: game ? Number(game) : null,
       }));
       $('community-edit').hidden = true;
       drawCommunity();
@@ -915,6 +1133,14 @@
         });
       }, 'quiet'));
     }
+    const moderator = c.role === 'owner' || c.role === 'moderator' || isAdmin();
+    if (moderator) {
+      actions.append(button(p.pinned ? 'Unpin' : 'Pin', () => act(async () => {
+        ({ community: shownCommunity } = await api('PUT', `/api/v1/communities/${c.id}/pin`, { post: p.pinned ? null : p.id }));
+        notice(p.pinned ? 'Unpinned.' : 'Pinned: it stays at the top.');
+        await loadPosts(true);
+      }), 'quiet'));
+    }
     if (user && p.author.username !== user.username) {
       actions.append(button('Report…', () => openReport('Report a post', `/api/v1/communities/${c.id}/posts/${p.id}/reports`,
         `What is wrong with ${p.author.username}'s post? A moderator of the website reads every report.`), 'quiet'));
@@ -924,6 +1150,7 @@
     return el('li', { dataset: { post: String(p.id) } }, avatar(p.author.avatar, true),
       el('div', { className: 'grow' },
         el('div', { className: 'post-head' }, personLink(p.author.username), badge,
+          p.pinned ? el('span', { className: 'tag good' }, 'Pinned') : null,
           el('span', { className: 'meta', title: new Date(p.created * 1000).toLocaleString() }, when(p.created))),
         el('p', { className: 'post-body' }, p.body)),
       actions);
@@ -933,14 +1160,20 @@
     const c = shownCommunity;
     const q = new URLSearchParams({ limit: '30' });
     if (!fresh && oldestPost) q.set('before', String(oldestPost));
-    const { posts, more } = await api('GET', `/api/v1/communities/${c.id}/posts?` + q.toString());
+    const { posts, more, pinned } = await api('GET', `/api/v1/communities/${c.id}/posts?` + q.toString());
     const list = $('posts');
-    if (fresh) list.replaceChildren();
-    for (const p of posts) list.append(postItem(p));
+    if (fresh) {
+      list.replaceChildren();
+      $('pinned').replaceChildren(...(pinned ? [postItem(pinned)] : []));
+      $('pinned').hidden = !pinned;
+    }
+    for (const p of posts) {
+      if (!p.pinned) list.append(postItem(p)); // shown at the top already
+    }
     if (posts.length) oldestPost = posts[posts.length - 1].id;
     else if (fresh) oldestPost = 0;
     $('older-posts').hidden = !more;
-    $('no-posts').hidden = list.children.length > 0;
+    $('no-posts').hidden = list.children.length > 0 || !$('pinned').hidden;
   }
 
   async function sendPost() {
@@ -954,12 +1187,29 @@
   }
 
   function showTab(which) {
-    const posts = which === 'posts';
-    $('posts-panel').hidden = !posts;
-    $('members-panel').hidden = posts;
-    $('tab-posts').setAttribute('aria-selected', String(posts));
-    $('tab-members').setAttribute('aria-selected', String(!posts));
-    if (!posts) act(loadMembers);
+    for (const tab of ['posts', 'members', 'requests']) {
+      $(`${tab}-panel`).hidden = tab !== which;
+      $(`tab-${tab}`).setAttribute('aria-selected', String(tab === which));
+    }
+    if (which === 'members') act(loadMembers);
+    if (which === 'requests') act(loadRequests);
+  }
+
+  async function loadRequests() {
+    const c = shownCommunity;
+    const { requests } = await api('GET', `/api/v1/communities/${c.id}/requests`);
+    const answer = (r, accept) => act(async () => {
+      await api(accept ? 'POST' : 'DELETE', `/api/v1/communities/${c.id}/requests/${name(r.username)}`);
+      notice(accept ? `${r.username} is a member now.` : `You declined ${r.username}.`);
+      ({ community: shownCommunity } = await api('GET', `/api/v1/communities/${c.id}`));
+      drawCommunity();
+      await loadRequests();
+    });
+    $('request-list').replaceChildren(...requests.map((r) => el('li', null, avatar(r.avatar),
+      el('span', { className: 'grow stack' }, personLink(r.username), el('span', { className: 'meta' }, `asked ${when(r.created)}`)),
+      button('Accept', () => answer(r, true)),
+      button('Decline', () => answer(r, false), 'secondary'))));
+    $('no-requests').hidden = requests.length > 0;
   }
 
   async function loadMembers() {
@@ -1612,6 +1862,14 @@
       await loadProfile();
       chosenAvatar = profile.avatar;
       $('bio').value = profile.bio || '';
+      $('status').value = profile.status || '';
+      chosenBanner = profile.banner || 0;
+      drawSwatches($('banner-picker'), chosenBanner, (i) => { chosenBanner = i; });
+      favorites = (profile.favorites || []).map((g) => ({ id: g.id, title: g.title }));
+      $('show-likes').checked = profile.showLikes !== false;
+      $('show-friends').checked = profile.showFriends !== false;
+      drawFavorites();
+      loadFavoriteChoices().catch(() => {});
       for (const r of document.querySelectorAll('input[name=join-policy]')) r.checked = r.value === profile.joinPolicy;
       drawProfile();
       const { blocked } = await api('GET', '/api/v1/blocks');
@@ -1627,11 +1885,67 @@
     });
   }
 
+  // Banner colours: 8 swatches (the same on people's and communities' pages).
+  const BANNERS = 8;
+  let chosenBanner = 0;
+  function drawSwatches(box, chosen, onPick) {
+    box.replaceChildren();
+    for (let i = 0; i < BANNERS; ++i) {
+      const b = el('button', { type: 'button', className: `swatch b${i}${i === chosen ? ' chosen' : ''}`, ariaLabel: `Colour ${i + 1}` });
+      b.setAttribute('role', 'radio');
+      b.setAttribute('aria-checked', String(i === chosen));
+      b.addEventListener('click', () => {
+        onPick(i);
+        drawSwatches(box, i, onPick);
+      });
+      box.append(b);
+    }
+  }
+
+  // Favourite games: chosen from your games, games you like and games you played.
+  let favorites = [];
+  function drawFavorites() {
+    $('favorite-list').replaceChildren(...favorites.map((f, i) => el('li', null,
+      el('span', { className: 'grow' }, f.title),
+      i > 0 ? button('\u2191', () => { [favorites[i - 1], favorites[i]] = [favorites[i], favorites[i - 1]]; drawFavorites(); }, 'quiet small') : null,
+      button('Remove', () => { favorites.splice(i, 1); drawFavorites(); }, 'quiet small'))));
+    $('favorite-add').disabled = favorites.length >= 6;
+    for (const o of $('favorite-add').options) o.hidden = !!o.value && favorites.some((f) => String(f.id) === o.value);
+  }
+
+  async function loadFavoriteChoices() {
+    const [{ games: mine }, { games: recent }, page] = await Promise.all([
+      api('GET', '/api/v1/games/mine'), api('GET', '/api/v1/me/recent?limit=30'),
+      api('GET', `/api/v1/users/${name(user.username)}`),
+    ]);
+    const seen = new Set();
+    const options = [el('option', { value: '' }, 'Add a game\u2026')];
+    for (const g of [...mine, ...(page.profile.liked || []), ...recent]) {
+      if (!g.latestVersion || seen.has(g.id)) continue;
+      seen.add(g.id);
+      options.push(el('option', { value: String(g.id) }, g.title));
+    }
+    $('favorite-add').replaceChildren(...options);
+    drawFavorites();
+  }
+
+  function addFavorite() {
+    const select = $('favorite-add');
+    const id = Number(select.value);
+    if (id && favorites.length < 6 && !favorites.some((f) => f.id === id)) {
+      favorites.push({ id, title: select.options[select.selectedIndex].textContent });
+    }
+    select.value = '';
+    drawFavorites();
+  }
+
   async function saveProfile() {
     const policy = document.querySelector('input[name=join-policy]:checked');
     await act(async () => {
       ({ profile } = await api('PATCH', '/api/v1/me', {
         bio: $('bio').value, avatar: chosenAvatar, joinPolicy: policy ? policy.value : 'friends',
+        status: $('status').value.trim(), banner: chosenBanner, favorites: favorites.map((f) => f.id),
+        showLikes: $('show-likes').checked, showFriends: $('show-friends').checked,
       }));
       $('who-avatar').className = `avatar av${profile.avatar}`;
       notice('Saved.');
@@ -2023,6 +2337,16 @@
     $('older-posts').addEventListener('click', () => act(() => loadPosts(false)));
     $('tab-posts').addEventListener('click', () => showTab('posts'));
     $('tab-members').addEventListener('click', () => showTab('members'));
+    $('tab-requests').addEventListener('click', () => showTab('requests'));
+    $('home-daily').addEventListener('click', claimFromHome);
+    $('favorite-add').addEventListener('change', addFavorite);
+    for (const chip of document.querySelectorAll('#chart-types .chip')) {
+      chip.addEventListener('click', () => {
+        chartType = chip.dataset.type;
+        const m = /^#chart=([a-z]+)$/.exec(location.hash);
+        chartsPage(m ? m[1] : '');
+      });
+    }
     $('ban-form').addEventListener('submit', (e) => { e.preventDefault(); setBanned(true); });
     $('grant-form').addEventListener('submit', (e) => { e.preventDefault(); grantPixels(); });
     $('avatar-save').addEventListener('click', saveAvatar);
@@ -2051,7 +2375,7 @@
     $('claim-daily').addEventListener('click', claimDaily);
     $('unban').addEventListener('click', () => setBanned(false));
     $('login-link').addEventListener('click', () => {
-      if (location.hash !== '#login') store.set('px.after', location.hash || '#games');
+      if (location.hash !== '#login') store.set('px.after', location.hash || '#home');
     });
     document.addEventListener('securitypolicyviolation', (e) => {
       console.log('CSP blocked ' + e.blockedURI + ' (' + e.violatedDirective + ')');

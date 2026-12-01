@@ -65,20 +65,23 @@ async function main() {
     if (o.frames) q.set('frames', o.frames);
     if (o.script) q.set('inputScript', o.script);
     await page.goto(o.url.replace(/\/$/, '') + '/play' + (q.toString() ? '?' + q.toString() : '') + '#login');
-    await page.waitForSelector('#login:not([hidden]), #catalog:not([hidden])', { timeout: 20000 });
+    await page.waitForSelector('#login:not([hidden]), #catalog:not([hidden]), #home:not([hidden])', { timeout: 20000 });
     if (await page.isVisible('#login')) {
       await page.fill('#username', o.user);
       await page.fill('#password', o.password);
       await page.click('#register');
-      await page.waitForSelector('#catalog:not([hidden]), #message:not([hidden])', { timeout: 20000 });
+      await page.waitForSelector('#home:not([hidden]), #message:not([hidden])', { timeout: 20000 });
       if (await page.isVisible('#message')) {
         const text = await page.textContent('#message');
         if (!/taken/i.test(text)) throw new Error('could not make the account: ' + text);
         await page.fill('#password', o.password);
         await page.click('#login-form button[type=submit]');
-        await page.waitForSelector('#catalog:not([hidden])', { timeout: 20000 });
+        await page.waitForSelector('#home:not([hidden])', { timeout: 20000 });
       }
     }
+    // Members start on their home page; the games are on the Games page.
+    await page.click('#nav a[data-page=games]');
+    await page.waitForSelector('#catalog:not([hidden])', { timeout: 20000 });
     console.log(`[${elapsed()} s] Logged in as ${o.user}`);
     const button = o.game ? `#games button[data-game="${o.game}"]` : '#games button';
     await page.waitForSelector(button, { timeout: 20000 });
