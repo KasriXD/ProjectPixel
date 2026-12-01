@@ -590,6 +590,12 @@ host on their own PC for testing before the engine work continues
       started from the unzipped download on Windows with a bot playing an
       example through a game server
 
+Verified: on Linux (all tests, also under ASan+UBSan; the website in
+headless Chromium) and in CI run 46709725562 (all 14 jobs, including the
+website in a browser at both sizes and, on Windows, the website started
+from the unzipped download with a bot finishing the platformer on a game
+server); CI then made the release v0.12.0 with its zip by itself.
+
 Not done: chat, replies, notifications, pictures in posts, community
 moderators' own report queue, more than English in the word list; putting
 the website on the internet (Milestone 9's deployment guide still applies).
