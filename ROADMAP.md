@@ -642,7 +642,8 @@ for the launch ([ADR 0038](docs/adr/0038-avatars-and-pixels.md),
       what you own), the renderer; the website in headless Chromium
 
 Verified: on Linux (all tests, also under ASan+UBSan; the website in
-headless Chromium at computer and phone sizes).
+headless Chromium at computer and phone sizes) and in CI run 46742198922
+(all 14 jobs); CI then made the release v0.13.0 with its zip by itself.
 
 Not done: buying Pixels with money, paying creators, paid games and
 in-game purchases, creators' own items, scripts changing avatars, trading.
