@@ -4,6 +4,7 @@
 #include "Accounts.hpp"
 #include "Social.hpp"
 #include "Communities.hpp"
+#include "Discover.hpp"
 #include "Economy.hpp"
 
 #include "Database.hpp"
@@ -140,9 +141,16 @@ struct PlatformService::Impl : PlatformService::Context {
         std::set<std::int64_t> liked;
         {
             std::lock_guard lock(s.m_dbMutex);
-            const char* order = sort == "recent" ? "g.updated DESC"
-                                : sort == "liked" ? "g.likes DESC, g.plays DESC, g.updated DESC"
-                                                  : "g.plays DESC, g.updated DESC";
+            // Trending: plays in the last 7 days (Discover.cpp has the charts).
+            const std::string trending = std::format(
+                "COALESCE((SELECT SUM(d.plays) FROM game_days d WHERE d.game_id = g.id AND d.day >= {}), 0) DESC, "
+                "g.plays DESC",
+                now() / 86400 - 6);
+            const std::string order = sort == "recent"   ? "g.updated DESC"
+                                      : sort == "new"      ? "g.created DESC, g.id DESC"
+                                      : sort == "liked"    ? "g.likes DESC, g.plays DESC, g.updated DESC"
+                                      : sort == "trending" ? trending
+                                                           : "g.plays DESC, g.updated DESC";
             auto st = db().prepare(std::format(
                 "SELECT {} FROM games g JOIN users u ON u.id = g.owner_id WHERE g.visibility = 'public' AND "
                 "g.hidden = 0 AND u.banned = 0 AND g.latest_version > 0 AND (?1 = '' OR g.title LIKE ?2 ESCAPE '\\' "
@@ -930,6 +938,7 @@ void PlatformService::migrate() {
     if (version < 3) migrateTo3();
     if (version < 4) migrateTo4();
     if (version < 5) migrateTo5();
+    if (version < 6) migrateTo6();
 }
 
 void PlatformService::migrateTo1() {
@@ -1191,6 +1200,49 @@ COMMIT;
     }
 }
 
+// Version 6 (0.14.0, Website 2.0): what each person played and when (the
+// home page's Continue row, recommendations), plays per game per day (charts),
+// more of a profile, and community settings with join requests.
+void PlatformService::migrateTo6() {
+    m_db->exec(R"SQL(
+BEGIN;
+CREATE TABLE play_history (
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    game_id INTEGER NOT NULL REFERENCES games(id),
+    first_played INTEGER NOT NULL,
+    last_played INTEGER NOT NULL,
+    times INTEGER NOT NULL DEFAULT 1,
+    PRIMARY KEY (user_id, game_id));
+CREATE INDEX play_history_recent ON play_history(user_id, last_played);
+CREATE INDEX play_history_game ON play_history(game_id);
+CREATE TABLE game_days (
+    game_id INTEGER NOT NULL REFERENCES games(id),
+    day INTEGER NOT NULL,
+    plays INTEGER NOT NULL DEFAULT 0,
+    PRIMARY KEY (game_id, day));
+CREATE INDEX game_days_day ON game_days(day);
+ALTER TABLE users ADD COLUMN status TEXT NOT NULL DEFAULT '';
+ALTER TABLE users ADD COLUMN banner INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN favorites TEXT NOT NULL DEFAULT '';
+ALTER TABLE users ADD COLUMN show_likes INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE users ADD COLUMN show_friends INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE communities ADD COLUMN join_mode TEXT NOT NULL DEFAULT 'open';
+ALTER TABLE communities ADD COLUMN post_mode TEXT NOT NULL DEFAULT 'members';
+ALTER TABLE communities ADD COLUMN rules TEXT NOT NULL DEFAULT '';
+ALTER TABLE communities ADD COLUMN banner INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE communities ADD COLUMN game_id INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE communities ADD COLUMN pinned_post INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE community_requests (
+    community_id INTEGER NOT NULL REFERENCES communities(id),
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    created INTEGER NOT NULL,
+    PRIMARY KEY (community_id, user_id));
+CREATE INDEX community_requests_user ON community_requests(user_id);
+PRAGMA user_version = 6;
+COMMIT;
+)SQL");
+}
+
 void PlatformService::reloadWords(bool force) {
     const auto file = m_config.dataDir / "blocked-words.txt";
     std::error_code ec;
@@ -1344,6 +1396,7 @@ void PlatformService::registerRoutes(httplib::Server& http) {
     registerSocialRoutes(http, i);
     registerCommunityRoutes(http, i);
     registerEconomyRoutes(http, i);
+    registerDiscoverRoutes(http, i);
     registerLeaderboardRoutes(http, i);
     registerAccountRoutes(http, i);
     registerOperationRoutes(http, i);

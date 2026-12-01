@@ -135,6 +135,7 @@ private:
     void migrateTo3();
     void migrateTo4();
     void migrateTo5();
+    void migrateTo6();
     void publishExamples();
 
     struct Impl;

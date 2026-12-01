@@ -563,3 +563,238 @@ TEST_CASE("Pixels: join tickets carry the player's look") {
     CHECK(token->avatar == "s2;hair_long_black");
     CHECK(token->username == "Ada");
 }
+
+namespace {
+void befriend(const Web& web, PlatformClient& a, PlatformClient& b, const std::string& bName) {
+    REQUIRE(web.call("POST", "/friends/requests", a.token(), {{"username", bName}}).ok());
+    const std::string aName = web.call("GET", "/me", a.token()).body["user"]["username"];
+    REQUIRE(web.call("POST", "/friends/requests/" + aName + "/accept", b.token()).ok());
+}
+
+std::vector<std::int64_t> gameIds(const json& list) {
+    std::vector<std::int64_t> out;
+    for (const auto& g : list) out.push_back(g.at("id").get<std::int64_t>());
+    return out;
+}
+} // namespace
+
+TEST_CASE("Home: Continue, recommendations, friends playing first and the daily reward") {
+    TestPlatform p;
+    const Web web{p.service->url()};
+    auto mia = p.account("Mia"); // makes the games
+    auto ada = p.account("Ada");
+    auto bob = p.account("Bob");
+    auto zed = p.account("Zedd");
+    auto al = p.account("Alf");
+    const std::int64_t jumper = publishExample(mia, "Jumper", "platformer");
+    const std::int64_t hopper = publishExample(mia, "Hopper", "platformer");
+    const std::int64_t garden = publishExample(mia, "Garden", "topdown");
+    const std::int64_t maze = publishExample(mia, "Maze", "topdown");
+
+    // Before playing anything: nothing to continue; recommendations are the popular games.
+    auto home = web.call("GET", "/home", ada.token());
+    REQUIRE(home.ok());
+    CHECK(home.body["user"]["username"] == "Ada");
+    CHECK(home.body["user"]["look"] == avatar::Catalog::builtIn().defaultLook());
+    CHECK(home.body["continue"].empty());
+    CHECK(home.body["recommended"].size() == 4);
+    CHECK(home.body["recommended"][0]["reason"] == "Popular here");
+    CHECK(home.body["pixels"]["canClaimDaily"] == true);
+    CHECK(web.call("GET", "/home").status == 401);
+
+    // Ada plays and likes Jumper; Bob likes Jumper and Hopper; Ada's friend Zed likes Garden.
+    auto ticket = ada.join(jumper);
+    REQUIRE_MESSAGE(ticket.ok(), (ticket.ok() ? "" : ticket.error().message));
+    REQUIRE(web.call("PUT", "/games/" + std::to_string(jumper) + "/like", ada.token()).ok());
+    REQUIRE(web.call("PUT", "/games/" + std::to_string(jumper) + "/like", bob.token()).ok());
+    REQUIRE(web.call("PUT", "/games/" + std::to_string(hopper) + "/like", bob.token()).ok());
+    befriend(web, ada, zed, "Zedd");
+    befriend(web, ada, al, "Alf");
+    REQUIRE(web.call("PUT", "/games/" + std::to_string(garden) + "/like", zed.token()).ok());
+
+    home = web.call("GET", "/home", ada.token());
+    REQUIRE(home.ok());
+    REQUIRE(home.body["continue"].size() == 1);
+    CHECK(home.body["continue"][0]["id"] == jumper);
+    CHECK(home.body["continue"][0]["lastPlayed"].get<std::int64_t>() > 0);
+    const auto recommended = gameIds(home.body["recommended"]);
+    REQUIRE(recommended.size() == 3); // not Jumper: played and liked
+    CHECK(recommended[0] == hopper);   // liked by someone who likes what Ada likes
+    CHECK(home.body["recommended"][0]["reason"] == "Liked by people who like what you like");
+    CHECK(recommended[1] == garden);   // a friend likes it
+    CHECK(home.body["recommended"][1]["reason"] == "A friend of yours likes it");
+    CHECK(recommended[2] == maze);
+    CHECK(web.call("GET", "/me/recommended?limit=1", ada.token()).body["games"].size() == 1);
+    CHECK(gameIds(web.call("GET", "/me/recent", ada.token()).body["games"]) == std::vector<std::int64_t>{jumper});
+
+    // Friends: playing first, then online, then the rest (Zedd plays, so Zedd before Alf).
+    auto zedTicket = zed.join(maze);
+    REQUIRE(zedTicket.ok());
+    home = web.call("GET", "/home", ada.token());
+    REQUIRE(home.body["friends"].size() == 2);
+    CHECK(home.body["friends"][0]["username"] == "Zedd");
+    CHECK(home.body["friends"][0]["presence"]["state"] == "playing");
+    CHECK(home.body["friends"][0]["presence"]["gameTitle"] == "Maze");
+    CHECK(home.body["friends"][1]["username"] == "Alf");
+    CHECK(home.body["friends"][0].contains("look"));
+
+    // Played games are recorded per day: Maze and Jumper trend, the others do not.
+    auto charts = web.call("GET", "/charts");
+    REQUIRE(charts.ok());
+    REQUIRE(charts.body["charts"].size() == 5);
+    const auto chartOf = [&](const std::string& id) {
+        for (const auto& ch : charts.body["charts"]) {
+            if (ch["id"] == id) return ch;
+        }
+        FAIL("no chart " << id);
+        return json();
+    };
+    const json trending = chartOf("trending");
+    CHECK(trending["title"] == "Trending");
+    CHECK(trending["games"].size() == 2);
+    CHECK(trending["games"][0]["rank"] == 1);
+    CHECK(trending["games"][0]["value"] == 1);
+    CHECK(gameIds(chartOf("liked")["games"])[0] == jumper); // two hearts
+    CHECK(chartOf("liked")["games"].size() == 3);
+    CHECK(chartOf("new")["games"].size() == 4);
+    CHECK(chartOf("played")["games"].size() == 4);
+    // Playing now counts players in game servers; these tickets were never used.
+    CHECK(chartOf("playing")["title"] == "Playing now");
+    CHECK(chartOf("playing")["games"].empty());
+    // One chart, of one kind.
+    auto topdown = web.call("GET", "/charts?chart=played&type=topdown");
+    REQUIRE(topdown.body["charts"].size() == 1);
+    for (const auto& g : topdown.body["charts"][0]["games"]) CHECK(g["gameType"] == "topdown");
+    CHECK(web.call("GET", "/charts?chart=nonsense").status == 404);
+    // Trending as an order for the games list.
+    auto list = web.call("GET", "/games?sort=trending");
+    REQUIRE(list.ok());
+    const auto order = gameIds(list.body["games"]);
+    REQUIRE(order.size() == 4);
+    CHECK(((order[0] == maze && order[1] == jumper) || (order[0] == jumper && order[1] == maze)));
+    (void)ticket;
+    (void)zedTicket;
+}
+
+TEST_CASE("Profiles: a status, a banner, favourite games, liked games and friends") {
+    TestPlatform p;
+    const Web web{p.service->url()};
+    auto ada = p.account("Ada");
+    auto bob = p.account("Bob");
+    const std::int64_t jumper = publishExample(ada, "Jumper", "platformer");
+    const std::int64_t garden = publishExample(bob, "Garden", "topdown");
+    befriend(web, ada, bob, "Bob");
+    REQUIRE(web.call("PUT", "/games/" + std::to_string(garden) + "/like", ada.token()).ok());
+
+    auto saved = web.call("PATCH", "/me", ada.token(),
+                          {{"status", "Making a speedrun game"}, {"banner", 3}, {"favorites", {garden, jumper, garden}}});
+    REQUIRE_MESSAGE(saved.ok(), saved.message());
+    CHECK(saved.body["profile"]["status"] == "Making a speedrun game");
+    CHECK(saved.body["profile"]["banner"] == 3);
+    CHECK(gameIds(saved.body["profile"]["favorites"]) == std::vector<std::int64_t>{garden, jumper}); // once each
+    CHECK(saved.body["profile"]["showLikes"] == true);
+    CHECK(web.call("PATCH", "/me", ada.token(), {{"banner", 8}}).status == 400);
+    CHECK(web.call("PATCH", "/me", ada.token(), {{"status", std::string(61, 'a')}}).status == 400);
+    CHECK(web.call("PATCH", "/me", ada.token(), {{"favorites", {999}}}).status == 400);
+    CHECK(web.call("PATCH", "/me", ada.token(), {{"favorites", {1, 2, 3, 4, 5, 6, 7}}}).status == 400);
+    CHECK(web.call("PATCH", "/me", ada.token(), {{"showLikes", "no"}}).status == 400);
+
+    // What others see.
+    auto page = web.call("GET", "/users/Ada", bob.token());
+    REQUIRE(page.ok());
+    const json& prof = page.body["profile"];
+    CHECK(prof["status"] == "Making a speedrun game");
+    CHECK(prof["banner"] == 3);
+    CHECK(prof["look"] == avatar::Catalog::builtIn().defaultLook());
+    CHECK(prof["stats"]["friends"] == 1);
+    CHECK(prof["stats"]["games"] == 1);
+    CHECK(gameIds(prof["favorites"]).size() == 2);
+    CHECK(gameIds(prof["liked"]) == std::vector<std::int64_t>{garden});
+    REQUIRE(prof["friendList"].size() == 1);
+    CHECK(prof["friendList"][0]["username"] == "Bob");
+    CHECK_FALSE(prof.contains("showLikes")); // settings only for yourself
+
+    // Hiding likes and friends.
+    REQUIRE(web.call("PATCH", "/me", ada.token(), {{"showLikes", false}, {"showFriends", false}}).ok());
+    page = web.call("GET", "/users/Ada", bob.token());
+    CHECK_FALSE(page.body["profile"].contains("liked"));
+    CHECK_FALSE(page.body["profile"].contains("friendList"));
+    CHECK(web.call("GET", "/users/Ada", ada.token()).body["profile"].contains("liked")); // you still see your own
+    // Words from the word list are refused in a status too.
+    CHECK(web.call("PATCH", "/me", ada.token(), {{"status", "fuck this"}}).status == 400);
+
+    // The export has the profile and what was played; deleting forgets it.
+    const json data = json::parse(ada.exportData().value());
+    CHECK(data["profile"][0]["banner"] == 3);
+    CHECK(data.contains("played"));
+}
+
+TEST_CASE("Community settings: join requests, closed doors, announcements, rules, a pinned post and a game") {
+    TestPlatform p;
+    const Web web{p.service->url()};
+    auto ada = p.account("Ada");
+    auto bob = p.account("Bob");
+    auto cy = p.account("Cyd");
+    const std::int64_t jumper = publishExample(ada, "Jumper", "platformer");
+    auto made = web.call("POST", "/communities", ada.token(),
+                         {{"name", "Jumper Fans"}, {"description", "All about Jumper"}, {"joinMode", "approval"},
+                          {"rules", "Be kind.\nNo spoilers."}, {"banner", 2}, {"gameId", jumper}});
+    REQUIRE_MESSAGE(made.ok(), made.message());
+    const std::string id = std::to_string(made.body["community"]["id"].get<std::int64_t>());
+    CHECK(made.body["community"]["joinMode"] == "approval");
+    CHECK(made.body["community"]["rules"] == "Be kind.\nNo spoilers.");
+    CHECK(made.body["community"]["banner"] == 2);
+    CHECK(made.body["community"]["game"]["id"] == jumper);
+    CHECK(web.call("GET", "/games/" + std::to_string(jumper) + "/communities").body["communities"].size() == 1);
+
+    // Asking to join; the owner accepts one and declines the other.
+    auto asked = web.call("POST", "/communities/" + id + "/members", bob.token());
+    CHECK(asked.status == 202);
+    CHECK(asked.body["requested"] == true);
+    CHECK(web.call("GET", "/communities/" + id, bob.token()).body["community"]["requested"] == true);
+    CHECK(web.call("GET", "/communities/" + id, bob.token()).body["community"]["role"] == "");
+    REQUIRE(web.call("POST", "/communities/" + id + "/members", cy.token()).status == 202);
+    CHECK(web.call("GET", "/communities/" + id + "/requests", bob.token()).status == 403);
+    auto waiting = web.call("GET", "/communities/" + id + "/requests", ada.token());
+    REQUIRE(waiting.ok());
+    CHECK(names(waiting.body["requests"], "username") == std::vector<std::string>{"Bob", "Cyd"});
+    CHECK(web.call("GET", "/communities/" + id, ada.token()).body["community"]["requests"] == 2);
+    CHECK(web.call("POST", "/communities/" + id + "/requests/Bob", cy.token()).status == 403);
+    REQUIRE(web.call("POST", "/communities/" + id + "/requests/Bob", ada.token()).ok());
+    REQUIRE(web.call("DELETE", "/communities/" + id + "/requests/Cyd", ada.token()).ok());
+    CHECK(web.call("GET", "/communities/" + id, bob.token()).body["community"]["role"] == "member");
+    CHECK(web.call("GET", "/communities/" + id, cy.token()).body["community"]["role"] == "");
+    CHECK(web.call("GET", "/communities/" + id, ada.token()).body["community"]["members"] == 2);
+    // Taking back your own request.
+    REQUIRE(web.call("POST", "/communities/" + id + "/members", cy.token()).status == 202);
+    REQUIRE(web.call("DELETE", "/communities/" + id + "/requests/Cyd", cy.token()).ok());
+    CHECK(web.call("GET", "/communities/" + id + "/requests", ada.token()).body["requests"].empty());
+
+    // Closed: nobody new; announcements: only the owner and moderators post.
+    REQUIRE(web.call("PATCH", "/communities/" + id, ada.token(), {{"joinMode", "closed"}, {"postMode", "moderators"}}).ok());
+    CHECK(web.call("POST", "/communities/" + id + "/members", cy.token()).status == 403);
+    CHECK(web.call("POST", "/communities/" + id + "/posts", bob.token(), {{"body", "hello"}}).status == 403);
+    auto news = web.call("POST", "/communities/" + id + "/posts", ada.token(), {{"body", "Version 2 is out!"}});
+    REQUIRE(news.ok());
+    CHECK(web.call("PATCH", "/communities/" + id, ada.token(), {{"joinMode", "sometimes"}}).status == 400);
+    CHECK(web.call("PATCH", "/communities/" + id, bob.token(), {{"postMode", "members"}}).status == 403);
+    CHECK(web.call("PATCH", "/communities/" + id, ada.token(), {{"gameId", 999}}).status == 400);
+    CHECK(web.call("PATCH", "/communities/" + id, ada.token(), {{"rules", "fuck this"}}).status == 400);
+
+    // Pinning: the pinned post comes first on the first page.
+    REQUIRE(web.call("PATCH", "/communities/" + id, ada.token(), {{"postMode", "members"}}).ok());
+    REQUIRE(web.call("POST", "/communities/" + id + "/posts", bob.token(), {{"body", "Great news"}}).ok());
+    const std::string newsId = std::to_string(news.body["post"]["id"].get<std::int64_t>());
+    CHECK(web.call("PUT", "/communities/" + id + "/pin", bob.token(), {{"post", news.body["post"]["id"]}}).status == 403);
+    REQUIRE(web.call("PUT", "/communities/" + id + "/pin", ada.token(), {{"post", news.body["post"]["id"]}}).ok());
+    auto posts = web.call("GET", "/communities/" + id + "/posts", cy.token());
+    REQUIRE(posts.ok());
+    CHECK(posts.body["pinned"]["body"] == "Version 2 is out!");
+    CHECK(posts.body["posts"][1]["pinned"] == true);
+    CHECK(web.call("PUT", "/communities/" + id + "/pin", ada.token(), {{"post", 999}}).status == 404);
+    // Removing the pinned post unpins it; unlinking the game.
+    REQUIRE(web.call("DELETE", "/communities/" + id + "/posts/" + newsId, ada.token()).ok());
+    CHECK_FALSE(web.call("GET", "/communities/" + id + "/posts").body.contains("pinned"));
+    REQUIRE(web.call("PATCH", "/communities/" + id, ada.token(), {{"gameId", nullptr}}).ok());
+    CHECK_FALSE(web.call("GET", "/communities/" + id).body["community"].contains("game"));
+}

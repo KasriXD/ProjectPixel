@@ -327,6 +327,9 @@ struct Accounts {
                 while (hashes.step()) packages.push_back(hashes.text(0));
                 for (const char* sql : {"DELETE FROM player_data WHERE game_id = ?1",
                                         "DELETE FROM leaderboard_scores WHERE game_id = ?1",
+                                        "DELETE FROM play_history WHERE game_id = ?1",
+                                        "DELETE FROM game_days WHERE game_id = ?1",
+                                        "UPDATE communities SET game_id = 0 WHERE game_id = ?1",
                                         "DELETE FROM game_likes WHERE game_id = ?1",
                                         "DELETE FROM invitations WHERE game_id = ?1", "DELETE FROM reports WHERE game_id = ?1",
                                         "DELETE FROM versions WHERE game_id = ?1", "DELETE FROM games WHERE id = ?1"}) {
@@ -346,6 +349,7 @@ struct Accounts {
             }
             leaveAllCommunities(c, user.id);
             run("DELETE FROM owned_items WHERE user_id = ?1", user.id);
+            run("DELETE FROM play_history WHERE user_id = ?1", user.id);
             run("DELETE FROM pixel_transactions WHERE user_id = ?1", user.id);
             run("UPDATE pixel_transactions SET by_id = NULL WHERE by_id = ?1", user.id);
             for (const char* sql : {"DELETE FROM sessions WHERE user_id = ?1",
@@ -358,7 +362,7 @@ struct Accounts {
                                     "DELETE FROM leaderboard_scores WHERE user_id = ?1",
                                     "UPDATE users SET username = 'deleted-' || id, password_hash = '', email = '', "
                                     "email_verified = 0, bio = '', avatar = 0, join_policy = 'friends', deleted = 1, "
-                                    "pixels = 0, avatar_look = '' WHERE id = ?1"}) {
+                                    "pixels = 0, avatar_look = '', status = '', banner = 0, favorites = '' WHERE id = ?1"}) {
                 run(sql, user.id);
             }
             c.audit(user, "delete_account", "user " + std::to_string(user.id), std::format("{} games", games.size()));
@@ -457,6 +461,17 @@ struct Accounts {
                                return json{{"item", s.text(0)}, {"price", s.integer(1)}, {"acquired", s.integer(2)}};
                            })},
             {"avatar", rows("SELECT avatar_look FROM users WHERE id = ?1", [](const Statement& s) { return s.text(0); })},
+            {"profile", rows("SELECT status, banner, favorites, show_likes, show_friends FROM users WHERE id = ?1",
+                             [](const Statement& s) {
+                                 return json{{"status", s.text(0)}, {"banner", s.integer(1)}, {"favorites", s.text(2)},
+                                             {"showLikes", s.integer(3) != 0}, {"showFriends", s.integer(4) != 0}};
+                             })},
+            {"played", rows("SELECT h.game_id, g.title, h.first_played, h.last_played, h.times FROM play_history h JOIN "
+                            "games g ON g.id = h.game_id WHERE h.user_id = ?1 ORDER BY h.last_played DESC",
+                            [](const Statement& s) {
+                                return json{{"gameId", s.integer(0)}, {"game", s.text(1)}, {"first", s.integer(2)},
+                                            {"last", s.integer(3)}, {"times", s.integer(4)}};
+                            })},
             {"likes", rows("SELECT l.game_id, g.title, l.created FROM game_likes l JOIN games g ON g.id = l.game_id "
                            "WHERE l.user_id = ?1",
                            [](const Statement& s) {

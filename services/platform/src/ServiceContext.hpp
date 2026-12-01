@@ -409,9 +409,22 @@ struct PlatformService::Context {
         ticket.webSocket = seat.webSocket;
         ticket.serverKey = seat.serverKey;
         std::lock_guard lock(s.m_dbMutex);
+        Database::Transaction tx(db());
         auto st = db().prepare("UPDATE games SET plays = plays + 1 WHERE id = ?1");
         st.bind(1, gameId);
         st.run();
+        // What this person played (Continue, recommendations) and plays per day (charts).
+        const std::int64_t at = now();
+        auto history = db().prepare(
+            "INSERT INTO play_history (user_id, game_id, first_played, last_played) VALUES (?1, ?2, ?3, ?3) "
+            "ON CONFLICT (user_id, game_id) DO UPDATE SET last_played = ?3, times = times + 1");
+        history.bind(1, user.id).bind(2, gameId).bind(3, at);
+        history.run();
+        auto day = db().prepare("INSERT INTO game_days (game_id, day, plays) VALUES (?1, ?2, 1) "
+                                "ON CONFLICT (game_id, day) DO UPDATE SET plays = plays + 1");
+        day.bind(1, gameId).bind(2, at / 86400);
+        day.run();
+        tx.commit();
         return ticket;
     }
 

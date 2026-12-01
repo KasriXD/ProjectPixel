@@ -23,6 +23,7 @@ add_library(px_platform_service STATIC
     src/Process.cpp
     src/Social.cpp
     src/Communities.cpp
+    src/Discover.cpp
     src/Economy.cpp
     src/TextFilter.cpp
     "${CMAKE_CURRENT_BINARY_DIR}/WebFiles.generated.cpp")

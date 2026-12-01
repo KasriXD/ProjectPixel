@@ -81,7 +81,7 @@ struct GameInfo {
 
 struct GameQuery {
     std::string search;          // words in the title or description
-    std::string sort = "popular"; // "popular" (plays), "recent" (updated), "liked" (likes), "playing"
+    std::string sort = "popular"; // "popular" (plays), "recent" (updated), "liked" (likes), "playing", "trending" (7 days), "new"
     std::string type{};          // only games of this type ("platformer", "topdown"); empty: all
     int limit = 50;
     int offset = 0;

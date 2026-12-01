@@ -4,8 +4,13 @@
 #include "Social.hpp"
 
 #include "ServiceContext.hpp"
+#include "Discover.hpp"
+#include "Economy.hpp"
 
 #include <algorithm>
+#include <cctype>
+#include <set>
+#include <tuple>
 #include <memory>
 
 namespace px::platform {
@@ -25,6 +30,10 @@ constexpr std::int64_t kOnlineSeconds = 120;       // "online": seen this recent
 constexpr std::int64_t kInvitationSeconds = 600;   // invitations last ten minutes
 constexpr std::size_t kMaxOutgoingRequests = 100;
 constexpr std::size_t kMaxBlocks = 1000;
+constexpr std::size_t kMaxStatusLength = 60;       // characters
+constexpr int kBannerCount = 8;                    // banner colours
+constexpr std::size_t kMaxFavorites = 6;           // games on a profile
+constexpr int kProfileRow = 12;                    // liked games and friends shown on a profile
 
 // An account as other people see it.
 struct Person {
@@ -37,6 +46,11 @@ struct Person {
     std::int64_t created = 0;
     Role role = Role::User;
     bool banned = false;
+    std::string status;            // a short line under the name
+    int banner = 0;                // the colour behind the top of their page
+    std::string favorites;         // game ids, comma-separated, in order
+    bool showLikes = true;         // others see the games they like
+    bool showFriends = true;       // others see their friends
 
     [[nodiscard]] PersonInfo info() const { return PersonInfo{username, avatar}; }
     [[nodiscard]] UserInfo user() const { return UserInfo{id, username, role, created, false}; }
@@ -44,7 +58,9 @@ struct Person {
 
 // The columns readPerson() reads, from the users table under the alias u.
 constexpr const char* kPersonColumns =
-    "u.id, u.username, u.avatar, u.bio, u.join_policy, u.last_seen, u.created, u.role, u.banned";
+    "u.id, u.username, u.avatar, u.bio, u.join_policy, u.last_seen, u.created, u.role, u.banned, u.status, u.banner, "
+    "u.favorites, u.show_likes, u.show_friends";
+constexpr int kPersonColumnCount = 14;
 
 Person readPerson(const Statement& st) {
     Person p;
@@ -57,6 +73,11 @@ Person readPerson(const Statement& st) {
     p.created = st.integer(6);
     p.role = st.text(7) == "admin" ? Role::Admin : Role::User;
     p.banned = st.integer(8) != 0;
+    p.status = st.text(9);
+    p.banner = static_cast<int>(st.integer(10));
+    p.favorites = st.text(11);
+    p.showLikes = st.integer(12) != 0;
+    p.showFriends = st.integer(13) != 0;
     return p;
 }
 
@@ -207,7 +228,87 @@ struct Social {
         std::vector<GameRow> rows;
         while (st.step()) rows.push_back(readGame(st));
         for (auto& row : rows) out.games.push_back(c.gameJson(row, viewer).get<GameInfo>());
-        sendJson(res, 200, {{"profile", out}});
+        json j = out;
+        addProfileExtras(j, *p, viewer);
+        sendJson(res, 200, {{"profile", j}});
+    }
+
+    // What profiles have beyond the apps' Profile type (docs/website.md#your-page): the
+    // look, a status, a banner colour, favourite games, numbers, liked games and friends
+    // (unless hidden), and for yourself the settings.
+    void addProfileExtras(json& j, const Person& p, const std::optional<User>& viewer) {
+        const bool self = viewer && viewer->id == p.id;
+        const bool admin = viewer && viewer->admin();
+        j["look"] = accountLook(c, p.id);
+        j["status"] = p.status;
+        j["banner"] = p.banner;
+        j["stats"] = {
+            {"friends", count("SELECT COUNT(*) FROM friends WHERE user_id = ?1", p.id)},
+            {"games", count("SELECT COUNT(*) FROM games WHERE owner_id = ?1 AND visibility = 'public' AND hidden = 0 AND "
+                            "latest_version > 0", p.id)},
+            {"plays", count("SELECT COALESCE(SUM(plays), 0) FROM games WHERE owner_id = ?1 AND visibility = 'public' AND "
+                            "hidden = 0", p.id)},
+            {"likes", count("SELECT COALESCE(SUM(likes), 0) FROM games WHERE owner_id = ?1 AND visibility = 'public' AND "
+                            "hidden = 0", p.id)},
+            {"communities", count("SELECT COUNT(*) FROM community_members m JOIN communities c ON c.id = m.community_id "
+                                  "WHERE m.user_id = ?1 AND c.hidden = 0", p.id)},
+        };
+        // Favourite games, in their order (games nobody may see any more are skipped).
+        json favorites = json::array();
+        for (const std::int64_t id : favoriteIds(p.favorites)) {
+            auto row = c.gameById(id);
+            if (!row || !PlatformService::Context::mayView(viewer, *row) || row->info.latestVersion == 0) continue;
+            if (row->info.visibility != online::Visibility::Public && !self) continue;
+            favorites.push_back(c.gameJson(*row, viewer, false));
+        }
+        j["favorites"] = favorites;
+        if (p.showLikes || self || admin) {
+            auto st = c.db().prepare(std::format(
+                "SELECT {} FROM game_likes l JOIN games g ON g.id = l.game_id JOIN users u ON u.id = g.owner_id WHERE "
+                "l.user_id = ?1 AND g.visibility = 'public' AND g.hidden = 0 AND u.banned = 0 AND g.latest_version > 0 "
+                "ORDER BY l.created DESC LIMIT ?2",
+                kGameColumns));
+            st.bind(1, p.id).bind(2, kProfileRow);
+            std::vector<GameRow> rows;
+            while (st.step()) rows.push_back(readGame(st));
+            const std::set<std::int64_t> mine = c.likedGames(viewer, rows);
+            json liked = json::array();
+            for (auto& row : rows) liked.push_back(c.gameJson(row, viewer, mine.contains(row.info.id)));
+            j["liked"] = liked;
+        }
+        if (p.showFriends || self || admin) {
+            auto st = c.db().prepare(
+                "SELECT u.id, u.username, u.avatar FROM friends f JOIN users u ON u.id = f.friend_id WHERE f.user_id = ?1 "
+                "AND u.banned = 0 ORDER BY f.created DESC LIMIT ?2");
+            st.bind(1, p.id).bind(2, kProfileRow);
+            std::vector<std::tuple<std::int64_t, std::string, std::int64_t>> people;
+            while (st.step()) people.emplace_back(st.integer(0), st.text(1), st.integer(2));
+            json friends = json::array();
+            for (const auto& [id, name, avatar] : people) {
+                friends.push_back({{"username", name}, {"avatar", avatar}, {"look", accountLook(c, id)}});
+            }
+            j["friendList"] = friends;
+        }
+        if (self) {
+            j["showLikes"] = p.showLikes;
+            j["showFriends"] = p.showFriends;
+        }
+    }
+
+    static std::vector<std::int64_t> favoriteIds(const std::string& text) {
+        std::vector<std::int64_t> out;
+        std::size_t at = 0;
+        while (at < text.size() && out.size() < kMaxFavorites) {
+            const std::size_t comma = text.find(',', at);
+            const std::string part = text.substr(at, comma == std::string::npos ? std::string::npos : comma - at);
+            try {
+                if (!part.empty()) out.push_back(std::stoll(part));
+            } catch (const std::exception&) {
+            }
+            if (comma == std::string::npos) break;
+            at = comma + 1;
+        }
+        return out;
     }
 
     void updateProfile(const httplib::Request& req, httplib::Response& res) {
@@ -235,6 +336,42 @@ struct Social {
                 fail(400, "bad_request", std::format("avatar must be 0 to {}", online::kAvatarCount - 1));
             }
         }
+        std::optional<std::string> status;
+        if (body.contains("status")) {
+            status = cleanLine(stringField(body, "status", kMaxStatusLength * 4, false, "The status"), "The status");
+            const auto characters = std::count_if(status->begin(), status->end(),
+                                                  [](char ch) { return (static_cast<unsigned char>(ch) & 0xC0) != 0x80; });
+            if (characters > static_cast<std::ptrdiff_t>(kMaxStatusLength)) {
+                fail(400, "bad_request", std::format("The status is longer than {} characters", kMaxStatusLength));
+            }
+            c.checkWords(*status, "Your status");
+        }
+        std::optional<int> banner;
+        if (body.contains("banner")) {
+            if (!body["banner"].is_number_integer()) fail(400, "bad_request", "banner must be a number");
+            banner = body["banner"].get<int>();
+            if (*banner < 0 || *banner >= kBannerCount) fail(400, "bad_request", std::format("banner must be 0 to {}", kBannerCount - 1));
+        }
+        std::optional<std::vector<std::int64_t>> favorites;
+        if (body.contains("favorites")) {
+            if (!body["favorites"].is_array() || body["favorites"].size() > kMaxFavorites) {
+                fail(400, "bad_request", std::format("favorites is a list of at most {} game ids", kMaxFavorites));
+            }
+            favorites.emplace();
+            for (const auto& id : body["favorites"]) {
+                if (!id.is_number_integer()) fail(400, "bad_request", "favorites is a list of game ids");
+                if (std::find(favorites->begin(), favorites->end(), id.get<std::int64_t>()) == favorites->end()) {
+                    favorites->push_back(id.get<std::int64_t>());
+                }
+            }
+        }
+        const auto flag = [&](const char* field) -> std::optional<bool> {
+            if (!body.contains(field)) return std::nullopt;
+            if (!body[field].is_boolean()) fail(400, "bad_request", std::format("{} must be true or false", field));
+            return body[field].get<bool>();
+        };
+        const auto showLikes = flag("showLikes");
+        const auto showFriends = flag("showFriends");
         std::optional<JoinPolicy> policy;
         if (body.contains("joinPolicy")) {
             policy = online::parseJoinPolicy(stringField(body, "joinPolicy", 20, false, "joinPolicy"));
@@ -257,6 +394,37 @@ struct Social {
                 st.bind(1, online::joinPolicyName(*policy)).bind(2, me.id);
                 st.run();
             }
+            if (status) {
+                auto st = c.db().prepare("UPDATE users SET status = ?1 WHERE id = ?2");
+                st.bind(1, *status).bind(2, me.id);
+                st.run();
+            }
+            if (banner) {
+                auto st = c.db().prepare("UPDATE users SET banner = ?1 WHERE id = ?2");
+                st.bind(1, *banner).bind(2, me.id);
+                st.run();
+            }
+            if (favorites) {
+                // Only games that exist and you may see; private ones only if they are yours.
+                std::string text;
+                for (const std::int64_t id : *favorites) {
+                    auto row = c.gameById(id);
+                    if (!row || !PlatformService::Context::mayView(me, *row) || row->info.latestVersion == 0) {
+                        fail(400, "bad_request", std::format("There is no game {} to show", id));
+                    }
+                    if (!text.empty()) text += ',';
+                    text += std::to_string(id);
+                }
+                auto st = c.db().prepare("UPDATE users SET favorites = ?1 WHERE id = ?2");
+                st.bind(1, text).bind(2, me.id);
+                st.run();
+            }
+            for (const auto& [value, column] : {std::pair{showLikes, "show_likes"}, std::pair{showFriends, "show_friends"}}) {
+                if (!value) continue;
+                auto st = c.db().prepare(std::format("UPDATE users SET {} = ?1 WHERE id = ?2", column));
+                st.bind(1, *value ? 1 : 0).bind(2, me.id);
+                st.run();
+            }
         }
         profileOf(me, res);
     }
@@ -272,7 +440,62 @@ struct Social {
         out.relation = "self";
         out.presence = presenceOf(me, *p);
         out.friends = static_cast<int>(count("SELECT COUNT(*) FROM friends WHERE user_id = ?1", me.id));
-        sendJson(res, 200, {{"profile", out}});
+        json j = out;
+        addProfileExtras(j, *p, me);
+        sendJson(res, 200, {{"profile", j}});
+    }
+
+    // --- the home page -------------------------------------------------------------------------
+    // GET /home: what the website's home page shows (docs/website.md#home-and-charts).
+    void home(const httplib::Request& req, httplib::Response& res) {
+        const User me = c.requireUser(req);
+        std::lock_guard lock(c.dbMutex());
+        const auto self = personById(me.id);
+        json out;
+        out["user"] = {{"username", me.username}, {"avatar", self->avatar}, {"look", accountLook(c, me.id)},
+                       {"status", self->status}};
+        {
+            auto st = c.db().prepare("SELECT pixels, daily_claimed FROM users WHERE id = ?1");
+            st.bind(1, me.id);
+            (void)st.step();
+            const std::int64_t daily = c.config().dailyPixels;
+            out["pixels"] = {{"balance", st.integer(0)}, {"daily", daily},
+                             {"canClaimDaily", daily > 0 && st.integer(1) < now() / 86400}};
+        }
+        // Friends: playing first, then online, then the rest; by name within each.
+        std::vector<std::pair<Person, Presence>> friends;
+        {
+            auto st = c.db().prepare(std::format("SELECT {} FROM friends f JOIN users u ON u.id = f.friend_id WHERE "
+                                                 "f.user_id = ?1 AND u.banned = 0",
+                                                 kPersonColumns));
+            st.bind(1, me.id);
+            std::vector<Person> people;
+            while (st.step()) people.push_back(readPerson(st));
+            for (auto& p : people) {
+                Presence presence = presenceOf(me, p);
+                friends.emplace_back(std::move(p), std::move(presence));
+            }
+        }
+        const auto rank = [](const Presence& pr) { return pr.state == "playing" ? 0 : pr.state == "online" ? 1 : 2; };
+        std::sort(friends.begin(), friends.end(), [&](const auto& a, const auto& b) {
+            if (rank(a.second) != rank(b.second)) return rank(a.second) < rank(b.second);
+            const auto lower = [](std::string text) {
+                for (char& ch : text) ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
+                return text;
+            };
+            return lower(a.first.username) < lower(b.first.username);
+        });
+        json friendRow = json::array();
+        for (const auto& [p, presence] : friends) {
+            friendRow.push_back({{"username", p.username}, {"avatar", p.avatar}, {"look", accountLook(c, p.id)},
+                                 {"status", p.status}, {"presence", presence}});
+        }
+        out["friends"] = friendRow;
+        out["friendRequests"] = count("SELECT COUNT(*) FROM friend_requests r JOIN users u ON u.id = r.from_id WHERE "
+                                      "r.to_id = ?1 AND u.banned = 0", me.id);
+        out["continue"] = recentGames(c, me, 12);
+        out["recommended"] = recommendedGames(c, me, 12);
+        sendJson(res, 200, out);
     }
 
     void searchUsers(const httplib::Request& req, httplib::Response& res) {
@@ -309,7 +532,7 @@ struct Social {
             st.bind(1, me.id);
             while (st.step()) {
                 const Person p = readPerson(st);
-                FriendInfo f{p.username, p.avatar, presenceOf(me, p), st.integer(9)};
+                FriendInfo f{p.username, p.avatar, presenceOf(me, p), st.integer(kPersonColumnCount)};
                 out.friends.push_back(std::move(f));
             }
         }
@@ -600,6 +823,7 @@ void registerSocialRoutes(httplib::Server& http, PlatformService::Context& conte
     http.Post(std::format("/api/v1/users/{}/reports", kName), bind(&Social::reportUser));
     http.Patch("/api/v1/me", bind(&Social::updateProfile));
     http.Get("/api/v1/me/social", bind(&Social::summary));
+    http.Get("/api/v1/home", bind(&Social::home));
     http.Post("/api/v1/friends/requests", bind(&Social::requestFriend));
     http.Post(std::format("/api/v1/friends/requests/{}/accept", kName), bind(&Social::acceptFriend));
     http.Delete(std::format("/api/v1/friends/requests/{}", kName), bind(&Social::removeRequest));

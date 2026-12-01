@@ -27,6 +27,10 @@ constexpr std::size_t kMaxPostLines = 20;
 constexpr std::int64_t kMaxOwned = 5;          // communities one account can own
 constexpr std::int64_t kMaxJoined = 100;       // communities one account can be in
 constexpr int kMaxPostsPerPage = 50;
+constexpr std::size_t kMaxRulesLength = 1000;
+constexpr std::size_t kMaxRulesLines = 20;
+constexpr int kBannerCount = 8;                // banner colours
+constexpr std::int64_t kMaxRequests = 500;     // join requests waiting in one community
 
 // Characters, not bytes (UTF-8 continuation bytes are 10xxxxxx).
 std::size_t characters(std::string_view text) {
@@ -81,11 +85,18 @@ struct Community {
     std::string hiddenNote;
     std::int64_t created = 0;
     std::int64_t lastPost = 0;
+    std::string joinMode = "open";     // "open", "approval" (requests), "closed"
+    std::string postMode = "members";  // "members", "moderators" (announcements)
+    std::string rules;
+    int banner = 0;
+    std::int64_t gameId = 0;           // the game it is about (0: none)
+    std::int64_t pinnedPost = 0;
 };
 
 constexpr const char* kCommunityColumns =
     "c.id, c.name, c.description, c.emblem, c.owner_id, u.username, u.avatar, c.members, c.hidden, c.hidden_note, "
-    "c.created, c.last_post";
+    "c.created, c.last_post, c.join_mode, c.post_mode, c.rules, c.banner, c.game_id, c.pinned_post";
+constexpr int kCommunityColumnCount = 18;
 
 Community readCommunity(const Statement& st) {
     Community c;
@@ -101,6 +112,12 @@ Community readCommunity(const Statement& st) {
     c.hiddenNote = st.text(9);
     c.created = st.integer(10);
     c.lastPost = st.integer(11);
+    c.joinMode = st.text(12);
+    c.postMode = st.text(13);
+    c.rules = st.text(14);
+    c.banner = static_cast<int>(st.integer(15));
+    c.gameId = st.integer(16);
+    c.pinnedPost = st.integer(17);
     return c;
 }
 
@@ -133,6 +150,12 @@ struct Communities {
         return st.step() ? parseRole(st.text(0)) : Rank::None;
     }
 
+    bool hasRequested(std::int64_t community, std::int64_t user) {
+        auto st = c.db().prepare("SELECT 1 FROM community_requests WHERE community_id = ?1 AND user_id = ?2");
+        st.bind(1, community).bind(2, user);
+        return st.step();
+    }
+
     bool bannedFrom(std::int64_t community, std::int64_t user) {
         auto st = c.db().prepare("SELECT 1 FROM community_bans WHERE community_id = ?1 AND user_id = ?2");
         st.bind(1, community).bind(2, user);
@@ -161,10 +184,24 @@ struct Communities {
                   {"owner", {{"username", community.ownerName}, {"avatar", community.ownerAvatar}}},
                   {"members", community.members},
                   {"created", community.created},
-                  {"lastPost", community.lastPost}};
+                  {"lastPost", community.lastPost},
+                  {"joinMode", community.joinMode},
+                  {"postMode", community.postMode},
+                  {"rules", community.rules},
+                  {"banner", community.banner}};
+        if (community.gameId != 0) {
+            if (auto row = c.gameById(community.gameId); row && PlatformService::Context::mayView(viewer, *row)) {
+                j["game"] = {{"id", row->info.id}, {"title", row->info.title}, {"thumbnail", row->info.thumbnail}};
+            }
+        }
         if (viewer) {
-            j["role"] = roleName(roleOf(community.id, viewer->id));
+            const Rank rank = roleOf(community.id, viewer->id);
+            j["role"] = roleName(rank);
             if (bannedFrom(community.id, viewer->id)) j["banned"] = true;
+            if (rank == Rank::None && hasRequested(community.id, viewer->id)) j["requested"] = true;
+            if (rank >= Rank::Moderator || viewer->admin()) {
+                j["requests"] = count("SELECT COUNT(*) FROM community_requests WHERE community_id = ?1", community.id);
+            }
             if (viewer->admin() || viewer->id == community.ownerId) {
                 if (community.hidden) j["hidden"] = true;
                 if (!community.hiddenNote.empty()) j["moderationNote"] = community.hiddenNote;
@@ -197,6 +234,69 @@ struct Communities {
         const int e = body["emblem"].get<int>();
         if (e < 0 || e >= online::kAvatarCount) fail(400, "bad_request", std::format("emblem must be 0 to {}", online::kAvatarCount - 1));
         return e;
+    }
+
+    // The settings in a create or update body (docs/website.md#community-settings).
+    struct Settings {
+        std::optional<std::string> joinMode;
+        std::optional<std::string> postMode;
+        std::optional<std::string> rules;
+        std::optional<int> banner;
+        std::optional<std::int64_t> gameId;
+    };
+
+    Settings settings(const json& body) {
+        Settings out;
+        if (body.contains("joinMode")) {
+            out.joinMode = stringField(body, "joinMode", 20, true, "joinMode");
+            if (*out.joinMode != "open" && *out.joinMode != "approval" && *out.joinMode != "closed") {
+                fail(400, "bad_request", "joinMode is \"open\", \"approval\" or \"closed\"");
+            }
+        }
+        if (body.contains("postMode")) {
+            out.postMode = stringField(body, "postMode", 20, true, "postMode");
+            if (*out.postMode != "members" && *out.postMode != "moderators") {
+                fail(400, "bad_request", "postMode is \"members\" or \"moderators\"");
+            }
+        }
+        if (body.contains("rules")) {
+            out.rules = checkedText(body, "rules", "The rules", kMaxRulesLength, kMaxRulesLines, false);
+            c.checkWords(*out.rules, "The rules");
+        }
+        if (body.contains("banner")) {
+            if (!body["banner"].is_number_integer()) fail(400, "bad_request", "banner must be a number");
+            out.banner = body["banner"].get<int>();
+            if (*out.banner < 0 || *out.banner >= kBannerCount) {
+                fail(400, "bad_request", std::format("banner must be 0 to {}", kBannerCount - 1));
+            }
+        }
+        if (body.contains("gameId")) {
+            if (body["gameId"].is_null()) out.gameId = 0;
+            else if (!body["gameId"].is_number_integer()) fail(400, "bad_request", "gameId must be a game's id");
+            else out.gameId = body["gameId"].get<std::int64_t>();
+        }
+        return out;
+    }
+
+    // Writes settings (with the database locked, in a transaction).
+    void apply(std::int64_t id, const Settings& s, const std::optional<User>& me) {
+        if (s.gameId && *s.gameId != 0) {
+            auto row = c.gameById(*s.gameId);
+            if (!row || !PlatformService::Context::mayView(me, *row) || row->info.latestVersion == 0 ||
+                row->info.visibility != online::Visibility::Public) {
+                fail(400, "bad_request", "There is no such public game");
+            }
+        }
+        const auto set = [&](const char* column, const auto& value) {
+            auto st = c.db().prepare(std::format("UPDATE communities SET {} = ?1 WHERE id = ?2", column));
+            st.bind(1, value).bind(2, id);
+            st.run();
+        };
+        if (s.joinMode) set("join_mode", *s.joinMode);
+        if (s.postMode) set("post_mode", *s.postMode);
+        if (s.rules) set("rules", *s.rules);
+        if (s.banner) set("banner", static_cast<std::int64_t>(*s.banner));
+        if (s.gameId) set("game_id", *s.gameId);
     }
 
     // --- communities ---------------------------------------------------------------------------
@@ -241,7 +341,7 @@ struct Communities {
             kCommunityColumns));
         st.bind(1, user->id);
         std::vector<std::pair<Community, std::string>> rows;
-        while (st.step()) rows.emplace_back(readCommunity(st), st.text(12));
+        while (st.step()) rows.emplace_back(readCommunity(st), st.text(kCommunityColumnCount));
         json out = json::array();
         for (const auto& [row, role] : rows) {
             json j = communityJson(row, viewer);
@@ -260,6 +360,7 @@ struct Communities {
             checkedText(body, "description", "The description", kMaxDescriptionLength, kMaxDescriptionLines, false);
         c.checkWords(description, "The description");
         const int e = emblem(body).value_or(0);
+        const Settings chosen = settings(body);
         std::lock_guard lock(c.dbMutex());
         Database::Transaction tx(c.db());
         if (count("SELECT COUNT(*) FROM communities WHERE owner_id = ?1", me.id) >= kMaxOwned) {
@@ -282,6 +383,7 @@ struct Communities {
             "INSERT INTO community_members (community_id, user_id, role, joined) VALUES (?1, ?2, 'owner', ?3)");
         member.bind(1, id).bind(2, me.id).bind(3, now());
         member.run();
+        apply(id, chosen, me);
         tx.commit();
         log::info("'{}' started the community '{}' ({})", me.username, communityName, id);
         sendJson(res, 201, {{"community", communityJson(*byId(id), me)}});
@@ -304,6 +406,7 @@ struct Communities {
             c.checkWords(*description, "The description");
         }
         const auto e = emblem(body);
+        const Settings changed = settings(body);
         std::lock_guard lock(c.dbMutex());
         const Community community = visible(pathId(req), me);
         if (community.ownerId != me.id && !me.admin()) fail(403, "forbidden", "Only the owner can change the community");
@@ -326,6 +429,7 @@ struct Communities {
             st.bind(1, *e).bind(2, community.id);
             st.run();
         }
+        apply(community.id, changed, me);
         if (community.ownerId != me.id) c.audit(me, "edit_community", std::format("community {} '{}'", community.id, community.name), "");
         tx.commit();
         sendJson(res, 200, {{"community", communityJson(*byId(community.id), me)}});
@@ -334,7 +438,8 @@ struct Communities {
     // Removes a community and everything in it (with the database locked, in a transaction).
     void erase(std::int64_t id) {
         for (const char* sql : {"DELETE FROM posts WHERE community_id = ?1", "DELETE FROM community_members WHERE community_id = ?1",
-                                "DELETE FROM community_bans WHERE community_id = ?1", "DELETE FROM communities WHERE id = ?1"}) {
+                                "DELETE FROM community_bans WHERE community_id = ?1",
+                                "DELETE FROM community_requests WHERE community_id = ?1", "DELETE FROM communities WHERE id = ?1"}) {
             auto st = c.db().prepare(sql);
             st.bind(1, id);
             st.run();
@@ -363,6 +468,21 @@ struct Communities {
         if (roleOf(community.id, me.id) == Rank::None) {
             if (count("SELECT COUNT(*) FROM community_members WHERE user_id = ?1", me.id) >= kMaxJoined) {
                 fail(409, "too_many", std::format("You are in {} communities, the most there can be", kMaxJoined));
+            }
+            if (community.joinMode == "closed" && !me.admin()) {
+                fail(403, "closed", "This community is not taking new members");
+            }
+            if (community.joinMode == "approval" && !me.admin()) {
+                // A request for the owner and moderators to accept.
+                if (count("SELECT COUNT(*) FROM community_requests WHERE community_id = ?1", community.id) >= kMaxRequests) {
+                    fail(409, "too_many", "This community has too many requests waiting; try again later");
+                }
+                auto st = c.db().prepare(
+                    "INSERT OR IGNORE INTO community_requests (community_id, user_id, created) VALUES (?1, ?2, ?3)");
+                st.bind(1, community.id).bind(2, me.id).bind(3, now());
+                st.run();
+                sendJson(res, 202, {{"requested", true}, {"community", communityJson(community, me)}});
+                return;
             }
             Database::Transaction tx(c.db());
             auto st = c.db().prepare(
@@ -522,13 +642,34 @@ struct Communities {
             }
             const bool mineToo = viewer && st.integer(5) == viewer->id;
             const std::string authorRole = roleName(roleOf(community.id, st.integer(5)));
-            out.push_back({{"id", st.integer(0)},
-                           {"author", {{"username", st.text(1)}, {"avatar", st.integer(2)}, {"role", authorRole}}},
-                           {"body", st.text(3)},
-                           {"created", st.integer(4)},
-                           {"canDelete", mineToo || mine >= Rank::Moderator}});
+            json item = {{"id", st.integer(0)},
+                         {"author", {{"username", st.text(1)}, {"avatar", st.integer(2)}, {"role", authorRole}}},
+                         {"body", st.text(3)},
+                         {"created", st.integer(4)},
+                         {"canDelete", mineToo || mine >= Rank::Moderator}};
+            if (st.integer(0) == community.pinnedPost) item["pinned"] = true;
+            out.push_back(std::move(item));
         }
-        sendJson(res, 200, {{"posts", out}, {"more", more}});
+        json answer = {{"posts", out}, {"more", more}};
+        // The pinned post comes with the first page, wherever it is in the list.
+        if (before == 0 && community.pinnedPost != 0) {
+            auto pin = c.db().prepare(
+                "SELECT p.id, u.username, u.avatar, p.body, p.created, p.author_id FROM posts p JOIN users u ON u.id = "
+                "p.author_id WHERE p.id = ?1 AND u.banned = 0 AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.user_id = ?2 "
+                "AND b.blocked_id = p.author_id) OR (b.user_id = p.author_id AND b.blocked_id = ?2))");
+            pin.bind(1, community.pinnedPost).bind(2, viewer ? viewer->id : std::int64_t{-1});
+            if (pin.step()) {
+                const bool mineToo = viewer && pin.integer(5) == viewer->id;
+                answer["pinned"] = {{"id", pin.integer(0)},
+                                    {"author", {{"username", pin.text(1)}, {"avatar", pin.integer(2)},
+                                                {"role", roleName(roleOf(community.id, pin.integer(5)))}}},
+                                    {"body", pin.text(3)},
+                                    {"created", pin.integer(4)},
+                                    {"canDelete", mineToo || mine >= Rank::Moderator},
+                                    {"pinned", true}};
+            }
+        }
+        sendJson(res, 200, answer);
     }
 
     void post(const httplib::Request& req, httplib::Response& res) {
@@ -541,7 +682,11 @@ struct Communities {
         std::lock_guard lock(c.dbMutex());
         const Community community = visible(pathId(req), me);
         if (bannedFrom(community.id, me.id)) fail(403, "banned", "The community's moderators have banned you from it");
-        if (roleOf(community.id, me.id) == Rank::None) fail(403, "not_member", "Join the community to post in it");
+        const Rank rank = roleOf(community.id, me.id);
+        if (rank == Rank::None) fail(403, "not_member", "Join the community to post in it");
+        if (community.postMode == "moderators" && rank < Rank::Moderator) {
+            fail(403, "moderators_only", "Only the owner and moderators post in this community");
+        }
         Database::Transaction tx(c.db());
         auto st = c.db().prepare("INSERT INTO posts (community_id, author_id, body, created) VALUES (?1, ?2, ?3, ?4)");
         st.bind(1, community.id).bind(2, me.id).bind(3, text).bind(4, now());
@@ -569,10 +714,102 @@ struct Communities {
         auto del = c.db().prepare("DELETE FROM posts WHERE id = ?1");
         del.bind(1, pathId(req, 2));
         del.run();
+        auto unpin = c.db().prepare("UPDATE communities SET pinned_post = 0 WHERE id = ?1 AND pinned_post = ?2");
+        unpin.bind(1, community.id).bind(2, pathId(req, 2));
+        unpin.run();
         if (author != me.id && me.admin() && mine < Rank::Moderator) {
             c.audit(me, "remove_post", std::format("post {} in community {}", pathId(req, 2), community.id), "");
         }
         sendJson(res, 200, json::object());
+    }
+
+    // PUT /communities/{id}/pin {post}: the owner and moderators pin a post (0: none).
+    void pin(const httplib::Request& req, httplib::Response& res) {
+        const User me = c.requireUser(req);
+        const json body = parseBody(req);
+        if (!body.contains("post") || !(body["post"].is_number_integer() || body["post"].is_null())) {
+            fail(400, "bad_request", "post must be a post's id, or null");
+        }
+        const std::int64_t post = body["post"].is_null() ? 0 : body["post"].get<std::int64_t>();
+        std::lock_guard lock(c.dbMutex());
+        const Community community = visible(pathId(req), me);
+        if (!me.admin() && roleOf(community.id, me.id) < Rank::Moderator) {
+            fail(403, "forbidden", "Only the owner and moderators can pin posts");
+        }
+        if (post != 0) {
+            auto st = c.db().prepare("SELECT 1 FROM posts WHERE id = ?1 AND community_id = ?2");
+            st.bind(1, post).bind(2, community.id);
+            if (!st.step()) fail(404, "not_found", "There is no such post");
+        }
+        auto st = c.db().prepare("UPDATE communities SET pinned_post = ?1 WHERE id = ?2");
+        st.bind(1, post).bind(2, community.id);
+        st.run();
+        sendJson(res, 200, {{"community", communityJson(*byId(community.id), me)}});
+    }
+
+    // --- join requests -------------------------------------------------------------------------
+    void requests(const httplib::Request& req, httplib::Response& res) {
+        const User me = c.requireUser(req);
+        std::lock_guard lock(c.dbMutex());
+        const Community community = visible(pathId(req), me);
+        if (!me.admin() && roleOf(community.id, me.id) < Rank::Moderator) {
+            fail(403, "forbidden", "Only the owner and moderators see requests");
+        }
+        auto st = c.db().prepare(
+            "SELECT u.username, u.avatar, r.created FROM community_requests r JOIN users u ON u.id = r.user_id WHERE "
+            "r.community_id = ?1 AND u.banned = 0 ORDER BY r.created LIMIT 500");
+        st.bind(1, community.id);
+        json out = json::array();
+        while (st.step()) out.push_back({{"username", st.text(0)}, {"avatar", st.integer(1)}, {"created", st.integer(2)}});
+        sendJson(res, 200, {{"requests", out}});
+    }
+
+    // POST /communities/{id}/requests/{name}: accept; DELETE: decline (or take back your own).
+    void answerRequest(const httplib::Request& req, httplib::Response& res) {
+        const User me = c.requireUser(req);
+        const bool accept = req.method == "POST";
+        std::lock_guard lock(c.dbMutex());
+        const Community community = visible(pathId(req), me);
+        auto target = c.userByName(req.matches[2].str());
+        if (!target) fail(404, "not_found", "There is no such account");
+        const bool moderator = me.admin() || roleOf(community.id, me.id) >= Rank::Moderator;
+        if (!moderator && !(target->id == me.id && !accept)) {
+            fail(403, "forbidden", "Only the owner and moderators answer requests");
+        }
+        if (!hasRequested(community.id, target->id)) fail(404, "not_found", "There is no such request");
+        Database::Transaction tx(c.db());
+        auto del = c.db().prepare("DELETE FROM community_requests WHERE community_id = ?1 AND user_id = ?2");
+        del.bind(1, community.id).bind(2, target->id);
+        del.run();
+        if (accept && !target->banned && !bannedFrom(community.id, target->id) && roleOf(community.id, target->id) == Rank::None) {
+            if (count("SELECT COUNT(*) FROM community_members WHERE user_id = ?1", target->id) >= kMaxJoined) {
+                fail(409, "too_many", std::format("{} is in {} communities, the most there can be", target->username, kMaxJoined));
+            }
+            auto st = c.db().prepare(
+                "INSERT INTO community_members (community_id, user_id, role, joined) VALUES (?1, ?2, 'member', ?3)");
+            st.bind(1, community.id).bind(2, target->id).bind(3, now());
+            st.run();
+            recount(community.id);
+        }
+        tx.commit();
+        sendJson(res, 200, json::object());
+    }
+
+    // GET /games/{id}/communities: communities about a game.
+    void ofGame(const httplib::Request& req, httplib::Response& res) {
+        const auto viewer = c.currentUser(req);
+        const GameRow game = c.viewableGame(pathId(req), viewer);
+        std::lock_guard lock(c.dbMutex());
+        auto st = c.db().prepare(std::format(
+            "SELECT {} FROM communities c JOIN users u ON u.id = c.owner_id WHERE c.game_id = ?1 AND c.hidden = 0 "
+            "ORDER BY c.members DESC LIMIT 20",
+            kCommunityColumns));
+        st.bind(1, game.info.id);
+        std::vector<Community> rows;
+        while (st.step()) rows.push_back(readCommunity(st));
+        json out = json::array();
+        for (const auto& row : rows) out.push_back(communityJson(row, viewer));
+        sendJson(res, 200, {{"communities", out}});
     }
 
     // --- reports -------------------------------------------------------------------------------
@@ -734,7 +971,8 @@ void leaveAllCommunities(PlatformService::Context& context, std::int64_t userId)
             run("UPDATE community_members SET role = 'owner' WHERE community_id = ?1 AND user_id = ?2", id, heir);
         } else {
             for (const char* sql : {"DELETE FROM posts WHERE community_id = ?1", "DELETE FROM community_members WHERE community_id = ?1",
-                                    "DELETE FROM community_bans WHERE community_id = ?1", "DELETE FROM communities WHERE id = ?1"}) {
+                                    "DELETE FROM community_bans WHERE community_id = ?1",
+                                    "DELETE FROM community_requests WHERE community_id = ?1", "DELETE FROM communities WHERE id = ?1"}) {
                 run(sql, id);
             }
         }
@@ -748,6 +986,7 @@ void leaveAllCommunities(PlatformService::Context& context, std::int64_t userId)
     }
     run("DELETE FROM community_members WHERE user_id = ?1", userId);
     run("DELETE FROM community_bans WHERE user_id = ?1", userId);
+    run("DELETE FROM community_requests WHERE user_id = ?1", userId);
     for (const std::int64_t id : joined) {
         run("UPDATE communities SET members = (SELECT COUNT(*) FROM community_members WHERE community_id = ?1) WHERE id = ?1", id);
     }
@@ -777,6 +1016,11 @@ void registerCommunityRoutes(httplib::Server& http, PlatformService::Context& co
     http.Post(std::format("/api/v1/communities/{}/posts/{}/reports", kId, kId), bind(&Communities::reportPost));
     http.Post(std::format("/api/v1/communities/{}/reports", kId), bind(&Communities::reportCommunity));
     http.Get(std::format("/api/v1/users/{}/communities", kName), bind(&Communities::ofPerson));
+    http.Put(std::format("/api/v1/communities/{}/pin", kId), bind(&Communities::pin));
+    http.Get(std::format("/api/v1/communities/{}/requests", kId), bind(&Communities::requests));
+    http.Post(std::format("/api/v1/communities/{}/requests/{}", kId, kName), bind(&Communities::answerRequest));
+    http.Delete(std::format("/api/v1/communities/{}/requests/{}", kId, kName), bind(&Communities::answerRequest));
+    http.Get(R"(/api/v1/games/(\d{1,18})/communities)", bind(&Communities::ofGame));
     http.Get("/api/v1/admin/content-reports", bind(&Communities::listReports));
     http.Post(std::format("/api/v1/admin/content-reports/{}/resolve", kId), bind(&Communities::resolveReport));
     http.Post(std::format("/api/v1/admin/communities/{}/hide", kId), bind(&Communities::adminHide));
