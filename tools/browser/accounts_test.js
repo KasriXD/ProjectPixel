@@ -105,7 +105,7 @@ async function main() {
 
   try {
     // Making an account; the page works without a browser player.
-    await page.goto(o.url + '/play');
+    await page.goto(o.url + '/play#login');
     await visible('#login');
     await visible('#forgot');
     if (!(await page.evaluate(() => document.body.classList.contains('no-player')))) throw new Error('the page thinks it has a player');
@@ -188,6 +188,8 @@ async function main() {
 
     // A forgotten password: a link by email, a new password, logged out everywhere.
     await page.click('#logout');
+    await visible('#catalog'); // a visitor again
+    await page.click('#login-link');
     await visible('#login');
     await page.fill('#username', 'ana');
     await page.click('#forgot');
@@ -234,7 +236,7 @@ async function main() {
     await page.click('#delete-form button[type=submit]');
     await noticeSays('deleting', /account is deleted/);
     await visible('#login');
-    if (await page.isVisible('#nav')) throw new Error('still logged in');
+    if (await page.isVisible('#who')) throw new Error('still logged in');
     if (await login('ana', 'third-password') !== 401) throw new Error('the deleted account can log in');
     log('Account deleted');
   } catch (e) {

@@ -84,7 +84,7 @@ async function main() {
   let failure = '';
 
   try {
-    await page.goto(o.url + '/play');
+    await page.goto(o.url + '/play#login');
     await page.waitForSelector('#login:not([hidden])', { timeout: 20000 });
     await page.fill('#username', o.user);
     await page.fill('#password', o.password);

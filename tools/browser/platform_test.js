@@ -60,7 +60,7 @@ async function main() {
     const q = new URLSearchParams();
     if (o.frames) q.set('frames', o.frames);
     if (o.script) q.set('inputScript', o.script);
-    await page.goto(o.url.replace(/\/$/, '') + '/play' + (q.toString() ? '?' + q.toString() : ''));
+    await page.goto(o.url.replace(/\/$/, '') + '/play' + (q.toString() ? '?' + q.toString() : '') + '#login');
     await page.waitForSelector('#login:not([hidden]), #catalog:not([hidden])', { timeout: 20000 });
     if (await page.isVisible('#login')) {
       await page.fill('#username', o.user);

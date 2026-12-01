@@ -1,0 +1,205 @@
+// The website in headless Chromium (docs/website.md): a visitor looks at the
+// example games, a category and a game's page; liking asks them to log in;
+// the first account becomes the administrator and comes back to the game to
+// like it; a person's page; starting a community and posting in it; another
+// person's rude post is reported, and the administrator removes it and bans
+// its author on the Moderation page. tools/browser/website_test.sh prepares
+// the platform (with --first-account-admin and --examples).
+//
+// Usage: node website_test.js <platform-url> <out-dir> [--phone]
+// Screenshots: visitor.png, game.png, person.png, community.png, moderation.png in out-dir.
+const { chromium } = require('playwright');
+const path = require('path');
+
+function parse(argv) {
+  const o = { url: argv[0], out: argv[1], phone: false };
+  for (let i = 2; i < argv.length; ++i) {
+    if (argv[i] === '--phone') o.phone = true;
+    else throw new Error('unknown option ' + argv[i]);
+  }
+  if (!o.url || !o.out) throw new Error('usage: node website_test.js <platform-url> <out-dir> [--phone]');
+  o.url = o.url.replace(/\/$/, '');
+  return o;
+}
+
+async function main() {
+  const o = parse(process.argv.slice(2));
+  const browser = await chromium.launch();
+  const context = await browser.newContext({
+    viewport: o.phone ? { width: 390, height: 844 } : { width: 1100, height: 820 },
+    isMobile: o.phone, hasTouch: o.phone,
+  });
+  const page = await context.newPage();
+  const lines = [];
+  const started = Date.now();
+  const log = (text) => console.log(`[${((Date.now() - started) / 1000).toFixed(1)} s] ${text}`);
+  page.on('console', (m) => {
+    lines.push(m.text());
+    if (/CSP|ERROR|error/.test(m.text())) log(m.text());
+  });
+  page.on('pageerror', (e) => { lines.push('PAGE ERROR: ' + e.message); log('PAGE ERROR: ' + e.message); });
+  const prefix = o.phone ? 'phone-' : '';
+  const shot = (name) => page.screenshot({ path: path.join(o.out, prefix + name), fullPage: true }).catch(() => {});
+  const text = async (sel) => (await page.textContent(sel)) || '';
+  const visible = (sel) => page.waitForSelector(sel, { state: 'visible', timeout: 20000 });
+  const waitFor = async (what, check, seconds = 20) => {
+    const until = Date.now() + seconds * 1000;
+    while (Date.now() < until) {
+      if (await check()) return;
+      if (await page.isVisible('#message')) throw new Error(`${what}: the page says "${await text('#message')}"`);
+      await page.waitForTimeout(100);
+    }
+    throw new Error(what + ': timed out');
+  };
+  const api = async (method, p, token, body) => {
+    const res = await fetch(o.url + '/api/v1' + p, {
+      method,
+      headers: { ...(token ? { Authorization: 'Bearer ' + token } : {}), 'Content-Type': 'application/json' },
+      body: body ? JSON.stringify(body) : undefined,
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(`${method} ${p}: ${res.status} ${JSON.stringify(data)}`);
+    return data;
+  };
+  const fits = async (where) => {
+    const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
+    if (wide > 1) throw new Error(`${where}: the page is ${wide} px wider than the screen`);
+  };
+  // The answer to a dialog from ask(): its button.
+  const confirm = async () => {
+    await visible('#confirm-dialog[open]');
+    await page.click('#confirm-yes');
+  };
+  let failure = '';
+
+  try {
+    // A visitor: the example games with their pictures, no logging in needed.
+    await page.goto(o.url + '/');
+    await visible('#catalog');
+    await waitFor('the examples', async () => (await page.$$('#games li')).length === 2, 60);
+    await waitFor('the pictures', () => page.$$eval('#games img', (imgs) => imgs.length === 2 && imgs.every((i) => i.complete && i.naturalWidth === 320)));
+    if (!(await page.isVisible('#welcome'))) throw new Error('no welcome for visitors');
+    if (await page.isVisible('#nav a[data-page=friends]')) throw new Error('visitors see Friends');
+    await page.click('#types .chip[data-type=platformer]');
+    await waitFor('the platformers', async () => (await page.$$eval('#games .title', (t) => t.map((x) => x.textContent))).join() === 'Example Platformer');
+    await fits('catalog');
+    await shot('visitor.png');
+    log('Visitor: two example games with pictures; the Platformers category has one');
+
+    // The game's page; liking needs an account.
+    await page.click('#games a.open');
+    await visible('#details');
+    await waitFor('the description', async () => (await text('#details-description')).includes('coin'));
+    if ((await text('#details-owner')) !== 'Pixel_Examples') throw new Error('owner: ' + (await text('#details-owner')));
+    const gameHash = await page.evaluate(() => location.hash);
+    await page.click('#details-like');
+    await visible('#login');
+    if (!(await page.isVisible('#first-account'))) throw new Error('no note about the first account');
+
+    // The first account: the administrator, back on the game's page.
+    await page.fill('#username', 'Owner');
+    await page.fill('#password', 'owner-pass-123');
+    await page.click('#register');
+    await visible('#details');
+    await waitFor('the administrator note', async () => (await text('#notice')).includes('administrator'));
+    if ((await page.evaluate(() => location.hash)) !== gameHash) throw new Error('not back on the game');
+    await visible('#nav a[data-page=moderation]');
+    await page.click('#details-like');
+    await waitFor('the like', async () => (await text('#details-likes')) === '1' &&
+      (await page.getAttribute('#details-like', 'aria-pressed')) === 'true');
+    await fits('game');
+    await shot('game.png');
+    log('Liking asked to log in; the first account is the administrator and liked the game');
+
+    // A person's page: their games.
+    await page.click('#details-owner');
+    await visible('#person');
+    await waitFor('their games', async () => (await page.$$('#person-games li')).length === 2);
+    if (!(await text('#person-bio')).includes('example games')) throw new Error('bio: ' + (await text('#person-bio')));
+    await waitFor('their actions', async () => (await text('#person-actions')).includes('Add friend'));
+    await fits('person');
+    await shot('person.png');
+    log("Pixel_Examples's page: bio, two games, Add friend");
+
+    // A community: start it and post.
+    await page.click('#nav a[data-page=communities]');
+    await visible('#communities-page');
+    await page.click('#community-new');
+    await visible('#community-form');
+    await page.fill('#community-name', 'Coin Collectors');
+    await page.fill('#community-description', 'Every coin, every level.\nShare your routes.');
+    await page.click('#community-emblems .pick:nth-child(6)');
+    await page.click('#community-form button[type=submit]');
+    await visible('#community');
+    await waitFor('the community', async () => (await text('#community-title')) === 'Coin Collectors');
+    if ((await page.getAttribute('#community-emblem', 'class')).indexOf('av5') < 0) throw new Error('the picture');
+    await page.fill('#post-body', 'Welcome! Post your best times here.');
+    await page.click('#post-form button[type=submit]');
+    await waitFor('the post', async () => (await text('#posts')).includes('best times'));
+
+    // Someone else joins and writes something rude (through the API).
+    const id = (await page.evaluate(() => location.hash)).split('=')[1];
+    const rude = await api('POST', '/accounts', null, { username: 'Rude', password: 'rude-pass-123' });
+    const kind = await api('POST', '/accounts', null, { username: 'Kind', password: 'kind-pass-123' });
+    if (rude.user.role !== 'user') throw new Error('the second account is an administrator too');
+    await api('POST', `/communities/${id}/members`, rude.token);
+    await api('POST', `/communities/${id}/members`, kind.token);
+    const post = await api('POST', `/communities/${id}/posts`, rude.token, { body: 'This community is stupid and so are you' });
+    await api('POST', `/communities/${id}/posts/${post.post.id}/reports`, kind.token, { reason: 'Insulting people' });
+    // The word list keeps the worst words out altogether.
+    const refused = await fetch(o.url + `/api/v1/communities/${id}/posts`, {
+      method: 'POST', headers: { Authorization: 'Bearer ' + rude.token, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ body: 'shut up b1tch' }),
+    });
+    if (refused.status !== 400) throw new Error('a post with a blocked word was accepted');
+    await page.reload();
+    await waitFor('the rude post', async () => (await text('#posts')).includes('stupid'));
+    await page.click('#tab-members');
+    await waitFor('the members', async () => (await page.$$('#member-list li')).length === 3);
+    if (!(await text('#member-list')).includes('Owner')) throw new Error('members: ' + (await text('#member-list')));
+    await page.click('#tab-posts');
+    await fits('community');
+    await shot('community.png');
+    log('Community started, posted in; three members; a rude post reported, a blocked word refused');
+
+    // Moderation: the report is there; remove the post and ban its author.
+    await waitFor('the reports badge', async () => (await text('#reports-badge')) === '1', 30);
+    await page.click('#nav a[data-page=moderation]');
+    await visible('#moderation');
+    await waitFor('the report', async () => (await text('#content-reports')).includes('Insulting people'));
+    if (!(await text('#content-reports')).includes('stupid')) throw new Error('no copy of the post');
+    await fits('moderation');
+    await shot('moderation.png');
+    await page.click('#content-reports button:has-text("Ban Rude")');
+    await visible('#confirm-dialog[open]');
+    await page.fill('#confirm-note', 'insults');
+    await confirm();
+    await waitFor('resolving', async () => (await text('#notice')).includes('Done'));
+    await waitFor('the empty list', () => page.isVisible('#no-content-reports'));
+    await waitFor('the log', async () => (await text('#audit-list')).includes('ban user'));
+    const gone = await api('GET', `/communities/${id}/posts`);
+    if (gone.posts.some((p) => p.body.includes('stupid'))) throw new Error('the post is still there');
+    const banned = await fetch(o.url + '/api/v1/me', { headers: { Authorization: 'Bearer ' + rude.token } });
+    if (banned.status !== 401) throw new Error('the author can still use the website');
+    log('Moderation: removed the post and banned its author');
+
+    // Logging out: a visitor again.
+    await page.click('#logout');
+    await visible('#catalog');
+    if (await page.isVisible('#who')) throw new Error('still logged in');
+  } catch (e) {
+    failure = e.message.split('\n')[0];
+    console.log(e.message.split('\n').slice(0, 12).join('\n'));
+    await shot('failure.png');
+  }
+  await browser.close();
+  if (!failure && lines.some((l) => l.startsWith('CSP blocked'))) failure = 'the page broke its content security policy';
+  if (!failure && lines.some((l) => l.startsWith('PAGE ERROR'))) failure = 'the page had a script error';
+  console.log(failure ? 'FAILED: ' + failure : `PASSED in ${((Date.now() - started) / 1000).toFixed(1)} s`);
+  process.exit(failure ? 1 : 0);
+}
+
+main().catch((e) => {
+  console.error(e);
+  process.exit(2);
+});

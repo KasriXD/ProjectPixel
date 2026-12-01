@@ -4,19 +4,22 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="dark">
-<title>Play</title>
+<title>Project Pixel</title>
 <link rel="stylesheet" href="/play/play.css">
 <script src="/play/play.js" defer></script>
 </head>
 <body>
 <header>
   <a class="brand" href="/play" id="platform-name">Project Pixel</a>
-  <nav id="nav" hidden aria-label="Pages">
+  <nav id="nav" aria-label="Pages">
     <a href="#games" data-page="games">Games</a>
-    <a href="#friends" data-page="friends">Friends<span id="friends-badge" class="badge" hidden></span></a>
-    <a href="#you" data-page="you">You</a>
+    <a href="#communities" data-page="communities">Communities</a>
+    <a href="#friends" data-page="friends" class="members-only">Friends<span id="friends-badge" class="badge" hidden></span></a>
+    <a href="#you" data-page="you" class="members-only">You</a>
+    <a href="#moderation" data-page="moderation" class="admins-only">Moderation<span id="reports-badge" class="badge" hidden></span></a>
   </nav>
-  <span id="who" hidden><span id="who-avatar" class="avatar"></span><span id="who-name"></span><button id="logout" type="button" class="quiet">Log out</button></span>
+  <span id="who" hidden><a id="who-link" href="#you"><span id="who-avatar" class="avatar"></span><span id="who-name"></span></a><button id="logout" type="button" class="quiet">Log out</button></span>
+  <span id="visitor"><a href="#login" id="login-link" class="button">Log in</a></span>
 </header>
 <main>
   <p id="message" role="alert" hidden></p>
@@ -24,8 +27,9 @@
   <ul id="invitations" class="invitations" hidden></ul>
 
   <section id="login" hidden>
-    <h1>Play in your browser</h1>
-    <p class="lead">Log in, or make an account, to join games with players on computers and phones, see your friends and their best scores.</p>
+    <h1>Log in</h1>
+    <p class="lead">Log in, or make an account, to play, like games, join communities and add friends.</p>
+    <p id="first-account" class="note" hidden>This website is new: the first account you make here is its administrator.</p>
     <form id="login-form">
       <label>Name <input id="username" autocomplete="username" required maxlength="20" spellcheck="false" autocapitalize="off"></label>
       <label>Password <input id="password" type="password" autocomplete="current-password" required maxlength="200"></label>
@@ -60,6 +64,7 @@
   </section>
 
   <section id="catalog" hidden>
+    <p id="welcome" class="lead" hidden>Games made with Project Pixel. Look around, then <a href="#login">log in</a> to play, like games and join communities.</p>
     <div class="bar">
       <h1>Games</h1>
       <span class="buttons">
@@ -67,11 +72,17 @@
         <select id="sort" aria-label="Order">
           <option value="popular">Popular</option>
           <option value="recent">New</option>
+          <option value="liked">Most liked</option>
           <option value="playing">Playing now</option>
         </select>
       </span>
     </div>
-    <ul id="games"></ul>
+    <div id="types" class="chips" role="radiogroup" aria-label="Kind of game">
+      <button type="button" class="chip" data-type="" aria-pressed="true">All</button>
+      <button type="button" class="chip" data-type="platformer" aria-pressed="false">Platformers</button>
+      <button type="button" class="chip" data-type="topdown" aria-pressed="false">Top-down</button>
+    </div>
+    <ul id="games" class="cards"></ul>
     <p id="no-games" class="lead" hidden>No games found.</p>
   </section>
 
@@ -81,11 +92,25 @@
       <div class="picture" id="details-picture"></div>
       <div>
         <h1 id="details-title"></h1>
-        <p class="meta" id="details-owner"></p>
+        <p class="meta">by <a id="details-owner" href="#games"></a></p>
         <p id="details-description"></p>
         <p class="meta" id="details-stats"></p>
-        <div class="buttons"><button type="button" id="details-play" class="needs-player">Play</button></div>
-        <p class="meta only-app">Play this game in the Project Pixel app: this platform has no browser player.</p>
+        <p id="details-hidden" class="warning" hidden></p>
+        <div class="buttons">
+          <button type="button" id="details-play" class="needs-player">Play</button>
+          <button type="button" id="details-like" class="secondary like" aria-pressed="false"><span class="heart" aria-hidden="true">&#9829;</span> <span id="details-likes">0</span></button>
+          <button type="button" id="details-edit-open" class="secondary" hidden>Edit</button>
+          <button type="button" id="details-report" class="quiet" hidden>Report…</button>
+        </div>
+        <p class="meta only-app">Play this game in the Project Pixel app (<em>Play online</em>, with this website's address): this website has no browser player.</p>
+        <form id="details-edit" hidden>
+          <label>Title <input id="edit-title" maxlength="60" required></label>
+          <label>Description <textarea id="edit-description" maxlength="1000" rows="4"></textarea></label>
+          <div class="buttons">
+            <button type="submit">Save</button>
+            <button type="button" id="details-edit-cancel" class="secondary">Cancel</button>
+          </div>
+        </form>
         <ul id="details-friends" class="people"></ul>
       </div>
     </div>
@@ -120,6 +145,127 @@
     <p class="hint">Arrows or WASD move, Space jumps, Esc opens the menu. Gamepads work too; on touch screens, use the buttons on the screen.</p>
   </section>
 
+  <section id="person" hidden>
+    <div class="profile-head">
+      <span id="person-avatar" class="avatar big"></span>
+      <div class="grow">
+        <h1 id="person-name"></h1>
+        <p class="meta" id="person-meta"></p>
+      </div>
+      <span class="buttons" id="person-actions"></span>
+    </div>
+    <p id="person-bio" class="bio"></p>
+    <h2>Games</h2>
+    <ul id="person-games" class="cards"></ul>
+    <p id="person-no-games" class="meta" hidden>No games yet.</p>
+    <h2>Communities</h2>
+    <ul id="person-communities" class="people"></ul>
+    <p id="person-no-communities" class="meta" hidden>Not in any community yet.</p>
+  </section>
+
+  <section id="communities-page" hidden>
+    <div class="bar">
+      <h1>Communities</h1>
+      <span class="buttons">
+        <input id="community-search" type="search" placeholder="Search" maxlength="100" aria-label="Search communities">
+        <select id="community-sort" aria-label="Order">
+          <option value="members">Biggest</option>
+          <option value="active">Active</option>
+          <option value="new">New</option>
+        </select>
+        <button type="button" id="community-new" class="members-only">Start a community</button>
+      </span>
+    </div>
+    <p class="lead">Groups for people who like the same games: talk, share tips and find people to play with.</p>
+    <form id="community-form" hidden>
+      <h2>Start a community</h2>
+      <label>Name <input id="community-name" maxlength="40" required minlength="3"></label>
+      <label>What is it about? <textarea id="community-description" maxlength="500" rows="3"></textarea></label>
+      <fieldset>
+        <legend>Picture</legend>
+        <div id="community-emblems" class="avatar-picker"></div>
+      </fieldset>
+      <p class="meta">You will own it: you can make members moderators, remove posts and remove people. Everyone has to follow this website's rules.</p>
+      <div class="buttons">
+        <button type="submit">Start it</button>
+        <button type="button" id="community-form-cancel" class="secondary">Cancel</button>
+      </div>
+    </form>
+    <ul id="community-list" class="people wide"></ul>
+    <p id="no-communities" class="lead" hidden>No communities yet.</p>
+  </section>
+
+  <section id="community" hidden>
+    <a href="#communities" class="back">&larr; Communities</a>
+    <div class="profile-head">
+      <span id="community-emblem" class="avatar big"></span>
+      <div class="grow">
+        <h1 id="community-title"></h1>
+        <p class="meta" id="community-meta"></p>
+      </div>
+      <span class="buttons" id="community-actions"></span>
+    </div>
+    <p id="community-about" class="bio"></p>
+    <p id="community-hidden" class="warning" hidden></p>
+    <form id="community-edit" hidden>
+      <label>Name <input id="edit-community-name" maxlength="40" minlength="3" required></label>
+      <label>What is it about? <textarea id="edit-community-description" maxlength="500" rows="3"></textarea></label>
+      <fieldset>
+        <legend>Picture</legend>
+        <div id="edit-community-emblems" class="avatar-picker"></div>
+      </fieldset>
+      <div class="buttons">
+        <button type="submit">Save</button>
+        <button type="button" id="community-edit-cancel" class="secondary">Cancel</button>
+        <button type="button" id="community-delete" class="danger">Delete the community…</button>
+      </div>
+    </form>
+    <div class="tabs" role="tablist">
+      <button type="button" role="tab" id="tab-posts" aria-selected="true">Posts</button>
+      <button type="button" role="tab" id="tab-members" aria-selected="false">Members</button>
+    </div>
+    <div id="posts-panel">
+      <form id="post-form" class="post-form" hidden>
+        <label>Write a post <textarea id="post-body" maxlength="1000" rows="3" required></textarea></label>
+        <div class="buttons"><button type="submit">Post</button><span class="meta">Be kind. Moderators remove posts that break the rules.</span></div>
+      </form>
+      <p id="post-join-hint" class="meta" hidden></p>
+      <ul id="posts" class="posts"></ul>
+      <p id="no-posts" class="meta" hidden>No posts yet.</p>
+      <p class="buttons"><button type="button" id="older-posts" class="secondary" hidden>Show older posts</button></p>
+    </div>
+    <div id="members-panel" hidden>
+      <ul id="member-list" class="people"></ul>
+      <div id="banned-box" hidden>
+        <h2>Banned from this community</h2>
+        <ul id="banned-list" class="people"></ul>
+      </div>
+    </div>
+  </section>
+
+  <section id="moderation" hidden>
+    <h1>Moderation</h1>
+    <p class="lead">Reports from people on this website. Removing something cannot be undone; hiding a game or a community can.</p>
+    <div class="bar"><h2>Posts and communities</h2></div>
+    <ul id="content-reports" class="reports"></ul>
+    <p id="no-content-reports" class="meta" hidden>No open reports.</p>
+    <div class="bar"><h2>Games</h2></div>
+    <ul id="game-reports" class="reports"></ul>
+    <p id="no-game-reports" class="meta" hidden>No open reports.</p>
+    <div class="bar"><h2>People</h2></div>
+    <ul id="people-reports" class="reports"></ul>
+    <p id="no-people-reports" class="meta" hidden>No open reports.</p>
+    <h2>Ban or unban an account</h2>
+    <form id="ban-form" class="inline">
+      <label class="grow">Name <input id="ban-name" maxlength="20" required spellcheck="false" autocapitalize="off"></label>
+      <label class="grow">Why <input id="ban-note" maxlength="500"></label>
+      <button type="submit">Ban</button>
+      <button type="button" id="unban" class="secondary">Unban</button>
+    </form>
+    <h2>What moderators did</h2>
+    <ul id="audit-list" class="audit"></ul>
+  </section>
+
   <section id="friends" hidden>
     <h1>Friends</h1>
     <form id="add-friend" class="inline">
@@ -143,10 +289,11 @@
   <section id="you" hidden>
     <div class="profile-head">
       <span id="you-avatar" class="avatar big"></span>
-      <div>
+      <div class="grow">
         <h1 id="you-name"></h1>
         <p class="meta" id="you-meta"></p>
       </div>
+      <a id="you-public" class="button secondary" href="#you">See your page as others do</a>
     </div>
     <form id="profile">
       <fieldset>
@@ -210,10 +357,22 @@
     </form>
   </dialog>
 
+  <dialog id="confirm-dialog">
+    <form method="dialog" id="confirm-form">
+      <h2 id="confirm-title"></h2>
+      <p class="meta" id="confirm-text"></p>
+      <label id="confirm-note-label" hidden>Note for the log <input id="confirm-note" maxlength="500"></label>
+      <div class="buttons">
+        <button type="submit" value="yes" id="confirm-yes" class="danger">Yes</button>
+        <button type="submit" value="no" class="secondary">Cancel</button>
+      </div>
+    </form>
+  </dialog>
+
   <dialog id="report-dialog">
     <form method="dialog" id="report-form">
       <h2 id="report-title">Report</h2>
-      <p class="meta">What did they do? A moderator reads every report.</p>
+      <p class="meta" id="report-lead">What is wrong? A moderator reads every report.</p>
       <textarea id="report-reason" maxlength="1000" rows="4" required></textarea>
       <div class="buttons">
         <button type="submit" value="send">Send</button>
