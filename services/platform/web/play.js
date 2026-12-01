@@ -17,7 +17,7 @@
 (() => {
   const $ = (id) => document.getElementById(id);
   const sections = ['login', 'forgot-page', 'reset-page', 'catalog', 'details', 'person', 'communities-page', 'community',
-    'moderation', 'game', 'friends', 'you'];
+    'moderation', 'game', 'friends', 'you', 'avatar-page', 'items-page', 'pixels-page'];
   const store = {
     get: (k) => { try { return sessionStorage.getItem(k); } catch { return null; } },
     set: (k, v) => { try { sessionStorage.setItem(k, v); } catch { /* private mode */ } },
@@ -77,7 +77,8 @@
     shown = name;
     for (const s of sections) $(s).hidden = s !== name;
     const page = name === 'details' || name === 'catalog' ? 'games'
-      : name === 'community' || name === 'communities-page' ? 'communities' : name;
+      : name === 'community' || name === 'communities-page' ? 'communities'
+        : name === 'items-page' ? 'items' : name === 'avatar-page' ? 'avatar' : name;
     for (const a of document.querySelectorAll('#nav a')) a.classList.toggle('current', a.dataset.page === page);
     $('invitations').hidden = !(name === 'catalog' || name === 'friends') || social.invitations.length === 0;
   }
@@ -230,6 +231,8 @@
     document.body.classList.add('member');
     document.body.classList.toggle('admin', isAdmin());
     platform.firstAccountAdmin = false;
+    $('pixels-link').hidden = false;
+    refreshBalance().catch(() => {});
     await loadProfile().catch(() => {});
     await refreshSocial().catch(() => {});
     clearInterval(pollTimer);
@@ -279,6 +282,7 @@
     store.del('px.token');
     clearInterval(pollTimer);
     $('who').hidden = true;
+    $('pixels-link').hidden = true;
     $('visitor').hidden = false;
     document.body.classList.remove('member', 'admin');
     $('invitations').hidden = true;
@@ -319,6 +323,10 @@
     else if ((m = /^user=([A-Za-z0-9_]{1,32})$/.exec(hash))) personPage(m[1]);
     else if ((m = /^community=(\d{1,18})$/.exec(hash))) communityPage(m[1]);
     else if (hash === 'communities') communitiesPage();
+    else if (hash === 'items') itemsPage();
+    else if ((m = /^item=([a-z0-9_]{1,64})$/.exec(hash))) itemsPage(m[1]);
+    else if (hash === 'avatar') user ? avatarPage() : needLogin('#avatar');
+    else if (hash === 'pixels') user ? pixelsPage() : needLogin('#pixels');
     else if (hash === 'friends') user ? friendsPage() : needLogin('#friends');
     else if (hash === 'you') user ? youPage() : needLogin('#you');
     else if (hash === 'moderation') isAdmin() ? moderationPage() : (user ? catalog() : needLogin('#moderation'));
@@ -499,6 +507,7 @@
   async function refreshSocial() {
     if (!user) return;
     if (isAdmin()) reportCounts().catch(() => {});
+    refreshBalance().catch(() => {});
     ({ social } = await api('GET', '/api/v1/me/social'));
     const order = { playing: 0, online: 1, offline: 2 };
     social.friends.sort((a, b) => order[a.presence.state] - order[b.presence.state]);
@@ -630,7 +639,8 @@
   async function personPage(username) {
     show('person');
     message('');
-    $('person-name').textContent = username;
+    $('person-name-text').textContent = username;
+    $('person-figure').replaceChildren();
     $('person-actions').replaceChildren();
     try {
       const [{ profile: p }, { communities }] = await Promise.all([
@@ -638,8 +648,11 @@
         api('GET', `/api/v1/users/${name(username)}/communities`),
       ]);
       document.title = p.user.username;
-      $('person-avatar').className = `avatar big av${p.avatar}`;
-      $('person-name').textContent = p.user.username;
+      $('person-avatar').className = `avatar av${p.avatar}`;
+      $('person-name-text').textContent = p.user.username;
+      api('GET', `/api/v1/users/${name(p.user.username)}/avatar`)
+        .then(({ look }) => figure(look, { scale: 4 }))
+        .then((f) => $('person-figure').replaceChildren(f)).catch(() => {});
       const role = p.user.role === 'admin' ? ' · administrator' : '';
       const presence = p.presence ? ` · ${presenceText(p.presence)}` : '';
       $('person-meta').textContent = `Joined ${day(p.user.created)} · ${plural(p.friends, 'friend', 'friends')}${role}${presence}`;
@@ -1006,6 +1019,448 @@
     return menu;
   }
 
+  // --- Avatars (docs/avatars.md): drawn here exactly as the engine draws them -------------------
+
+  const art = { ready: null, catalog: null, atlas: null, items: new Map(), sheets: new Map() };
+  const SLOT_NAMES = { skin: 'Skin', face: 'Faces', hair: 'Hair', hat: 'Hats', glasses: 'Glasses', neck: 'Neck',
+    back: 'Back', shirt: 'Shirts', pants: 'Pants', shoes: 'Shoes' };
+  const SLOT_ONE = { face: 'Face', hair: 'Hair', hat: 'Hat', glasses: 'Glasses', neck: 'Neck', back: 'Back',
+    shirt: 'Shirt', pants: 'Pants', shoes: 'Shoes' };
+
+  function loadArt() {
+    if (!art.ready) {
+      art.ready = (async () => {
+        const [catalog, atlas] = await Promise.all([
+          fetch('/play/avatar/catalog.json').then((r) => r.json()),
+          new Promise((resolve, reject) => {
+            const img = new Image();
+            img.onload = () => resolve(img);
+            img.onerror = () => reject(new Error('Could not load the avatar pictures'));
+            img.src = '/play/avatar/atlas.png';
+          }),
+        ]);
+        art.catalog = catalog;
+        art.atlas = atlas;
+        for (const item of catalog.items) art.items.set(item.id, item);
+      })();
+      art.ready.catch(() => { art.ready = null; });
+    }
+    return art.ready;
+  }
+
+  // As avatar::parseLook: the skin, then one item per slot (unknown ones dropped).
+  function parseLook(text) {
+    const look = { skin: 0, items: {} };
+    let parts = String(text || '').slice(0, 400).split(';').map((t) => t.trim()).filter(Boolean);
+    if (!parts.length) parts = art.catalog.default.split(';');
+    parts.forEach((token, i) => {
+      if (i === 0 && /^s\d{1,2}$/.test(token)) {
+        const n = Number(token.slice(1));
+        look.skin = n < art.catalog.skins.length ? n : 0;
+      } else if (art.items.has(token)) {
+        look.items[art.items.get(token).slot] = token;
+      }
+    });
+    return look;
+  }
+
+  function lookText(look) {
+    return ['s' + look.skin, ...art.catalog.slots.filter((slot) => look.items[slot]).map((slot) => look.items[slot])].join(';');
+  }
+
+  // The look's sheet: back passes in draw order, then the front passes, then the outline.
+  function sheetFor(look) {
+    const key = lookText(look);
+    if (art.sheets.has(key)) return art.sheets.get(key);
+    const cat = art.catalog;
+    const [cw, ch] = cat.cell;
+    const w = cw * cat.sheet[0];
+    const h = ch * cat.sheet[1];
+    const canvas = el('canvas', { width: w, height: h });
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    const draw = (index) => {
+      const sx = (index % cat.atlasColumns) * w;
+      const sy = Math.floor(index / cat.atlasColumns) * h;
+      ctx.drawImage(art.atlas, sx, sy, w, h, 0, 0, w, h);
+    };
+    const fronts = [];
+    const skin = cat.skins[look.skin] || cat.skins[0];
+    for (const slot of cat.drawOrder) {
+      if (slot === 'body') {
+        draw(skin.sheet);
+        fronts.push(skin.front);
+        continue;
+      }
+      const item = art.items.get(look.items[slot]);
+      if (!item) continue;
+      draw(item.sheet);
+      if (item.front !== undefined) fronts.push(item.front);
+    }
+    fronts.forEach(draw);
+    const image = ctx.getImageData(0, 0, w, h);
+    const px = image.data;
+    const src = new Uint8ClampedArray(px);
+    const o = cat.outline.replace('#', '');
+    const oc = [0, 2, 4].map((i) => parseInt(o.slice(i, i + 2), 16));
+    const opaque = (x, y) => src[(y * w + x) * 4 + 3] !== 0;
+    for (let y = 0; y < h; ++y) {
+      for (let x = 0; x < w; ++x) {
+        if (opaque(x, y)) continue;
+        const cx = x % cw;
+        const cy = y % ch;
+        if ((cx > 0 && opaque(x - 1, y)) || (cx + 1 < cw && opaque(x + 1, y)) ||
+            (cy > 0 && opaque(x, y - 1)) || (cy + 1 < ch && opaque(x, y + 1))) {
+          const i = (y * w + x) * 4;
+          px[i] = oc[0]; px[i + 1] = oc[1]; px[i + 2] = oc[2]; px[i + 3] = 255;
+        }
+      }
+    }
+    ctx.putImageData(image, 0, 0);
+    if (art.sheets.size > 200) art.sheets.clear();
+    art.sheets.set(key, canvas);
+    return canvas;
+  }
+
+  // As avatar::frameRect: pose 0 standing, 1 walking, 2 jumping, 3 falling.
+  const DIRECTIONS = ['right', 'down', 'left', 'up'];
+  function frameRect(pose, facing, frame) {
+    const side = facing === 'right' || facing === 'left';
+    let row;
+    let count;
+    if (side) [row, count] = [[0, 2], [1, 4], [2, 1], [2, 1]][pose];
+    else if (facing === 'down') [row, count] = pose === 1 ? [4, 4] : [3, pose === 0 ? 2 : 1];
+    else [row, count] = pose === 1 ? [6, 4] : [5, pose === 0 ? 2 : 1];
+    let column = ((frame % count) + count) % count;
+    if (side && pose === 3) column = 1;
+    return { x: column * 24, y: row * 32 };
+  }
+
+  function drawFigure(canvas, look, pose, facing, frame) {
+    const scale = canvas.width / 24;
+    const ctx = canvas.getContext('2d');
+    ctx.imageSmoothingEnabled = false;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    const r = frameRect(pose, facing, frame);
+    ctx.save();
+    if (facing === 'left') {
+      ctx.translate(canvas.width, 0);
+      ctx.scale(-1, 1);
+    }
+    ctx.drawImage(sheetFor(look), r.x, r.y, 24, 32, 0, 0, 24 * scale, 32 * scale);
+    ctx.restore();
+  }
+
+  // A still figure (front, standing).
+  async function figure(text, { scale = 3, facing = 'down' } = {}) {
+    await loadArt();
+    const canvas = el('canvas', { width: 24 * scale, height: 32 * scale, className: 'figure-canvas' });
+    canvas.setAttribute('role', 'img');
+    canvas.setAttribute('aria-label', 'Avatar');
+    drawFigure(canvas, typeof text === 'string' ? parseLook(text) : text, 0, facing, 0);
+    return canvas;
+  }
+
+  // A figure that walks and turns (the avatar page, the item window).
+  function animatedFigure(box, scale) {
+    const canvas = el('canvas', { width: 24 * scale, height: 32 * scale, className: 'figure-canvas' });
+    box.replaceChildren(canvas);
+    const state = { look: null, facing: 'down', walking: true, started: performance.now(), stop: false };
+    const step = (t) => {
+      if (state.stop || !canvas.isConnected) return;
+      if (state.look) {
+        const seconds = (t - state.started) / 1000;
+        const pose = state.walking ? 1 : 0;
+        const frame = Math.floor(seconds * (state.walking ? 8 : 2));
+        drawFigure(canvas, state.look, pose, state.facing, frame);
+      }
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+    return state;
+  }
+
+  // --- Your avatar -------------------------------------------------------------------------
+
+  let wearing = null;     // the look being edited
+  let savedLook = '';     // as on the platform
+  let ownedItems = new Set();
+  let wardrobeSlot = 'hat';
+  let editorFigure = null;
+
+  async function loadMyAvatar() {
+    await loadArt();
+    const data = await api('GET', '/api/v1/me/avatar');
+    savedLook = data.look;
+    ownedItems = new Set(data.owned);
+    return data;
+  }
+
+  async function avatarPage() {
+    show('avatar-page');
+    message('');
+    document.title = 'Your avatar';
+    await act(async () => {
+      await loadMyAvatar();
+      wearing = parseLook(savedLook);
+      editorFigure = animatedFigure($('avatar-preview'), 7);
+      editorFigure.look = wearing;
+      drawWardrobe();
+    });
+  }
+
+  function avatarChanged() {
+    const changed = lookText(wearing) !== lookText(parseLook(savedLook));
+    $('avatar-save').disabled = !changed;
+    $('avatar-undo').disabled = !changed;
+    $('avatar-state').textContent = changed ? 'Not saved yet.' : 'Saved: this is how you look in games.';
+    editorFigure.look = wearing;
+  }
+
+  function drawWardrobe() {
+    const tabs = $('wardrobe-slots');
+    tabs.replaceChildren(...['skin', ...art.catalog.slots].map((slot) => {
+      const b = el('button', { type: 'button', className: 'chip', dataset: { slot } }, SLOT_NAMES[slot]);
+      b.setAttribute('aria-pressed', String(slot === wardrobeSlot));
+      b.addEventListener('click', () => { wardrobeSlot = slot; drawWardrobe(); });
+      return b;
+    }));
+    const box = $('wardrobe');
+    box.replaceChildren();
+    if (wardrobeSlot === 'skin') {
+      art.catalog.skins.forEach((skin) => {
+        const b = el('button', { type: 'button', className: 'tile skin' + (wearing.skin === skin.id ? ' chosen' : ''), title: skin.name },
+          el('span', { className: 'swatch', style: `background:${skin.color}` }), el('span', { className: 'tile-name' }, skin.name));
+        b.addEventListener('click', () => { wearing.skin = skin.id; drawWardrobe(); avatarChanged(); });
+        box.append(b);
+      });
+      $('wardrobe-empty').hidden = true;
+      avatarChanged();
+      return;
+    }
+    const mine = art.catalog.items.filter((item) => item.slot === wardrobeSlot && ownedItems.has(item.id));
+    const worn = wearing.items[wardrobeSlot];
+    if (worn || mine.length) {
+      const none = el('button', { type: 'button', className: 'tile none' + (!worn ? ' chosen' : '') },
+        el('span', { className: 'tile-none' }, '\u2715'), el('span', { className: 'tile-name' }, 'None'));
+      none.addEventListener('click', () => { delete wearing.items[wardrobeSlot]; drawWardrobe(); avatarChanged(); });
+      box.append(none);
+    }
+    for (const item of mine) {
+      const tile = el('button', { type: 'button', className: 'tile' + (worn === item.id ? ' chosen' : ''), title: item.name });
+      const trial = { skin: wearing.skin, items: { ...wearing.items, [item.slot]: item.id } };
+      figure(trial, { scale: 2 }).then((f) => tile.prepend(f)).catch(() => {});
+      tile.append(el('span', { className: 'tile-name' }, item.name));
+      tile.addEventListener('click', () => {
+        if (wearing.items[item.slot] === item.id) delete wearing.items[item.slot];
+        else wearing.items[item.slot] = item.id;
+        drawWardrobe();
+        avatarChanged();
+      });
+      box.append(tile);
+    }
+    const empty = mine.length === 0;
+    $('wardrobe-empty').hidden = !empty;
+    $('wardrobe-empty').replaceChildren(empty ? 'Nothing here yet: ' : '', empty ? el('a', { href: '#items' }, 'get some in the Catalog') : '', empty ? '.' : '');
+    avatarChanged();
+  }
+
+  async function saveAvatar() {
+    await act(async () => {
+      const { look } = await api('PUT', '/api/v1/me/avatar', { look: lookText(wearing) });
+      savedLook = look;
+      wearing = parseLook(look);
+      avatarChanged();
+      notice('Saved. Games you join from now on show you like this.');
+    });
+  }
+
+  // --- The catalog -------------------------------------------------------------------------
+
+  let shop = null; // { items, balance }
+  let itemSlot = '';
+  let openItem = null;
+  let itemFigure = null;
+
+  async function loadShop() {
+    await loadArt();
+    shop = await api('GET', '/api/v1/catalog');
+    if (user) {
+      const data = await loadMyAvatar();
+      ownedItems = new Set(data.owned);
+    }
+  }
+
+  async function itemsPage(itemId) {
+    show('items-page');
+    message('');
+    document.title = 'Catalog';
+    await act(async () => {
+      await loadShop();
+      drawItems();
+      if (itemId) openItemDialog(itemId);
+    });
+  }
+
+  function myLookFor(item) {
+    const base = parseLook(user ? savedLook : '');
+    return { skin: base.skin, items: { ...base.items, [item.slot]: item.id } };
+  }
+
+  function drawItems() {
+    const chips = $('item-slots');
+    chips.replaceChildren(...['', ...art.catalog.slots].map((slot) => {
+      const b = el('button', { type: 'button', className: 'chip' }, slot ? SLOT_NAMES[slot] : 'All');
+      b.setAttribute('aria-pressed', String(slot === itemSlot));
+      b.addEventListener('click', () => { itemSlot = slot; drawItems(); });
+      return b;
+    }));
+    const words = $('item-search').value.trim().toLowerCase();
+    const order = $('item-sort').value;
+    let items = shop.items.filter((i) => (!itemSlot || i.slot === itemSlot) && (!words || i.name.toLowerCase().includes(words)));
+    if (order === 'cheap') items = [...items].sort((a, b) => a.price - b.price);
+    else if (order === 'dear') items = [...items].sort((a, b) => b.price - a.price);
+    else if (order === 'name') items = [...items].sort((a, b) => a.name.localeCompare(b.name));
+    const list = $('item-list');
+    list.replaceChildren(...items.map((item) => {
+      const owned = user && ownedItems.has(item.id);
+      const card = el('a', { href: `#item=${item.id}`, className: 'tile item', dataset: { item: item.id } });
+      figure(myLookFor(item), { scale: 3 }).then((f) => card.prepend(f)).catch(() => {});
+      card.append(el('span', { className: 'tile-name' }, item.name),
+        el('span', { className: 'price' + (owned ? ' owned' : '') },
+          ...(owned ? ['Yours'] : item.price === 0 ? ['Free'] : [el('span', { className: 'pixel-icon', ariaHidden: 'true' }), ' ' + item.price])));
+      card.addEventListener('click', (e) => {
+        e.preventDefault();
+        openItemDialog(item.id);
+      });
+      return el('li', null, card);
+    }));
+    $('no-items').hidden = items.length > 0;
+  }
+
+  function openItemDialog(id) {
+    const item = shop && shop.items.find((i) => i.id === id);
+    if (!item) return;
+    openItem = item;
+    $('item-name').textContent = item.name;
+    $('item-kind').textContent = SLOT_ONE[item.slot] + (item.starter ? ' · everyone has it' : '');
+    $('item-description').textContent = item.description;
+    $('item-price').textContent = item.price === 0 ? 'Free' : `${item.price} Pixels`;
+    const owned = user && ownedItems.has(item.id);
+    const balance = shop.balance ?? 0;
+    $('item-buy').hidden = owned;
+    $('item-buy').textContent = item.price === 0 ? 'Get it' : 'Buy';
+    $('item-buy').disabled = user ? balance < item.price : false;
+    $('item-wear').hidden = !owned;
+    $('item-note').textContent = !user ? 'Log in to buy it.'
+      : owned ? 'You have it.'
+        : balance < item.price ? `You have ${balance} Pixels: ${item.price - balance} short.` : `You have ${balance} Pixels.`;
+    if (!$('item-dialog').open) $('item-dialog').showModal();
+    if (itemFigure) itemFigure.stop = true;
+    itemFigure = animatedFigure($('item-preview'), 5);
+    itemFigure.look = myLookFor(item);
+    itemFigure.turning = setInterval(() => {
+      if (!$('item-dialog').open) return;
+      itemFigure.facing = DIRECTIONS[(DIRECTIONS.indexOf(itemFigure.facing) + 1) % 4];
+    }, 1500);
+  }
+
+  function closeItemDialog() {
+    if (itemFigure) {
+      itemFigure.stop = true;
+      clearInterval(itemFigure.turning);
+    }
+    if ($('item-dialog').open) $('item-dialog').close();
+    if (/^#item=/.test(location.hash)) history.replaceState(null, '', location.pathname + location.search + '#items');
+  }
+
+  async function buyItem() {
+    const item = openItem;
+    if (!item) return;
+    if (!user) {
+      closeItemDialog();
+      needLogin(`#item=${item.id}`);
+      return;
+    }
+    $('item-dialog').close();
+    const left = (shop.balance ?? 0) - item.price;
+    const { ok } = await ask(item.price === 0 ? `Get ${item.name}?` : `Buy ${item.name} for ${item.price} Pixels?`,
+      item.price === 0 ? 'It is free.' : `You will have ${left} Pixels left.`, item.price === 0 ? 'Get it' : 'Buy');
+    if (!ok) {
+      openItemDialog(item.id);
+      return;
+    }
+    await act(async () => {
+      const data = await api('POST', `/api/v1/catalog/${item.id}/buy`);
+      shop.balance = data.balance;
+      ownedItems.add(item.id);
+      setBalance(data.balance);
+      drawItems();
+      notice(`${item.name} is yours. Wear it from here or on the Avatar page.`);
+      openItemDialog(item.id);
+    });
+  }
+
+  async function wearItem() {
+    const item = openItem;
+    await act(async () => {
+      const look = myLookFor(item);
+      const data = await api('PUT', '/api/v1/me/avatar', { look: lookText(look) });
+      savedLook = data.look;
+      closeItemDialog();
+      drawItems();
+      notice(`You are wearing ${item.name}.`);
+    });
+  }
+
+  // --- Pixels ------------------------------------------------------------------------------
+
+  function setBalance(n) {
+    $('pixels-balance').textContent = Number(n).toLocaleString('en');
+  }
+
+  async function refreshBalance() {
+    if (!user) return null;
+    const wallet = await api('GET', '/api/v1/me/pixels');
+    setBalance(wallet.balance);
+    return wallet;
+  }
+
+  const KINDS = { welcome: 'Welcome gift', daily: 'Daily reward', purchase: 'Bought', gift: 'From the administrators',
+    taken: 'Taken by the administrators' };
+
+  async function pixelsPage() {
+    show('pixels-page');
+    message('');
+    document.title = 'Pixels';
+    await act(async () => {
+      const wallet = await refreshBalance();
+      drawWallet(wallet);
+    });
+  }
+
+  function drawWallet(wallet) {
+    $('wallet-balance').textContent = Number(wallet.balance).toLocaleString('en');
+    $('claim-daily').hidden = !wallet.canClaimDaily;
+    $('claim-daily').textContent = `Get today's ${wallet.daily} Pixels`;
+    $('daily-state').textContent = wallet.daily <= 0 ? '' : wallet.canClaimDaily ? '' :
+      `You have had today's ${wallet.daily} Pixels. More from ${new Date(wallet.nextDaily * 1000).toLocaleString()}.`;
+    $('pixel-history').replaceChildren(...wallet.transactions.map((t) => el('tr', null,
+      el('td', null, when(t.created)),
+      el('td', null, t.kind === 'purchase' ? t.detail : (KINDS[t.kind] || t.kind) +
+        (t.detail && !['welcome', 'daily', 'purchase'].includes(t.kind) && t.detail !== KINDS[t.kind] ? `: ${t.detail}` : '')),
+      el('td', { className: 'num ' + (t.amount > 0 ? 'plus' : 'minus') }, (t.amount > 0 ? '+' : '') + t.amount),
+      el('td', { className: 'num' }, String(t.balance)))));
+  }
+
+  async function claimDaily() {
+    await act(async () => {
+      const wallet = await api('POST', '/api/v1/me/pixels/daily');
+      setBalance(wallet.balance);
+      drawWallet(wallet);
+      notice(`+${wallet.daily} Pixels. See you tomorrow!`);
+    });
+  }
+
   // --- Moderation (administrators) -----------------------------------------------------------------
 
   async function reportCounts() {
@@ -1087,6 +1542,22 @@
     } catch (e) {
       message(e.message);
     }
+  }
+
+  async function grantPixels() {
+    const who = $('grant-name').value.trim();
+    const amount = Number($('grant-amount').value);
+    if (!who || !Number.isInteger(amount) || amount === 0) {
+      message('Type a name and a whole number of Pixels (not 0).');
+      return;
+    }
+    await act(async () => {
+      const data = await api('POST', `/api/v1/admin/users/${name(who)}/pixels`, { amount, note: $('grant-note').value.trim() });
+      notice(`${data.username} has ${data.balance} Pixels now.`);
+      $('grant-note').value = '';
+      if (user && data.username === user.username) setBalance(data.balance);
+      await moderationPage();
+    });
   }
 
   async function setBanned(banned) {
@@ -1536,6 +2007,31 @@
     $('tab-posts').addEventListener('click', () => showTab('posts'));
     $('tab-members').addEventListener('click', () => showTab('members'));
     $('ban-form').addEventListener('submit', (e) => { e.preventDefault(); setBanned(true); });
+    $('grant-form').addEventListener('submit', (e) => { e.preventDefault(); grantPixels(); });
+    $('avatar-save').addEventListener('click', saveAvatar);
+    $('avatar-undo').addEventListener('click', () => { wearing = parseLook(savedLook); drawWardrobe(); });
+    $('avatar-walk').addEventListener('click', () => {
+      if (!editorFigure) return;
+      editorFigure.walking = !editorFigure.walking;
+      $('avatar-walk').textContent = editorFigure.walking ? 'Walking' : 'Standing';
+      $('avatar-walk').setAttribute('aria-pressed', String(editorFigure.walking));
+    });
+    for (const b of document.querySelectorAll('[data-turn]')) {
+      b.addEventListener('click', () => {
+        if (!editorFigure) return;
+        const i = DIRECTIONS.indexOf(editorFigure.facing) + (b.dataset.turn === 'left' ? 3 : 1);
+        editorFigure.facing = DIRECTIONS[i % 4];
+      });
+    }
+    $('item-search').addEventListener('input', () => { if (shop) drawItems(); });
+    $('item-sort').addEventListener('change', () => { if (shop) drawItems(); });
+    $('item-buy').addEventListener('click', buyItem);
+    $('item-wear').addEventListener('click', wearItem);
+    $('item-close').addEventListener('click', closeItemDialog);
+    $('item-dialog').addEventListener('close', () => {
+      if (itemFigure && !$('item-dialog').open) clearInterval(itemFigure.turning);
+    });
+    $('claim-daily').addEventListener('click', claimDaily);
     $('unban').addEventListener('click', () => setBanned(false));
     $('login-link').addEventListener('click', () => {
       if (location.hash !== '#login') store.set('px.after', location.hash || '#games');

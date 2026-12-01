@@ -7,7 +7,10 @@
 // the platform (with --first-account-admin and --examples).
 //
 // Usage: node website_test.js <platform-url> <out-dir> [--phone]
-// Screenshots: visitor.png, game.png, person.png, community.png, moderation.png in out-dir.
+// Then avatars and Pixels: the catalog, buying and wearing an item, changing
+// the skin, the daily reward.
+// Screenshots: visitor.png, game.png, person.png, community.png, moderation.png, catalog.png, avatar.png,
+// pixels.png in out-dir.
 const { chromium } = require('playwright');
 const path = require('path');
 
@@ -182,6 +185,43 @@ async function main() {
     const banned = await fetch(o.url + '/api/v1/me', { headers: { Authorization: 'Bearer ' + rude.token } });
     if (banned.status !== 401) throw new Error('the author can still use the website');
     log('Moderation: removed the post and banned its author');
+
+    // Avatars and Pixels: the catalog shows everything on you; buy, wear, change the skin, the daily reward.
+    await page.click('#nav a[data-page=items]');
+    await visible('#items-page');
+    await waitFor('the catalog', async () => (await page.$$('#item-list canvas')).length > 60, 30);
+    if ((await text('#pixels-balance')) !== '500') throw new Error('balance: ' + (await text('#pixels-balance')));
+    await page.click('[data-item=hat_cowboy]');
+    await visible('#item-dialog[open]');
+    if (!(await text('#item-price')).includes('120')) throw new Error('price: ' + (await text('#item-price')));
+    await page.click('#item-buy');
+    await confirm();
+    await waitFor('the purchase', async () => (await text('#notice')).includes('is yours'));
+    await waitFor('the balance', async () => (await text('#pixels-balance')) === '380');
+    await page.click('#item-wear');
+    await waitFor('wearing it', async () => (await text('#notice')).includes('You are wearing'));
+    if (!(await api('GET', '/users/Owner/avatar')).look.includes('hat_cowboy')) throw new Error('not wearing the hat');
+    await fits('catalog');
+    await shot('catalog.png');
+    await page.click('#nav a[data-page=avatar]');
+    await visible('#avatar-page');
+    await page.waitForSelector('#avatar-preview canvas');
+    await page.click('#wardrobe-slots .chip[data-slot=skin]');
+    await page.click('#wardrobe .tile.skin:nth-child(6)');
+    await page.click('#avatar-save');
+    await waitFor('saving the avatar', async () => (await text('#notice')).includes('Saved'));
+    const look = (await api('GET', '/users/Owner/avatar')).look;
+    if (!look.startsWith('s5;') || !look.includes('hat_cowboy')) throw new Error('the look: ' + look);
+    await fits('avatar');
+    await shot('avatar.png');
+    await page.click('#pixels-link');
+    await visible('#pixels-page');
+    await page.click('#claim-daily');
+    await waitFor('the daily reward', async () => (await text('#pixels-balance')) === '430');
+    if ((await page.$$('#pixel-history tr')).length !== 3) throw new Error('the history');
+    await fits('pixels');
+    await shot('pixels.png');
+    log(`Catalog, buying and wearing a hat, a new skin saved, the daily reward: ${look}`);
 
     // Logging out: a visitor again.
     await page.click('#logout');

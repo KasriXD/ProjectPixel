@@ -23,11 +23,12 @@ add_library(px_platform_service STATIC
     src/Process.cpp
     src/Social.cpp
     src/Communities.cpp
+    src/Economy.cpp
     src/TextFilter.cpp
     "${CMAKE_CURRENT_BINARY_DIR}/WebFiles.generated.cpp")
 target_include_directories(px_platform_service PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_link_libraries(px_platform_service
-    PUBLIC px::core px::crypto px::online px::net
+    PUBLIC px::core px::crypto px::avatar px::online px::net
     PRIVATE px_httplib px_sqlite nlohmann_json::nlohmann_json)
 px_target_defaults(px_platform_service)
 

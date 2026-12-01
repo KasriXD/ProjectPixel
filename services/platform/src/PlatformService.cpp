@@ -4,6 +4,7 @@
 #include "Accounts.hpp"
 #include "Social.hpp"
 #include "Communities.hpp"
+#include "Economy.hpp"
 
 #include "Database.hpp"
 #include "WebFiles.hpp"
@@ -72,6 +73,7 @@ struct PlatformService::Impl : PlatformService::Context {
         st.bind(1, username).bind(2, hash.value()).bind(3, admin ? "admin" : "user").bind(4, now());
         st.run();
         const std::int64_t id = db().lastInsertId();
+        giveWelcomePixels(*this, id);
         const std::string token = createSession(id);
         tx.commit();
         auto user = userById(id);
@@ -927,6 +929,7 @@ void PlatformService::migrate() {
     if (version < 2) migrateTo2();
     if (version < 3) migrateTo3();
     if (version < 4) migrateTo4();
+    if (version < 5) migrateTo5();
 }
 
 void PlatformService::migrateTo1() {
@@ -1146,6 +1149,48 @@ COMMIT;
 )SQL");
 }
 
+// Version 5 (0.13.0, avatars): Pixels with a ledger, items people have,
+// each account's look. Accounts made before get the welcome gift.
+void PlatformService::migrateTo5() {
+    m_db->exec(R"SQL(
+BEGIN;
+ALTER TABLE users ADD COLUMN pixels INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN avatar_look TEXT NOT NULL DEFAULT '';
+ALTER TABLE users ADD COLUMN daily_claimed INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE pixel_transactions (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    amount INTEGER NOT NULL,
+    balance INTEGER NOT NULL,
+    kind TEXT NOT NULL,
+    detail TEXT NOT NULL DEFAULT '',
+    item TEXT NOT NULL DEFAULT '',
+    by_id INTEGER REFERENCES users(id),
+    created INTEGER NOT NULL);
+CREATE INDEX pixel_transactions_user ON pixel_transactions(user_id, id);
+CREATE TABLE owned_items (
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    item TEXT NOT NULL,
+    price INTEGER NOT NULL,
+    acquired INTEGER NOT NULL,
+    PRIMARY KEY (user_id, item));
+PRAGMA user_version = 5;
+COMMIT;
+)SQL");
+    if (m_config.welcomePixels > 0) {
+        Database::Transaction tx(*m_db);
+        auto give = m_db->prepare("UPDATE users SET pixels = ?1 WHERE deleted = 0");
+        give.bind(1, m_config.welcomePixels);
+        give.run();
+        auto log = m_db->prepare(
+            "INSERT INTO pixel_transactions (user_id, amount, balance, kind, detail, created) SELECT id, ?1, ?1, "
+            "'welcome', 'Welcome to Pixels', ?2 FROM users WHERE deleted = 0");
+        log.bind(1, m_config.welcomePixels).bind(2, service::now());
+        log.run();
+        tx.commit();
+    }
+}
+
 void PlatformService::reloadWords(bool force) {
     const auto file = m_config.dataDir / "blocked-words.txt";
     std::error_code ec;
@@ -1298,6 +1343,7 @@ void PlatformService::registerRoutes(httplib::Server& http) {
     http.Get("/", bind(&Impl::home));
     registerSocialRoutes(http, i);
     registerCommunityRoutes(http, i);
+    registerEconomyRoutes(http, i);
     registerLeaderboardRoutes(http, i);
     registerAccountRoutes(http, i);
     registerOperationRoutes(http, i);

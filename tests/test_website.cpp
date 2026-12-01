@@ -3,12 +3,16 @@
 // administrator and the example games on a new website.
 #include "PlatformHarness.hpp"
 #include "TextFilter.hpp"
+#include "px/avatar/Avatar.hpp"
+#include "px/net/ConnectToken.hpp"
 
 #include <doctest.h>
 #include <httplib.h>
 #include <nlohmann/json.hpp>
 
+#include <atomic>
 #include <fstream>
+#include <thread>
 
 using namespace px;
 using namespace px::online;
@@ -444,4 +448,107 @@ TEST_CASE("Website: a new website gets the example games") {
     (*again)->waitForExamples();
     CHECK(PlatformClient((*again)->url()).games()->size() == 2);
     (*again)->stop();
+}
+
+TEST_CASE("Pixels: a welcome gift, a daily reward, buying items and wearing them") {
+    TestPlatform p;
+    auto ada = p.account("Ada");
+    auto admin = p.account("Boss");
+    REQUIRE(p.service->setRole("Boss", Role::Admin).ok());
+    const Web web{p.service->url()};
+    const auto A = ada.token();
+
+    auto wallet = web.call("GET", "/me/pixels", A);
+    REQUIRE(wallet.ok());
+    CHECK(wallet.body["balance"] == 500);
+    CHECK(wallet.body["transactions"].size() == 1);
+    CHECK(wallet.body["transactions"][0]["kind"] == "welcome");
+    CHECK(wallet.body["canClaimDaily"] == true);
+    CHECK(web.call("GET", "/me/pixels").status == 401);
+
+    // The daily reward, once a day.
+    auto daily = web.call("POST", "/me/pixels/daily", A);
+    REQUIRE(daily.ok());
+    CHECK(daily.body["balance"] == 550);
+    CHECK(daily.body["canClaimDaily"] == false);
+    CHECK(web.call("POST", "/me/pixels/daily", A).status == 409);
+
+    // The catalog: starters are everyone's; prices in Pixels.
+    auto catalog = web.call("GET", "/catalog", A);
+    REQUIRE(catalog.ok());
+    CHECK(catalog.body["items"].size() >= 80);
+    CHECK(catalog.body["balance"] == 550);
+    CHECK(catalog.body["currency"] == "Pixels");
+    int ownedAtStart = 0;
+    for (const auto& item : catalog.body["items"]) ownedAtStart += item["owned"].get<bool>() ? 1 : 0;
+    CHECK(ownedAtStart >= 5);
+    CHECK(web.call("GET", "/catalog").ok()); // visitors see it too
+
+    // Buying: the balance and the history follow, never below zero, never twice.
+    auto crown = web.call("POST", "/catalog/hat_crown/buy", A);
+    REQUIRE_MESSAGE(crown.ok(), crown.message());
+    CHECK(crown.body["balance"] == 50);
+    CHECK(web.call("POST", "/catalog/hat_crown/buy", A).status == 409);
+    CHECK(web.call("POST", "/catalog/hat_tophat/buy", A).status == 402); // 150 > 50
+    CHECK(web.call("POST", "/catalog/face_smile/buy", A).status == 409);  // a starter: had it already
+    CHECK(web.call("POST", "/catalog/no_such_thing/buy", A).status == 404);
+    auto history = web.call("GET", "/me/pixels", A).body["transactions"];
+    CHECK(history[0]["kind"] == "purchase");
+    CHECK(history[0]["amount"] == -500);
+    CHECK(history[0]["item"] == "hat_crown");
+    CHECK(history[0]["balance"] == 50);
+
+    // Wearing: only what you have.
+    CHECK(web.call("PUT", "/me/avatar", A, {{"look", "s4;hat_tophat"}}).status == 403);
+    CHECK(web.call("PUT", "/me/avatar", A, {{"look", "s4;made_up"}}).status == 400);
+    auto worn = web.call("PUT", "/me/avatar", A, {{"look", "s4;shirt_tee_blue;hat_crown;face_smile"}});
+    REQUIRE(worn.ok());
+    CHECK(worn.body["look"] == "s4;face_smile;hat_crown;shirt_tee_blue");
+    CHECK(ada.avatar().value() == "s4;face_smile;hat_crown;shirt_tee_blue");
+    CHECK(web.call("GET", "/users/Ada/avatar").body["look"] == "s4;face_smile;hat_crown;shirt_tee_blue");
+    CHECK(web.call("GET", "/users/Boss/avatar").body["look"] == avatar::Catalog::builtIn().defaultLook());
+
+    // Administrators give and take Pixels; the log says who.
+    CHECK(web.call("POST", "/admin/users/Ada/pixels", A, {{"amount", 100}}).status == 403);
+    auto gift = web.call("POST", "/admin/users/Ada/pixels", admin.token(), {{"amount", 1000}, {"note", "Prize"}});
+    REQUIRE(gift.ok());
+    CHECK(gift.body["balance"] == 1050);
+    CHECK(web.call("POST", "/admin/users/Ada/pixels", admin.token(), {{"amount", -5000}}).status == 402);
+    CHECK(web.call("POST", "/admin/users/Ada/pixels", admin.token(), {{"amount", 0}}).status == 400);
+    auto last = web.call("GET", "/me/pixels", A).body["transactions"][0];
+    CHECK(last["kind"] == "gift");
+    CHECK(last["detail"] == "Prize");
+    CHECK(last["by"] == "Boss");
+
+    // Many purchases at once: exactly one of each goes through.
+    std::vector<std::thread> buyers;
+    std::atomic<int> bought{0};
+    for (int i = 0; i < 8; ++i) {
+        buyers.emplace_back([&] {
+            if (web.call("POST", "/catalog/hat_tophat/buy", A).ok()) ++bought;
+        });
+    }
+    for (auto& t : buyers) t.join();
+    CHECK(bought == 1);
+    CHECK(web.call("GET", "/me/pixels", A).body["balance"] == 900);
+
+    // The export has it all; deleting the account forgets it.
+    const json data = json::parse(ada.exportData().value());
+    CHECK(data["pixels"][0] == 900);
+    CHECK(data["items"].size() == 2);
+    CHECK(data["pixelHistory"].size() == 5);
+    CHECK(data["avatar"][0] == "s4;face_smile;hat_crown;shirt_tee_blue");
+}
+
+TEST_CASE("Pixels: join tickets carry the player's look") {
+    TestPlatform p;
+    auto ada = p.account("Ada");
+    const std::int64_t game = publishExample(ada, "Jumper", "platformer");
+    REQUIRE(ada.setAvatar("s2;hair_long_black").ok());
+    auto ticket = ada.join(game);
+    REQUIRE_MESSAGE(ticket.ok(), (ticket.ok() ? "" : ticket.error().message));
+    auto token = net::verifyConnectToken(ticket->token, p.service->publicKey(), net::unixTimeNow());
+    REQUIRE(token.ok());
+    CHECK(token->avatar == "s2;hair_long_black");
+    CHECK(token->username == "Ada");
 }

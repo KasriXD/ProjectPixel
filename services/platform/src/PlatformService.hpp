@@ -75,6 +75,9 @@ struct ServiceConfig {
     // A website on one computer (docs/website.md).
     bool firstAccountAdmin = false;          // the first account made becomes an administrator
     std::filesystem::path examplesDir;       // published as example games when the platform has no games yet
+    // Pixels (docs/website.md#pixels): what a new account gets, and the daily reward (0: none).
+    std::int64_t welcomePixels = 500;
+    std::int64_t dailyPixels = 50;
 };
 
 class PlatformService {
@@ -131,6 +134,7 @@ private:
     void migrateTo2();
     void migrateTo3();
     void migrateTo4();
+    void migrateTo5();
     void publishExamples();
 
     struct Impl;

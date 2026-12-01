@@ -183,6 +183,9 @@ inline void sendJson(httplib::Response& res, int status, const json& body) {
 // Handler code uses the helpers above unqualified (internal header only).
 using namespace service;
 
+// Economy.cpp: the look an account wears (call with the database locked).
+std::string accountLook(PlatformService::Context& context, std::int64_t userId);
+
 // What every handler group needs: the database, the account of a request,
 // rate limits, the audit log, games and who may see them.
 struct PlatformService::Context {
@@ -391,6 +394,10 @@ struct PlatformService::Context {
         auto nonce = crypto::randomToken(16);
         if (!nonce) throw std::runtime_error(nonce.error().message);
         token.nonce = nonce.value();
+        {
+            std::lock_guard lock(s.m_dbMutex);
+            token.avatar = accountLook(*this, user.id);
+        }
         online::JoinTicket ticket;
         ticket.token = net::signConnectToken(token, s.m_key);
         ticket.host = seat.host;

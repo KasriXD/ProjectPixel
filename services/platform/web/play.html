@@ -14,10 +14,13 @@
   <nav id="nav" aria-label="Pages">
     <a href="#games" data-page="games">Games</a>
     <a href="#communities" data-page="communities">Communities</a>
+    <a href="#items" data-page="items">Catalog</a>
+    <a href="#avatar" data-page="avatar" class="members-only">Avatar</a>
     <a href="#friends" data-page="friends" class="members-only">Friends<span id="friends-badge" class="badge" hidden></span></a>
     <a href="#you" data-page="you" class="members-only">You</a>
     <a href="#moderation" data-page="moderation" class="admins-only">Moderation<span id="reports-badge" class="badge" hidden></span></a>
   </nav>
+  <a id="pixels-link" href="#pixels" class="balance" hidden title="Your Pixels"><span class="pixel-icon" aria-hidden="true"></span><span id="pixels-balance">0</span><span class="sr-only"> Pixels</span></a>
   <span id="who" hidden><a id="who-link" href="#you"><span id="who-avatar" class="avatar"></span><span id="who-name"></span></a><button id="logout" type="button" class="quiet">Log out</button></span>
   <span id="visitor"><a href="#login" id="login-link" class="button">Log in</a></span>
 </header>
@@ -147,9 +150,9 @@
 
   <section id="person" hidden>
     <div class="profile-head">
-      <span id="person-avatar" class="avatar big"></span>
+      <div id="person-figure" class="figure"></div>
       <div class="grow">
-        <h1 id="person-name"></h1>
+        <h1 id="person-name"><span id="person-avatar" class="avatar"></span> <span id="person-name-text"></span></h1>
         <p class="meta" id="person-meta"></p>
       </div>
       <span class="buttons" id="person-actions"></span>
@@ -255,6 +258,14 @@
     <div class="bar"><h2>People</h2></div>
     <ul id="people-reports" class="reports"></ul>
     <p id="no-people-reports" class="meta" hidden>No open reports.</p>
+    <h2>Give or take Pixels</h2>
+    <form id="grant-form" class="inline">
+      <label class="grow">Name <input id="grant-name" maxlength="20" required spellcheck="false" autocapitalize="off"></label>
+      <label>Pixels <input id="grant-amount" type="number" step="1" required value="100"></label>
+      <label class="grow">Why <input id="grant-note" maxlength="200"></label>
+      <button type="submit">Give</button>
+    </form>
+    <p class="meta">A negative number takes Pixels away (never below zero).</p>
     <h2>Ban or unban an account</h2>
     <form id="ban-form" class="inline">
       <label class="grow">Name <input id="ban-name" maxlength="20" required spellcheck="false" autocapitalize="off"></label>
@@ -265,6 +276,90 @@
     <h2>What moderators did</h2>
     <ul id="audit-list" class="audit"></ul>
   </section>
+
+  <section id="avatar-page" hidden>
+    <div class="bar">
+      <h1>Your avatar</h1>
+      <span class="buttons">
+        <a href="#items" class="button secondary">Get more in the Catalog</a>
+      </span>
+    </div>
+    <p class="lead">What you look like in games that use avatars. Click something to wear it or take it off, then save.</p>
+    <div class="avatar-editor">
+      <div class="avatar-stage">
+        <div id="avatar-preview" class="avatar-preview"></div>
+        <div class="buttons turn">
+          <button type="button" class="quiet" data-turn="left" aria-label="Turn left">&#8630;</button>
+          <button type="button" class="quiet" id="avatar-walk" aria-pressed="true">Walking</button>
+          <button type="button" class="quiet" data-turn="right" aria-label="Turn right">&#8631;</button>
+        </div>
+        <div class="buttons">
+          <button type="button" id="avatar-save" disabled>Save</button>
+          <button type="button" id="avatar-undo" class="secondary" disabled>Undo changes</button>
+        </div>
+        <p id="avatar-state" class="meta"></p>
+      </div>
+      <div class="avatar-wardrobe">
+        <div id="wardrobe-slots" class="chips" role="tablist" aria-label="What to change"></div>
+        <div id="wardrobe" class="tiles"></div>
+        <p id="wardrobe-empty" class="meta" hidden></p>
+      </div>
+    </div>
+  </section>
+
+  <section id="items-page" hidden>
+    <div class="bar">
+      <h1>Catalog</h1>
+      <span class="buttons">
+        <input id="item-search" type="search" placeholder="Search" maxlength="60" aria-label="Search the catalog">
+        <select id="item-sort" aria-label="Order">
+          <option value="featured">Featured</option>
+          <option value="cheap">Price: low to high</option>
+          <option value="dear">Price: high to low</option>
+          <option value="name">Name</option>
+        </select>
+      </span>
+    </div>
+    <p class="lead">Clothes and things for your avatar, paid with <a href="#pixels">Pixels</a>. Everything is shown on you.</p>
+    <div id="item-slots" class="chips" role="radiogroup" aria-label="Kind of item"></div>
+    <ul id="item-list" class="tiles shop"></ul>
+    <p id="no-items" class="lead" hidden>Nothing found.</p>
+  </section>
+
+  <section id="pixels-page" hidden>
+    <h1>Pixels</h1>
+    <div class="wallet">
+      <div class="big-balance"><span class="pixel-icon big" aria-hidden="true"></span><span id="wallet-balance">0</span> Pixels</div>
+      <div class="buttons">
+        <button type="button" id="claim-daily">Get today's Pixels</button>
+        <span id="daily-state" class="meta"></span>
+      </div>
+    </div>
+    <p class="lead">Pixels are this website's money: buy clothes and things for your avatar in the <a href="#items">Catalog</a>. You get some when you make an account and more every day. They cannot be bought with real money (yet).</p>
+    <h2>What happened</h2>
+    <table class="history">
+      <thead><tr><th>When</th><th>What</th><th class="num">Pixels</th><th class="num">Balance</th></tr></thead>
+      <tbody id="pixel-history"></tbody>
+    </table>
+  </section>
+
+  <dialog id="item-dialog">
+    <div class="item-detail">
+      <div id="item-preview" class="avatar-preview small"></div>
+      <div>
+        <h2 id="item-name"></h2>
+        <p class="meta" id="item-kind"></p>
+        <p id="item-description"></p>
+        <p class="price-line"><span class="pixel-icon" aria-hidden="true"></span><span id="item-price"></span></p>
+        <p id="item-note" class="meta"></p>
+        <div class="buttons">
+          <button type="button" id="item-buy">Buy</button>
+          <button type="button" id="item-wear" class="secondary" hidden>Wear it</button>
+          <button type="button" id="item-close" class="secondary">Close</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
 
   <section id="friends" hidden>
     <h1>Friends</h1>
@@ -293,11 +388,14 @@
         <h1 id="you-name"></h1>
         <p class="meta" id="you-meta"></p>
       </div>
-      <a id="you-public" class="button secondary" href="#you">See your page as others do</a>
+      <span class="buttons">
+        <a class="button secondary" href="#avatar">Change your avatar</a>
+        <a id="you-public" class="button secondary" href="#you">See your page as others do</a>
+      </span>
     </div>
     <form id="profile">
       <fieldset>
-        <legend>Portrait</legend>
+        <legend>Portrait (next to your name in lists)</legend>
         <div id="avatar-picker" class="avatar-picker"></div>
       </fieldset>
       <label>About you <textarea id="bio" maxlength="200" rows="3"></textarea></label>

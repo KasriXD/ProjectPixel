@@ -345,6 +345,9 @@ struct Accounts {
                 run("UPDATE games SET likes = (SELECT COUNT(*) FROM game_likes WHERE game_id = ?1) WHERE id = ?1", g);
             }
             leaveAllCommunities(c, user.id);
+            run("DELETE FROM owned_items WHERE user_id = ?1", user.id);
+            run("DELETE FROM pixel_transactions WHERE user_id = ?1", user.id);
+            run("UPDATE pixel_transactions SET by_id = NULL WHERE by_id = ?1", user.id);
             for (const char* sql : {"DELETE FROM sessions WHERE user_id = ?1",
                                     "DELETE FROM account_tokens WHERE user_id = ?1",
                                     "DELETE FROM friends WHERE user_id = ?1 OR friend_id = ?1",
@@ -354,8 +357,8 @@ struct Accounts {
                                     "DELETE FROM player_data WHERE user_id = ?1",
                                     "DELETE FROM leaderboard_scores WHERE user_id = ?1",
                                     "UPDATE users SET username = 'deleted-' || id, password_hash = '', email = '', "
-                                    "email_verified = 0, bio = '', avatar = 0, join_policy = 'friends', deleted = 1 "
-                                    "WHERE id = ?1"}) {
+                                    "email_verified = 0, bio = '', avatar = 0, join_policy = 'friends', deleted = 1, "
+                                    "pixels = 0, avatar_look = '' WHERE id = ?1"}) {
                 run(sql, user.id);
             }
             c.audit(user, "delete_account", "user " + std::to_string(user.id), std::format("{} games", games.size()));
@@ -442,6 +445,18 @@ struct Accounts {
                                 return json{{"gameId", s.integer(0)}, {"game", s.text(1)}, {"board", s.text(2)},
                                             {"value", s.real(3)},     {"updated", s.integer(4)}};
                             })},
+            {"pixels", rows("SELECT pixels FROM users WHERE id = ?1", [](const Statement& s) { return s.integer(0); })},
+            {"pixelHistory", rows("SELECT amount, balance, kind, detail, item, created FROM pixel_transactions WHERE "
+                                  "user_id = ?1 ORDER BY id",
+                                  [](const Statement& s) {
+                                      return json{{"amount", s.integer(0)}, {"balance", s.integer(1)}, {"kind", s.text(2)},
+                                                  {"detail", s.text(3)},  {"item", s.text(4)},     {"created", s.integer(5)}};
+                                  })},
+            {"items", rows("SELECT item, price, acquired FROM owned_items WHERE user_id = ?1",
+                           [](const Statement& s) {
+                               return json{{"item", s.text(0)}, {"price", s.integer(1)}, {"acquired", s.integer(2)}};
+                           })},
+            {"avatar", rows("SELECT avatar_look FROM users WHERE id = ?1", [](const Statement& s) { return s.text(0); })},
             {"likes", rows("SELECT l.game_id, g.title, l.created FROM game_likes l JOIN games g ON g.id = l.game_id "
                            "WHERE l.user_id = ?1",
                            [](const Statement& s) {
