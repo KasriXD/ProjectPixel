@@ -66,6 +66,7 @@ const char* playerUsage() {
            "  --host              start a server in this window and play on it; others --connect\n"
            "  --port N            with --host: the UDP port to use (default 7777)\n"
            "  --name NAME         your name in multiplayer (default: your login name)\n"
+           "  --avatar LOOK       your avatar (default: the one from your platform login; docs/avatars.md)\n"
            "  --platform URL      a platform (px-platform), with --play ID: play a published game on\n"
            "                      one of its servers, as the account logged in from Studio or\n"
            "                      given with --user NAME --password TEXT [--register]\n"
@@ -159,6 +160,13 @@ std::optional<PlayerOptions> parsePlayerArgs(int argc, char** argv, std::string&
                 return std::nullopt;
             }
             o.playerName = v;
+        } else if (arg == "--avatar") {
+            const char* v = value();
+            if (v == nullptr) {
+                error = "--avatar needs a look (\"s2;face_smile;...\", docs/avatars.md)";
+                return std::nullopt;
+            }
+            o.avatar = v;
         } else if (arg == "--verbose") {
             o.verbose = true;
         } else if (arg == "--platform" || arg == "--user" || arg == "--password") {
@@ -436,6 +444,7 @@ std::unique_ptr<platform::SdlPlatform> PlayerApp::releaseWindow() {
     m_audioDevice.reset();
     m_mixer.reset();
     m_fonts.reset();
+    m_avatars.reset();
     m_textures.reset(); // frees the game's textures in the window's renderer
     if (m_platform) m_platform->clearInput();
     return std::move(m_platform);
@@ -499,6 +508,7 @@ void PlayerApp::makeGameMedia() {
     m_fonts.reset();
     m_textures = std::make_unique<render::TextureCache>(m_platform->renderer(), *m_files, m_game.manifest.assets);
     m_fonts = std::make_unique<render::FontCache>(m_platform->renderer(), *m_textures, *m_files, m_game.manifest.assets);
+    m_avatars = std::make_unique<render::AvatarTextures>(m_platform->renderer());
     m_sounds = std::make_unique<audio::SoundLibrary>(*m_files, m_game.manifest.assets);
     m_sounds->preload();
     m_gameAudio = std::make_unique<audio::GameAudio>(*m_mixer, *m_sounds);
@@ -526,8 +536,25 @@ void PlayerApp::playSounds() {
     }
 }
 
+// The avatar you wear (docs/avatars.md): --avatar, else the one the
+// launcher (or Studio) saved when you logged in to a platform.
+std::string PlayerApp::avatarLook() const {
+    if (!m_options.avatar.empty()) return m_options.avatar;
+#if defined(PX_HAVE_PLATFORM)
+    return online::loadSavedAvatar(online::userPlatformDir());
+#else
+    return {};
+#endif
+}
+
+runtime::SessionOptions PlayerApp::sessionOptions() const {
+    runtime::SessionOptions options;
+    options.localAvatar = avatarLook();
+    return options;
+}
+
 px::Status PlayerApp::restart() {
-    auto session = runtime::startSession(m_game);
+    auto session = runtime::startSession(m_game, sessionOptions());
     if (!session) return session.error();
     if (m_gameAudio) m_gameAudio->stopAll();
     m_session = std::move(session.value());
@@ -564,6 +591,7 @@ px::Status PlayerApp::startNetwork() {
     auto endpoint = net::connectToServer(target, net::kDefaultPort);
     if (!endpoint) return endpoint.error();
     net::ClientOptions clientOptions;
+    clientOptions.avatar = avatarLook();
     clientOptions.playerName = !m_platformName.empty() ? m_platformName
                                : m_options.playerName.empty() ? defaultPlayerName()
                                                               : m_options.playerName;
@@ -626,7 +654,7 @@ void PlayerApp::reload() {
         log::error("Reload failed: {}", m_loadError);
         return;
     }
-    auto session = runtime::startSession(game.value());
+    auto session = runtime::startSession(game.value(), sessionOptions());
     if (!session) {
         m_loadError = session.error().message;
         log::error("Reload failed: {}", m_loadError);
@@ -780,6 +808,7 @@ void PlayerApp::drawFrame() {
     renderer.beginFrame(scene.settings().backgroundColor);
     render::SceneRenderOptions drawing;
     drawing.fonts = m_fonts.get();
+    drawing.avatars = m_avatars.get();
     drawing.viewer = networked() ? static_cast<int>(m_net->player()) : 0;
     render::renderScene(scene, camera, renderer, *m_textures, drawing);
     if (m_showDebug) render::renderCollisionOverlay(scene, camera, renderer);

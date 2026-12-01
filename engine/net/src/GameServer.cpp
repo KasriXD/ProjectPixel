@@ -295,8 +295,10 @@ void GameServer::handleHello(Client& client, const std::vector<std::uint8_t>& da
         }
         client.userId = token->userId;
         client.name = token->username;
+        client.avatar = token->avatar;
     } else {
         client.name = sanitizePlayerName(hello->playerName);
+        client.avatar = hello->avatar;
     }
     if (m_options.playerStore && !client.userId.empty()) {
         client.loading = true;
@@ -313,7 +315,7 @@ void GameServer::completeJoin(Client& client, runtime::PlayerData data) {
     std::string name = client.name;
     if (name.empty()) name = std::format("Player {}", id);
     name = uniqueName(std::move(name));
-    auto character = m_session->addPlayer(id, name, std::move(data), client.userId);
+    auto character = m_session->addPlayer(id, name, std::move(data), client.userId, client.avatar);
     if (!character) {
         if (m_options.playerStore && !client.userId.empty()) m_options.playerStore->release(client.userId);
         reject(client, DisconnectReason::ServerFull, character.error().message);
@@ -406,17 +408,18 @@ void GameServer::restartLevel() {
         std::string name;
         runtime::PlayerData data; // saved data carries over to the new round
         std::string account;
+        std::string avatar;
     };
     saveChangedData(true);
     std::vector<Joined> players;
-    for (const auto& p : m_session->players()) players.push_back({p.id, p.name, p.data, p.account});
+    for (const auto& p : m_session->players()) players.push_back({p.id, p.name, p.data, p.account, p.avatar});
     if (auto started = startSession(); !started) {
         log::error("Could not restart the level: {}", started.error().message);
         return;
     }
     ++m_epoch;
     for (const Joined& p : players) {
-        if (auto added = m_session->addPlayer(p.id, p.name, p.data, p.account); !added) {
+        if (auto added = m_session->addPlayer(p.id, p.name, p.data, p.account, p.avatar); !added) {
             log::error("{}", added.error().message);
         }
     }

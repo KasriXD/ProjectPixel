@@ -461,7 +461,11 @@ void Launcher::tryLogin(bool registerAccount) {
         c.setTimeoutSeconds(kRequestTimeoutSeconds);
         auto auth = registerAccount ? c.registerAccount(user, password) : c.login(user, password);
         if (!auth) return [m = auth.error().message](Launcher& l) { l.fail(m); };
-        return [auth = *auth, base = c.baseUrl(), remember](Launcher& l) { l.loggedIn(auth.user, auth.token, base, remember); };
+        auto look = c.avatar(); // games on this computer wear it (docs/avatars.md)
+        return [auth = *auth, base = c.baseUrl(), remember, look = look ? *look : std::string()](Launcher& l) {
+            if (!look.empty()) online::saveAvatar(l.m_dataDir, look);
+            l.loggedIn(auth.user, auth.token, base, remember);
+        };
     });
 }
 
@@ -484,7 +488,11 @@ void Launcher::restoreLogin(const online::SavedLogin& saved) {
                 l.m_pendingOpen.clear();
             };
         }
-        return [user = *me, saved, base = c.baseUrl()](Launcher& l) { l.loggedIn(user, saved.token, base, false); };
+        auto look = c.avatar();
+        return [user = *me, saved, base = c.baseUrl(), look = look ? *look : std::string()](Launcher& l) {
+            if (!look.empty()) online::saveAvatar(l.m_dataDir, look);
+            l.loggedIn(user, saved.token, base, false);
+        };
     });
 }
 

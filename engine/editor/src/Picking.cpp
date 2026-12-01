@@ -11,6 +11,13 @@ using namespace px::scene;
 
 namespace {
 
+// The 24 x 32 figure of an Avatar (docs/avatars.md).
+Rect avatarRect(const Avatar& a, const Transform& world) {
+    const Vec2 scale{std::abs(world.scale.x), std::abs(world.scale.y)};
+    return Rect::fromCenter({world.position.x + a.offset.x * scale.x, world.position.y + a.offset.y * scale.y},
+                            {24.0f * scale.x, 32.0f * scale.y});
+}
+
 Rect spriteRect(const Sprite& sprite, const Transform& world) {
     const Vec2 size{sprite.size.x * std::abs(world.scale.x), sprite.size.y * std::abs(world.scale.y)};
     return {world.position.x - size.x * sprite.pivot.x, world.position.y - size.y * sprite.pivot.y, size.x, size.y};
@@ -52,6 +59,7 @@ Rect entityBounds(const Scene& scene, Entity entity, float handleSize) {
         }
         add(r);
     }
+    if (const auto* a = scene.tryGet<Avatar>(entity)) add(avatarRect(*a, world));
     if (const auto* map = scene.tryGet<Tilemap>(entity)) add(map->worldBounds(world.position));
     if (const auto* collider = scene.tryGet<BoxCollider>(entity)) add(collider->worldRect(world.position));
     if (!any) add(handleRect(world.position, handleSize));
@@ -74,6 +82,10 @@ std::vector<Entity> pickAll(const Scene& scene, Vec2 point, float handleSize) {
         const auto* sprite = scene.tryGet<Sprite>(e);
         if (sprite != nullptr && spriteContains(*sprite, world, point)) {
             hits.push_back({e, 2, sprite->layer, i});
+            continue;
+        }
+        if (const auto* a = scene.tryGet<Avatar>(e); a != nullptr && avatarRect(*a, world).contains(point)) {
+            hits.push_back({e, 2, a->layer, i});
             continue;
         }
         if (const auto* collider = scene.tryGet<BoxCollider>(e); collider && collider->worldRect(world.position).contains(point)) {

@@ -67,6 +67,7 @@ std::vector<std::uint8_t> encode(const HelloMessage& m) {
     w.u64(m.contentHash);
     w.string(m.playerName);
     if (m.protocol >= 2) w.string(m.token);
+    if (m.protocol >= 5) w.string(m.avatar);
     return std::move(w.data());
 }
 
@@ -154,6 +155,7 @@ Result<HelloMessage> decodeHello(std::span<const std::uint8_t> data) {
     m.playerName = r->string(256);
     // Older clients have no token; the server then reports the version difference.
     if (m.protocol >= 2) m.token = r->string(kMaxConnectTokenLength);
+    if (m.protocol >= 5) m.avatar = r->string(400);
     if (!r->ok() || !r->atEnd() || magic != kProtocolMagic) return malformed("hello");
     return m;
 }

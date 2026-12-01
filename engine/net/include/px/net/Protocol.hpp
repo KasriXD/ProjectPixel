@@ -18,8 +18,8 @@
 namespace px::net {
 
 inline constexpr std::uint32_t kProtocolMagic = 0x31584E50; // "PNX1" in memory order
-// 2: Hello carries a connect token; 3: encrypted (Secure.hpp); 4: sounds and music
-inline constexpr std::uint16_t kProtocolVersion = 4;
+// 2: Hello carries a connect token; 3: encrypted (Secure.hpp); 4: sounds and music; 5: avatars (Hello carries the look)
+inline constexpr std::uint16_t kProtocolVersion = 5;
 inline constexpr std::uint16_t kDefaultPort = 7777;
 
 // Clients only ever send small messages; anything larger is refused.
@@ -65,6 +65,7 @@ struct HelloMessage {
     std::uint64_t contentHash = 0; // see contentHash() in Replication.hpp
     std::string playerName; // ignored by platform servers, which use the token's name
     std::string token;      // connect token from the platform (protocol 2; empty elsewhere)
+    std::string avatar{};   // the player's look (protocol 5; platform servers use the token's)
 };
 
 // The client's newest input frames: frames[i] has sequence number

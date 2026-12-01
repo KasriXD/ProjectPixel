@@ -400,3 +400,58 @@ TEST_CASE("Font baking: Press Start 2P as a pixel font, and the result loads") {
     options.pixelSize = 1000;
     CHECK_FALSE(fontbake::bakeFont(data, options));
 }
+
+TEST_CASE("Avatars are drawn from one texture per look, in their pose, turned the way they face") {
+    MemoryFileSystem files;
+    assets::AssetRegistry registry;
+    RecordingRenderer renderer;
+    TextureCache textures(renderer, files, registry);
+    AvatarTextures avatars(renderer, 2);
+    Scene scene;
+    const auto add = [&](Vec2 pos, std::string look, std::string facing, int pose, int frame, int layer) {
+        const Entity e = scene.createEntity("a");
+        scene.set(e, Transform{pos});
+        Avatar a;
+        a.look = std::move(look);
+        a.facing = std::move(facing);
+        a.pose = pose;
+        a.frame = frame;
+        a.layer = layer;
+        a.offset = {0, -4};
+        scene.set(e, a);
+        return e;
+    };
+    add({100, 100}, "s1;hat_crown", "left", 1, 2, 3);
+    add({140, 100}, "s1;hat_crown", "down", 0, 1, 1);
+    add({180, 100}, "", "up", 1, 0, 2);
+    add({5000, 100}, "s4", "right", 0, 0, 0); // off screen
+    Camera2D camera;
+    camera.viewport = {320, 180};
+    camera.center = {160, 90};
+    SceneRenderOptions options;
+    // Without avatar textures, avatars are not drawn.
+    CHECK(renderScene(scene, camera, renderer, textures, options).avatars == 0);
+    options.avatars = &avatars;
+    const SceneRenderStats stats = renderScene(scene, camera, renderer, textures, options);
+    CHECK(stats.avatars == 3);
+    CHECK(stats.culledSprites == 1);
+    REQUIRE(renderer.sprites.size() == 3);
+    CHECK(renderer.textures.size() == 2); // two looks, two sheets of 96 x 224
+    CHECK(renderer.textures[0].width == 96);
+    CHECK(renderer.textures[0].height == 224);
+    // Drawn by layer: the front view first, then the back, then the side.
+    CHECK(renderer.sprites[0].source.y == 96.0f); // standing, from the front
+    CHECK(renderer.sprites[0].source.x == 24.0f); // its second frame
+    CHECK(renderer.sprites[1].source.y == 192.0f); // walking, from behind
+    CHECK(renderer.sprites[2].source.y == 32.0f);  // walking, from the side
+    CHECK(renderer.sprites[2].source.x == 48.0f);
+    CHECK(renderer.sprites[2].flipX);              // facing left: the side view mirrored
+    CHECK_FALSE(renderer.sprites[0].flipX);
+    CHECK(renderer.sprites[2].dest.w == 24.0f);
+    CHECK(renderer.sprites[2].dest.h == 32.0f);
+    CHECK(renderer.sprites[2].dest.y == 100.0f - 4.0f - 16.0f - camera.center.y + 90.0f);
+    // The newest looks are kept; older ones go.
+    (void)avatars.get("s7");
+    CHECK(avatars.size() == 2);
+    CHECK(renderer.destroyed == 1);
+}

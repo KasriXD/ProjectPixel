@@ -12,6 +12,7 @@ px_add_module(runtime
         src/TouchControls.cpp
     DEPS
         px::core
+        px::avatar
         px::scene
         px::physics
         px::project

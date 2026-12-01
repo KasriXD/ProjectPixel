@@ -16,6 +16,7 @@
 #include "px/editor/PlayMode.hpp"
 #include "px/editor/Tutorial.hpp"
 #include "px/platform_sdl/SdlAudio.hpp"
+#include "px/render/AvatarTextures.hpp"
 #include "px/render/Text.hpp"
 #include "px/editor/SceneDocument.hpp"
 #include "px/platform_sdl/SdlRenderer2D.hpp"
@@ -100,6 +101,7 @@ public:
     [[nodiscard]] platform::SdlRenderer2D& renderer() { return *m_renderer2d; }
     [[nodiscard]] render::TextureCache* textures() { return m_textures.get(); }
     [[nodiscard]] render::FontCache* fonts() { return m_fonts.get(); }
+    [[nodiscard]] render::AvatarTextures* avatars() { return m_avatars.get(); }
     // Sound: the project's sounds, the mixer and whether a device plays it.
     [[nodiscard]] audio::SoundLibrary* sounds() { return m_sounds.get(); }
     [[nodiscard]] bool hasSound() const { return m_audioDevice != nullptr; }
@@ -264,6 +266,7 @@ private:
     std::unique_ptr<editor::SceneDocument> m_document;
     std::unique_ptr<render::TextureCache> m_textures;
     std::unique_ptr<render::FontCache> m_fonts;     // uses m_textures
+    std::unique_ptr<render::AvatarTextures> m_avatars; // avatars in the scene (docs/avatars.md)
     std::unique_ptr<audio::Mixer> m_mixer;
     std::unique_ptr<platform::SdlAudio> m_audioDevice; // plays m_mixer (nullptr: no sound)
     std::unique_ptr<audio::SoundLibrary> m_sounds;  // the open project's

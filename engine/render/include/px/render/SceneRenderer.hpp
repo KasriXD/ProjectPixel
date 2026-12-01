@@ -1,5 +1,6 @@
 #pragma once
 
+#include "px/render/AvatarTextures.hpp"
 #include "px/render/Camera2D.hpp"
 #include "px/render/Renderer2D.hpp"
 #include "px/render/Text.hpp"
@@ -13,10 +14,12 @@ struct SceneRenderStats {
     int tiles = 0;         // tiles submitted
     int culledSprites = 0; // sprites skipped because they were off-screen
     int texts = 0;         // Text components drawn
+    int avatars = 0;       // Avatar components drawn
 };
 
 struct SceneRenderOptions {
     FontCache* fonts = nullptr; // nullptr: Text components are not drawn
+    AvatarTextures* avatars = nullptr; // nullptr: Avatar components are not drawn
     bool screenTexts = true;    // the HUD (Text with `screen`); off for an editor's world view
     // The player the scene is shown to: screen texts inside another player's
     // character are not drawn (0: draw every screen text).
@@ -34,8 +37,8 @@ struct SceneRenderOptions {
 // being simulated (e.g. a future editor view) supply your own Camera2D.
 [[nodiscard]] Camera2D cameraForScene(const scene::Scene& scene, Vec2 viewport);
 
-// Draws tilemaps, sprites and world texts ordered by layer (stable within a
-// layer: tilemaps, then sprites and texts in hierarchy order), culling
+// Draws tilemaps, sprites, avatars and world texts ordered by layer (stable
+// within a layer: tilemaps, then the rest in hierarchy order), culling
 // anything outside the camera view; then the screen texts by layer.
 SceneRenderStats renderScene(const scene::Scene& scene, const Camera2D& camera, IRenderer2D& renderer,
                              TextureCache& textures, const SceneRenderOptions& options = {});

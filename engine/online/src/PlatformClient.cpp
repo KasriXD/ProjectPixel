@@ -311,6 +311,18 @@ Status PlatformClient::report(std::int64_t gameId, const std::string& reason) {
     return {};
 }
 
+Result<std::string> PlatformClient::avatar() {
+    auto body = call("GET", "/me/avatar");
+    if (!body) return body.error();
+    return parseAs<std::string>(body.value(), "look");
+}
+
+Result<std::string> PlatformClient::setAvatar(const std::string& look) {
+    auto body = call("PUT", "/me/avatar", json{{"look", look}}.dump());
+    if (!body) return body.error();
+    return parseAs<std::string>(body.value(), "look");
+}
+
 Result<std::int64_t> PlatformClient::setLiked(std::int64_t gameId, bool liked) {
     auto body = call(liked ? "PUT" : "DELETE", std::format("/games/{}/like", gameId), liked ? std::string("{}") : std::string());
     if (!body) return body.error();
@@ -702,6 +714,22 @@ Status saveLogin(const std::filesystem::path& dir, const SavedLogin& login) {
 void forgetLogin(const std::filesystem::path& dir) {
     std::error_code ec;
     std::filesystem::remove(dir / "login.json", ec);
+    std::filesystem::remove(dir / "avatar.txt", ec);
+}
+
+std::string loadSavedAvatar(const std::filesystem::path& dir) {
+    std::ifstream in(dir / "avatar.txt");
+    std::string look;
+    if (!in || !std::getline(in, look)) return {};
+    while (!look.empty() && (look.back() == '\r' || look.back() == ' ')) look.pop_back();
+    return look.size() <= 400 ? look : std::string();
+}
+
+void saveAvatar(const std::filesystem::path& dir, std::string_view look) {
+    std::error_code ec;
+    std::filesystem::create_directories(dir, ec);
+    std::ofstream out(dir / "avatar.txt", std::ios::trunc);
+    out << look << "\n";
 }
 
 } // namespace px::online

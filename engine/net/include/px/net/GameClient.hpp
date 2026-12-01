@@ -25,6 +25,7 @@ namespace px::net {
 
 struct ClientOptions {
     std::string playerName;
+    std::string avatar{}; // your look (docs/avatars.md); platform servers use the ticket's
     std::string token; // connect token from the platform (online::JoinTicket), for platform servers
     // The server must prove this key (online::JoinTicket::serverKey). Without
     // it the traffic is encrypted but any server is accepted.

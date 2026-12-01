@@ -1,0 +1,932 @@
+{
+ "format": "px.avatar-catalog",
+ "version": 1,
+ "cell": [
+  24,
+  32
+ ],
+ "sheet": [
+  4,
+  7
+ ],
+ "atlasColumns": 16,
+ "outline": "#1c1626",
+ "rows": [
+  {
+   "view": "side",
+   "pose": "idle",
+   "frames": 2
+  },
+  {
+   "view": "side",
+   "pose": "walk",
+   "frames": 4
+  },
+  {
+   "view": "side",
+   "pose": "air",
+   "frames": 2
+  },
+  {
+   "view": "front",
+   "pose": "idle",
+   "frames": 2
+  },
+  {
+   "view": "front",
+   "pose": "walk",
+   "frames": 4
+  },
+  {
+   "view": "back",
+   "pose": "idle",
+   "frames": 2
+  },
+  {
+   "view": "back",
+   "pose": "walk",
+   "frames": 4
+  }
+ ],
+ "slots": [
+  "face",
+  "hair",
+  "hat",
+  "glasses",
+  "neck",
+  "back",
+  "shirt",
+  "pants",
+  "shoes"
+ ],
+ "drawOrder": [
+  "body",
+  "shoes",
+  "pants",
+  "shirt",
+  "neck",
+  "back",
+  "face",
+  "hair",
+  "glasses",
+  "hat"
+ ],
+ "skins": [
+  {
+   "id": 0,
+   "name": "Porcelain",
+   "color": "#ffe1c6",
+   "sheet": 0,
+   "front": 1
+  },
+  {
+   "id": 1,
+   "name": "Light",
+   "color": "#f6cba3",
+   "sheet": 2,
+   "front": 3
+  },
+  {
+   "id": 2,
+   "name": "Warm beige",
+   "color": "#e9b285",
+   "sheet": 4,
+   "front": 5
+  },
+  {
+   "id": 3,
+   "name": "Golden",
+   "color": "#d39a68",
+   "sheet": 6,
+   "front": 7
+  },
+  {
+   "id": 4,
+   "name": "Tan",
+   "color": "#b47a4c",
+   "sheet": 8,
+   "front": 9
+  },
+  {
+   "id": 5,
+   "name": "Bronze",
+   "color": "#93603a",
+   "sheet": 10,
+   "front": 11
+  },
+  {
+   "id": 6,
+   "name": "Brown",
+   "color": "#704629",
+   "sheet": 12,
+   "front": 13
+  },
+  {
+   "id": 7,
+   "name": "Deep brown",
+   "color": "#4f301c",
+   "sheet": 14,
+   "front": 15
+  },
+  {
+   "id": 8,
+   "name": "Classic yellow",
+   "color": "#f9d64a",
+   "sheet": 16,
+   "front": 17
+  },
+  {
+   "id": 9,
+   "name": "Mint",
+   "color": "#a9dca0",
+   "sheet": 18,
+   "front": 19
+  }
+ ],
+ "items": [
+  {
+   "id": "face_smile",
+   "name": "Smile",
+   "slot": "face",
+   "price": 0,
+   "description": "A face: smile.",
+   "sheet": 20,
+   "starter": true
+  },
+  {
+   "id": "face_grin",
+   "name": "Big Grin",
+   "slot": "face",
+   "price": 25,
+   "description": "A face: big grin.",
+   "sheet": 21
+  },
+  {
+   "id": "face_happy",
+   "name": "Happy Eyes",
+   "slot": "face",
+   "price": 25,
+   "description": "A face: happy eyes.",
+   "sheet": 22
+  },
+  {
+   "id": "face_wink",
+   "name": "Wink",
+   "slot": "face",
+   "price": 40,
+   "description": "A face: wink.",
+   "sheet": 23
+  },
+  {
+   "id": "face_surprised",
+   "name": "Surprised",
+   "slot": "face",
+   "price": 30,
+   "description": "A face: surprised.",
+   "sheet": 24
+  },
+  {
+   "id": "face_cool",
+   "name": "Smirk",
+   "slot": "face",
+   "price": 50,
+   "description": "A face: smirk.",
+   "sheet": 25
+  },
+  {
+   "id": "face_sleepy",
+   "name": "Sleepy",
+   "slot": "face",
+   "price": 30,
+   "description": "A face: sleepy.",
+   "sheet": 26
+  },
+  {
+   "id": "face_determined",
+   "name": "Determined",
+   "slot": "face",
+   "price": 40,
+   "description": "A face: determined.",
+   "sheet": 27
+  },
+  {
+   "id": "face_freckles",
+   "name": "Freckles",
+   "slot": "face",
+   "price": 35,
+   "description": "A face: freckles.",
+   "sheet": 28
+  },
+  {
+   "id": "face_blush",
+   "name": "Blush",
+   "slot": "face",
+   "price": 35,
+   "description": "A face: blush.",
+   "sheet": 29
+  },
+  {
+   "id": "face_sparkle",
+   "name": "Sparkle Eyes",
+   "slot": "face",
+   "price": 75,
+   "description": "A face: sparkle eyes.",
+   "sheet": 30
+  },
+  {
+   "id": "hair_short_brown",
+   "name": "Short Hair (Brown)",
+   "slot": "hair",
+   "price": 0,
+   "description": "Short Hair, brown.",
+   "sheet": 31,
+   "starter": true
+  },
+  {
+   "id": "hair_short_black",
+   "name": "Short Hair (Black)",
+   "slot": "hair",
+   "price": 30,
+   "description": "Short Hair, black.",
+   "sheet": 32
+  },
+  {
+   "id": "hair_short_blonde",
+   "name": "Short Hair (Blonde)",
+   "slot": "hair",
+   "price": 30,
+   "description": "Short Hair, blonde.",
+   "sheet": 33
+  },
+  {
+   "id": "hair_short_red",
+   "name": "Short Hair (Red)",
+   "slot": "hair",
+   "price": 30,
+   "description": "Short Hair, red.",
+   "sheet": 34
+  },
+  {
+   "id": "hair_short_blue",
+   "name": "Short Hair (Blue)",
+   "slot": "hair",
+   "price": 30,
+   "description": "Short Hair, blue.",
+   "sheet": 35
+  },
+  {
+   "id": "hair_spiky_black",
+   "name": "Spiky Hair (Black)",
+   "slot": "hair",
+   "price": 60,
+   "description": "Spiky Hair, black.",
+   "sheet": 36
+  },
+  {
+   "id": "hair_spiky_blonde",
+   "name": "Spiky Hair (Blonde)",
+   "slot": "hair",
+   "price": 60,
+   "description": "Spiky Hair, blonde.",
+   "sheet": 37
+  },
+  {
+   "id": "hair_spiky_green",
+   "name": "Spiky Hair (Green)",
+   "slot": "hair",
+   "price": 60,
+   "description": "Spiky Hair, green.",
+   "sheet": 38
+  },
+  {
+   "id": "hair_long_brown",
+   "name": "Long Hair (Brown)",
+   "slot": "hair",
+   "price": 60,
+   "description": "Long Hair, brown.",
+   "sheet": 39
+  },
+  {
+   "id": "hair_long_black",
+   "name": "Long Hair (Black)",
+   "slot": "hair",
+   "price": 0,
+   "description": "Long Hair, black.",
+   "sheet": 40,
+   "starter": true
+  },
+  {
+   "id": "hair_long_blonde",
+   "name": "Long Hair (Blonde)",
+   "slot": "hair",
+   "price": 60,
+   "description": "Long Hair, blonde.",
+   "sheet": 41
+  },
+  {
+   "id": "hair_long_pink",
+   "name": "Long Hair (Pink)",
+   "slot": "hair",
+   "price": 60,
+   "description": "Long Hair, pink.",
+   "sheet": 42
+  },
+  {
+   "id": "hair_ponytail_brown",
+   "name": "Ponytail (Brown)",
+   "slot": "hair",
+   "price": 50,
+   "description": "Ponytail, brown.",
+   "sheet": 43
+  },
+  {
+   "id": "hair_ponytail_red",
+   "name": "Ponytail (Red)",
+   "slot": "hair",
+   "price": 50,
+   "description": "Ponytail, red.",
+   "sheet": 44
+  },
+  {
+   "id": "hair_ponytail_purple",
+   "name": "Ponytail (Purple)",
+   "slot": "hair",
+   "price": 50,
+   "description": "Ponytail, purple.",
+   "sheet": 45
+  },
+  {
+   "id": "hair_bob_black",
+   "name": "Bob (Black)",
+   "slot": "hair",
+   "price": 50,
+   "description": "Bob, black.",
+   "sheet": 46
+  },
+  {
+   "id": "hair_bob_white",
+   "name": "Bob (White)",
+   "slot": "hair",
+   "price": 50,
+   "description": "Bob, white.",
+   "sheet": 47
+  },
+  {
+   "id": "hair_curly_brown",
+   "name": "Curly Hair (Brown)",
+   "slot": "hair",
+   "price": 50,
+   "description": "Curly Hair, brown.",
+   "sheet": 48
+  },
+  {
+   "id": "hair_curly_black",
+   "name": "Curly Hair (Black)",
+   "slot": "hair",
+   "price": 50,
+   "description": "Curly Hair, black.",
+   "sheet": 49
+  },
+  {
+   "id": "hair_mohawk_green",
+   "name": "Mohawk (Green)",
+   "slot": "hair",
+   "price": 90,
+   "description": "Mohawk, green.",
+   "sheet": 50
+  },
+  {
+   "id": "hair_mohawk_pink",
+   "name": "Mohawk (Pink)",
+   "slot": "hair",
+   "price": 90,
+   "description": "Mohawk, pink.",
+   "sheet": 51
+  },
+  {
+   "id": "hair_buzz_black",
+   "name": "Buzz Cut (Black)",
+   "slot": "hair",
+   "price": 20,
+   "description": "Buzz Cut, black.",
+   "sheet": 52
+  },
+  {
+   "id": "hat_cap_red",
+   "name": "Red Cap",
+   "slot": "hat",
+   "price": 40,
+   "description": "Red Cap.",
+   "sheet": 53
+  },
+  {
+   "id": "hat_cap_blue",
+   "name": "Blue Cap",
+   "slot": "hat",
+   "price": 40,
+   "description": "Blue Cap.",
+   "sheet": 54
+  },
+  {
+   "id": "hat_cap_black",
+   "name": "Black Cap",
+   "slot": "hat",
+   "price": 50,
+   "description": "Black Cap.",
+   "sheet": 55
+  },
+  {
+   "id": "hat_beanie_red",
+   "name": "Red Beanie",
+   "slot": "hat",
+   "price": 45,
+   "description": "Red Beanie.",
+   "sheet": 56
+  },
+  {
+   "id": "hat_beanie_green",
+   "name": "Green Beanie",
+   "slot": "hat",
+   "price": 45,
+   "description": "Green Beanie.",
+   "sheet": 57
+  },
+  {
+   "id": "hat_beanie_yellow",
+   "name": "Yellow Beanie",
+   "slot": "hat",
+   "price": 45,
+   "description": "Yellow Beanie.",
+   "sheet": 58
+  },
+  {
+   "id": "hat_tophat",
+   "name": "Top Hat",
+   "slot": "hat",
+   "price": 150,
+   "description": "Top Hat.",
+   "sheet": 59
+  },
+  {
+   "id": "hat_crown",
+   "name": "Golden Crown",
+   "slot": "hat",
+   "price": 500,
+   "description": "Golden Crown.",
+   "sheet": 60
+  },
+  {
+   "id": "hat_cowboy",
+   "name": "Cowboy Hat",
+   "slot": "hat",
+   "price": 120,
+   "description": "Cowboy Hat.",
+   "sheet": 61
+  },
+  {
+   "id": "hat_party",
+   "name": "Party Hat",
+   "slot": "hat",
+   "price": 60,
+   "description": "Party Hat.",
+   "sheet": 62
+  },
+  {
+   "id": "hat_wizard",
+   "name": "Wizard Hat",
+   "slot": "hat",
+   "price": 200,
+   "description": "Wizard Hat.",
+   "sheet": 63
+  },
+  {
+   "id": "hat_headband",
+   "name": "Sport Headband",
+   "slot": "hat",
+   "price": 25,
+   "description": "Sport Headband.",
+   "sheet": 64
+  },
+  {
+   "id": "hat_viking",
+   "name": "Viking Helmet",
+   "slot": "hat",
+   "price": 250,
+   "description": "Viking Helmet.",
+   "sheet": 65
+  },
+  {
+   "id": "hat_chef",
+   "name": "Chef Hat",
+   "slot": "hat",
+   "price": 80,
+   "description": "Chef Hat.",
+   "sheet": 66
+  },
+  {
+   "id": "hat_bunny",
+   "name": "Bunny Ears",
+   "slot": "hat",
+   "price": 90,
+   "description": "Bunny Ears.",
+   "sheet": 67
+  },
+  {
+   "id": "hat_headphones",
+   "name": "Headphones",
+   "slot": "hat",
+   "price": 110,
+   "description": "Headphones.",
+   "sheet": 68
+  },
+  {
+   "id": "shirt_tee_blue",
+   "name": "Blue T-Shirt",
+   "slot": "shirt",
+   "price": 0,
+   "description": "Blue T-Shirt.",
+   "sheet": 69,
+   "front": 70,
+   "starter": true
+  },
+  {
+   "id": "shirt_tee_red",
+   "name": "Red T-Shirt",
+   "slot": "shirt",
+   "price": 20,
+   "description": "Red T-Shirt.",
+   "sheet": 71,
+   "front": 72
+  },
+  {
+   "id": "shirt_tee_green",
+   "name": "Green T-Shirt",
+   "slot": "shirt",
+   "price": 20,
+   "description": "Green T-Shirt.",
+   "sheet": 73,
+   "front": 74
+  },
+  {
+   "id": "shirt_tee_white",
+   "name": "White T-Shirt",
+   "slot": "shirt",
+   "price": 20,
+   "description": "White T-Shirt.",
+   "sheet": 75,
+   "front": 76
+  },
+  {
+   "id": "shirt_tee_black",
+   "name": "Black T-Shirt",
+   "slot": "shirt",
+   "price": 20,
+   "description": "Black T-Shirt.",
+   "sheet": 77,
+   "front": 78
+  },
+  {
+   "id": "shirt_tee_yellow",
+   "name": "Yellow T-Shirt",
+   "slot": "shirt",
+   "price": 20,
+   "description": "Yellow T-Shirt.",
+   "sheet": 79,
+   "front": 80
+  },
+  {
+   "id": "shirt_stripes_red",
+   "name": "Striped Shirt (Red)",
+   "slot": "shirt",
+   "price": 40,
+   "description": "Striped Shirt (Red).",
+   "sheet": 81,
+   "front": 82
+  },
+  {
+   "id": "shirt_stripes_navy",
+   "name": "Striped Shirt (Navy)",
+   "slot": "shirt",
+   "price": 40,
+   "description": "Striped Shirt (Navy).",
+   "sheet": 83,
+   "front": 84
+  },
+  {
+   "id": "shirt_star_tee",
+   "name": "Star T-Shirt",
+   "slot": "shirt",
+   "price": 60,
+   "description": "Star T-Shirt.",
+   "sheet": 85,
+   "front": 86
+  },
+  {
+   "id": "shirt_hoodie_grey",
+   "name": "Grey Hoodie",
+   "slot": "shirt",
+   "price": 80,
+   "description": "Grey Hoodie.",
+   "sheet": 87,
+   "front": 88
+  },
+  {
+   "id": "shirt_hoodie_orange",
+   "name": "Orange Hoodie",
+   "slot": "shirt",
+   "price": 80,
+   "description": "Orange Hoodie.",
+   "sheet": 89,
+   "front": 90
+  },
+  {
+   "id": "shirt_hoodie_black",
+   "name": "Black Hoodie",
+   "slot": "shirt",
+   "price": 80,
+   "description": "Black Hoodie.",
+   "sheet": 91,
+   "front": 92
+  },
+  {
+   "id": "shirt_jacket_denim",
+   "name": "Denim Jacket",
+   "slot": "shirt",
+   "price": 120,
+   "description": "Denim Jacket.",
+   "sheet": 93,
+   "front": 94
+  },
+  {
+   "id": "shirt_jacket_leather",
+   "name": "Leather Jacket",
+   "slot": "shirt",
+   "price": 150,
+   "description": "Leather Jacket.",
+   "sheet": 95,
+   "front": 96
+  },
+  {
+   "id": "shirt_sweater_green",
+   "name": "Holiday Sweater",
+   "slot": "shirt",
+   "price": 100,
+   "description": "Holiday Sweater.",
+   "sheet": 97,
+   "front": 98
+  },
+  {
+   "id": "shirt_suit",
+   "name": "Black Suit",
+   "slot": "shirt",
+   "price": 200,
+   "description": "Black Suit.",
+   "sheet": 99,
+   "front": 100
+  },
+  {
+   "id": "shirt_tank_white",
+   "name": "White Tank Top",
+   "slot": "shirt",
+   "price": 15,
+   "description": "White Tank Top.",
+   "sheet": 101
+  },
+  {
+   "id": "shirt_jersey_red",
+   "name": "Red Jersey",
+   "slot": "shirt",
+   "price": 70,
+   "description": "Red Jersey.",
+   "sheet": 102,
+   "front": 103
+  },
+  {
+   "id": "pants_jeans_blue",
+   "name": "Blue Jeans",
+   "slot": "pants",
+   "price": 0,
+   "description": "Blue Jeans.",
+   "sheet": 104,
+   "starter": true
+  },
+  {
+   "id": "pants_jeans_black",
+   "name": "Black Jeans",
+   "slot": "pants",
+   "price": 30,
+   "description": "Black Jeans.",
+   "sheet": 105
+  },
+  {
+   "id": "pants_shorts_khaki",
+   "name": "Khaki Shorts",
+   "slot": "pants",
+   "price": 25,
+   "description": "Khaki Shorts.",
+   "sheet": 106
+  },
+  {
+   "id": "pants_shorts_red",
+   "name": "Red Shorts",
+   "slot": "pants",
+   "price": 25,
+   "description": "Red Shorts.",
+   "sheet": 107
+  },
+  {
+   "id": "pants_joggers_grey",
+   "name": "Grey Joggers",
+   "slot": "pants",
+   "price": 40,
+   "description": "Grey Joggers.",
+   "sheet": 108
+  },
+  {
+   "id": "pants_cargo_green",
+   "name": "Cargo Pants",
+   "slot": "pants",
+   "price": 50,
+   "description": "Cargo Pants.",
+   "sheet": 109
+  },
+  {
+   "id": "pants_dress_black",
+   "name": "Dress Pants",
+   "slot": "pants",
+   "price": 60,
+   "description": "Dress Pants.",
+   "sheet": 110
+  },
+  {
+   "id": "pants_skirt_pink",
+   "name": "Pink Skirt",
+   "slot": "pants",
+   "price": 40,
+   "description": "Pink Skirt.",
+   "sheet": 111
+  },
+  {
+   "id": "pants_skirt_plaid",
+   "name": "Plaid Skirt",
+   "slot": "pants",
+   "price": 50,
+   "description": "Plaid Skirt.",
+   "sheet": 112
+  },
+  {
+   "id": "shoes_sneakers_white",
+   "name": "White Sneakers",
+   "slot": "shoes",
+   "price": 0,
+   "description": "White Sneakers.",
+   "sheet": 113,
+   "starter": true
+  },
+  {
+   "id": "shoes_sneakers_red",
+   "name": "Red Sneakers",
+   "slot": "shoes",
+   "price": 30,
+   "description": "Red Sneakers.",
+   "sheet": 114
+  },
+  {
+   "id": "shoes_sneakers_black",
+   "name": "Black Sneakers",
+   "slot": "shoes",
+   "price": 30,
+   "description": "Black Sneakers.",
+   "sheet": 115
+  },
+  {
+   "id": "shoes_boots_brown",
+   "name": "Brown Boots",
+   "slot": "shoes",
+   "price": 50,
+   "description": "Brown Boots.",
+   "sheet": 116
+  },
+  {
+   "id": "shoes_hightops_blue",
+   "name": "Blue High-Tops",
+   "slot": "shoes",
+   "price": 60,
+   "description": "Blue High-Tops.",
+   "sheet": 117
+  },
+  {
+   "id": "shoes_sandals",
+   "name": "Sandals",
+   "slot": "shoes",
+   "price": 15,
+   "description": "Sandals.",
+   "sheet": 118
+  },
+  {
+   "id": "glasses_glasses",
+   "name": "Round Glasses",
+   "slot": "glasses",
+   "price": 40,
+   "description": "Round Glasses.",
+   "sheet": 119
+  },
+  {
+   "id": "glasses_sunglasses",
+   "name": "Sunglasses",
+   "slot": "glasses",
+   "price": 60,
+   "description": "Sunglasses.",
+   "sheet": 120
+  },
+  {
+   "id": "glasses_star",
+   "name": "Star Glasses",
+   "slot": "glasses",
+   "price": 90,
+   "description": "Star Glasses.",
+   "sheet": 121
+  },
+  {
+   "id": "glasses_visor",
+   "name": "Cyber Visor",
+   "slot": "glasses",
+   "price": 180,
+   "description": "Cyber Visor.",
+   "sheet": 122
+  },
+  {
+   "id": "neck_scarf_red",
+   "name": "Red Scarf",
+   "slot": "neck",
+   "price": 40,
+   "description": "Red Scarf.",
+   "sheet": 123
+  },
+  {
+   "id": "neck_scarf_blue",
+   "name": "Blue Scarf",
+   "slot": "neck",
+   "price": 40,
+   "description": "Blue Scarf.",
+   "sheet": 124
+  },
+  {
+   "id": "neck_bowtie",
+   "name": "Bow Tie",
+   "slot": "neck",
+   "price": 30,
+   "description": "Bow Tie.",
+   "sheet": 125
+  },
+  {
+   "id": "neck_medal",
+   "name": "Gold Medal",
+   "slot": "neck",
+   "price": 150,
+   "description": "Gold Medal.",
+   "sheet": 126
+  },
+  {
+   "id": "neck_chain",
+   "name": "Gold Chain",
+   "slot": "neck",
+   "price": 120,
+   "description": "Gold Chain.",
+   "sheet": 127
+  },
+  {
+   "id": "back_backpack",
+   "name": "Yellow Backpack",
+   "slot": "back",
+   "price": 60,
+   "description": "Yellow Backpack.",
+   "sheet": 128
+  },
+  {
+   "id": "back_backpack_blue",
+   "name": "Blue Backpack",
+   "slot": "back",
+   "price": 60,
+   "description": "Blue Backpack.",
+   "sheet": 129
+  },
+  {
+   "id": "back_wings",
+   "name": "Angel Wings",
+   "slot": "back",
+   "price": 300,
+   "description": "Angel Wings.",
+   "sheet": 130
+  },
+  {
+   "id": "back_sword",
+   "name": "Sword on the Back",
+   "slot": "back",
+   "price": 220,
+   "description": "Sword on the Back.",
+   "sheet": 131
+  }
+ ],
+ "default": "s2;face_smile;hair_short_brown;shirt_tee_blue;pants_jeans_blue;shoes_sneakers_white"
+}

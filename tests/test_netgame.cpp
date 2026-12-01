@@ -51,10 +51,12 @@ struct Harness {
     }
 
     GameClient& addClient(const std::string& name, const LinkConditions& link = {},
-                          const runtime::LoadedGame* clientGame = nullptr, const std::string& token = {}) {
+                          const runtime::LoadedGame* clientGame = nullptr, const std::string& token = {},
+                          const std::string& avatar = {}) {
         ClientOptions options;
         options.playerName = name;
         options.token = token;
+        options.avatar = avatar;
         auto c = GameClient::create(clientGame != nullptr ? *clientGame : game, net.connect(kPort, link), options);
         if (!c) throw std::runtime_error(c.error().message);
         clients.push_back(std::move(c.value()));
@@ -457,4 +459,51 @@ TEST_CASE("Netgame: sounds and music reach the players they are for, in step wit
     CHECK(ada.music().volume == doctest::Approx(0.6f));
     CHECK(bo.music().sound == beep);
     CHECK(bo.music().fadeSeconds == 0.0f);
+}
+
+TEST_CASE("Netgame: players wear their avatars, from their Hello or their platform ticket") {
+    // The platformer with an Avatar on its player (docs/avatars.md).
+    runtime::LoadedGame game = loadExample("platformer");
+    for (const Entity e : game.startScene.entities()) {
+        if (game.startScene.tryGet<Player>(e) != nullptr) game.startScene.set<Avatar>(e);
+    }
+    auto key = crypto::SigningKey::generate();
+    REQUIRE(key.ok());
+    ServerOptions options;
+    options.platformKey = key->publicKey;
+    options.sessionId = "s1";
+    {
+        // Without a platform: the look from the Hello (unknown items dropped).
+        Harness h(game);
+        GameClient& ada = h.addClient("Ada", {}, nullptr, {}, "s3;hair_spiky_black;hat_crown;not_an_item");
+        GameClient& bo = h.addClient("Bo");
+        h.runUntilPlaying();
+        h.hold(0, {"move_right"});
+        h.run(40);
+        const auto lookOf = [&](std::size_t viewer, runtime::PlayerId id) -> const Avatar* {
+            Scene& view = h.clients[viewer]->view();
+            for (const Entity e : view.entities()) {
+                const auto* p = view.tryGet<Player>(e);
+                if (p != nullptr && p->owner == id) return view.tryGet<Avatar>(e);
+            }
+            return nullptr;
+        };
+        const Avatar* adaSeenByBo = lookOf(1, ada.player());
+        REQUIRE(adaSeenByBo != nullptr);
+        CHECK(adaSeenByBo->look == "s3;hair_spiky_black;hat_crown");
+        CHECK(adaSeenByBo->pose == 1); // walking, seen by the other player
+        CHECK(adaSeenByBo->facing == "right");
+        const Avatar* boSeenByAda = lookOf(0, bo.player());
+        REQUIRE(boSeenByAda != nullptr);
+        CHECK(boSeenByAda->look.empty()); // no look given: the game's (the default)
+    }
+    // On a platform server the ticket's look counts, not the Hello's.
+    Harness h(game, options);
+    ConnectToken t{"s1", "42", "Ada", unixTimeNow() + 60, "nonce-avatar-abcdefgh", "s1;face_grin;shirt_suit"};
+    GameClient& ada = h.addClient("Ada", {}, nullptr, signConnectToken(t, key.value()), "s9;hat_crown");
+    h.runUntilPlaying();
+    h.run(10);
+    const Entity character = h.server->session().characterOf(ada.player());
+    REQUIRE_FALSE(character.isNull());
+    CHECK(h.server->session().scene().get<Avatar>(character).look == "s1;face_grin;shirt_suit");
 }

@@ -239,6 +239,7 @@ void ViewportPanel::drawSceneView(StudioApp& app, ImVec2 size) {
         // The HUD (screen texts) is shown inside the frame of the game camera.
         render::SceneRenderOptions drawing;
         drawing.fonts = app.fonts();
+        drawing.avatars = app.avatars();
         if (const auto* project = app.project()) {
             const Vec2i res = project->manifest().settings.display.virtualResolution;
             render::Camera2D game = render::cameraForScene(scene, {static_cast<float>(res.x), static_cast<float>(res.y)});
@@ -297,6 +298,7 @@ void ViewportPanel::drawGameView(StudioApp& app, ImVec2 size) {
     r.beginFrame(scene.settings().backgroundColor);
     render::SceneRenderOptions drawing;
     drawing.fonts = app.fonts();
+    drawing.avatars = app.avatars();
     render::renderScene(scene, camera, r, *app.textures(), drawing);
     if (app.settings().showColliders && !app.gameCameraInPlay) render::renderCollisionOverlay(scene, camera, r);
 

@@ -328,6 +328,23 @@ struct Tables {
                                        "player sees it."),
         field<&Text::visible>("visible", "Whether it is drawn."),
     };
+    std::vector<std::string_view> facings{"right", "left", "down", "up"};
+    std::vector<FieldInfo> avatar{
+        field<&Avatar::look>("look", "The avatar drawn, as text (\"s2;face_smile;hair_short_brown;...\", "
+                                     "docs/avatars.md); empty: the default look.")
+            .withLength(0, 400),
+        field<&Avatar::playerLook>("playerLook", "In a player's character: wear that player's own avatar "
+                                                 "(from their account) instead of `look`."),
+        field<&Avatar::offset>("offset", "Where the middle of the 24 x 32 figure is, from the entity's position."),
+        field<&Avatar::facing>("facing", "Which way it looks: right, left, down (towards the camera) or up. "
+                                         "Moving turns it.")
+            .withChoices(facings),
+        field<&Avatar::layer>("layer", "Draw order: lower layers are drawn first."),
+        field<&Avatar::visible>("visible", "Whether it is drawn."),
+        field<&Avatar::pose>("pose", "0 standing, 1 walking, 2 jumping, 3 falling.").withFlags(kFieldRuntime),
+        field<&Avatar::frame>("frame", "The frame of the pose being shown.").withFlags(kFieldRuntime),
+        field<&Avatar::time>("time", "Seconds in the current pose.").withFlags(kFieldRuntime),
+    };
     std::vector<FieldInfo> scripts{
         wholeField("items", FieldKind::ScriptList, "Luau behaviours, each with its property values. They run in "
                                                    "this order.")
@@ -386,6 +403,10 @@ struct Tables {
                                    audioSource),
             component<Text>("Text", "Rendering",
                             "Text drawn with a bitmap font: in the world, or on the screen as part of the HUD.", text),
+            component<Avatar>("Avatar", "Rendering",
+                              "Draws the entity as an avatar: in a player's character, that player's own; it "
+                              "walks, jumps and turns with the entity's movement.",
+                              avatar),
             component<PrefabInstance>("PrefabInstance", "General",
                                       "Marks a copy of a prefab. Studio updates it when the prefab changes; "
                                       "removing it unlinks the copy.",

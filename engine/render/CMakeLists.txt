@@ -9,6 +9,7 @@ px_embed_files(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/BuiltInFontFiles.generated.cp
 
 px_add_module(render
     SOURCES
+        src/AvatarTextures.cpp
         src/Camera2D.cpp
         src/SceneRenderer.cpp
         src/Text.cpp
@@ -17,6 +18,7 @@ px_add_module(render
     DEPS
         px::core
         px::assets
+        px::avatar
         px::scene
         px::project)
 target_include_directories(px_render PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")

@@ -96,6 +96,7 @@ private:
         runtime::PlayerId player = runtime::kNoPlayer;
         std::string name;
         std::string userId;          // platform account
+        std::string avatar;          // their look (from the platform's ticket, else their Hello)
         bool loading = false;        // waiting for saved data before joining
         std::uint64_t loadStarted = 0;
         std::map<std::uint32_t, runtime::InputFrame> inputs; // by sequence number

@@ -324,6 +324,7 @@ private:
     void pollJob(StudioApp& app);
     [[nodiscard]] bool busy() const { return m_job.valid(); }
     [[nodiscard]] online::PlatformClient client() const;
+    void fetchAvatar();
     void loggedIn(const online::AuthResult& auth);
     void drawLogin();
     void drawPublish(StudioApp& app);

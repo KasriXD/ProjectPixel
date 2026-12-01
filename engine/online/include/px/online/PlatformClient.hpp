@@ -58,6 +58,9 @@ public:
     // A ticket to a game server running the game's latest version.
     [[nodiscard]] Result<JoinTicket> join(std::int64_t gameId);
     [[nodiscard]] Status report(std::int64_t gameId, const std::string& reason);
+    // Your avatar's look (docs/avatars.md), and changing it (only items you have).
+    [[nodiscard]] Result<std::string> avatar();
+    [[nodiscard]] Result<std::string> setAvatar(const std::string& look);
     // Likes a game, or stops liking it; the number of likes it has now.
     [[nodiscard]] Result<std::int64_t> setLiked(std::int64_t gameId, bool liked);
     // A player's saved data in one of your games (owners and admins), as JSON.
@@ -203,5 +206,10 @@ struct SavedLogin {
 [[nodiscard]] std::optional<SavedLogin> loadSavedLogin(const std::filesystem::path& dir);
 [[nodiscard]] Status saveLogin(const std::filesystem::path& dir, const SavedLogin& login);
 void forgetLogin(const std::filesystem::path& dir);
+
+// Your avatar as the platform last said (docs/avatars.md): games played on
+// this computer and Studio's play mode wear it. Empty when there is none.
+[[nodiscard]] std::string loadSavedAvatar(const std::filesystem::path& dir);
+void saveAvatar(const std::filesystem::path& dir, std::string_view look);
 
 } // namespace px::online

@@ -89,6 +89,17 @@ void PlatformPanel::loggedIn(const online::AuthResult& auth) {
     }
     m_refreshMine = true;
     m_refreshBrowse = true;
+    fetchAvatar();
+}
+
+// Your avatar, for playing in Studio and in the player on this computer (docs/avatars.md).
+void PlatformPanel::fetchAvatar() {
+    run("Getting your avatar...", [](PlatformClient& c) -> Apply {
+        auto look = c.avatar();
+        return [look](PlatformPanel&, StudioApp&) {
+            if (look && !look->empty()) online::saveAvatar(online::userPlatformDir(), *look);
+        };
+    });
 }
 
 void PlatformPanel::draw(StudioApp& app) {
@@ -112,6 +123,7 @@ void PlatformPanel::draw(StudioApp& app) {
                     p.m_me = me.value();
                     p.m_refreshMine = true;
                     p.m_refreshBrowse = true;
+                    p.fetchAvatar();
                 } else {
                     p.m_token.clear();
                 }
@@ -355,6 +367,7 @@ std::vector<std::uint8_t> PlatformPanel::capturePicture(StudioApp& app) {
     r.beginFrame(view.settings().backgroundColor);
     render::SceneRenderOptions drawing;
     drawing.fonts = app.fonts();
+    drawing.avatars = app.avatars();
     render::renderScene(view, render::cameraForScene(view, viewSize), r, *app.textures(), drawing);
     std::vector<std::uint8_t> png = r.readPixelsPng();
     r.setRenderTarget(render::kNoTexture);

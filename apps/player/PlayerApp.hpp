@@ -11,6 +11,7 @@
 #include "px/platform_sdl/SdlAudio.hpp"
 #include "px/platform_sdl/SdlPlatform.hpp"
 #include "px/project/Project.hpp"
+#include "px/render/AvatarTextures.hpp"
 #include "px/render/Camera2D.hpp"
 #include "px/render/Text.hpp"
 #include "px/render/TextureCache.hpp"
@@ -45,6 +46,7 @@ struct PlayerOptions {
     bool host = false;                     // run a server in this window and join it
     int port = 0;                          // with --host: UDP port (0: the default)
     std::string playerName;                // shown to the other players
+    std::string avatar;                    // --avatar LOOK (else the one saved when logging in; docs/avatars.md)
     std::optional<Vec2i> windowPosition;   // --window-pos X,Y (Studio tiles multiplayer test windows)
     // The platform (docs/platform.md#playing): join a published game.
     std::string platformUrl;               // --platform URL
@@ -169,6 +171,9 @@ private:
     std::unique_ptr<platform::SdlPlatform> m_platform;
     std::unique_ptr<render::TextureCache> m_textures;
     std::unique_ptr<render::FontCache> m_fonts;      // uses m_textures
+    std::unique_ptr<render::AvatarTextures> m_avatars; // players' avatars (docs/avatars.md)
+    [[nodiscard]] std::string avatarLook() const;
+    [[nodiscard]] runtime::SessionOptions sessionOptions() const;
     std::unique_ptr<audio::Mixer> m_mixer;
     std::unique_ptr<platform::SdlAudio> m_audioDevice; // plays m_mixer (nullptr: no sound)
     std::unique_ptr<audio::SoundLibrary> m_sounds;

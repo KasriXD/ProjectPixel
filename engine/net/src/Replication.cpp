@@ -204,6 +204,7 @@ std::vector<ReplicatedComponent> buildReplicated() {
         {"Tags", {}, false},
         {"Text", {}, false},
         {"AudioSource", {}, false},
+        {"Avatar", {}, false},
         // Scripts run only on the server.
     };
     std::vector<ReplicatedComponent> out;

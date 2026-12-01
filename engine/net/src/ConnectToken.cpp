@@ -11,7 +11,8 @@
 namespace px::net {
 
 namespace {
-constexpr std::string_view kPrefix = "pxct1";
+constexpr std::string_view kPrefix = "pxct2";       // with the avatar
+constexpr std::string_view kPrefixBefore = "pxct1"; // 0.12 and before: no avatar
 
 bool allOf(std::string_view s, bool (*ok)(char)) {
     for (const char c : s) {
@@ -22,9 +23,11 @@ bool allOf(std::string_view s, bool (*ok)(char)) {
 bool isDigit(char c) { return c >= '0' && c <= '9'; }
 bool isNameChar(char c) { return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_'; }
 bool isTokenChar(char c) { return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_' || c == '-'; }
+bool isLookChar(char c) { return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_' || c == ';'; }
 
 std::string payloadOf(const ConnectToken& t) {
-    return std::format("{}\n{}\n{}\n{}\n{}\n{}", kPrefix, t.session, t.userId, t.username, t.expires, t.nonce);
+    return std::format("{}\n{}\n{}\n{}\n{}\n{}\n{}", kPrefix, t.session, t.userId, t.username, t.expires, t.nonce,
+                       t.avatar);
 }
 
 Error invalid(std::string_view why) {
@@ -58,8 +61,11 @@ Result<ConnectToken> verifyConnectToken(std::string_view text, const crypto::Pub
         if (end == std::string::npos) break;
         start = end + 1;
     }
-    if (fields.size() != 6 || fields[0] != kPrefix) return invalid("unknown format");
+    const bool withAvatar = fields.size() == 7 && fields[0] == kPrefix;
+    if (!withAvatar && !(fields.size() == 6 && fields[0] == kPrefixBefore)) return invalid("unknown format");
     ConnectToken t;
+    if (withAvatar) t.avatar = fields[6];
+    if (t.avatar.size() > 400 || !allOf(t.avatar, isLookChar)) return invalid("bad avatar");
     t.session = fields[1];
     t.userId = fields[2];
     t.username = fields[3];

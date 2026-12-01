@@ -1,5 +1,7 @@
 #include "px/render/SceneRenderer.hpp"
 
+#include "px/avatar/Avatar.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <vector>
@@ -17,6 +19,7 @@ struct DrawItem {
     const Sprite* sprite = nullptr;
     const Text* text = nullptr;
     Entity entity = kNullEntity;
+    const Avatar* avatar = nullptr;
 };
 
 // Rounds a screen rectangle to whole pixels so that adjacent tiles share
@@ -95,6 +98,40 @@ void drawSprite(const Sprite& sprite, const Transform& t, const Camera2D& camera
     draw.tint = sprite.tint;
     renderer.drawSprite(draw);
     ++stats.sprites;
+}
+
+avatar::Direction directionOf(std::string_view facing) {
+    if (facing == "left") return avatar::Direction::Left;
+    if (facing == "down") return avatar::Direction::Down;
+    if (facing == "up") return avatar::Direction::Up;
+    return avatar::Direction::Right;
+}
+
+void drawAvatar(const Avatar& a, const Transform& t, const Camera2D& camera, IRenderer2D& renderer,
+                AvatarTextures& avatars, SceneRenderStats& stats) {
+    const Vec2 size{static_cast<float>(avatar::kCellWidth) * std::abs(t.scale.x),
+                    static_cast<float>(avatar::kCellHeight) * std::abs(t.scale.y)};
+    if (size.x <= 0.0f || size.y <= 0.0f) return;
+    const Vec2 centre{t.position.x + a.offset.x * std::abs(t.scale.x), t.position.y + a.offset.y * std::abs(t.scale.y)};
+    const Rect world = Rect::fromCenter(centre, size);
+    if (!world.intersects(camera.visibleWorldRect())) {
+        ++stats.culledSprites;
+        return;
+    }
+    const avatar::Direction direction = directionOf(a.facing);
+    const int pose = std::clamp(a.pose, 0, 3);
+    SpriteDraw draw;
+    draw.texture = avatars.get(a.look);
+    draw.source = avatar::frameRect(static_cast<avatar::Pose>(pose), direction, a.frame);
+    Rect screen = camera.worldRectToScreen(world);
+    if (camera.pixelSnap) {
+        screen.x = std::round(screen.x);
+        screen.y = std::round(screen.y);
+    }
+    draw.dest = screen;
+    draw.flipX = (direction == avatar::Direction::Left) != (t.scale.x < 0.0f);
+    renderer.drawSprite(draw);
+    ++stats.avatars;
 }
 
 } // namespace
@@ -177,6 +214,12 @@ SceneRenderStats renderScene(const Scene& scene, const Camera2D& camera, IRender
         if (sprite != nullptr && sprite->visible && scene.tryGet<Transform>(e) != nullptr) {
             items.push_back({sprite->layer, scene.worldTransform(e), nullptr, sprite, nullptr, e});
         }
+        if (const auto* a = options.avatars != nullptr ? scene.tryGet<Avatar>(e) : nullptr;
+            a != nullptr && a->visible && scene.tryGet<Transform>(e) != nullptr) {
+            DrawItem item{a->layer, scene.worldTransform(e), nullptr, nullptr, nullptr, e};
+            item.avatar = a;
+            items.push_back(item);
+        }
         const auto* text = options.fonts != nullptr ? scene.tryGet<Text>(e) : nullptr;
         if (text == nullptr || !text->visible || text->text.empty() || scene.tryGet<Transform>(e) == nullptr) continue;
         if (text->screen) {
@@ -199,6 +242,8 @@ SceneRenderStats renderScene(const Scene& scene, const Camera2D& camera, IRender
             drawSprite(*item.sprite, item.world, camera, renderer, textures, stats);
         } else if (item.text != nullptr) {
             drawText(scene, item, camera, renderer, options, stats);
+        } else if (item.avatar != nullptr) {
+            drawAvatar(*item.avatar, item.world, camera, renderer, *options.avatars, stats);
         }
     }
     for (const DrawItem& item : screen) drawText(scene, item, camera, renderer, options, stats);

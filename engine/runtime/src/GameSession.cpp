@@ -1,5 +1,7 @@
 #include "px/runtime/GameSession.hpp"
 
+#include "px/avatar/Avatar.hpp"
+
 #include "px/core/Log.hpp"
 #include "px/project/SceneFormat.hpp"
 #include "px/scene/ComponentInfo.hpp"
@@ -142,7 +144,10 @@ Result<std::unique_ptr<GameSession>> GameSession::create(const project::ProjectM
     if (!options.multiplayer) {
         // Playing alone, PlayerJoined runs once for each character at the start.
         for (const Entity e : sc.entities()) {
-            if (sc.tryGet<Player>(e) != nullptr) session->m_pendingJoins.push_back(e);
+            if (sc.tryGet<Player>(e) != nullptr) {
+                session->m_pendingJoins.push_back(e);
+                session->setCharacterAvatar(e, options.localAvatar);
+            }
         }
     }
 
@@ -196,7 +201,16 @@ Entity GameSession::characterOf(PlayerId id) const {
     return slot != nullptr && m_scene.isAlive(slot->character) ? slot->character : kNullEntity;
 }
 
-Result<Entity> GameSession::addPlayer(PlayerId id, std::string name, PlayerData data, std::string account) {
+void GameSession::setCharacterAvatar(Entity character, std::string_view look) {
+    if (look.empty() || !m_scene.isAlive(character)) return;
+    const std::string normalized = avatar::normalizeLook(look);
+    for (const Entity e : m_scene.subtree(character)) {
+        if (auto* a = m_scene.tryGet<scene::Avatar>(e); a != nullptr && a->playerLook) a->look = normalized;
+    }
+}
+
+Result<Entity> GameSession::addPlayer(PlayerId id, std::string name, PlayerData data, std::string account,
+                                      std::string avatarLook) {
     if (!m_multiplayer) return makeError(ErrorCode::InvalidArgument, "Players can only be added in multiplayer");
     if (id == kNoPlayer || findPlayer(id) != nullptr) {
         return makeError(ErrorCode::InvalidArgument, "Player id {} is not free", id);
@@ -207,6 +221,7 @@ Result<Entity> GameSession::addPlayer(PlayerId id, std::string name, PlayerData 
     slot.name = std::move(name);
     slot.data = std::move(data);
     slot.account = account.empty() ? slot.name : std::move(account);
+    slot.avatar = avatarLook.empty() ? std::string() : avatar::normalizeLook(avatarLook);
     m_leaderboards->playerJoined(slot.account);
     if (!m_templates.entries.empty()) {
         // Players take turns over the templates, so several Player entities
@@ -229,6 +244,7 @@ Result<Entity> GameSession::addPlayer(PlayerId id, std::string name, PlayerData 
         player.owner = id;
         player.name = slot.name;
         player.spawnPoint = spawn;
+        setCharacterAvatar(c, avatarLook);
         m_scripts->entityCreated(c);
         m_pendingJoins.push_back(c);
         slot.character = c;
@@ -572,6 +588,7 @@ bool GameSession::respawnPlayer(Entity e) {
 }
 
 void GameSession::updateAnimations() {
+    updateAvatars();
     const float dt = m_dt;
     m_scene.registry().each<SpriteAnimation, Sprite>([dt](Entity, SpriteAnimation& anim, Sprite& sprite) {
         if (anim.frames.empty()) return;
@@ -610,6 +627,44 @@ void GameSession::updateAnimations() {
 }
 
 void GameSession::updateCameras() { runtime::updateCameras(m_scene, m_worldBounds, m_viewSize); }
+
+// Avatars: the pose and the way they face follow the movement (docs/avatars.md).
+void GameSession::updateAvatars() {
+    auto& reg = m_scene.registry();
+    const float dt = m_dt;
+    reg.each<scene::Avatar>([&](Entity e, scene::Avatar& a) {
+        constexpr float kMoving = 1.0f; // units per second
+        int pose = 0;
+        if (const auto* body = reg.tryGet<KinematicBody>(e)) {
+            const Vec2 v = body->velocity;
+            if (reg.tryGet<PlatformerController>(e) != nullptr) {
+                if (!body->onGround) pose = v.y < 0.0f ? 2 : 3;
+                else pose = std::abs(v.x) > kMoving ? 1 : 0;
+                if (v.x > kMoving) a.facing = "right";
+                else if (v.x < -kMoving) a.facing = "left";
+            } else {
+                const bool moving = std::abs(v.x) > kMoving || std::abs(v.y) > kMoving;
+                pose = moving ? 1 : 0;
+                if (moving) {
+                    if (std::abs(v.x) >= std::abs(v.y)) a.facing = v.x > 0.0f ? "right" : "left";
+                    else a.facing = v.y > 0.0f ? "down" : "up";
+                }
+            }
+        }
+        if (pose != a.pose) {
+            a.pose = pose;
+            a.time = 0.0f;
+        }
+        a.time += dt;
+        const auto p = static_cast<avatar::Pose>(pose);
+        const avatar::Direction d = a.facing == "left" ? avatar::Direction::Left
+                                    : a.facing == "down" ? avatar::Direction::Down
+                                    : a.facing == "up"   ? avatar::Direction::Up
+                                                         : avatar::Direction::Right;
+        const int count = std::max(1, avatar::frameCount(p, d));
+        a.frame = static_cast<int>(std::floor(a.time * avatar::framesPerSecond(p))) % count;
+    });
+}
 
 // --- IScriptHost -----------------------------------------------------------------------------
 

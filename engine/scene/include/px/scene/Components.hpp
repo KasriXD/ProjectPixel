@@ -258,4 +258,21 @@ struct Text {
 
 inline constexpr std::size_t kMaxTextLength = 2000; // bytes
 
+// Draws the entity as an avatar (docs/avatars.md): a 24x32 figure from the
+// avatar catalog. In a player's character it wears that player's own avatar;
+// elsewhere (and while editing) `look`. It walks, jumps and falls with the
+// entity's KinematicBody and turns the way it moves (top-down games: also
+// towards and away from the camera).
+struct Avatar {
+    std::string look;           // "s2;face_smile;..."; empty: the default look
+    bool playerLook = true;     // in a player's character: their avatar instead of `look`
+    Vec2 offset{};              // the middle of the figure, from the entity's position
+    std::string facing = "right"; // "right", "left", "down" (towards the camera) or "up"
+    int layer = 0;              // draw order, as Sprite.layer
+    bool visible = true;
+    int pose = 0;               // runtime: 0 standing, 1 walking, 2 jumping, 3 falling
+    int frame = 0;              // runtime: the frame of the pose
+    float time = 0.0f;          // runtime: seconds in the pose
+};
+
 } // namespace px::scene

@@ -1,5 +1,7 @@
 #include "StudioApp.hpp"
 
+#include "px/online/PlatformClient.hpp"
+
 #include "Panels.hpp"
 #include "Utf8.hpp"
 
@@ -307,6 +309,7 @@ StudioApp::~StudioApp() {
     m_audioDevice.reset();
     m_sounds.reset();
     m_fonts.reset();
+    m_avatars.reset();
     m_textures.reset(); // GPU textures before the renderer
     m_renderer2d.reset();
     if (m_imguiReady) {
@@ -378,6 +381,7 @@ void StudioApp::openProjectNow(const std::filesystem::path& folder) {
     m_project = std::move(project.value());
     m_textures = std::make_unique<render::TextureCache>(*m_renderer2d, m_project->files(), m_project->assets());
     m_fonts = std::make_unique<render::FontCache>(*m_renderer2d, *m_textures, m_project->files(), m_project->assets());
+    m_avatars = std::make_unique<render::AvatarTextures>(*m_renderer2d);
     m_sounds = std::make_unique<audio::SoundLibrary>(m_project->files(), m_project->assets());
     m_settings.addRecent(m_project->root());
     if (!m_settingsFile.empty() && !m_options.smokeTest) (void)m_settings.save(m_settingsFile);
@@ -432,6 +436,7 @@ void StudioApp::closeProjectNow() {
     m_document.reset();
     m_sounds.reset();
     m_fonts.reset();
+    m_avatars.reset();
     m_textures.reset();
     m_project.reset();
     m_viewport->resetCamera();
@@ -549,6 +554,7 @@ void StudioApp::startPlay() {
     if (!m_playerData) m_playerData = std::make_shared<runtime::PlayerData>();
     runtime::SessionOptions sessionOptions;
     sessionOptions.localData = m_playerData;
+    sessionOptions.localAvatar = online::loadSavedAvatar(online::userPlatformDir()); // docs/avatars.md
     auto play = editor::PlayMode::start(*m_project, m_document->scene(), sessionOptions);
     if (!play) {
         log::error("Cannot play: {}", play.error().message);

@@ -93,6 +93,9 @@ struct SessionOptions {
     std::shared_ptr<ILeaderboardStore> leaderboards;
     // Playing alone: whose scores they are.
     std::string localPlayerName = "You";
+    // Playing alone: the avatar the player's character wears (docs/avatars.md);
+    // empty: the scene's own look.
+    std::string localAvatar;
 };
 
 // Entities scripts may create in one tick (World.spawn; a prefab's
@@ -112,6 +115,7 @@ struct PlayerSlot {
     bool dataChanged = false;       // since takeChangedPlayerData
     std::string account;            // leaderboard identity: the platform account, else the name
     std::optional<MusicState> music; // their own music instead of everyone's (Sound.playMusicFor)
+    std::string avatar{};           // their look (docs/avatars.md); empty: the game's
 };
 
 // The scene's Player entities, removed from it to be copied for each player.
@@ -164,8 +168,11 @@ public:
     // start, and PlayerJoined is delivered, in the next tick.
     // `data` is the player's saved data (loaded from the platform).
     // `account`: their platform account id (leaderboards); empty: the name.
+    // `avatar`: their look (docs/avatars.md), worn by the Avatars in their character.
     [[nodiscard]] Result<scene::Entity> addPlayer(PlayerId id, std::string name, PlayerData data = {},
-                                                  std::string account = {});
+                                                  std::string account = {}, std::string avatar = {});
+    // The look of a player's character (the Avatars inside it that wear the player's look).
+    void setCharacterAvatar(scene::Entity character, std::string_view look);
     // Removes a player: PlayerLeft is delivered and their character is
     // destroyed at the start of the next tick. Unknown ids are ignored.
     void removePlayer(PlayerId id);
@@ -226,6 +233,7 @@ private:
     void updateKillPlane();
     void updateAnimations();
     void updateCameras();
+    void updateAvatars();
 
     // IScriptHost
     int findAction(std::string_view name) const override;
