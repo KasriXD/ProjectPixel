@@ -22,6 +22,7 @@ add_executable(px_studio
 set_target_properties(px_studio PROPERTIES OUTPUT_NAME px-studio)
 target_link_libraries(px_studio PRIVATE px::editor px::render px::platform_sdl px::online px_imgui)
 px_target_defaults(px_studio)
+px_windows_resources(px_studio studio "${PX_PRODUCT_NAME} Studio: make games")
 target_compile_definitions(px_studio PRIVATE
     PX_EXAMPLES_DIR="${PX_EXAMPLES_DIR}"
     PX_LIBRARY_DIR="${CMAKE_SOURCE_DIR}/library"

@@ -53,6 +53,14 @@ Linux; Studio falls back to typed paths), keyboard layouts and IME text input.
 
 ## Desktop
 
+**Windows download**: every version's programs, examples, library and
+guides in one zip on the [Releases page](https://github.com/KasriXD/ProjectPixel/releases),
+built by the *Windows download* CI job with Visual Studio (C++ runtime
+linked in, so nothing else to install) and run from an unzipped copy before
+it is published ([start-here.md](start-here.md), [ADR 0036](adr/0036-ready-to-run-downloads.md)).
+Not signed yet: SmartScreen asks once per program. macOS and Linux build
+from source.
+
 Expected to work on Windows and macOS with the same code: SDL3 picks
 Direct3D 11/12 or Metal for `SDL_Renderer`. Known requirements:
 

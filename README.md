@@ -10,7 +10,20 @@ vision is in [PROJECT_VISION.md](PROJECT_VISION.md).
 
 ![Studio editing the top-down example, with the Toolbox on the left](docs/images/studio.png)
 
-## Current status (version 0.10.0)
+## New here? Start here
+
+**[docs/start-here.md](docs/start-here.md)** says, in plain steps, how to get
+the programs, play a game, make your first game and play together.
+
+- **Windows, no building:** download the zip from the
+  [Releases page](https://github.com/KasriXD/ProjectPixel/releases/latest),
+  extract it, double-click `px-player` to play or `px-studio` to make games
+  (Studio's welcome screen has a five-minute tutorial).
+- **Windows, from this repository:** double-click `Build.cmd`, then
+  `Studio.cmd` or `Play.cmd` ([what to install first](docs/start-here.md#7-build-it-yourself)).
+- **Linux and macOS:** [Building](#building) below.
+
+## Current status (version 0.11.0)
 
 Milestones 0 (engineering foundation), 1 (engine prototype), 2 (Luau
 scripting), 3 (Studio foundation), 4 (multiplayer prototype), 5 (visual
@@ -24,10 +37,12 @@ friends with presence, joining and inviting friends, blocking, shared
 leaderboards) and 9 (internet readiness: encrypted game traffic, sandboxed
 game servers with CPU and memory limits, email confirmation and password
 resets, account deletion, backups, health and metrics, a container image
-and a deployment guide) and 10 (game audio and text: sound effects and
+and a deployment guide), 10 (game audio and text: sound effects and
 music from scripts and sound sources, heard from where they happen and
 sent to each player in multiplayer; text in the world and on the screen
-with bitmap fonts made in Studio) are complete. See
+with bitmap fonts made in Studio) and 11 (easy start: a ready-to-run
+Windows download, a plain start guide, a tutorial inside Studio, the player
+opening on the games on this computer) are complete. See
 [ROADMAP.md](ROADMAP.md) for detail.
 
 | Area | Status |
@@ -52,6 +67,7 @@ with bitmap fonts made in Studio) are complete. See
 | Headless simulation (no graphics) | Implemented; used by the dedicated server and automated tests |
 | Multiplayer: dedicated server (`px-server`), joining with `px-player --connect` or hosting with `--host`, UDP transport (ENet), delta snapshots, interpolation, prediction of the own character | Prototype; server and player windows played on one Linux computer over real UDP; three-player level completed through a simulated lossy network in CI on Linux, Windows and macOS. **Not yet played across a real network** ([guide](docs/multiplayer.md)) |
 | Studio *Test Multiplayer*: a local server and 1-4 player windows | Implemented, used on Linux |
+| Getting started: a Windows download that runs without installing anything, a [plain start guide](docs/start-here.md), a tutorial inside Studio, `Build.cmd`/`Studio.cmd`/`Play.cmd` | Implemented; CI builds the download with `Build.cmd` and runs it from an unzipped copy (player, launcher, playthrough, Studio's whole tutorial). **Not yet tried by someone new** |
 | Platform (`px-platform`): accounts, publishing from Studio with versions and upload checks, catalog, game servers started on demand with signed join tickets, saved player data (`Data.get/set`), reports and moderation | The whole loop (publish, browse, join, play, save) runs in tests with real game server processes in CI on Linux, Windows and macOS, and was used from Studio and the player on Linux. HTTPS (Mbed TLS) with certificate checks in every client ([guide](docs/platform.md)) |
 | Ready for the internet: encrypted game traffic (UDP and WebSockets), game servers and upload checks sandboxed (seccomp, Landlock) with CPU and memory limits, email confirmation, password resets, deleting accounts and downloading their data, online backups and restore, `/healthz` and Prometheus `/metrics`, certificates renewed without a restart, a container image, Compose file and systemd unit | Implemented; CI builds the image and plays a level through it (HTTPS, a bot over the published UDP port, backup restored into a new volume, a renewed certificate), checks a packet capture for plaintext, and drives the account pages with mail through a real SMTP server with STARTTLS. **Not yet run on a public server with a real domain** ([deployment](docs/deployment.md), [accounts](docs/accounts.md)) |
 | Playing in a browser: the platform's `/play` page, the WebAssembly player joining the same game servers as desktop players over WebSockets (`wss://` with HTTPS) | Verified in CI: headless Chromium plays the top-down route on a platform game server while a desktop bot is there over UDP, over HTTP and HTTPS. **Not yet played by a person in a browser** ([details](docs/platform.md#browsers)) |
@@ -266,13 +282,15 @@ services/platform/ px-platform, the platform service (accounts, publishing, game
 examples/          example game projects (content only, no code): platformer, topdown
 library/           starter library behind Studio's Toolbox (generated by tools/)
 tests/             automated tests
-tools/             developer tools (example, sound and library generators, dependency updates)
+tools/             developer tools (example, sound and library generators, the download, dependency updates)
+Build.cmd, Studio.cmd, Play.cmd   Windows: build, then start Studio or the player, with a double-click
 docs/              detailed documentation and architecture decision records
 third_party/       vendored libraries (stb, qoa, doctest, Luau subset, Dear ImGui, ENet, ...) and the font
 ```
 
 ## Documentation
 
+- [docs/start-here.md](docs/start-here.md): **start here**: download, play, make a first game, play together, in plain steps
 - [ARCHITECTURE.md](ARCHITECTURE.md): modules, boundaries and data flow
 - [ROADMAP.md](ROADMAP.md): milestones, progress, next steps
 - [CONTRIBUTING.md](CONTRIBUTING.md): coding standards and workflow

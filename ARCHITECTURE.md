@@ -1,6 +1,6 @@
 # Architecture
 
-This describes the system **as it exists now** (v0.10.0). Planned parts are
+This describes the system **as it exists now** (v0.11.0). Planned parts are
 marked as such. Decisions and their alternatives are recorded in
 [docs/adr/](docs/adr/).
 

@@ -96,7 +96,8 @@ private:
     void drawFrame();
     void drawTopBar();
     void drawLogin();
-    void drawLocalGames();
+    // The games on this computer; `first`: the top of the login page, in big buttons.
+    void drawLocalGames(bool first = false);
     void drawInvitations();
     void drawGames();
     void drawGamePage();

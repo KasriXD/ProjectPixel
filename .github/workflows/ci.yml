@@ -172,6 +172,75 @@ jobs:
             build/${{ matrix.configure }}/tests/studio_smoke.png
           if-no-files-found: ignore
 
+  # The ready-to-run Windows download (docs/start-here.md): built with
+  # Build.cmd as a person would, packed with the guides as web pages, then
+  # run from an unzipped copy (the player, the launcher, Studio's tutorial).
+  # Every push keeps it as an artifact; a version tag (v*) also puts it on
+  # the Releases page.
+  windows-download:
+    name: Windows download
+    runs-on: windows-2022
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build with Build.cmd
+        shell: cmd
+        run: |
+          call Build.cmd /nopause
+          if errorlevel 1 exit /b 1
+
+      - name: Pack the download and run it from an unzipped copy
+        shell: bash
+        run: |
+          python -m pip install --disable-pip-version-check -q markdown==3.7
+          python tools/package/make_package.py --build-dir build/windows --config RelWithDebInfo \
+            --out dist --check 2>&1 | tee package.log
+          test "${PIPESTATUS[0]}" -eq 0
+          size=$(ls -l dist/*.zip | awk '{printf "%s: %.1f MB", $9, $5/1048576}')
+          echo "::notice title=Windows download::${size}"
+
+      - name: Only Windows' own DLLs are needed
+        shell: pwsh
+        run: |
+          $vs = & "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe" -latest -property installationPath
+          $dumpbin = (Get-ChildItem "$vs\VC\Tools\MSVC\*\bin\Hostx64\x64\dumpbin.exe" | Select-Object -First 1).FullName
+          $programs = Get-ChildItem build\windows\apps\*\RelWithDebInfo\*.exe, build\windows\services\platform\RelWithDebInfo\*.exe
+          foreach ($exe in $programs) {
+            $dlls = & $dumpbin /dependents $exe.FullName | Select-String '\.dll' | ForEach-Object { $_.Line.Trim() }
+            "$($exe.Name): $($dlls -join ', ')"
+            $extra = $dlls | Where-Object { $_ -match '^(vcruntime|msvcp|ucrtbase|api-ms-win-crt|SDL)' }
+            if ($extra) { Write-Error "$($exe.Name) needs $($extra -join ', ')"; exit 1 }
+          }
+
+      - name: Upload the download
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ProjectPixel-windows-x64
+          path: |
+            dist/*.zip
+            package.log
+          if-no-files-found: ignore
+
+      - name: Put it on the Releases page (version tags)
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          version=$(sed -n 's/^ *VERSION \([0-9.]*\)$/\1/p' CMakeLists.txt | head -1)
+          if [ "${tag#v}" != "$version" ]; then
+            echo "::error title=Release::the tag ${tag} is not the version in CMakeLists.txt (${version})"
+            exit 1
+          fi
+          gh release view "$tag" > /dev/null 2>&1 ||
+            gh release create "$tag" --title "Project Pixel ${version}" --notes-file tools/package/release-notes.md
+          gh release upload "$tag" dist/*.zip --clobber
+          echo "::notice title=Release::https://github.com/${GITHUB_REPOSITORY}/releases/tag/${tag}"
+
   # Experimental: proves the engine, Luau and SDL3 build for the browser.
   # Does not block merges until the browser runtime is a supported target.
   wasm:

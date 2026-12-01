@@ -5,7 +5,15 @@ Status key: **Done** (implemented and verified), **Partial**, **Planned**.
 
 ## Current focus
 
-Milestones 0-10 are done. Milestone 10 gave games sound and text: effects
+Milestones 0-11 are done. Milestone 11 made the first minutes easy: a
+ready-to-run Windows download (no compiling) on the Releases page, a plain
+[start guide](docs/start-here.md), a step-by-step tutorial inside Studio,
+the player opening on the games on this computer, and double-click
+`Build.cmd` / `Studio.cmd` / `Play.cmd` for the repository. Recommended
+next: the founder and two or three friends start from the download with
+only the guide, and say where they got stuck.
+
+Milestone 10 gave games sound and text: effects
 and music started by scripts or sound sources, heard from where they
 happen, sent to each player in multiplayer and stored as QOA by the
 platform; text in the world and on the screen with a built-in pixel font
@@ -37,6 +45,7 @@ and mail delivery are where the remaining unknowns are), then Milestone 11
 | Multiplayer played only on one computer (separate processes over real UDP) and in simulated networks so far | Behaviour over Wi-Fi and the internet (latency spikes, NAT, firewalls) unconfirmed | Founder runs Studio's *Test Multiplayer*, then `px-server` on one PC and `px-player --connect` from another on the same network |
 | The platform not yet deployed on a public server (CI runs the container image, certificates are development ones, mail goes to a local SMTP server) | Let's Encrypt issuance, real mail delivery (SPF/DKIM), NAT and firewalls on the way to game servers unconfirmed | Founder: a small VPS with a DNS name, `docker compose -f deploy/compose.yaml up -d` ([deployment.md](docs/deployment.md)), a mail service, then people joining from home networks and phones |
 | Sound not yet heard by a person (CI mixes it and checks it is not silent; the player's device path runs on SDL's disk and dummy drivers) | Loudness, balance between effects and music, the feel of positional sound, browser and phone audio rules unconfirmed | Founder: play both examples with sound on a PC, in a browser and on a phone; change the volumes in the menu |
+| The Windows download and the start guide not yet tried by someone new | Whether a beginner gets from the download to a first game without help | Founder and two or three friends: download from the Releases page, follow *Start Here* only, note where they hesitate |
 | Studio used only by its developers and the founder (Windows 11) so far | Usability problems for new creators unknown | Two or three creators build a small level and report friction; the Toolbox tutorial in docs/studio.md is the script |
 
 ---
@@ -498,10 +507,43 @@ Next for sound and text (not part of the milestone):
 - [ ] Effects on sounds (reverb, filters), sliding pitch
 - [ ] Kerning, right-to-left text, picking texts by their letters in Studio
 
-## Milestone 11: Creator ecosystem and scaling (**Planned**)
+## Milestone 11: Easy start (**Done**)
 
-Persistent worlds, social hubs, collaboration, marketplace, analytics,
-monetization, advanced moderation, scalable hosting.
+Scope chosen by the founder ("it's really hard to understand how to start
+the game or Studio"): a ready-to-run Windows download, double-click start
+files, a step-by-step first-level tutorial inside Studio, clearer first
+screens, and a simple guide ([ADR 0036](docs/adr/0036-ready-to-run-downloads.md)).
+
+- [x] [docs/start-here.md](docs/start-here.md): get the programs, play,
+      make a first game, play together, share online, fix problems, words;
+      with pictures; first in the README, in Studio's Help menu and in the
+      download
+- [x] Windows download (`tools/package/make_package.py`): the programs,
+      examples, library, the guides as web pages, *Start Here*, *Play
+      together* helpers, third-party notices; the C++ runtime linked in.
+      Built by CI with `Build.cmd` on every push (artifact), run from an
+      unzipped copy (player, launcher, playthrough, Studio's tutorial),
+      checked to need only Windows' own DLLs; put on the Releases page for
+      version tags
+- [x] Icons and version details for the Windows programs
+- [x] `Build.cmd`, `Studio.cmd`, `Play.cmd`: find CMake and the compiler,
+      say what to install when they are missing
+- [x] Studio: *Start the Tutorial* on the welcome screen and in Help; a
+      tutorial window whose steps tick off from the scene and from playing,
+      winning and saving; Help opens the guides as web pages in the download
+- [x] Player: the first screen starts with *Play now* (the games on this
+      computer) before logging in to a platform
+- [x] Studio's Scene view: the HUD drawn inside the camera frame it shows
+- [x] Tests: the tutorial model with real Toolbox objects; Studio from the
+      welcome screen through the whole tutorial; the download in CI
+
+Not done: signing the programs (SmartScreen asks once), an installer,
+downloads for macOS and Linux.
+
+## Milestone 12: Creator ecosystem and scaling (**Planned**)
+
+Persistent worlds, social hubs, chat and moderation, collaboration,
+marketplace, analytics, monetization, scalable hosting.
 
 ---
 

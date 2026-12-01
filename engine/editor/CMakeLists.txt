@@ -10,6 +10,7 @@ px_add_module(editor
         src/PlayMode.cpp
         src/Prefabs.cpp
         src/SceneDocument.cpp
+        src/Tutorial.cpp
     DEPS
         px::core
         px::assets

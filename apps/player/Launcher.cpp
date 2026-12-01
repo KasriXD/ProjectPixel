@@ -1139,6 +1139,13 @@ void Launcher::drawLogin() {
     ImGui::PushStyleColor(ImGuiCol_Text, kAccent);
     heading("Pixel Player", 30.0f);
     ImGui::PopStyleColor();
+    // New players start with the games on this computer; online play needs a
+    // platform (an address someone gave them) and an account.
+    if (!m_forgot && !m_local.empty()) {
+        drawLocalGames(true);
+        ImGui::Dummy({0.0f, px(10.0f)});
+        ImGui::SeparatorText("Play online");
+    }
     mutedText("Log in to a platform to play its games, see your friends and their best scores.");
     ImGui::Dummy({0.0f, px(6.0f)});
 
@@ -1184,19 +1191,21 @@ void Launcher::drawLogin() {
         m_notice.clear();
     }
     ImGui::PopStyleColor(2);
-    ImGui::Dummy({0.0f, px(14.0f)});
-    drawLocalGames();
     endColumn();
 }
 
-void Launcher::drawLocalGames() {
+void Launcher::drawLocalGames(bool first) {
     if (m_local.empty()) return;
-    ImGui::SeparatorText("On this device");
-    mutedText("These games play without a platform.");
+    ImGui::SeparatorText(first ? "Play now" : "On this device");
+    mutedText(first ? "Games on this computer. Click one to play; no account needed."
+                    : "These games play without a platform.");
     for (std::size_t i = 0; i < m_local.size(); ++i) {
         ImGui::PushID(static_cast<int>(i));
         const auto& g = m_local[i];
-        if (ImGui::Button(std::format("{}   ({})", g.title, g.gameType).c_str(), {-FLT_MIN, 0.0f}) && tapped()) playLocal(i);
+        const std::string label = std::format("{}   ({})", g.title, g.gameType);
+        const bool clicked = first ? accentButton(label.c_str(), {-FLT_MIN, px(40.0f)})
+                                   : ImGui::Button(label.c_str(), {-FLT_MIN, 0.0f});
+        if (clicked && tapped()) playLocal(i);
         ImGui::PopID();
     }
 }

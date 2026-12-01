@@ -10,6 +10,7 @@ else()
 endif()
 target_link_libraries(px_player PRIVATE px::runtime px::project px::net px::audio px::render px::platform_sdl)
 px_target_defaults(px_player)
+px_windows_resources(px_player player "${PX_PRODUCT_NAME} Player: play games")
 
 if(EMSCRIPTEN)
     # Browser build: the example project is packaged into px-player.data and

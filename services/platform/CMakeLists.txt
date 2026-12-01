@@ -36,3 +36,4 @@ target_compile_definitions(px_platform PRIVATE
     PX_SERVER_PATH="$<TARGET_FILE:px_server>")
 add_dependencies(px_platform px_headless px_server)
 px_target_defaults(px_platform)
+px_windows_resources(px_platform tool "${PX_PRODUCT_NAME} platform (publish and play games online)")

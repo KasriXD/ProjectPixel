@@ -109,9 +109,21 @@ std::filesystem::path findDocsFolder() {
     if (const char* base = SDL_GetBasePath()) {
         const auto packaged = std::filesystem::path(base) / "docs";
         std::error_code ec;
-        if (std::filesystem::is_regular_file(packaged / "studio.md", ec)) return packaged;
+        if (std::filesystem::is_regular_file(packaged / "studio.md", ec) ||
+            std::filesystem::is_regular_file(packaged / "studio.html", ec)) {
+            return packaged;
+        }
     }
     return std::filesystem::path(PX_DOCS_DIR);
+}
+
+// A guide: the web page the download carries (opens in a browser), else the
+// Markdown file of the source tree.
+std::filesystem::path docFile(const std::filesystem::path& docs, std::string_view name) {
+    std::error_code ec;
+    const auto html = docs / fromUtf8(std::string(name) + ".html");
+    if (std::filesystem::is_regular_file(html, ec)) return html;
+    return docs / fromUtf8(std::string(name) + ".md");
 }
 
 } // namespace
@@ -119,13 +131,17 @@ std::filesystem::path findDocsFolder() {
 const char* studioUsage() {
     return "usage: px-studio [project-dir] [--reset-layout] [--verbose]\n"
            "                 [--smoke-test [--screenshot FILE.png]]\n"
+           "                 [--smoke-test --projects-folder DIR [--welcome-screenshot FILE.png]]\n"
            "\n"
            "  project-dir     open this project (folder containing project.json)\n"
            "  --reset-layout  restore the default window layout\n"
            "  --smoke-test    automated UI run used by the test suite: opens the project,\n"
            "                  edits, undoes, plays for two seconds and exits; nothing is saved\n"
            "  --screenshot F  with --smoke-test: save a PNG of the window at the end\n"
-           "  --picture F     with --smoke-test: save the catalog picture Publish sends\n";
+           "  --picture F     with --smoke-test: save the catalog picture Publish sends\n"
+           "  --projects-folder DIR\n"
+           "                  --smoke-test without a project: from the welcome screen through\n"
+           "                  the tutorial, making and saving a first game in DIR\n";
 }
 
 std::optional<StudioOptions> parseStudioArgs(int argc, char** argv, std::string& error) {
@@ -146,6 +162,12 @@ std::optional<StudioOptions> parseStudioArgs(int argc, char** argv, std::string&
                 return std::nullopt;
             }
             o.picturePath = fromUtf8(argv[++i]);
+        } else if (arg == "--projects-folder" || arg == "--welcome-screenshot") {
+            if (i + 1 >= argc) {
+                error = std::format("{} needs a path", arg);
+                return std::nullopt;
+            }
+            (arg == "--projects-folder" ? o.projectsFolder : o.welcomeScreenshotPath) = fromUtf8(argv[++i]);
         } else if (arg == "--reset-layout") {
             o.resetLayout = true;
         } else if (arg == "--verbose") {
@@ -160,12 +182,14 @@ std::optional<StudioOptions> parseStudioArgs(int argc, char** argv, std::string&
             return std::nullopt;
         }
     }
-    if ((!o.screenshotPath.empty() || !o.picturePath.empty()) && !o.smokeTest) {
-        error = "--screenshot and --picture require --smoke-test";
+    if ((!o.screenshotPath.empty() || !o.picturePath.empty() || !o.projectsFolder.empty() ||
+         !o.welcomeScreenshotPath.empty()) &&
+        !o.smokeTest) {
+        error = "--screenshot, --picture, --projects-folder and --welcome-screenshot require --smoke-test";
         return std::nullopt;
     }
-    if (o.smokeTest && o.projectDir.empty()) {
-        error = "--smoke-test needs a project folder";
+    if (o.smokeTest && o.projectDir.empty() == o.projectsFolder.empty()) {
+        error = "--smoke-test needs a project folder, or --projects-folder for the tutorial run";
         return std::nullopt;
     }
     (void)parseInt;
@@ -188,6 +212,9 @@ Result<std::unique_ptr<StudioApp>> StudioApp::create(StudioOptions options) {
         if (!app->m_project) {
             if (app->m_options.smokeTest) return makeError(ErrorCode::NotFound, "Smoke test: the project did not open");
         }
+    }
+    if (app->m_options.smokeTest && !app->m_options.projectsFolder.empty()) {
+        app->m_newParent = toUtf8(app->m_options.projectsFolder);
     }
     app->m_lastTime = static_cast<double>(SDL_GetTicksNS()) * 1.0e-9;
     return app;
@@ -387,6 +414,8 @@ void StudioApp::requestNewProject(const std::filesystem::path& folder, const std
         m_settings.newProjectFolder = folder.parent_path();
         project.value().reset();
         openProjectNow(folder);
+        if (m_tutorialAfterOpen && m_project) startTutorial();
+        m_tutorialAfterOpen = false;
     });
 }
 
@@ -486,7 +515,10 @@ bool StudioApp::saveAll() {
             notify(saved.error().message, true);
         }
     }
-    if (ok) notify("Saved");
+    if (ok) {
+        notify("Saved");
+        m_tutorial.notify(editor::TutorialEvent::Saved);
+    }
     updateTitle();
     return ok;
 }
@@ -536,6 +568,7 @@ void StudioApp::startPlay() {
     m_previousHeld = 0;
     m_gameHasFocus = true;
     ImGui::SetWindowFocus(kSceneWindow);
+    m_tutorial.notify(editor::TutorialEvent::PlayStarted);
     log::info("Playing '{}'", m_document->scene().name());
     updateTitle();
 }
@@ -586,6 +619,7 @@ void StudioApp::advancePlay(double elapsed) {
         for (const auto& event : m_play->session().events()) {
             if (event.type == runtime::GameEvent::Type::LevelCompleted) {
                 log::info("Level complete after {:.2f} s: {}", m_play->session().elapsedSeconds(), event.text);
+                m_tutorial.notify(editor::TutorialEvent::LevelCompleted);
             } else if (event.type == runtime::GameEvent::Type::PlayerRespawned) {
                 log::info("Player fell and respawned");
             }
@@ -1043,8 +1077,12 @@ StudioApp::Status StudioApp::iterate() {
     SDL_SetRenderDrawColorFloat(m_sdlRenderer, 0.08f, 0.09f, 0.10f, 1.0f);
     SDL_RenderClear(m_sdlRenderer);
     ImGui_ImplSDLRenderer3_RenderDrawData(ImGui::GetDrawData(), m_sdlRenderer);
-    if (m_options.smokeTest && m_smokeStep == -1 && !m_options.screenshotPath.empty()) {
+    // At the end, or when it fails (to see why).
+    if (m_options.smokeTest && m_smokeStep < 0 && !m_options.screenshotPath.empty()) {
         saveScreenshot(m_options.screenshotPath);
+    }
+    if (m_options.smokeTest && m_frame == 3 && !m_options.welcomeScreenshotPath.empty()) {
+        saveScreenshot(m_options.welcomeScreenshotPath);
     }
     SDL_RenderPresent(m_sdlRenderer);
     ++m_frame;
@@ -1111,6 +1149,7 @@ void StudioApp::drawUi() {
         m_tilesetEditor->draw(*this);
         m_graphEditor->draw(*this);
         m_platformPanel->draw(*this);
+        drawTutorial();
         if (showProjectSettings) m_projectSettings->draw(*this, showProjectSettings);
         if (showDemoWindow) ImGui::ShowDemoWindow(&showDemoWindow);
     }
@@ -1296,10 +1335,20 @@ void StudioApp::drawMenuBar() {
     }
     if (ImGui::BeginMenu("Help")) {
         static const std::filesystem::path docs = findDocsFolder();
-        if (ImGui::MenuItem("Studio Guide")) openPath(docs / "studio.md");
-        if (ImGui::MenuItem("Scripting Guide")) openPath(docs / "scripting.md");
-        if (ImGui::MenuItem("Scripting API Reference")) openPath(docs / "scripting-api.md");
-        if (ImGui::MenuItem("Component Reference")) openPath(docs / "components.md");
+        if (ImGui::MenuItem("Tutorial: Your First Level", nullptr, m_tutorial.active())) {
+            if (m_project) {
+                startTutorial();
+            } else {
+                startTutorialProject();
+            }
+        }
+        ui::tooltip("Step by step: a hero, ground, coins and a goal, then play and win");
+        if (ImGui::MenuItem("Start Here (the simple guide)")) openPath(docFile(docs, "start-here"));
+        ImGui::Separator();
+        if (ImGui::MenuItem("Studio Guide")) openPath(docFile(docs, "studio"));
+        if (ImGui::MenuItem("Scripting Guide")) openPath(docFile(docs, "scripting"));
+        if (ImGui::MenuItem("Scripting API Reference")) openPath(docFile(docs, "scripting-api"));
+        if (ImGui::MenuItem("Component Reference")) openPath(docFile(docs, "components"));
         ImGui::Separator();
         ImGui::TextDisabled("%s Studio %s", version::productName, version::string);
         ImGui::EndMenu();
@@ -1550,6 +1599,108 @@ void StudioApp::drawStatusToasts() {
     ImGui::End();
 }
 
+// --- Tutorial -----------------------------------------------------------------------------------------
+
+void StudioApp::startTutorial() {
+    m_tutorial.start();
+    m_tutorialChangesSeen = 0;
+    log::info("Tutorial started: {}", m_tutorial.step().title);
+}
+
+void StudioApp::startTutorialProject() {
+    std::filesystem::path parent = fromUtf8(m_newParent);
+    if (parent.empty()) parent = defaultNewProjectFolder(m_settings);
+    // "My First Game", or "My First Game 2" (3, ...) when that folder is taken.
+    std::string name = "My First Game";
+    std::error_code ec;
+    for (int n = 2; std::filesystem::exists(parent / fromUtf8(name), ec) && n < 1000; ++n) {
+        name = std::format("My First Game {}", n);
+    }
+    m_tutorialAfterOpen = true;
+    requestNewProject(parent / fromUtf8(name), name, m_newGameType, false);
+}
+
+void StudioApp::drawTutorial() {
+    if (!m_tutorial.active() || !m_project) return;
+    if (m_document) m_tutorial.update(editor::describeForTutorial(m_document->scene(), m_project->assets()));
+    if (m_tutorial.changes() != m_tutorialChangesSeen) {
+        // A step that uses the Toolbox brings it forward.
+        m_tutorialChangesSeen = m_tutorial.changes();
+        if (m_tutorial.step().toolbox && !m_play) ImGui::SetWindowFocus(kToolboxWindow);
+    }
+    const auto steps = editor::tutorialSteps();
+    const editor::TutorialStep& step = m_tutorial.step();
+    const project::GameType type = m_project->manifest().settings.gameType;
+    const float em = ImGui::GetFontSize();
+    const ImGuiViewport* viewport = ImGui::GetMainViewport();
+    ImGui::SetNextWindowPos({viewport->WorkPos.x + viewport->WorkSize.x - em, viewport->WorkPos.y + em * 2.5f},
+                            ImGuiCond_Appearing, {1.0f, 0.0f});
+    ImGui::SetNextWindowSizeConstraints({em * 22.0f, 0.0f},
+                                        {em * 22.0f, std::max(em * 10.0f, viewport->WorkSize.y - em * 3.5f)});
+    bool open = true;
+    const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDocking | ImGuiWindowFlags_NoCollapse |
+                                   ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoSavedSettings |
+                                   ImGuiWindowFlags_NoFocusOnAppearing;
+    if (!ImGui::Begin("Tutorial###tutorial", &open, flags)) {
+        ImGui::End();
+        return;
+    }
+    ImGui::TextColored(ui::kDimColor, "Your first level - step %zu of %zu", m_tutorial.current() + 1, steps.size());
+    ImGui::ProgressBar(static_cast<float>(m_tutorial.current()) / static_cast<float>(steps.size() - 1),
+                       {-1.0f, em * 0.35f}, "");
+    ImGui::Spacing();
+    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.3f);
+    ImGui::TextColored(m_tutorial.finished() ? ui::kPlayColor : ui::kAccentColor, "%s", std::string(step.title).c_str());
+    ImGui::PopFont();
+    ImGui::PushTextWrapPos(0.0f);
+    ImGui::TextUnformatted(std::string(step.how(type)).c_str());
+    ImGui::PopTextWrapPos();
+    ImGui::Spacing();
+    // The step's action, one click away.
+    switch (step.id) {
+        case editor::TutorialStepId::FirstPlay:
+        case editor::TutorialStepId::Win:
+            if (m_play) {
+                ImGui::TextColored(ui::kPlayColor, "Playing. F5 (or Stop) goes back to editing.");
+            } else if (ImGui::Button("Play (F5)")) {
+                requestStartPlay();
+            }
+            break;
+        case editor::TutorialStepId::Save:
+            ImGui::BeginDisabled(m_play != nullptr);
+            if (ImGui::Button("Save (Ctrl+S)")) saveAll();
+            ImGui::EndDisabled();
+            if (m_play) ImGui::TextColored(ui::kDimColor, "Stop the game first.");
+            break;
+        default: break;
+    }
+    ImGui::Separator();
+    for (std::size_t i = 0; i + 1 < steps.size() && !m_tutorial.finished(); ++i) {
+        const std::string line = std::format("{} {}", i < m_tutorial.current() ? "[x]" : "[ ]", steps[i].title);
+        if (i == m_tutorial.current()) {
+            ImGui::TextUnformatted(line.c_str());
+        } else {
+            ImGui::TextColored(ui::kDimColor, "%s", line.c_str());
+        }
+    }
+    if (!m_tutorial.finished()) ImGui::Separator();
+    ImGui::BeginDisabled(m_tutorial.current() == 0);
+    if (ImGui::Button("Back")) m_tutorial.back();
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    if (!m_tutorial.finished()) {
+        if (ImGui::Button("Skip This Step")) m_tutorial.skip();
+        ui::tooltip("Move on without doing it");
+        ImGui::SameLine();
+    }
+    if (ImGui::Button(m_tutorial.finished() ? "Finish" : "Close")) open = false;
+    ImGui::End();
+    if (!open) {
+        m_tutorial.stop();
+        log::info("Tutorial closed (Help > Tutorial starts it again)");
+    }
+}
+
 void StudioApp::drawWelcome() {
     const ImGuiViewport* viewport = ImGui::GetMainViewport();
     ImGui::SetNextWindowPos(viewport->WorkPos);
@@ -1569,7 +1720,24 @@ void StudioApp::drawWelcome() {
     ImGui::TextUnformatted(std::format("{} Studio", version::productName).c_str());
     ImGui::PopFont();
     ImGui::TextColored(ui::kDimColor, "Build 2D games, then play them right here. Version %s", version::string);
-    ImGui::Dummy({0, em});
+    ImGui::Dummy({0, em * 0.5f});
+
+    // New here: one button makes a project and walks through a first level.
+    ImGui::BeginChild("tutorial", {columnWidth * 2.0f + em * 2.0f, 0.0f},
+                      ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY);
+    ImGui::TextColored(ui::kAccentColor, "New here?");
+    ImGui::TextWrapped("Make your first level step by step: a hero, ground to stand on, coins and a way to win, "
+                       "then play it. About five minutes. It makes a new project called \"My First Game\" (a %s) "
+                       "in %s.",
+                       m_newGameType == project::GameType::TopDown ? "top-down game" : "platformer",
+                       m_newParent.empty() ? "your Documents folder" : m_newParent.c_str());
+    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4{0.20f, 0.45f, 0.80f, 1.0f});
+    if (ImGui::Button("Start the Tutorial", {em * 12.0f, em * 2.0f})) startTutorialProject();
+    ImGui::PopStyleColor();
+    ImGui::SameLine();
+    ImGui::TextColored(ui::kDimColor, "(Choose platformer or top-down below first if you like.)");
+    ImGui::EndChild();
+    ImGui::Dummy({0, em * 0.5f});
 
     // New project.
     // The new-project box grows to fit (a long folder path wraps); the open box matches it.
@@ -1700,8 +1868,105 @@ void StudioApp::drawWelcome() {
 // panel is drawn with real content, edits are made and undone, the game is
 // played for two seconds. Nothing is written to the project.
 
+// From the welcome screen through the whole tutorial, as a new creator
+// would: a project is made, Toolbox objects are put in the scene (the same
+// call as dragging them), the game is played with the keyboard until the
+// level is complete, and saved.
+void StudioApp::runTutorialSmokeTest() {
+    const auto fail = [this](const std::string& why) {
+        log::error("Smoke test (tutorial) failed: {}", why);
+        m_smokeStep = -2;
+    };
+    const auto expect = [&](editor::TutorialStepId id) {
+        if (!m_tutorial.active() || m_tutorial.step().id != id) {
+            fail(std::format("the tutorial is at '{}'", m_tutorial.active() ? m_tutorial.step().title : "(closed)"));
+            return false;
+        }
+        return true;
+    };
+    const auto object = [&](std::string_view name) -> std::size_t {
+        if (m_library) {
+            for (std::size_t i = 0; i < m_library->manifest().objects.size(); ++i) {
+                if (m_library->manifest().objects[i].name == name) return i;
+            }
+        }
+        fail(std::format("the Toolbox has no '{}'", name));
+        return 0;
+    };
+    switch (m_frame) {
+        case 2:
+            if (m_project) return fail("a project is open on the welcome screen");
+            if (!m_library) return fail("the starter library (the Toolbox) was not found");
+            if (exampleFolder(project::GameType::Platformer).empty()) return fail("the examples were not found");
+            break;
+        case 4: startTutorialProject(); break; // the welcome screen's button
+        case 8:
+            if (!m_project || !m_document) return fail("the tutorial's project did not open");
+            if (!expect(editor::TutorialStepId::Hero)) return;
+            insertLibraryObject(object("Platformer Hero"), Vec2{48, 32});
+            break;
+        case 10:
+            if (!expect(editor::TutorialStepId::Ground)) return;
+            // Places snap to the middle of a grid cell; the ground (256 x 48) is
+            // centred there, so its top is at y = 64 and it reaches x = 200.
+            insertLibraryObject(object("Ground"), Vec2{64, 80});
+            break;
+        case 12:
+            if (!expect(editor::TutorialStepId::FirstPlay)) return;
+            requestStartPlay();
+            break;
+        case 14:
+            if (!m_play) return fail("play mode did not start");
+            if (!expect(editor::TutorialStepId::Coins)) return;
+            requestStopPlay();
+            break;
+        case 16:
+            // At the hero's height, on its way right (before the ground ends).
+            for (const float x : {80.0f, 112.0f, 144.0f}) insertLibraryObject(object("Coin"), Vec2{x, 50});
+            break;
+        case 18:
+            if (!expect(editor::TutorialStepId::Goal)) return;
+            insertLibraryObject(object("Collect-All Rules"), Vec2{0, 0});
+            break;
+        case 20:
+            if (!expect(editor::TutorialStepId::Win)) return;
+            requestStartPlay();
+            break;
+        default: break;
+    }
+    // Walk right through the coins until the level is complete.
+    if (m_frame > 21 && m_frame < 400 && m_tutorial.active() && m_tutorial.step().id == editor::TutorialStepId::Win) {
+        if (!m_play) return fail("play mode stopped by itself");
+        m_gameHasFocus = true;
+        m_keysDown[static_cast<std::size_t>(Key::Right)] = true;
+        return;
+    }
+    if (m_frame == 400) return fail("the level was not completed by walking right through the coins");
+    if (m_frame > 21 && m_smokeStep == 0 && m_tutorial.step().id == editor::TutorialStepId::Save) {
+        m_keysDown = {};
+        if (m_play) {
+            requestStopPlay();
+        } else if (!saveAll()) {
+            return fail("saving failed");
+        }
+        return;
+    }
+    if (m_frame > 21 && m_tutorial.finished()) {
+        std::error_code ec;
+        if (!std::filesystem::is_regular_file(m_project->root() / "project.json", ec)) {
+            return fail("the project was not saved");
+        }
+        log::info("Smoke test (tutorial): finished at frame {} in {}", m_frame, toUtf8(m_project->root()));
+        m_smokeStep = -1;
+    }
+}
+
 void StudioApp::runSmokeTest() {
     if (m_smokeStep < 0) return;
+    if (!m_options.projectsFolder.empty()) {
+        runTutorialSmokeTest();
+        return;
+    }
     const auto fail = [this](const std::string& why) {
         log::error("Smoke test failed: {}", why);
         m_smokeStep = -2;
@@ -1715,6 +1980,7 @@ void StudioApp::runSmokeTest() {
             const scene::Entity player = m_document->scene().findByName("Player");
             if (player.isNull()) return fail("the example scene has no Player");
             m_document->select(player);
+            startTutorial(); // the example already has a hero and ground
             break;
         }
         case 4:
@@ -1786,6 +2052,9 @@ void StudioApp::runSmokeTest() {
             m_document->select(m_document->scene().findByName("Player"));
             break;
         case 12:
+            if (m_tutorial.step().id != editor::TutorialStepId::FirstPlay) {
+                return fail(std::format("the tutorial is at '{}', not 'Try it'", m_tutorial.step().title));
+            }
             requestStartPlay(); // the same path as the Play button and F5
             break;
         case 13:
@@ -1811,6 +2080,10 @@ void StudioApp::runSmokeTest() {
     if (m_frame == 137 && m_play) return fail("play mode did not stop");
     if (m_frame == 140) {
         if (m_document->isDirty()) return fail("playing changed the edited scene");
+        // Playing counted, and the example's coins and rules were found: next is winning.
+        if (m_tutorial.step().id != editor::TutorialStepId::Win) {
+            return fail(std::format("the tutorial is at '{}', not 'Play and win'", m_tutorial.step().title));
+        }
         m_smokeStep = -1; // done: screenshot (if any) this frame, then exit
     }
 }

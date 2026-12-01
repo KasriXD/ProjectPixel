@@ -10,6 +10,7 @@
 #include "px/editor/Picking.hpp"
 #include "px/editor/PlayMode.hpp"
 #include "px/editor/SceneDocument.hpp"
+#include "px/editor/Tutorial.hpp"
 #include "px/project/SceneFormat.hpp"
 #include "px/runtime/GameLoader.hpp"
 #include "px/scene/ComponentInfo.hpp"
@@ -690,6 +691,93 @@ TEST_CASE("Library: every object can be inserted into an empty project of its ga
         CHECK(session->state().scriptErrors == 0);
         CHECK_FALSE(session->player().isNull());
     }
+}
+
+TEST_CASE("Tutorial: steps follow the scene, and what the creator does") {
+    const Library library = must(Library::load(kLibrary));
+    const auto insert = [&](EditorProject& project, SceneDocument& doc, std::string_view name, Vec2 at) {
+        for (std::size_t i = 0; i < library.manifest().objects.size(); ++i) {
+            if (library.manifest().objects[i].name == name) {
+                must(insertLibraryObject(project, doc, library, i, at));
+                return;
+            }
+        }
+        FAIL("no library object " << name);
+    };
+    for (const auto type : {project::GameType::Platformer, project::GameType::TopDown}) {
+        CAPTURE(project::gameTypeName(type));
+        const bool platformer = type == project::GameType::Platformer;
+        TempFolder temp;
+        auto project = must(EditorProject::create(temp.path() / "game", "Game", ofType(type)));
+        SceneDocument doc(project->manifest().startScene, must(project->loadScene(project->manifest().startScene)));
+        const auto facts = [&] { return describeForTutorial(doc.scene(), project->assets()); };
+        CHECK_FALSE(facts().hero);
+        CHECK_FALSE(facts().ground);
+
+        Tutorial tutorial;
+        tutorial.update(facts()); // not started: nothing happens
+        CHECK_FALSE(tutorial.active());
+        tutorial.start();
+        CHECK(tutorial.step().id == TutorialStepId::Hero);
+        CHECK_FALSE(tutorial.step().how(type).empty());
+        CHECK(tutorial.step().toolbox);
+        tutorial.notify(TutorialEvent::Saved); // not what this step asks for
+        CHECK(tutorial.step().id == TutorialStepId::Hero);
+
+        // Coins before anything else: those steps are done when they come.
+        insert(*project, doc, "Coin", {60, 40});
+        insert(*project, doc, "Coin", {80, 40});
+        insert(*project, doc, "Gem", {100, 40});
+        CHECK(facts().coins == 3);
+        insert(*project, doc, platformer ? "Platformer Hero" : "Top-down Hero", {40, 40});
+        tutorial.update(facts());
+        CHECK(tutorial.step().id == TutorialStepId::Ground);
+        insert(*project, doc, platformer ? "Ground" : "Wall Ring", {0, 64});
+        if (!platformer) {
+            insert(*project, doc, "Meadow", {0, 64}); // not solid: not ground by itself
+        }
+        tutorial.update(facts());
+        CHECK(tutorial.step().id == TutorialStepId::FirstPlay);
+        tutorial.update(facts()); // waits for Play
+        CHECK(tutorial.step().id == TutorialStepId::FirstPlay);
+        tutorial.notify(TutorialEvent::PlayStarted);
+        tutorial.update(facts());
+        CHECK(tutorial.step().id == TutorialStepId::Goal); // the coins were already there
+        insert(*project, doc, platformer ? "Goal Flag" : "Exit Stairs", {140, 40});
+        CHECK(facts().goal);
+        tutorial.update(facts());
+        CHECK(tutorial.step().id == TutorialStepId::Win);
+        tutorial.notify(TutorialEvent::PlayStarted); // playing is not winning
+        tutorial.notify(TutorialEvent::LevelCompleted);
+        CHECK(tutorial.step().id == TutorialStepId::Save);
+        tutorial.notify(TutorialEvent::Saved);
+        CHECK(tutorial.finished());
+        tutorial.skip(); // the end stays the end
+        CHECK(tutorial.finished());
+        tutorial.back();
+        CHECK(tutorial.step().id == TutorialStepId::Save);
+        const int changes = tutorial.changes();
+        tutorial.skip();
+        CHECK(tutorial.changes() == changes + 1);
+        tutorial.stop();
+        CHECK_FALSE(tutorial.active());
+
+        // Collect-All Rules is a way to win too; the scene still plays.
+        insert(*project, doc, "Collect-All Rules", {0, 0});
+        must(doc.save(*project));
+        DirectoryFileSystem files(temp.path() / "game");
+        auto game = must(runtime::loadGame(files));
+        auto session = must(runtime::startSession(game));
+        for (int i = 0; i < 30; ++i) session->tick({});
+        CHECK(session->state().scriptErrors == 0);
+    }
+    // Every step says how, in both kinds of game; the last one is the end.
+    for (const auto& step : tutorialSteps()) {
+        CHECK_FALSE(step.title.empty());
+        CHECK_FALSE(step.platformer.empty());
+        CHECK_FALSE(step.topDown.empty());
+    }
+    CHECK(tutorialSteps().back().id == TutorialStepId::Done);
 }
 
 TEST_CASE("Library: inserting twice reuses the copied files; template projects already have the shared art") {

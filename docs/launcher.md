@@ -23,7 +23,10 @@ px-player                                   # the launcher
 px-player --platform https://example.com   # the launcher, with this platform's address filled in
 ```
 
-- **Log in** with the platform's address, your name and password, or
+- **Play now** (the first screen, when games are on this computer): the
+  bundled examples on computers, the game that comes with the app on
+  phones, in big buttons. No account needed.
+- **Play online: log in** with the platform's address, your name and password, or
   *Create an account*. *Stay logged in on this device* keeps the login (the
   same login Studio uses; logging in from either logs in both). The next
   start logs in by itself. *Forgot your password?* sends a reset link to
@@ -43,8 +46,8 @@ px-player --platform https://example.com   # the launcher, with this platform's 
   you in games (friends, or only friends you invite), the people you
   blocked; your email address (confirmed by a link), changing your
   password, *Log out* and *Delete your account...* ([accounts.md](accounts.md)).
-- **On this device**: games that play without a platform: the bundled
-  examples on computers, the game that comes with the app on phones.
+- **On this device** (on the pages after logging in): the same games that
+  play without a platform.
 
 *Play* or *Join* starts the game in the same window. In the game's menu
 (Esc, Start or the pause button) *Invite a friend* lists your friends;

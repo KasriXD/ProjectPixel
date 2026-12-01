@@ -15,7 +15,7 @@ else()
 endif()
 
 project(px
-    VERSION 0.10.0
+    VERSION 0.11.0
     DESCRIPTION "2D user-generated game platform: engine, runtime and tools"
     LANGUAGES C CXX)
 
@@ -23,6 +23,12 @@ set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
+
+# Visual Studio: the C++ runtime is linked into the programs, so the download
+# runs on a PC without the Visual C++ Redistributable (docs/start-here.md).
+if(MSVC AND NOT DEFINED CMAKE_MSVC_RUNTIME_LIBRARY)
+    set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
+endif()
 
 if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
     set(CMAKE_BUILD_TYPE Debug CACHE STRING "Build type" FORCE)
@@ -57,6 +63,13 @@ if(EMSCRIPTEN)
 endif()
 include(PxCompilerOptions)
 include(PxDependencies)
+if(WIN32)
+    enable_language(RC) # program icons and version details
+    include(PxWindowsResources)
+else()
+    function(px_windows_resources)
+    endfunction()
+endif()
 
 # Studio needs the SDL client and a desktop platform.
 if(PX_BUILD_STUDIO AND PX_BUILD_CLIENT AND PX_ENABLE_PLATFORM AND NOT EMSCRIPTEN)

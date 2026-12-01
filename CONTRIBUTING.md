@@ -174,6 +174,28 @@ single header in `third_party/` and record it in `third_party/VERSIONS.md`.
   tests and playthrough under Node.js, and plays the browser build in
   headless Chromium.
 
+- `studio_tutorial_headless_display` starts at Studio's welcome screen and
+  goes through the whole tutorial (docs/start-here.md) with the real UI.
+- The *Windows download* CI job builds with `Build.cmd`, packs the download
+  (`tools/package/make_package.py`) and runs it from an unzipped copy.
+
+## Releases
+
+A release is a version tag; CI does the rest.
+
+1. Raise the version in `CMakeLists.txt` (`project(... VERSION x.y.z)`) and
+   in `platforms/android/app/build.gradle`; resave the examples
+   (`px-headless examples/<name> --resave`).
+2. Push, and wait for CI to pass.
+3. `git tag vx.y.z && git push origin vx.y.z`. The *Windows download* job
+   builds the zip, checks it and puts it on the Releases page (it refuses a
+   tag that is not the version in `CMakeLists.txt`).
+
+Change `docs/start-here.md` when anything a beginner sees changes: the
+download, the first screens, the tutorial's steps. Its pictures come from
+the smoke tests (`studio_welcome.png`, `studio_smoke.png`,
+`launcher_smoke.png` in the build's `tests` folder).
+
 ## Commit messages
 
 Imperative summary line under 72 characters, blank line, then what and why.

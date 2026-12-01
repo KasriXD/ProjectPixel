@@ -15,6 +15,17 @@ Studio Build Tools 2026). Builds and passes its smoke test in CI on Windows
 
 ## Starting Studio
 
+New to Studio? Click **Start the Tutorial** on the welcome screen (or
+**Help > Tutorial: Your First Level** at any time): it makes a project and
+a small window says what to do next (a hero, ground, coins, a way to win,
+play until *LEVEL COMPLETE*, save) and ticks each step off when the scene
+shows it or you have done it. *Skip This Step* and *Back* move through it;
+closing it stops it. The plain guide for everything around Studio is
+[start-here.md](start-here.md) (**Help > Start Here**).
+
+From the download, double-click `px-studio`; from the repository on
+Windows, `Studio.cmd`. From a terminal:
+
 ```sh
 ./build/dev/apps/studio/px-studio                    # welcome screen
 ./build/dev/apps/studio/px-studio path/to/project    # open a project directly
@@ -27,6 +38,7 @@ Studio Build Tools 2026). Builds and passes its smoke test in CI on Windows
 | `--smoke-test` | Scripted run used by the automated tests (see [Testing Studio](#testing-studio)) |
 | `--screenshot FILE` | With `--smoke-test`: save the final frame as a PNG |
 | `--picture FILE` | With `--smoke-test`: save the picture *Publish* would send of the open scene |
+| `--smoke-test --projects-folder DIR` | Scripted run from the welcome screen through the whole tutorial, making and saving *My First Game* in DIR (`--welcome-screenshot FILE` saves the welcome screen) |
 
 The welcome screen creates a new project, opens a project folder, or reopens
 a recent one. For a new project you give:
@@ -362,6 +374,12 @@ switches to the paint tool, undoes everything (the scene must be exactly as
 saved), plays for two seconds holding *right* (the player must collect a
 coin without script errors) and stops (the scene must be unchanged). It
 writes nothing to the project. `--screenshot` saves the final frame.
+
+`studio_tutorial_headless_display` starts at the welcome screen, clicks
+*Start the Tutorial* (through the same function as the button), then puts a
+hero, ground, three coins and Collect-All Rules in the scene the way the
+Toolbox does, plays holding *right* until the level is complete, and saves;
+the tutorial must be at the right step after each one.
 
 The editor model (`engine/editor`) has its own unit tests
 (`tests/test_editor.cpp`): project creation, assets, saving and reloading,

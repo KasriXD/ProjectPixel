@@ -37,5 +37,6 @@
 | [0033](0033-deployment-and-operations.md) | One container image; the platform does its own TLS, backups and metrics | Accepted |
 | [0034](0034-audio.md) | Our own mixer on SDL's audio device; the platform stores sounds as QOA | Accepted |
 | [0035](0035-bitmap-fonts.md) | Text uses bitmap fonts baked in Studio; players never read TrueType | Accepted |
+| [0036](0036-ready-to-run-downloads.md) | A ready-to-run Windows download, built by CI, and a tutorial inside Studio | Accepted |
 
 New ADRs: copy [0000-template.md](0000-template.md).

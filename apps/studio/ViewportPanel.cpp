@@ -243,12 +243,18 @@ void ViewportPanel::drawSceneView(StudioApp& app, ImVec2 size) {
             const Vec2i res = project->manifest().settings.display.virtualResolution;
             render::Camera2D game = render::cameraForScene(scene, {static_cast<float>(res.x), static_cast<float>(res.y)});
             if (!app.playing()) {
-                // Not running: the camera is where its entity is placed.
+                // Not running: where the camera starts, as the "camera view" frame shows it
+                // (on what it follows, else where its entity is placed).
                 for (const Entity e : scene.entities()) {
-                    if (scene.tryGet<Camera>(e) != nullptr && scene.tryGet<Transform>(e) != nullptr) {
-                        game.center = scene.worldPosition(e);
-                        break;
+                    const auto* cam = scene.tryGet<Camera>(e);
+                    if (cam == nullptr || scene.tryGet<Transform>(e) == nullptr) continue;
+                    game.center = scene.worldPosition(e);
+                    if (const Entity followed = scene.findById(cam->follow);
+                        !followed.isNull() && scene.tryGet<Transform>(followed) != nullptr) {
+                        game.center = scene.worldPosition(followed);
                     }
+                    game.zoom = cam->zoom;
+                    break;
                 }
             }
             game.zoom = game.zoom > 0.0f ? game.zoom : 1.0f;

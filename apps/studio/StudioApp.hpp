@@ -14,6 +14,7 @@
 #include "px/audio/GameAudio.hpp"
 #include "px/audio/Mixer.hpp"
 #include "px/editor/PlayMode.hpp"
+#include "px/editor/Tutorial.hpp"
 #include "px/platform_sdl/SdlAudio.hpp"
 #include "px/render/Text.hpp"
 #include "px/editor/SceneDocument.hpp"
@@ -53,6 +54,10 @@ struct StudioOptions {
     bool smokeTest = false;           // scripted UI run for automated tests (see docs/studio.md)
     std::filesystem::path screenshotPath;
     std::filesystem::path picturePath; // --picture: the catalog picture Publish would send
+    // --smoke-test without a project: from the welcome screen through the
+    // tutorial, making "My First Game" in this folder.
+    std::filesystem::path projectsFolder;
+    std::filesystem::path welcomeScreenshotPath; // --welcome-screenshot: the welcome screen
     bool resetLayout = false;
     bool verbose = false;
 };
@@ -207,6 +212,11 @@ private:
     void drawMenuBar();
     void drawToolbar();
     void drawWelcome();
+    // The first-level tutorial (Help > Tutorial, or the welcome screen).
+    void drawTutorial();
+    void runTutorialSmokeTest();
+    void startTutorial();
+    void startTutorialProject();
     void drawStatusToasts();
     void drawModals();
     void buildDefaultLayout(unsigned int dockspace);
@@ -314,6 +324,9 @@ private:
     std::string m_newParent;
     bool m_newFromTemplate = true;
     project::GameType m_newGameType = project::GameType::Platformer;
+    editor::Tutorial m_tutorial;
+    int m_tutorialChangesSeen = 0;
+    bool m_tutorialAfterOpen = false; // start it once the new project is open
     std::string m_openPath;
 
     bool m_layoutBuilt = false;

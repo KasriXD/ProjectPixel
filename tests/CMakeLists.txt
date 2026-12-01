@@ -124,4 +124,17 @@ if(PX_STUDIO_ENABLED)
     set_tests_properties(studio_smoke_headless_display PROPERTIES
         ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_RENDER_DRIVER=software;SDL_FRAMEBUFFER_ACCELERATION=0;SDL_AUDIO_DRIVER=dummy"
         TIMEOUT 300)
+    # A new creator's first minutes: the welcome screen, "Start the Tutorial",
+    # a hero, ground, coins and rules from the Toolbox, playing until the
+    # level is complete, saving (docs/start-here.md).
+    add_test(NAME studio_tutorial_reset COMMAND "${CMAKE_COMMAND}" -E rm -rf "${CMAKE_CURRENT_BINARY_DIR}/tutorial-projects")
+    add_test(NAME studio_tutorial_headless_display
+        COMMAND px_studio --smoke-test --projects-folder "${CMAKE_CURRENT_BINARY_DIR}/tutorial-projects"
+                --welcome-screenshot "${CMAKE_CURRENT_BINARY_DIR}/studio_welcome.png"
+                --screenshot "${CMAKE_CURRENT_BINARY_DIR}/studio_tutorial.png")
+    set_tests_properties(studio_tutorial_reset PROPERTIES FIXTURES_SETUP studio_tutorial)
+    set_tests_properties(studio_tutorial_headless_display PROPERTIES
+        FIXTURES_REQUIRED studio_tutorial
+        ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_RENDER_DRIVER=software;SDL_FRAMEBUFFER_ACCELERATION=0;SDL_AUDIO_DRIVER=dummy"
+        TIMEOUT 300)
 endif()
