@@ -16,7 +16,7 @@ together. Nothing here needs programming.
 1. Open the download page:
    **<https://github.com/KasriXD/ProjectPixel/releases/latest>**
 2. Under **Assets**, click the file named like
-   `ProjectPixel-0.12.0-windows-x64.zip`.
+   `ProjectPixel-0.13.0-windows-x64.zip`.
 3. Open your **Downloads** folder, **right-click** the zip file and choose
    **Extract All...**, then **Extract**. Put it wherever you like (for
    example your Documents folder).
@@ -160,7 +160,11 @@ scores, people's pages, **communities** where people talk, and a
    administrator**: you.
 3. Look around: open a game, give it a heart, start a community and post in
    it.
-4. To put your own game on it, in Studio: **Platform > Publish, Play and
+4. Dress your **avatar**: you start with 500 **Pixels** (pretend money).
+   Buy something in the **Catalog**, then wear it on the **Avatar** page.
+   Games with an **Avatar Hero** (in Studio's Toolbox) show you as your
+   avatar ([avatars and Pixels](avatars.md)).
+5. To put your own game on it, in Studio: **Platform > Publish, Play and
    Log In...**, log in with the address `http://127.0.0.1:8730`, then
    **Create Game and Publish**.
 
@@ -220,6 +224,7 @@ Building on Linux and macOS, the tests and every option:
 | **Toolbox** | Ready-made things to drag into a level. |
 | **Website** / platform | Where games are published and played together, with people's pages and communities. `px-platform` runs it. |
 | **Community** | A group on the website with a wall of posts. |
+| **Avatar** / **Pixels** | Your little person on the website and in games / the website's pretend money for dressing it. |
 
 The other guides go deeper: [Studio](studio.md), [scripting](scripting.md),
 [sound](audio.md), [text](text.md), [playing together](multiplayer.md),

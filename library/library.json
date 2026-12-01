@@ -266,6 +266,18 @@
       ]
     },
     {
+      "id": "32da0041-1ce6-56a3-8166-2d8ebaabe1f3",
+      "type": "texture",
+      "name": "Avatar Hero",
+      "path": "art/avatar_icon.png",
+      "filter": "nearest",
+      "category": "Characters",
+      "gameTypes": [
+        "platformer",
+        "topdown"
+      ]
+    },
+    {
       "id": "6e4305bc-7bc9-5d55-ac23-da6ce36fc45a",
       "type": "script",
       "name": "Coin",
@@ -515,6 +527,32 @@
       "path": "objects/topdown_player.entities.json",
       "icon": {
         "texture": "1e89468c-678a-500e-8351-8411a6b2d379"
+      }
+    },
+    {
+      "id": "42817c23-51f2-5f6e-8e61-966d902897b4",
+      "name": "Avatar Hero",
+      "category": "Characters",
+      "gameTypes": [
+        "platformer"
+      ],
+      "description": "The player, looking like each player's own avatar from the website: runs and jumps with the arrow keys and Space.",
+      "path": "objects/platformer_avatar.entities.json",
+      "icon": {
+        "texture": "32da0041-1ce6-56a3-8166-2d8ebaabe1f3"
+      }
+    },
+    {
+      "id": "f3879ae2-aa4e-5555-8143-a5c3e58f1ebe",
+      "name": "Avatar Hero",
+      "category": "Characters",
+      "gameTypes": [
+        "topdown"
+      ],
+      "description": "The player, looking like each player's own avatar from the website: walks in every direction and turns to face the way it goes.",
+      "path": "objects/topdown_avatar.entities.json",
+      "icon": {
+        "texture": "32da0041-1ce6-56a3-8166-2d8ebaabe1f3"
       }
     },
     {

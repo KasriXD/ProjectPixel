@@ -5,7 +5,17 @@ Status key: **Done** (implemented and verified), **Partial**, **Planned**.
 
 ## Current focus
 
-Milestones 0-12 are done. Milestone 12 made the platform a website:
+Milestones 0-13 are done. Milestone 13 gave everyone a **2D avatar**
+(24 x 32 pixels, 10 skin colours, 95 items drawn in code) dressed from a
+**Catalog**, and **Pixels**, a test currency with a ledger: a welcome gift,
+a daily reward, buying items and administrators giving or taking Pixels.
+Games show each player as their own avatar (the Avatar component, Avatar
+Heroes in the Toolbox), in the player app, the browser and multiplayer.
+Real money (buying Pixels, paying creators) waits for the launch.
+Next, in the founder's order: Website 2.0, paid games and in-game
+purchases, engine power, Studio 2.0.
+
+Milestone 12 made the platform a website:
 anyone can look at the games, a page for each game (with likes) and each
 person, communities with posts, owners and moderators, reports and a
 Moderation page, and a word list; `Start website` in the Windows download
@@ -600,11 +610,52 @@ Not done: chat, replies, notifications, pictures in posts, community
 moderators' own report queue, more than English in the word list; putting
 the website on the internet (Milestone 9's deployment guide still applies).
 
-## Milestone 13: Creator ecosystem and scaling (**Planned**)
+## Milestone 13: Avatars, Catalog and Pixels (**Done**)
 
-Persistent worlds, social hubs, chat, collaboration, marketplace,
-analytics, monetization, scalable hosting. Before that, the founder's
-choice: a more capable engine, guided by making two or three real games.
+Scope chosen by the founder: "your own 2D avatar that games that need
+avatars can use in game, where you can upgrade your looks and outfit via a
+catalog", and a currency "like Robux", with buying it and cashing out left
+for the launch ([ADR 0038](docs/adr/0038-avatars-and-pixels.md),
+[guide](docs/avatars.md)).
+
+- [x] The avatar module: 24 x 32 figures with side, front and back views
+      (standing, walking, jumping, falling), 10 skins and 95 items in 9
+      kinds, all drawn by `tools/make_avatar_items.py`; looks as text,
+      sheets put together in a fixed order with an outline
+- [x] The `Avatar` component: it animates and turns from how the entity
+      moves; in a player's character it wears that player's look; drawn
+      from one texture per look; picked and selected in Studio
+- [x] Looks travel to games: in join tickets (`pxct2`) and in the hello
+      message (protocol 5); kept when a level restarts; the player app and
+      Studio remember the logged-in account's avatar for offline play
+- [x] Pixels: a ledger with the balance after every change, a welcome gift
+      (also for older accounts), a daily reward, buying items (one at a
+      time, never below 0), administrators giving and taking with an audit
+      entry; account deletion and the data download include them
+- [x] The website: Catalog (search, kinds, sorting, try on, buy), the
+      Avatar editor (skins, wardrobe, turn, walk, save, undo), the wallet,
+      avatars on people's pages, Give or take Pixels on the Moderation page
+- [x] Toolbox: Avatar Hero for platformers and top-down games
+- [x] Tests: catalog, looks, sheets, poses and frames, tokens and hello,
+      players wearing their avatars over the network and from tickets,
+      Pixels (gift, daily, buying, eight purchases at once, wearing only
+      what you own), the renderer; the website in headless Chromium
+
+Verified: on Linux (all tests, also under ASan+UBSan; the website in
+headless Chromium at computer and phone sizes).
+
+Not done: buying Pixels with money, paying creators, paid games and
+in-game purchases, creators' own items, scripts changing avatars, trading.
+
+## Next milestones (founder's order)
+
+1. **Website 2.0**: a home page ("Hey, name"), friends with online ones
+   first, Continue playing, Recommended; charts; richer profiles; more
+   community settings.
+2. **Paid games and in-game purchases** with Pixels.
+3. **Engine power**: particles, lighting, game UI, physics, pathfinding,
+   tweens, bigger worlds.
+4. **Studio 2.0**: a start page, templates, a tabbed toolbar, explanations.
 
 ---
 

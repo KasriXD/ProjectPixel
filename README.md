@@ -25,7 +25,7 @@ the programs, play a game, make your first game and play together.
   double-click `Start website` in the download ([guide](docs/website.md)).
 - **Linux and macOS:** [Building](#building) below.
 
-## Current status (version 0.12.0)
+## Current status (version 0.13.0)
 
 Milestones 0 (engineering foundation), 1 (engine prototype), 2 (Luau
 scripting), 3 (Studio foundation), 4 (multiplayer prototype), 5 (visual
@@ -47,7 +47,9 @@ Windows download, a plain start guide, a tutorial inside Studio, the player
 opening on the games on this computer) and 12 (the website: game pages
 with likes, people's pages, communities with moderators, reports and a
 Moderation page, a word list, and a website on your own computer in one
-double-click) are complete. See
+double-click) and 13 (2D avatars dressed from a Catalog, shown in games,
+and Pixels, a test currency with a welcome gift and a daily reward) are
+complete. See
 [ROADMAP.md](ROADMAP.md) for detail.
 
 | Area | Status |
@@ -88,7 +90,8 @@ double-click) are complete. See
 | Friends and profiles: portraits, about text, requests, presence (online, playing what), joining friends, invitations, blocking (never on one server), reports about accounts | Implemented in the platform; tested with real game servers ([guide](docs/social.md)) |
 | Leaderboards: declared in `project.json`, submitted by server scripts (`Leaderboard.submit`), each player's best kept by the platform for everyone | Implemented; scores travel from game servers to the platform and back in tests; the examples' best times appear in the launcher ([guide](docs/leaderboards.md)) |
 | The website: anyone looks at the games, game pages with likes, people's pages, communities (posts, owners, moderators, bans), reports and a Moderation page, a word list; `Start website` in the download runs it on your computer with the examples and makes the first account its administrator | Implemented; tested against a real platform (C++), driven in headless Chromium at computer and phone sizes, started from the unzipped Windows download in CI with a bot playing through a game server. **Not yet used by several people** ([guide](docs/website.md)) |
-| Chat; marketplace; persistent worlds | Planned (Milestone 13 and later) |
+| Avatars and Pixels: everyone has a 24 x 32 avatar (10 skins, 95 items drawn in code) dressed in an Avatar editor from a Catalog; Pixels (test money: a welcome gift, a daily reward, administrators' gifts) buy items; games show each player as their own avatar (the Avatar component, Avatar Hero in the Toolbox), alone, in the browser and in multiplayer | Implemented; unit and network tests, tested against a real platform (C++, including purchases at the same moment), driven in headless Chromium. **Buying Pixels with money and paying creators: not yet (at the launch)** ([guide](docs/avatars.md)) |
+| Website 2.0 (home page, recommendations), paid games, chat, persistent worlds | Planned |
 
 ## Building
 
@@ -307,6 +310,7 @@ third_party/       vendored libraries (stb, qoa, doctest, Luau subset, Dear ImGu
 - [docs/deployment.md](docs/deployment.md): running a platform on the internet: the container image, Compose, systemd, certificates, backups, monitoring
 - [docs/accounts.md](docs/accounts.md): email addresses, password resets and changes, deleting an account, downloading its data; email for operators
 - [docs/launcher.md](docs/launcher.md): the launcher in px-player and on the browser page; game pictures
+- [docs/avatars.md](docs/avatars.md): avatars, the Catalog and Pixels, for players, creators and website owners
 - [docs/website.md](docs/website.md): the website: game pages, likes, people's pages, communities, moderation, the word list, `Start website`
 - [docs/social.md](docs/social.md): profiles, friends, presence, joining and inviting, blocking, reports
 - [docs/leaderboards.md](docs/leaderboards.md): declaring leaderboards, the script API, where scores are kept

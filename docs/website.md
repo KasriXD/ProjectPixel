@@ -52,8 +52,11 @@ allow it.
 |---|---|
 | **Games** | every published game with its picture. Pick a kind (**Platformers**, **Top-down**), search, and sort by **Popular**, **New**, **Most liked** or **Playing now** |
 | A game's page | its picture, description, who made it, plays, **likes** (the heart), leaderboards, **Play**, and **Report** if something is wrong. Its maker can **Edit** the title and description |
-| A person's page | their portrait, bio, games and communities, with **Add friend**, **Block** and **Report** |
+| A person's page | their avatar and portrait, bio, games and communities, with **Add friend**, **Block** and **Report** |
 | **Communities** | groups for people who like the same games (below) |
+| **Catalog** | outfits for your avatar, bought with Pixels ([avatars.md](avatars.md)) |
+| **Avatar** | dress your 2D avatar with what you own |
+| Pixels (top right) | your wallet: balance, the daily reward, every change |
 | **Friends** | your friends, who is playing what, friend requests |
 | **You** | your portrait, bio, who may join your games, email, password, your data, deleting your account |
 | **Moderation** | for administrators: reports, banning, and what moderators did |
@@ -193,6 +196,9 @@ in 0.12.0:
 | `POST /api/v1/admin/content-reports/{id}/resolve` `{action, note}` | `dismiss`, `remove` or `ban_author` |
 | `POST /api/v1/admin/communities/{id}/hide` `{hidden, note}` | hide a community or show it again |
 
+New in 0.13.0: Pixels, the catalog and avatars, listed in
+[avatars.md](avatars.md#for-developers-the-http-api).
+
 Text that breaks the word list is refused with `400 blocked_words`.
 `GET /api/v1/platform` says `"firstAccountAdmin": true` while the next new
 account would become the administrator.
@@ -205,6 +211,7 @@ account would become the administrator.
 - Communities have posts only: no chat, replies, pictures or links that
   open. Posts are plain text.
 - The word list knows English only and matches words, not meaning.
+- Pixels are test money: they cannot be bought or cashed out yet.
 - The Windows download's website runs without email, so there are no
   password resets by email: an administrator can make a reset link with
   `px-platform --data DATA_FOLDER --reset-link NAME`.

@@ -201,6 +201,21 @@ Written as a list of scripts directly: `"Scripts": [...]`. Luau behaviours, each
 | `screen` | boolean | false |  | Part of the screen (a HUD) instead of the world: the position is in screen pixels from the anchor. Inside a player's character only that player sees it. |
 | `visible` | boolean | true |  | Whether it is drawn. |
 
+## Avatar
+
+*Rendering.* Draws the entity as an avatar: in a player's character, that player's own; it walks, jumps and turns with the entity's movement.
+
+| Field | Type | Default | Allowed values | Description |
+|---|---|---|---|---|
+| `look` | text | "" |  | The avatar drawn, as text ("s2;face_smile;hair_short_brown;...", docs/avatars.md); empty: the default look. |
+| `playerLook` | boolean | true |  | In a player's character: wear that player's own avatar (from their account) instead of `look`. |
+| `offset` | vector | [0, 0] |  | Where the middle of the 24 x 32 figure is, from the entity's position. |
+| `facing` | text | "right" | `right`, `left`, `down`, `up` | Which way it looks: right, left, down (towards the camera) or up. Moving turns it. |
+| `layer` | integer | 0 |  | Draw order: lower layers are drawn first. |
+| `visible` | boolean | true |  | Whether it is drawn. |
+
+Runtime: `pose` (0 standing, 1 walking, 2 jumping, 3 falling.), `frame` (The frame of the pose being shown.), `time` (Seconds in the current pose.)
+
 ## PrefabInstance
 
 *General.* Marks a copy of a prefab. Studio updates it when the prefab changes; removing it unlinks the copy.

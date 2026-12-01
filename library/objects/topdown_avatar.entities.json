@@ -1,0 +1,28 @@
+{
+  "format": "px.entities",
+  "formatVersion": 1,
+  "sceneFormatVersion": 3,
+  "entities": [
+    {
+      "id": "140d72b5-778d-5a46-949b-7fda479572cf",
+      "name": "Player",
+      "components": {
+        "Transform": {
+          "position": [0, 0]
+        },
+        "Avatar": {
+          "layer": 10,
+          "facing": "down"
+        },
+        "BoxCollider": {
+          "size": [10, 8],
+          "offset": [0, 11],
+          "isTrigger": false
+        },
+        "KinematicBody": {},
+        "TopDownController": {},
+        "Player": {}
+      }
+    }
+  ]
+}

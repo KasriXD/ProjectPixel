@@ -28,6 +28,7 @@ import uuid
 
 import generate_example_project as example
 import library_art
+import make_avatar_items
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 LIB = ROOT / "library"
@@ -81,6 +82,7 @@ LIBRARY_TEXTURES = {
     "tree": ("tree.png", "Tree", "Decoration", [T], {}),
     "rock": ("rock.png", "Rock", "Decoration", [T], {}),
     "shrub": ("shrub.png", "Shrub", "Decoration", [T], {}),
+    "avatar_icon": ("avatar_icon.png", "Avatar Hero", "Characters", BOTH, {}),
 }
 LIBRARY_SCRIPTS = {
     "hazard": ("hazard.luau", "Hazard", "Sends the player back to its spawn point on touch"),
@@ -184,6 +186,18 @@ def objects():
         entity("topdown_player", "Player", transform(), sprite("hero_sheet", (16, 16), (0, 0, 16, 16), layer=10),
                {"Animator": {"idle": CLIP["hero_idle"], "run": CLIP["hero_walk"]}},
                collider((10, 8), (0, 4)), {"KinematicBody": {}}, {"TopDownController": {}}, {"Player": {}}))
+
+    # Avatar heroes (docs/avatars.md): each player looks like their own avatar from the website.
+    add("platformer_avatar", "Avatar Hero", "Characters", [P],
+        "The player, looking like each player's own avatar from the website: runs and jumps with the arrow "
+        "keys and Space.", ("avatar_icon", None),
+        entity("platformer_avatar", "Player", transform(), {"Avatar": {"layer": 10}}, collider((10, 26), (0, 2)),
+               {"KinematicBody": {}}, {"PlatformerController": {}}, {"Player": {}}))
+    add("topdown_avatar", "Avatar Hero", "Characters", [T],
+        "The player, looking like each player's own avatar from the website: walks in every direction and "
+        "turns to face the way it goes.", ("avatar_icon", None),
+        entity("topdown_avatar", "Player", transform(), {"Avatar": {"layer": 10, "facing": "down"}},
+               collider((10, 8), (0, 11)), {"KinematicBody": {}}, {"TopDownController": {}}, {"Player": {}}))
 
     # Items.
     add("coin", "Coin", "Items", BOTH, "Collect for 1 point. Counted by Level Rules.", ("coin", (0, 0, 16, 16)),
@@ -303,6 +317,7 @@ def main():
         assets.append({"id": TEX[key], "type": "texture", "name": name, "path": "art/" + file, "filter": "nearest",
                        "category": category, "gameTypes": types, **extra})
     images = library_art.make_all()
+    images["avatar_icon.png"] = make_avatar_items.figure()  # Toolbox picture of the avatar heroes
     for key, (file, name, category, types, extra) in LIBRARY_TEXTURES.items():
         images[file].save(LIB / "art" / file)
         assets.append({"id": TEX[key], "type": "texture", "name": name, "path": "art/" + file, "filter": "nearest",
