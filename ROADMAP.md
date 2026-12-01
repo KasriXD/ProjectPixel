@@ -694,7 +694,9 @@ your community" ([ADR 0039](docs/adr/0039-website-home-and-charts.md),
 
 Verified: on Linux (all tests, also under ASan+UBSan; the website in
 headless Chromium at computer and phone sizes; a 0.13 website's data
-upgraded to version 6).
+upgraded to version 6) and in CI run 46761472576 (all 14 jobs; the iOS job
+on a second attempt, after no macOS runner was free the first time); CI
+made the releases v0.13.1 and v0.14.0 by itself.
 
 Not done: chat, notifications, groups' own pages for games (beyond linking),
 time played, reviews.
