@@ -3,6 +3,7 @@
 // account and downloading its data.
 #include "Accounts.hpp"
 
+#include "Communities.hpp"
 #include "ServiceContext.hpp"
 
 #include <algorithm>
@@ -326,11 +327,24 @@ struct Accounts {
                 while (hashes.step()) packages.push_back(hashes.text(0));
                 for (const char* sql : {"DELETE FROM player_data WHERE game_id = ?1",
                                         "DELETE FROM leaderboard_scores WHERE game_id = ?1",
+                                        "DELETE FROM game_likes WHERE game_id = ?1",
                                         "DELETE FROM invitations WHERE game_id = ?1", "DELETE FROM reports WHERE game_id = ?1",
                                         "DELETE FROM versions WHERE game_id = ?1", "DELETE FROM games WHERE id = ?1"}) {
                     run(sql, g);
                 }
             }
+            // Games this account liked count one like fewer.
+            std::vector<std::int64_t> liked;
+            {
+                auto st = c.db().prepare("SELECT game_id FROM game_likes WHERE user_id = ?1");
+                st.bind(1, user.id);
+                while (st.step()) liked.push_back(st.integer(0));
+            }
+            run("DELETE FROM game_likes WHERE user_id = ?1", user.id);
+            for (const std::int64_t g : liked) {
+                run("UPDATE games SET likes = (SELECT COUNT(*) FROM game_likes WHERE game_id = ?1) WHERE id = ?1", g);
+            }
+            leaveAllCommunities(c, user.id);
             for (const char* sql : {"DELETE FROM sessions WHERE user_id = ?1",
                                     "DELETE FROM account_tokens WHERE user_id = ?1",
                                     "DELETE FROM friends WHERE user_id = ?1 OR friend_id = ?1",
@@ -428,6 +442,28 @@ struct Accounts {
                                 return json{{"gameId", s.integer(0)}, {"game", s.text(1)}, {"board", s.text(2)},
                                             {"value", s.real(3)},     {"updated", s.integer(4)}};
                             })},
+            {"likes", rows("SELECT l.game_id, g.title, l.created FROM game_likes l JOIN games g ON g.id = l.game_id "
+                           "WHERE l.user_id = ?1",
+                           [](const Statement& s) {
+                               return json{{"gameId", s.integer(0)}, {"game", s.text(1)}, {"created", s.integer(2)}};
+                           })},
+            {"communities", rows("SELECT c.id, c.name, m.role, m.joined FROM community_members m JOIN communities c "
+                                 "ON c.id = m.community_id WHERE m.user_id = ?1",
+                                 [](const Statement& s) {
+                                     return json{{"id", s.integer(0)}, {"name", s.text(1)}, {"role", s.text(2)},
+                                                 {"joined", s.integer(3)}};
+                                 })},
+            {"posts", rows("SELECT p.id, c.name, p.body, p.created FROM posts p JOIN communities c ON c.id = p.community_id "
+                           "WHERE p.author_id = ?1",
+                           [](const Statement& s) {
+                               return json{{"id", s.integer(0)}, {"community", s.text(1)}, {"body", s.text(2)},
+                                           {"created", s.integer(3)}};
+                           })},
+            {"contentReportsFiled", rows("SELECT kind, target_id, reason, state, created FROM content_reports WHERE reporter_id = ?1",
+                                         [](const Statement& s) {
+                                             return json{{"kind", s.text(0)}, {"targetId", s.integer(1)}, {"reason", s.text(2)},
+                                                         {"state", s.text(3)}, {"created", s.integer(4)}};
+                                         })},
             {"gameReportsFiled", rows("SELECT game_id, reason, state, created FROM reports WHERE reporter_id = ?1",
                                       [](const Statement& s) {
                                           return json{{"gameId", s.integer(0)}, {"reason", s.text(1)},

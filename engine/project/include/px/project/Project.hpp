@@ -18,6 +18,8 @@ namespace px::project {
 
 inline constexpr int kProjectFormatVersion = 2;
 inline constexpr std::string_view kProjectFileName = "project.json";
+// The optional "description" (shown on a platform's game page).
+inline constexpr std::size_t kMaxProjectDescriptionBytes = 1000; // as a platform game's description
 
 // Hard limits that keep untrusted projects from exhausting resources.
 inline constexpr std::size_t kMaxInputActions = 32;
@@ -102,6 +104,7 @@ struct ProjectManifest {
     int formatVersion = kProjectFormatVersion;
     Guid id;
     std::string name;
+    std::string description;   // a few sentences for the game's page on a platform (optional)
     std::string engineVersion; // engine version that last wrote the file (informational)
     assets::AssetId startScene;
     ProjectSettings settings;

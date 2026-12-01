@@ -205,6 +205,10 @@ ProjectManifest readManifest(Json& root) {
     r.required("id", m.id);
     r.required("name", m.name);
     if (m.name.empty()) fail("name", "must not be empty");
+    r.optional("description", m.description);
+    if (m.description.size() > kMaxProjectDescriptionBytes) {
+        fail("description", std::format("is longer than {} bytes", kMaxProjectDescriptionBytes));
+    }
     r.optional("engineVersion", m.engineVersion);
     if (const Json* settings = r.find("settings")) m.settings = readSettings(*settings, "settings");
     if (const Json* input = r.find("input")) m.input = readInput(*input, "input");
@@ -290,6 +294,7 @@ std::string serializeProjectManifest(const ProjectManifest& m) {
     root["formatVersion"] = kProjectFormatVersion;
     root["id"] = detail::toJson(m.id);
     root["name"] = m.name;
+    if (!m.description.empty()) root["description"] = m.description;
     root["engineVersion"] = version::string;
     root["startScene"] = detail::toJson(m.startScene);
 

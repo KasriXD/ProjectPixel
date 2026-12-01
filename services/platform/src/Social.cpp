@@ -225,6 +225,7 @@ struct Social {
             }
             const auto lines = std::count(bio->begin(), bio->end(), '\n');
             if (lines > 4) fail(400, "bad_request", "The bio may have at most 5 lines");
+            c.checkWords(*bio, "Your bio");
         }
         std::optional<int> avatar;
         if (body.contains("avatar")) {

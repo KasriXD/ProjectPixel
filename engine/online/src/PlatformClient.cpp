@@ -226,8 +226,8 @@ Status PlatformClient::deleteAccount(const std::string& password) {
 Result<std::string> PlatformClient::exportData() { return call("GET", "/me/export"); }
 
 Result<std::vector<GameInfo>> PlatformClient::games(const GameQuery& q) {
-    auto body = call("GET", std::format("/games?search={}&sort={}&limit={}&offset={}", encodeQuery(q.search),
-                                        encodeQuery(q.sort), q.limit, q.offset),
+    auto body = call("GET", std::format("/games?search={}&sort={}&type={}&limit={}&offset={}", encodeQuery(q.search),
+                                        encodeQuery(q.sort), encodeQuery(q.type), q.limit, q.offset),
                      {}, m_token.empty() ? Auth::None : Auth::User);
     if (!body) return body.error();
     return parseAs<std::vector<GameInfo>>(body.value(), "games");
@@ -309,6 +309,12 @@ Status PlatformClient::report(std::int64_t gameId, const std::string& reason) {
     auto body = call("POST", std::format("/games/{}/reports", gameId), json{{"reason", reason}}.dump());
     if (!body) return body.error();
     return {};
+}
+
+Result<std::int64_t> PlatformClient::setLiked(std::int64_t gameId, bool liked) {
+    auto body = call(liked ? "PUT" : "DELETE", std::format("/games/{}/like", gameId), liked ? std::string("{}") : std::string());
+    if (!body) return body.error();
+    return parseAs<std::int64_t>(body.value(), "likes");
 }
 
 Result<std::string> PlatformClient::playerData(std::int64_t gameId, const std::string& username) {

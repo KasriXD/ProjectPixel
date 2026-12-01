@@ -1,0 +1,75 @@
+# Words people may not use on a Project Pixel platform: in account names,
+# game titles and descriptions, bios, community names and posts
+# (docs/website.md#the-word-list). This short list is compiled into
+# px-platform. Add your own words to blocked-words.txt in the platform's data
+# folder; it is read again when it changes.
+#
+#   word      the whole word in any case ("Word", "W0RD")
+#   word*     any word that starts with it
+#   two words those words one after the other
+
+# Swearing
+fuck*
+motherfuck*
+shit
+shits
+shitty
+shithead*
+bullshit*
+bitch*
+cunt*
+asshole*
+arsehole*
+bastard*
+dickhead*
+wanker*
+twat*
+prick
+piss off
+
+# Sexual words
+porn*
+p0rn*
+pussy
+pussies
+cock
+cocks
+dildo*
+blowjob*
+handjob*
+cum
+cumshot*
+jizz*
+horny
+nudes
+sexting
+hentai*
+rape*
+rapist*
+molest*
+pedo*
+paedo*
+
+# Slurs
+nigger*
+nigga*
+faggot*
+fag
+fags
+retard*
+tranny*
+spic
+spics
+chink
+chinks
+kike*
+wetback*
+
+# Hate and harm
+nazi*
+hitler*
+heil
+kys
+kill yourself
+kill urself
+go die

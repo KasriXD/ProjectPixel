@@ -58,6 +58,8 @@ public:
     // A ticket to a game server running the game's latest version.
     [[nodiscard]] Result<JoinTicket> join(std::int64_t gameId);
     [[nodiscard]] Status report(std::int64_t gameId, const std::string& reason);
+    // Likes a game, or stops liking it; the number of likes it has now.
+    [[nodiscard]] Result<std::int64_t> setLiked(std::int64_t gameId, bool liked);
     // A player's saved data in one of your games (owners and admins), as JSON.
     [[nodiscard]] Result<std::string> playerData(std::int64_t gameId, const std::string& username);
 

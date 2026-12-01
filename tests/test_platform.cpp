@@ -318,9 +318,10 @@ TEST_CASE("Platform: the browser page and player files") {
     CHECK(http.Get("/play/player/px-player.data")->body == "data");
     CHECK(http.Get("/play/player/secret.txt")->status == 404);
     CHECK(http.Get("/play/player/..%2Fsecret.txt")->status == 404);
-    auto home = http.Get("/");
+    auto home = http.Get("/"); // the website
     REQUIRE(home);
-    CHECK(contains(home->body, "href=\"/play\""));
+    CHECK(home->status == 302);
+    CHECK(home->get_header_value("Location") == "/play");
     std::filesystem::remove_all(web);
 }
 

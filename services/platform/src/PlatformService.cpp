@@ -3,6 +3,7 @@
 #include "Leaderboards.hpp"
 #include "Accounts.hpp"
 #include "Social.hpp"
+#include "Communities.hpp"
 
 #include "Database.hpp"
 #include "WebFiles.hpp"
@@ -15,14 +16,17 @@
 #include "px/online/PlatformClient.hpp"
 #include "px/online/WireJson.hpp"
 #include "px/project/Package.hpp"
+#include "px/project/Project.hpp"
 
 #include <httplib.h>
 #include <nlohmann/json.hpp>
 
+#include <algorithm>
 #include <chrono>
 #include <format>
 #include <fstream>
 #include <functional>
+#include <iterator>
 
 namespace px::platform {
 
@@ -45,6 +49,7 @@ struct PlatformService::Impl : PlatformService::Context {
         if (password.size() < online::kMinPasswordLength) {
             fail(400, "weak_password", std::format("Passwords need at least {} characters", online::kMinPasswordLength));
         }
+        checkWords(username, "The name");
         {
             std::lock_guard lock(s.m_dbMutex);
             if (userByName(username)) fail(409, "name_taken", "That name is taken");
@@ -54,14 +59,23 @@ struct PlatformService::Impl : PlatformService::Context {
         std::lock_guard lock(s.m_dbMutex);
         Database::Transaction tx(db());
         if (userByName(username)) fail(409, "name_taken", "That name is taken");
-        auto st = db().prepare("INSERT INTO users (username, password_hash, role, created) VALUES (?1, ?2, 'user', ?3)");
-        st.bind(1, username).bind(2, hash.value()).bind(3, now());
+        // --first-account-admin (docs/website.md): the person who sets up a
+        // website on their computer makes the first account. (Strictly: a
+        // website without an administrator makes the next account one.)
+        bool admin = false;
+        if (s.m_config.firstAccountAdmin) {
+            auto any = db().prepare("SELECT COUNT(*) FROM users WHERE role = 'admin'");
+            any.step();
+            admin = any.integer(0) == 0;
+        }
+        auto st = db().prepare("INSERT INTO users (username, password_hash, role, created) VALUES (?1, ?2, ?3, ?4)");
+        st.bind(1, username).bind(2, hash.value()).bind(3, admin ? "admin" : "user").bind(4, now());
         st.run();
         const std::int64_t id = db().lastInsertId();
         const std::string token = createSession(id);
         tx.commit();
         auto user = userById(id);
-        log::info("New account '{}' ({})", username, id);
+        log::info("New account '{}' ({}){}", username, id, admin ? ", the first one: an administrator" : "");
         sendJson(res, 201, {{"user", user->info()}, {"token", token}});
     }
 
@@ -119,20 +133,25 @@ struct PlatformService::Impl : PlatformService::Context {
         } catch (const std::exception&) {
             fail(400, "bad_request", "limit and offset must be numbers");
         }
+        const std::string type = req.get_param_value("type").substr(0, 40);
         std::vector<GameRow> rows;
+        std::set<std::int64_t> liked;
         {
             std::lock_guard lock(s.m_dbMutex);
-            const char* order = sort == "recent" ? "g.updated DESC" : "g.plays DESC, g.updated DESC";
+            const char* order = sort == "recent" ? "g.updated DESC"
+                                : sort == "liked" ? "g.likes DESC, g.plays DESC, g.updated DESC"
+                                                  : "g.plays DESC, g.updated DESC";
             auto st = db().prepare(std::format(
                 "SELECT {} FROM games g JOIN users u ON u.id = g.owner_id WHERE g.visibility = 'public' AND "
                 "g.hidden = 0 AND u.banned = 0 AND g.latest_version > 0 AND (?1 = '' OR g.title LIKE ?2 ESCAPE '\\' "
-                "OR g.description LIKE ?2 ESCAPE '\\') ORDER BY {} LIMIT ?3 OFFSET ?4",
+                "OR g.description LIKE ?2 ESCAPE '\\') AND (?5 = '' OR g.game_type = ?5) ORDER BY {} LIMIT ?3 OFFSET ?4",
                 kGameColumns, order));
-            st.bind(1, search).bind(2, likePattern(search)).bind(3, limitCount).bind(4, offset);
+            st.bind(1, search).bind(2, likePattern(search)).bind(3, limitCount).bind(4, offset).bind(5, type);
             while (st.step()) rows.push_back(readGame(st));
+            liked = likedGames(viewer, rows);
         }
         json games = json::array();
-        for (auto& r : rows) games.push_back(gameJson(r, viewer));
+        for (auto& r : rows) games.push_back(gameJson(r, viewer, liked.contains(r.info.id)));
         if (sort == "playing") {
             std::stable_sort(games.begin(), games.end(),
                              [](const json& a, const json& b) { return a["playing"].get<int>() > b["playing"].get<int>(); });
@@ -159,7 +178,39 @@ struct PlatformService::Impl : PlatformService::Context {
     void getGame(const httplib::Request& req, httplib::Response& res) {
         const auto viewer = currentUser(req);
         const GameRow row = viewableGame(pathId(req), viewer);
-        sendJson(res, 200, {{"game", gameJson(row, viewer)}});
+        bool liked = false;
+        {
+            std::lock_guard lock(s.m_dbMutex);
+            liked = likedGames(viewer, {row}).contains(row.info.id);
+        }
+        sendJson(res, 200, {{"game", gameJson(row, viewer, liked)}});
+    }
+
+    // PUT / DELETE /games/{id}/like: people who like a game (docs/website.md).
+    void like(const httplib::Request& req, httplib::Response& res) {
+        const User user = requireUser(req);
+        limit("like:" + std::to_string(user.id), 120, 3600);
+        const std::int64_t id = pathId(req);
+        const GameRow row = viewableGame(id, user);
+        const bool liking = req.method == "PUT";
+        std::lock_guard lock(s.m_dbMutex);
+        Database::Transaction tx(db());
+        auto st = db().prepare(liking ? "INSERT OR IGNORE INTO game_likes (game_id, user_id, created) VALUES (?1, ?2, ?3)"
+                                      : "DELETE FROM game_likes WHERE game_id = ?1 AND user_id = ?2");
+        st.bind(1, row.info.id).bind(2, user.id);
+        if (liking) st.bind(3, now());
+        st.run();
+        auto update = db().prepare("UPDATE games SET likes = (SELECT COUNT(*) FROM game_likes WHERE game_id = ?1) WHERE id = ?1");
+        update.bind(1, row.info.id);
+        update.run();
+        std::int64_t likes = 0;
+        {
+            auto count = db().prepare("SELECT likes FROM games WHERE id = ?1");
+            count.bind(1, row.info.id);
+            if (count.step()) likes = count.integer(0);
+        }
+        tx.commit();
+        sendJson(res, 200, {{"likes", likes}, {"liked", liking}});
     }
 
     void createGame(const httplib::Request& req, httplib::Response& res) {
@@ -173,6 +224,8 @@ struct PlatformService::Impl : PlatformService::Context {
         const std::string description = cleanText(
             stringField(body, "description", online::kMaxGameDescriptionLength, false, "The description"),
             "The description");
+        checkWords(title, "The title");
+        checkWords(description, "The description");
         Visibility visibility = Visibility::Public;
         if (body.contains("visibility")) {
             const auto v = online::parseVisibility(stringField(body, "visibility", 20, true, "visibility"));
@@ -198,6 +251,10 @@ struct PlatformService::Impl : PlatformService::Context {
         const User user = requireUser(req);
         const std::int64_t id = pathId(req);
         const json body = parseBody(req);
+        if (body.contains("title") && body["title"].is_string()) checkWords(body["title"].get<std::string>(), "The title");
+        if (body.contains("description") && body["description"].is_string()) {
+            checkWords(body["description"].get<std::string>(), "The description");
+        }
         std::lock_guard lock(s.m_dbMutex);
         auto row = gameById(id);
         if (!row || !(user.admin() || row->info.ownerId == user.id)) fail(404, "not_found", "There is no such game");
@@ -252,7 +309,12 @@ struct PlatformService::Impl : PlatformService::Context {
         if (req.body.size() > project::kMaxPackageBytes) fail(413, "too_large", "The game is too large");
         if (req.body.size() < 12) fail(400, "bad_request", "Send the game package as the request body");
         const std::string notes = cleanText(req.get_param_value("notes").substr(0, 500), "The notes");
+        sendJson(res, 201, publishPackage(id, user.username, req.body, notes));
+    }
 
+    // Checks a game package in its own process and keeps it as the game's
+    // next version; the answer to a publish ({version, report}).
+    json publishPackage(std::int64_t id, const std::string& by, std::string_view upload, const std::string& notes) {
         // The upload goes to a file and is checked by px-headless in its own,
         // limited process; only its re-encoded output is kept.
         const auto tmpDir = s.m_config.dataDir / "tmp";
@@ -260,7 +322,7 @@ struct PlatformService::Impl : PlatformService::Context {
         std::filesystem::create_directories(tmpDir, ec);
         auto name = crypto::randomToken(12);
         if (!name) throw std::runtime_error(name.error().message);
-        const auto upload = tmpDir / (name.value() + ".upload.pxpkg");
+        const auto uploadFile = tmpDir / (name.value() + ".upload.pxpkg");
         const auto checked = tmpDir / (name.value() + ".checked.pxpkg");
         struct Cleanup {
             std::filesystem::path a, b;
@@ -269,14 +331,14 @@ struct PlatformService::Impl : PlatformService::Context {
                 std::filesystem::remove(a, e);
                 std::filesystem::remove(b, e);
             }
-        } cleanup{upload, checked};
+        } cleanup{uploadFile, checked};
         {
-            std::ofstream out(upload, std::ios::binary | std::ios::trunc);
-            out.write(req.body.data(), static_cast<std::streamsize>(req.body.size()));
+            std::ofstream out(uploadFile, std::ios::binary | std::ios::trunc);
+            out.write(upload.data(), static_cast<std::streamsize>(upload.size()));
             if (!out) throw std::runtime_error("cannot write the upload");
         }
         ProcessOptions options;
-        options.args = {"--check-package", upload.string(), "--output", checked.string(), "--ticks",
+        options.args = {"--check-package", uploadFile.string(), "--output", checked.string(), "--ticks",
                         std::to_string(s.m_config.checkTicks)};
         if (s.m_config.sandbox) options.args.push_back("--sandbox");
         options.memoryLimitMiB = s.m_config.checkMemoryMiB;
@@ -338,10 +400,9 @@ struct PlatformService::Impl : PlatformService::Context {
         upd.bind(1, number).bind(2, report->gameType).bind(3, now()).bind(4, id);
         upd.run();
         tx.commit();
-        log::info("'{}' published version {} of game {} ({} bytes, {})", user.username, number, id, bytes.size(), hash);
+        log::info("'{}' published version {} of game {} ({} bytes, {})", by, number, id, bytes.size(), hash);
         online::VersionInfo v{number, hash, bytes.size(), notes, std::string(version::string), report->scriptErrors, now()};
-        json out = {{"version", v}, {"report", json::parse(run->output)}};
-        sendJson(res, 201, out);
+        return {{"version", v}, {"report", json::parse(run->output)}};
     }
 
     // --- thumbnails -------------------------------------------------------------------------
@@ -356,8 +417,13 @@ struct PlatformService::Impl : PlatformService::Context {
             if (!row || !(row->info.ownerId == user.id || user.admin())) fail(404, "not_found", "There is no such game of yours");
         }
         limit("thumbnail:" + std::to_string(user.id), 30, 3600);
-        if (req.body.size() > online::kMaxThumbnailUploadBytes) fail(413, "too_large", "The picture is larger than 4 MiB");
-        if (req.body.size() < 8) fail(400, "bad_request", "Send a PNG or JPEG picture as the request body");
+        sendJson(res, 200, {{"thumbnail", storeThumbnail(id, req.body)}});
+    }
+
+    // Checks a picture in its own process and makes it the game's; its hash.
+    std::string storeThumbnail(std::int64_t id, std::string_view picture) {
+        if (picture.size() > online::kMaxThumbnailUploadBytes) fail(413, "too_large", "The picture is larger than 4 MiB");
+        if (picture.size() < 8) fail(400, "bad_request", "Send a PNG or JPEG picture as the request body");
         // Decoded in its own limited process, like uploaded games; only its PNG is kept.
         const auto tmpDir = s.m_config.dataDir / "tmp";
         std::error_code ec;
@@ -376,7 +442,7 @@ struct PlatformService::Impl : PlatformService::Context {
         } cleanup{upload, made};
         {
             std::ofstream out(upload, std::ios::binary | std::ios::trunc);
-            out.write(req.body.data(), static_cast<std::streamsize>(req.body.size()));
+            out.write(picture.data(), static_cast<std::streamsize>(picture.size()));
             if (!out) throw std::runtime_error("cannot write the upload");
         }
         ProcessOptions options;
@@ -424,7 +490,7 @@ struct PlatformService::Impl : PlatformService::Context {
             used.bind(1, previous);
             if (used.step() && used.integer(0) == 0) std::filesystem::remove(thumbnailPath(previous), ec);
         }
-        sendJson(res, 200, {{"thumbnail", hash}});
+        return hash;
     }
 
     void getThumbnail(const httplib::Request& req, httplib::Response& res) {
@@ -786,34 +852,8 @@ struct PlatformService::Impl : PlatformService::Context {
                                  });
     }
 
-    void home(const httplib::Request&, httplib::Response& res) {
-        const bool webPlayer = hasWebPlayer();
-        std::string rows;
-        {
-            std::lock_guard lock(s.m_dbMutex);
-            auto st = db().prepare(std::format(
-                "SELECT {} FROM games g JOIN users u ON u.id = g.owner_id WHERE g.visibility = 'public' AND g.hidden = 0 "
-                "AND u.banned = 0 AND g.latest_version > 0 ORDER BY g.plays DESC LIMIT 50",
-                kGameColumns));
-            while (st.step()) {
-                const GameRow row = readGame(st);
-                const std::string browser =
-                    webPlayer ? std::format("<a href=\"/play#game={}\">Play in the browser</a> or ", row.info.id) : "";
-                rows += std::format("<tr><td>{}</td><td>{}</td><td>{}</td><td>{}</td><td>{}<code>px-player --platform {} "
-                                    "--play {}</code></td></tr>\n",
-                                    row.info.id, htmlEscape(row.info.title), htmlEscape(row.info.ownerName),
-                                    row.info.plays, browser, htmlEscape(s.url()), row.info.id);
-            }
-        }
-        const std::string page = std::format(
-            "<!doctype html><html><head><meta charset=\"utf-8\"><title>{0}</title>"
-            "<style>body{{font-family:sans-serif;margin:2em;max-width:60em}}td,th{{padding:.3em .8em;text-align:left}}"
-            "</style></head><body><h1>{0}</h1><p>Platform for Project Pixel {1}. Play from the player app, Studio{3}.</p>"
-            "<table><tr><th>Id</th><th>Game</th><th>By</th><th>Plays</th><th>Play</th></tr>{2}</table></body></html>",
-            htmlEscape(s.m_config.name), version::string, rows,
-            webPlayer ? " or <a href=\"/play\">your browser</a>" : "");
-        res.set_content(page, "text/html; charset=utf-8");
-    }
+    // The website lives at /play (docs/website.md).
+    void home(const httplib::Request&, httplib::Response& res) { res.set_redirect("/play"); }
 };
 
 // =============================================================================================
@@ -872,6 +912,7 @@ Status PlatformService::initialize() {
     m_metrics->started = now();
     if (const auto backups = listBackups(backupDir()); !backups.empty()) m_metrics->lastBackup = backups.front().created;
     m_impl = std::make_unique<Impl>(*this);
+    reloadWords(true);
     auto dummy = crypto::hashPassword("not a real password", m_config.passwordHashing);
     if (!dummy) return dummy.error();
     m_impl->dummyHash = dummy.value();
@@ -885,6 +926,7 @@ void PlatformService::migrate() {
     if (version < 1) migrateTo1();
     if (version < 2) migrateTo2();
     if (version < 3) migrateTo3();
+    if (version < 4) migrateTo4();
 }
 
 void PlatformService::migrateTo1() {
@@ -1041,6 +1083,184 @@ COMMIT;
 )SQL");
 }
 
+// Version 4 (0.12.0, the website): likes, communities with members and
+// posts, reports about posts and communities.
+void PlatformService::migrateTo4() {
+    m_db->exec(R"SQL(
+BEGIN;
+ALTER TABLE games ADD COLUMN likes INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE game_likes (
+    game_id INTEGER NOT NULL REFERENCES games(id),
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    created INTEGER NOT NULL,
+    PRIMARY KEY (game_id, user_id));
+CREATE INDEX game_likes_user ON game_likes(user_id);
+CREATE TABLE communities (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    description TEXT NOT NULL DEFAULT '',
+    emblem INTEGER NOT NULL DEFAULT 0,
+    owner_id INTEGER NOT NULL REFERENCES users(id),
+    members INTEGER NOT NULL DEFAULT 0,
+    hidden INTEGER NOT NULL DEFAULT 0,
+    hidden_note TEXT NOT NULL DEFAULT '',
+    created INTEGER NOT NULL,
+    last_post INTEGER NOT NULL DEFAULT 0);
+CREATE TABLE community_members (
+    community_id INTEGER NOT NULL REFERENCES communities(id),
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    role TEXT NOT NULL DEFAULT 'member',
+    joined INTEGER NOT NULL,
+    PRIMARY KEY (community_id, user_id));
+CREATE INDEX community_members_user ON community_members(user_id);
+CREATE TABLE community_bans (
+    community_id INTEGER NOT NULL REFERENCES communities(id),
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    by_id INTEGER NOT NULL REFERENCES users(id),
+    created INTEGER NOT NULL,
+    PRIMARY KEY (community_id, user_id));
+CREATE TABLE posts (
+    id INTEGER PRIMARY KEY,
+    community_id INTEGER NOT NULL REFERENCES communities(id),
+    author_id INTEGER NOT NULL REFERENCES users(id),
+    body TEXT NOT NULL,
+    created INTEGER NOT NULL);
+CREATE INDEX posts_community ON posts(community_id, id);
+CREATE INDEX posts_author ON posts(author_id);
+CREATE TABLE content_reports (
+    id INTEGER PRIMARY KEY,
+    kind TEXT NOT NULL,
+    target_id INTEGER NOT NULL,
+    community_id INTEGER NOT NULL,
+    author_id INTEGER NOT NULL,
+    excerpt TEXT NOT NULL DEFAULT '',
+    reporter_id INTEGER NOT NULL REFERENCES users(id),
+    reason TEXT NOT NULL,
+    state TEXT NOT NULL DEFAULT 'open',
+    resolution TEXT NOT NULL DEFAULT '',
+    resolved_by INTEGER,
+    resolved_at INTEGER,
+    created INTEGER NOT NULL);
+PRAGMA user_version = 4;
+COMMIT;
+)SQL");
+}
+
+void PlatformService::reloadWords(bool force) {
+    const auto file = m_config.dataDir / "blocked-words.txt";
+    std::error_code ec;
+    if (!std::filesystem::exists(file, ec)) {
+        std::ofstream out(file);
+        out << "# Words people may not use on this platform, one per line, added to the built-in list\n"
+               "# (docs/website.md#the-word-list). The platform reads this file again within a minute of a change.\n"
+               "#\n"
+               "#   word      the whole word in any case\n"
+               "#   word*     any word that starts with it\n"
+               "#   two words those words one after the other\n";
+        force = true;
+    }
+    const auto changed = std::filesystem::last_write_time(file, ec);
+    if (!force && (ec || changed == m_wordsTime)) return;
+    m_wordsTime = changed;
+    TextFilter words;
+    if (const auto builtIn = findWebFile("blocked-words.txt")) words.add(builtIn->content);
+    const std::size_t builtInCount = words.size();
+    std::ifstream in(file, std::ios::binary);
+    const std::string own((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
+    words.add(own);
+    log::info("Word list: {} built in, {} from {}", builtInCount, words.size() - builtInCount, file.string());
+    std::lock_guard lock(m_wordsMutex);
+    m_words = std::move(words);
+}
+
+// --examples DIR: a new website gets the example games (docs/website.md),
+// published by the account Pixel_Examples, which nobody can log in to.
+void PlatformService::publishExamples() {
+    {
+        std::lock_guard lock(m_dbMutex);
+        auto st = m_db->prepare("SELECT COUNT(*) FROM games");
+        st.step();
+        if (st.integer(0) > 0) return;
+    }
+    std::vector<std::filesystem::path> folders;
+    std::error_code ec;
+    for (const auto& entry : std::filesystem::directory_iterator(m_config.examplesDir, ec)) {
+        if (entry.is_directory(ec) && std::filesystem::is_regular_file(entry.path() / "project.json", ec)) {
+            folders.push_back(entry.path());
+        }
+    }
+    std::sort(folders.begin(), folders.end());
+    if (folders.empty()) {
+        log::warn("No example games in {}", m_config.examplesDir.string());
+        return;
+    }
+    constexpr const char* kExamplesName = "Pixel_Examples";
+    std::int64_t owner = 0;
+    {
+        auto password = crypto::randomToken(32);
+        if (!password) return;
+        auto hash = crypto::hashPassword(password.value(), m_config.passwordHashing);
+        if (!hash) return;
+        std::lock_guard lock(m_dbMutex);
+        auto taken = m_db->prepare("SELECT id FROM users WHERE username = ?1 COLLATE NOCASE");
+        taken.bind(1, kExamplesName);
+        if (taken.step()) {
+            log::warn("Not publishing the examples: the name {} is taken", kExamplesName);
+            return;
+        }
+        // The password nobody knows: an account only for showing the examples.
+        auto st = m_db->prepare(
+            "INSERT INTO users (username, password_hash, role, created, bio, avatar) VALUES (?1, ?2, 'user', ?3, ?4, 9)");
+        st.bind(1, kExamplesName)
+            .bind(2, hash.value())
+            .bind(3, service::now())
+            .bind(4, "The example games that come with Project Pixel. Open them in Studio to see how they are made.");
+        st.run();
+        owner = m_db->lastInsertId();
+    }
+    for (const auto& folder : folders) {
+        if (!m_running) return;
+        try {
+            auto package = project::collectPackage(folder);
+            if (!package) throw std::runtime_error(package.error().message);
+            const auto* manifestFile = package->find(project::kProjectFileName);
+            auto manifest = manifestFile ? project::parseProjectManifest(
+                                               std::string_view(reinterpret_cast<const char*>(manifestFile->data.data()),
+                                                                manifestFile->data.size()),
+                                               "project.json")
+                                         : Result<project::ProjectManifest>(makeError(ErrorCode::NotFound, "no project.json"));
+            if (!manifest) throw std::runtime_error(manifest.error().message);
+            std::string title = manifest->name.substr(0, online::kMaxGameTitleLength);
+            std::int64_t id = 0;
+            {
+                std::lock_guard lock(m_dbMutex);
+                auto st = m_db->prepare(
+                    "INSERT INTO games (owner_id, title, description, visibility, created, updated) VALUES (?1, ?2, ?3, 'public', ?4, ?4)");
+                st.bind(1, owner).bind(2, title).bind(3, manifest->description.substr(0, online::kMaxGameDescriptionLength)).bind(4, service::now());
+                st.run();
+                id = m_db->lastInsertId();
+            }
+            const auto bytes = project::encodePackage(package.value());
+            (void)m_impl->publishPackage(id, kExamplesName,
+                                         std::string_view(reinterpret_cast<const char*>(bytes.data()), bytes.size()),
+                                         "The example that comes with Project Pixel");
+            if (auto picture = readLocalFile(folder / "thumbnail.png"); picture && !picture->empty()) {
+                (void)m_impl->storeThumbnail(
+                    id, std::string_view(reinterpret_cast<const char*>(picture->data()), picture->size()));
+            }
+            log::info("Published the example '{}' as game {}", title, id);
+        } catch (const service::HttpError& e) {
+            log::warn("Could not publish the example {}: {}", folder.filename().string(), e.message);
+        } catch (const std::exception& e) {
+            log::warn("Could not publish the example {}: {}", folder.filename().string(), e.what());
+        }
+    }
+}
+
+void PlatformService::waitForExamples() {
+    if (m_examplesThread.joinable()) m_examplesThread.join();
+}
+
 std::string PlatformService::publicUrl() const {
     if (!m_config.publicUrl.empty()) {
         std::string u = m_config.publicUrl;
@@ -1077,6 +1297,7 @@ void PlatformService::registerRoutes(httplib::Server& http) {
     });
     http.Get("/", bind(&Impl::home));
     registerSocialRoutes(http, i);
+    registerCommunityRoutes(http, i);
     registerLeaderboardRoutes(http, i);
     registerAccountRoutes(http, i);
     registerOperationRoutes(http, i);
@@ -1087,7 +1308,15 @@ void PlatformService::registerRoutes(httplib::Server& http) {
     http.Get("/api/v1/platform", i.wrap([this](const httplib::Request&, httplib::Response& res) {
         online::PlatformInfo info{m_config.name, std::string(version::string), online::kPlatformApiVersion,
                                   crypto::toHex(m_key.publicKey), m_impl->hasWebPlayer(), m_mailer->enabled()};
-        sendJson(res, 200, info);
+        json out = info;
+        if (m_config.firstAccountAdmin) {
+            // A new website: the first account made becomes its administrator (the page says so).
+            std::lock_guard lock(m_dbMutex);
+            auto st = m_db->prepare("SELECT COUNT(*) FROM users WHERE role = 'admin'");
+            st.step();
+            out["firstAccountAdmin"] = st.integer(0) == 0;
+        }
+        sendJson(res, 200, out);
     }));
     http.Post("/api/v1/accounts", bind(&Impl::registerAccount));
     http.Post("/api/v1/sessions", bind(&Impl::login));
@@ -1104,6 +1333,8 @@ void PlatformService::registerRoutes(httplib::Server& http) {
     http.Get(R"(/api/v1/games/(\d+)/thumbnail)", bind(&Impl::getThumbnail));
     http.Post(R"(/api/v1/games/(\d+)/join)", bind(&Impl::join));
     http.Post(R"(/api/v1/games/(\d+)/reports)", bind(&Impl::reportGame));
+    http.Put(R"(/api/v1/games/(\d+)/like)", bind(&Impl::like));
+    http.Delete(R"(/api/v1/games/(\d+)/like)", bind(&Impl::like));
     http.Get(R"(/api/v1/games/(\d+)/data/([A-Za-z0-9_]{1,32}))", bind(&Impl::ownerPlayerData));
     http.Get(R"(/api/v1/packages/([0-9a-f]{64}))", bind(&Impl::downloadPackage));
     http.Get("/api/v1/admin/reports", bind(&Impl::listReports));
@@ -1224,6 +1455,7 @@ Status PlatformService::start() {
             m_fleet->maintain();
             if (ticks % (4 * 60) == 0) {
                 if (auto reloaded = reloadCertificates(); !reloaded) log::warn("{}", reloaded.error().message);
+                reloadWords();
             }
             if (interval > 0.0 && now() >= nextBackup && !m_backupRunning.exchange(true)) {
                 nextBackup = now() + static_cast<std::int64_t>(interval);
@@ -1249,6 +1481,7 @@ Status PlatformService::start() {
     });
     m_http->wait_until_ready();
     if (m_https) m_https->wait_until_ready();
+    if (!m_config.examplesDir.empty()) m_examplesThread = std::thread([this] { publishExamples(); });
     log::info("{} listening on {}{} (data in {})", m_config.name, url(),
               m_https ? std::format(" and {}", httpsUrl()) : std::string(), m_config.dataDir.string());
     return {};
@@ -1256,6 +1489,7 @@ Status PlatformService::start() {
 
 void PlatformService::stop() {
     if (!m_running.exchange(false)) return;
+    if (m_examplesThread.joinable()) m_examplesThread.join();
     if (m_http) m_http->stop();
     if (m_https) m_https->stop();
     if (m_listener.joinable()) m_listener.join();

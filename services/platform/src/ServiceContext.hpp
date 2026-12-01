@@ -128,7 +128,7 @@ inline std::int64_t pathId(const httplib::Request& req, std::size_t index = 1) {
 inline constexpr const char* kGameColumns = R"(g.id, g.title, g.description, g.owner_id, u.username, g.visibility,
     g.game_type, g.max_players, g.latest_version,
     COALESCE((SELECT package_hash FROM versions v WHERE v.game_id = g.id AND v.number = g.latest_version), ''),
-    g.plays, g.created, g.updated, g.hidden, g.hidden_note, u.banned, g.thumbnail)";
+    g.plays, g.created, g.updated, g.hidden, g.hidden_note, u.banned, g.thumbnail, g.likes)";
 
 struct GameRow {
     GameInfo info;
@@ -155,6 +155,7 @@ inline GameRow readGame(const Statement& s) {
     g.moderationNote = s.text(14);
     row.ownerBanned = s.integer(15) != 0;
     g.thumbnail = s.text(16);
+    g.likes = s.integer(17);
     return row;
 }
 
@@ -299,6 +300,16 @@ struct PlatformService::Context {
     }
 
     Mailer& mailer() { return *s.m_mailer; }
+
+    // Text other people see: refused when it has a word on the word list
+    // (TextFilter.hpp). `label` names the field ("The title").
+    void checkWords(std::string_view text, const char* label) {
+        if (text.empty()) return;
+        std::lock_guard lock(s.m_wordsMutex);
+        if (s.m_words.find(text)) {
+            fail(400, "blocked_words", std::format("{} has a word that is not allowed here. Please choose other words.", label));
+        }
+    }
     std::mutex& fileRemovalMutex() { return s.m_fileRemovalMutex; }
 
     // Where packages (by content hash) and game pictures are kept.
@@ -408,6 +419,20 @@ struct PlatformService::Context {
 
     static bool owns(const std::optional<User>& user, const GameInfo& g) { return user && user->id == g.ownerId; }
 
+    // Which of these games `viewer` likes. Call with the database locked.
+    std::set<std::int64_t> likedGames(const std::optional<User>& viewer, const std::vector<GameRow>& rows) {
+        std::set<std::int64_t> out;
+        if (!viewer || rows.empty()) return out;
+        auto st = db().prepare("SELECT game_id FROM game_likes WHERE user_id = ?1");
+        st.bind(1, viewer->id);
+        std::set<std::int64_t> wanted;
+        for (const auto& r : rows) wanted.insert(r.info.id);
+        while (st.step()) {
+            if (wanted.contains(st.integer(0))) out.insert(st.integer(0));
+        }
+        return out;
+    }
+
     // Whether `user` may see (and play) the game.
     static bool mayView(const std::optional<User>& user, const GameRow& row) {
         if (user && (user->admin() || user->id == row.info.ownerId)) return true;
@@ -422,8 +447,10 @@ struct PlatformService::Context {
         return *row;
     }
 
-    json gameJson(GameRow row, const std::optional<User>& viewer) {
+    // `liked`: whether the viewer likes it (likedGames() asks the database).
+    json gameJson(GameRow row, const std::optional<User>& viewer, bool liked = false) {
         row.info.playing = s.m_fleet->playing(row.info.id);
+        row.info.liked = viewer && liked;
         const bool privileged = viewer && (viewer->admin() || viewer->id == row.info.ownerId);
         if (!privileged) {
             row.info.hidden = false;

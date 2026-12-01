@@ -69,8 +69,10 @@ void to_json(nlohmann::json& j, const GameInfo& v) {
          {"packageHash", v.packageHash},
          {"plays", v.plays},
          {"playing", v.playing},
+         {"likes", v.likes},
          {"created", v.created},
          {"updated", v.updated}};
+    if (v.liked) j["liked"] = true;
     if (v.hidden) j["hidden"] = true;
     if (!v.moderationNote.empty()) j["moderationNote"] = v.moderationNote;
     if (!v.thumbnail.empty()) j["thumbnail"] = v.thumbnail;
@@ -89,6 +91,8 @@ void from_json(const nlohmann::json& j, GameInfo& v) {
     v.packageHash = j.value("packageHash", std::string());
     v.plays = j.value("plays", std::int64_t{0});
     v.playing = j.value("playing", 0);
+    v.likes = j.value("likes", std::int64_t{0});
+    v.liked = j.value("liked", false);
     v.created = j.value("created", std::int64_t{0});
     v.updated = j.value("updated", std::int64_t{0});
     v.hidden = j.value("hidden", false);

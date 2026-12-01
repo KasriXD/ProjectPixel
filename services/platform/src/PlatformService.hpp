@@ -5,6 +5,7 @@
 
 #include "Fleet.hpp"
 #include "RateLimiter.hpp"
+#include "TextFilter.hpp"
 #include "px/core/Result.hpp"
 #include "px/crypto/Crypto.hpp"
 #include "px/online/PlatformTypes.hpp"
@@ -71,6 +72,9 @@ struct ServiceConfig {
     std::filesystem::path backupDir;         // default: dataDir/backups
     double backupHours = 24.0;               // a backup this often (0: only when asked)
     int backupKeep = 7;                      // the newest ones stay (0: all)
+    // A website on one computer (docs/website.md).
+    bool firstAccountAdmin = false;          // the first account made becomes an administrator
+    std::filesystem::path examplesDir;       // published as example games when the platform has no games yet
 };
 
 class PlatformService {
@@ -103,6 +107,13 @@ public:
     // refers to, while the platform runs (docs/deployment.md#backups).
     [[nodiscard]] Result<BackupInfo> backup();
     [[nodiscard]] std::filesystem::path backupDir() const;
+    // The word list (TextFilter.hpp): the built-in one and the data folder's
+    // blocked-words.txt. Read at the start and again when the file changes.
+    void reloadWords(bool force = false);
+    // Publishing the examples (examplesDir) runs in the background after
+    // start(); tests wait for it.
+    void waitForExamples();
+
     // HTTPS: takes a renewed certificate into use (checked every minute, so
     // only tests and impatient operators call this).
     [[nodiscard]] Status reloadCertificates(bool force = false);
@@ -119,6 +130,8 @@ private:
     void migrateTo1();
     void migrateTo2();
     void migrateTo3();
+    void migrateTo4();
+    void publishExamples();
 
     struct Impl;
     ServiceConfig m_config;
@@ -140,6 +153,10 @@ private:
     std::thread m_httpsListener;
     int m_httpsPort = 0;
     RateLimiter m_limits;
+    TextFilter m_words;
+    std::mutex m_wordsMutex;
+    std::filesystem::file_time_type m_wordsTime{};
+    std::thread m_examplesThread;
     std::thread m_listener;
     std::thread m_maintenance;
     std::atomic<bool> m_running{false};

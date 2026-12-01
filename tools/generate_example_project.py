@@ -677,6 +677,7 @@ def main():
         "formatVersion": 2,
         "id": gid("project/example-platformer"),
         "name": "Example Platformer",
+        "description": "Run and jump through a small level: collect every coin, ride the moving platform and reach the flag as fast as you can. It is an example that comes with Project Pixel: open it in Studio to see how it is made.",
         "engineVersion": "0.8.0",
         "startScene": scene_id,
         "settings": {"gameType": "platformer", "tickRate": 60,

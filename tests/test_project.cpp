@@ -95,6 +95,17 @@ TEST_CASE("Leaderboards in project.json: parsed, checked, written back") {
     REQUIRE(again.ok());
     CHECK(again->leaderboards.size() == 2);
     CHECK(again->leaderboards[1].format == ScoreFormat::Time);
+    CHECK(again->description.empty());
+    CHECK(serializeProjectManifest(*ok).find("\"description\"") == std::string::npos); // only when there is one
+
+    // The description for a platform's game page.
+    auto described = *ok;
+    described.description = "Jump!\nRun!";
+    auto withDescription = parseProjectManifest(serializeProjectManifest(described), "described");
+    REQUIRE(withDescription.ok());
+    CHECK(withDescription->description == "Jump!\nRun!");
+    described.description = std::string(kMaxProjectDescriptionBytes + 1, 'x');
+    CHECK_FALSE(parseProjectManifest(serializeProjectManifest(described), "long").ok());
 
     CHECK_FALSE(parseProjectManifest(withBoards(R"([{"id": "Coins"}])"), "t").ok());
     CHECK_FALSE(parseProjectManifest(withBoards(R"([{"id": "a"}, {"id": "a"}])"), "t").ok());

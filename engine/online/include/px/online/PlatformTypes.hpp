@@ -70,6 +70,8 @@ struct GameInfo {
     std::string packageHash;  // of the latest version
     std::int64_t plays = 0;   // joins, all time
     int playing = 0;          // players in game servers now
+    std::int64_t likes = 0;   // people who like it
+    bool liked = false;       // whether the account asking likes it
     std::int64_t created = 0;
     std::int64_t updated = 0;
     bool hidden = false;      // by a moderator (owner and admins see it)
@@ -79,7 +81,8 @@ struct GameInfo {
 
 struct GameQuery {
     std::string search;          // words in the title or description
-    std::string sort = "popular"; // "popular" (plays), "recent" (updated), "playing"
+    std::string sort = "popular"; // "popular" (plays), "recent" (updated), "liked" (likes), "playing"
+    std::string type{};          // only games of this type ("platformer", "topdown"); empty: all
     int limit = 50;
     int offset = 0;
 };

@@ -232,6 +232,7 @@ def main():
     (OUT / "scenes" / "garden.scene.json").write_text(example.dump_pretty(scene) + "\n")
     project = {
         "format": "px.project", "formatVersion": 2, "id": gid("project"), "name": "Example Top-down",
+        "description": "Explore a little garden from above: collect the gems, find the gold key to open the gate and reach the stairs, and watch out for spike traps and the beetle. It is an example that comes with Project Pixel: open it in Studio to see how it is made.",
         "engineVersion": "0.8.0", "startScene": scene_id,
         "settings": {"gameType": "topdown", "tickRate": 60,
                      "display": {"virtualResolution": [320, 180], "scaling": "integer", "windowScale": 3},

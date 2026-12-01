@@ -8,6 +8,7 @@
 //   px-platform --data DIR --dev-certificate HOST[,HOST...]
 //   HTTPS: --https-port N --tls-cert FILE --tls-key FILE [--https-bind ADDRESS]
 //   Browsers: --web-player DIR (the WebAssembly player, served at /play)
+//   A website on one computer (docs/website.md): --first-account-admin --examples DIR
 #include "Certificates.hpp"
 #include "PlatformService.hpp"
 #include "px/core/Log.hpp"
@@ -53,6 +54,8 @@ void usage() {
                  "                   [--trusted-proxy ADDRESS[/BITS][,...]]   (believe its X-Forwarded-For)\n"
                  "                   [--backup-dir DIR] [--backup-hours H] [--backup-keep N]   (docs/deployment.md;\n"
                  "                    /metrics wants the token in PX_METRICS_TOKEN, else only this computer)\n"
+                 "                   [--first-account-admin] [--examples DIR]   (a website on one computer: the first\n"
+                 "                    account is an administrator; a new website gets DIR's example games; docs/website.md)\n"
                  "       px-platform --data DIR --make-admin NAME\n"
                  "       px-platform --data DIR --reset-link NAME [--public-url URL]   (a password reset link, 1 hour)\n"
                  "       px-platform --data DIR --dev-certificate HOST[,HOST...]   (self-signed, for testing HTTPS)\n"
@@ -218,6 +221,10 @@ int main(int argc, char** argv) {
                 backupNow = true;
             } else if (arg == "--restore") {
                 restoreFrom = value();
+            } else if (arg == "--first-account-admin") {
+                config.firstAccountAdmin = true;
+            } else if (arg == "--examples") {
+                config.examplesDir = value();
             } else if (arg == "--check-health") {
                 checkHealthUrl = i + 1 < argc && argv[i + 1][0] != '-' ? std::string(argv[++i]) : std::string();
             } else {
@@ -313,6 +320,7 @@ int main(int argc, char** argv) {
         log::error("{}", s.error().message);
         return 1;
     }
+    log::info("The website: {}/play", (*service)->publicUrl());
     std::signal(SIGINT, onSignal);
     std::signal(SIGTERM, onSignal);
     while (!g_stop) std::this_thread::sleep_for(std::chrono::milliseconds(200));
