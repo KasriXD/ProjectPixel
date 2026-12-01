@@ -67,7 +67,8 @@ joining communities and adding friends need one.
 ### Playing
 
 **Play** on a game's page plays it in the browser when the website has the
-browser player (the Windows download has it in the `web-player` folder). Or
+browser player (the Windows download has it in the `web-player` folder). To stop, press **Esc** and
+choose **Leave the game**: you are back on the game's page. Or
 play it in the app: open **px-player**, choose **Play online**, type the
 website's address (`http://127.0.0.1:8730`) and log in with the same
 account.

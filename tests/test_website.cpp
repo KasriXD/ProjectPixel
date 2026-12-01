@@ -450,7 +450,7 @@ TEST_CASE("Website: a new website gets the example games") {
     (*again)->stop();
 }
 
-TEST_CASE("Pixels: a welcome gift, a daily reward, buying items and wearing them") {
+TEST_CASE("Pixels: a daily reward, gifts, buying items and wearing them") {
     TestPlatform p;
     auto ada = p.account("Ada");
     auto admin = p.account("Boss");
@@ -458,18 +458,18 @@ TEST_CASE("Pixels: a welcome gift, a daily reward, buying items and wearing them
     const Web web{p.service->url()};
     const auto A = ada.token();
 
+    // A new account starts with nothing (no welcome gift by default).
     auto wallet = web.call("GET", "/me/pixels", A);
     REQUIRE(wallet.ok());
-    CHECK(wallet.body["balance"] == 500);
-    CHECK(wallet.body["transactions"].size() == 1);
-    CHECK(wallet.body["transactions"][0]["kind"] == "welcome");
+    CHECK(wallet.body["balance"] == 0);
+    CHECK(wallet.body["transactions"].empty());
     CHECK(wallet.body["canClaimDaily"] == true);
     CHECK(web.call("GET", "/me/pixels").status == 401);
 
     // The daily reward, once a day.
     auto daily = web.call("POST", "/me/pixels/daily", A);
     REQUIRE(daily.ok());
-    CHECK(daily.body["balance"] == 550);
+    CHECK(daily.body["balance"] == 50);
     CHECK(daily.body["canClaimDaily"] == false);
     CHECK(web.call("POST", "/me/pixels/daily", A).status == 409);
 
@@ -477,36 +477,13 @@ TEST_CASE("Pixels: a welcome gift, a daily reward, buying items and wearing them
     auto catalog = web.call("GET", "/catalog", A);
     REQUIRE(catalog.ok());
     CHECK(catalog.body["items"].size() >= 80);
-    CHECK(catalog.body["balance"] == 550);
+    CHECK(catalog.body["balance"] == 50);
     CHECK(catalog.body["currency"] == "Pixels");
     int ownedAtStart = 0;
     for (const auto& item : catalog.body["items"]) ownedAtStart += item["owned"].get<bool>() ? 1 : 0;
     CHECK(ownedAtStart >= 5);
     CHECK(web.call("GET", "/catalog").ok()); // visitors see it too
-
-    // Buying: the balance and the history follow, never below zero, never twice.
-    auto crown = web.call("POST", "/catalog/hat_crown/buy", A);
-    REQUIRE_MESSAGE(crown.ok(), crown.message());
-    CHECK(crown.body["balance"] == 50);
-    CHECK(web.call("POST", "/catalog/hat_crown/buy", A).status == 409);
-    CHECK(web.call("POST", "/catalog/hat_tophat/buy", A).status == 402); // 150 > 50
-    CHECK(web.call("POST", "/catalog/face_smile/buy", A).status == 409);  // a starter: had it already
-    CHECK(web.call("POST", "/catalog/no_such_thing/buy", A).status == 404);
-    auto history = web.call("GET", "/me/pixels", A).body["transactions"];
-    CHECK(history[0]["kind"] == "purchase");
-    CHECK(history[0]["amount"] == -500);
-    CHECK(history[0]["item"] == "hat_crown");
-    CHECK(history[0]["balance"] == 50);
-
-    // Wearing: only what you have.
-    CHECK(web.call("PUT", "/me/avatar", A, {{"look", "s4;hat_tophat"}}).status == 403);
-    CHECK(web.call("PUT", "/me/avatar", A, {{"look", "s4;made_up"}}).status == 400);
-    auto worn = web.call("PUT", "/me/avatar", A, {{"look", "s4;shirt_tee_blue;hat_crown;face_smile"}});
-    REQUIRE(worn.ok());
-    CHECK(worn.body["look"] == "s4;face_smile;hat_crown;shirt_tee_blue");
-    CHECK(ada.avatar().value() == "s4;face_smile;hat_crown;shirt_tee_blue");
-    CHECK(web.call("GET", "/users/Ada/avatar").body["look"] == "s4;face_smile;hat_crown;shirt_tee_blue");
-    CHECK(web.call("GET", "/users/Boss/avatar").body["look"] == avatar::Catalog::builtIn().defaultLook());
+    CHECK(web.call("POST", "/catalog/hat_crown/buy", A).status == 402); // 500 > 50
 
     // Administrators give and take Pixels; the log says who.
     CHECK(web.call("POST", "/admin/users/Ada/pixels", A, {{"amount", 100}}).status == 403);
@@ -520,6 +497,29 @@ TEST_CASE("Pixels: a welcome gift, a daily reward, buying items and wearing them
     CHECK(last["detail"] == "Prize");
     CHECK(last["by"] == "Boss");
 
+    // Buying: the balance and the history follow, never below zero, never twice.
+    auto crown = web.call("POST", "/catalog/hat_crown/buy", A);
+    REQUIRE_MESSAGE(crown.ok(), crown.message());
+    CHECK(crown.body["balance"] == 550);
+    CHECK(web.call("POST", "/catalog/hat_crown/buy", A).status == 409);
+    CHECK(web.call("POST", "/catalog/face_smile/buy", A).status == 409); // a starter: had it already
+    CHECK(web.call("POST", "/catalog/no_such_thing/buy", A).status == 404);
+    auto history = web.call("GET", "/me/pixels", A).body["transactions"];
+    CHECK(history[0]["kind"] == "purchase");
+    CHECK(history[0]["amount"] == -500);
+    CHECK(history[0]["item"] == "hat_crown");
+    CHECK(history[0]["balance"] == 550);
+
+    // Wearing: only what you have.
+    CHECK(web.call("PUT", "/me/avatar", A, {{"look", "s4;hat_tophat"}}).status == 403);
+    CHECK(web.call("PUT", "/me/avatar", A, {{"look", "s4;made_up"}}).status == 400);
+    auto worn = web.call("PUT", "/me/avatar", A, {{"look", "s4;shirt_tee_blue;hat_crown;face_smile"}});
+    REQUIRE(worn.ok());
+    CHECK(worn.body["look"] == "s4;face_smile;hat_crown;shirt_tee_blue");
+    CHECK(ada.avatar().value() == "s4;face_smile;hat_crown;shirt_tee_blue");
+    CHECK(web.call("GET", "/users/Ada/avatar").body["look"] == "s4;face_smile;hat_crown;shirt_tee_blue");
+    CHECK(web.call("GET", "/users/Boss/avatar").body["look"] == avatar::Catalog::builtIn().defaultLook());
+
     // Many purchases at once: exactly one of each goes through.
     std::vector<std::thread> buyers;
     std::atomic<int> bought{0};
@@ -530,14 +530,25 @@ TEST_CASE("Pixels: a welcome gift, a daily reward, buying items and wearing them
     }
     for (auto& t : buyers) t.join();
     CHECK(bought == 1);
-    CHECK(web.call("GET", "/me/pixels", A).body["balance"] == 900);
+    CHECK(web.call("GET", "/me/pixels", A).body["balance"] == 400);
 
     // The export has it all; deleting the account forgets it.
     const json data = json::parse(ada.exportData().value());
-    CHECK(data["pixels"][0] == 900);
+    CHECK(data["pixels"][0] == 400);
     CHECK(data["items"].size() == 2);
-    CHECK(data["pixelHistory"].size() == 5);
+    CHECK(data["pixelHistory"].size() == 4);
     CHECK(data["avatar"][0] == "s4;face_smile;hat_crown;shirt_tee_blue");
+}
+
+TEST_CASE("Pixels: a website can give new accounts a welcome gift") {
+    TestPlatform p(false, 0, [](platform::ServiceConfig& c) { c.welcomePixels = 250; });
+    auto ada = p.account("Ada");
+    const Web web{p.service->url()};
+    auto wallet = web.call("GET", "/me/pixels", ada.token());
+    REQUIRE(wallet.ok());
+    CHECK(wallet.body["balance"] == 250);
+    REQUIRE(wallet.body["transactions"].size() == 1);
+    CHECK(wallet.body["transactions"][0]["kind"] == "welcome");
 }
 
 TEST_CASE("Pixels: join tickets carry the player's look") {

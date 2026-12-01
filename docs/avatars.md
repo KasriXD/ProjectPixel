@@ -5,16 +5,16 @@ you dress from the **Catalog**. Games can show each player as their own
 avatar. Outfits cost **Pixels**, the website's currency.
 
 > **Pixels are test money.** Nobody can buy Pixels with real money yet, and
-> they cannot be cashed out. You get them for free (a welcome gift and a
-> daily reward), and the website's administrator can give them out. Buying
+> they cannot be cashed out. You get them for free (a daily reward), and
+> the website's administrator can give them out. Buying
 > Pixels and paying creators come later, when Project Pixel launches.
 
 ## For players
 
 ### Pixels
 
-- A new account starts with **500 Pixels** (accounts made before 0.13.0 got
-  them too).
+- A new account starts with **0 Pixels** (a website can choose to give new
+  accounts some, below).
 - Click the Pixels number at the top of the website to open your
   **wallet**. **Claim** your **daily reward** there (50 Pixels, once a day;
   a new day starts at midnight UTC).
@@ -102,8 +102,9 @@ level restarts.
   Pixels**, type a name, an amount (a negative number takes them away, but
   never below 0) and why, and click **Give**. It appears in their wallet
   and in what moderators did.
-- **Change the gifts**: `px-platform --welcome-pixels 500 --daily-pixels 50`
-  (0 turns them off).
+- **Change the gifts**: `px-platform --welcome-pixels 0 --daily-pixels 50`
+  are the defaults; `--welcome-pixels 500` gives every new account 500, and
+  `--daily-pixels 0` turns the daily reward off.
 - Deleting an account deletes its Pixels and items; **Download your data**
   includes them.
 

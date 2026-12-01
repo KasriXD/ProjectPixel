@@ -11,6 +11,8 @@
 //   --expect-players N            the player saw at least N players at once
 //   --ignore-https-errors         trust the platform's development certificate
 //   --timeout SECONDS             give up after this long (default 150)
+//   --leave                       once joined, leave from the game's menu (Esc, Up, Enter)
+//                                 and expect the game's page again
 // Exit code 0 when the player joined and every expectation held.
 const { chromium } = require('playwright');
 
@@ -18,7 +20,8 @@ const RELEVANT = /stub:|Loaded|Connecting|Joined|Level complete|Finished|Disconn
 
 function parse(argv) {
   const o = { url: argv[0], screenshot: argv[1], user: 'webplayer', password: 'browser-pass-123', game: null,
-    frames: null, script: null, expectComplete: false, expectPlayers: 0, ignoreHttps: false, timeout: 150 };
+    frames: null, script: null, expectComplete: false, expectPlayers: 0, ignoreHttps: false, timeout: 150,
+    leave: false };
   for (let i = 2; i < argv.length; ++i) {
     const a = argv[i];
     const v = () => argv[++i];
@@ -31,6 +34,7 @@ function parse(argv) {
     else if (a === '--expect-players') o.expectPlayers = Number(v());
     else if (a === '--ignore-https-errors') o.ignoreHttps = true;
     else if (a === '--timeout') o.timeout = Number(v());
+    else if (a === '--leave') o.leave = true;
     else throw new Error('unknown option ' + a);
   }
   if (!o.url || !o.screenshot) throw new Error('usage: node platform_test.js <platform-url> <screenshot.png> [options]');
@@ -98,6 +102,20 @@ async function main() {
     const status = await page.textContent('#game-status');
     console.log(`[${elapsed()} s] Page status: "${status}"${message ? `, message: "${message}"` : ''}`);
     if (message) failure = 'the page showed an error: ' + message;
+    if (!failure && o.leave && lines.some((l) => l.includes('Joined'))) {
+      // The menu's last item is "Leave the game": Up from the first item reaches it.
+      await page.focus('#canvas');
+      for (const key of ['Escape', 'ArrowUp', 'Enter']) {
+        await page.keyboard.press(key);
+        await page.waitForTimeout(300);
+      }
+      await page.waitForSelector('#details:not([hidden])', { timeout: 20000 });
+      const hash = await page.evaluate(() => location.hash);
+      const want = o.game ? `#game=${o.game}` : '#game=';
+      if (!hash.startsWith(want)) failure = `after leaving, the page was ${hash}, not ${want}`;
+      else console.log(`[${elapsed()} s] Left from the game's menu: back on its page (${hash})`);
+      await page.screenshot({ path: o.screenshot.replace(/\.png$/, '-left.png') }).catch(() => {});
+    }
   } catch (e) {
     failure = e.message.split('\n')[0];
     await page.screenshot({ path: o.screenshot }).catch(() => {});

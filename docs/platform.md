@@ -57,7 +57,7 @@ px-platform --data platform-data --make-admin YourName
 | `--require-verified-email` | | publishing needs a confirmed address |
 | `--trusted-proxy LIST` | | reverse proxies whose `X-Forwarded-For` is believed ([deployment.md](deployment.md#behind-a-reverse-proxy)) |
 | `--backup-dir DIR`, `--backup-hours H`, `--backup-keep N` | `<data>/backups`, 24, 7 | backups ([deployment.md](deployment.md#backups)) |
-| `--welcome-pixels N`, `--daily-pixels N` | 500, 50 | Pixels for a new account and the daily reward; 0 turns them off ([avatars.md](avatars.md)) |
+| `--welcome-pixels N`, `--daily-pixels N` | 0, 50 | Pixels for a new account and the daily reward; 0 turns them off ([avatars.md](avatars.md)) |
 | `--no-rate-limits` | | for testing |
 
 To let other computers on your network play, start it with

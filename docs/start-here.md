@@ -16,7 +16,7 @@ together. Nothing here needs programming.
 1. Open the download page:
    **<https://github.com/KasriXD/ProjectPixel/releases/latest>**
 2. Under **Assets**, click the file named like
-   `ProjectPixel-0.13.0-windows-x64.zip`.
+   `ProjectPixel-0.13.1-windows-x64.zip`.
 3. Open your **Downloads** folder, **right-click** the zip file and choose
    **Extract All...**, then **Extract**. Put it wherever you like (for
    example your Documents folder).
@@ -160,8 +160,10 @@ scores, people's pages, **communities** where people talk, and a
    administrator**: you.
 3. Look around: open a game, give it a heart, start a community and post in
    it.
-4. Dress your **avatar**: you start with 500 **Pixels** (pretend money).
-   Buy something in the **Catalog**, then wear it on the **Avatar** page.
+4. Dress your **avatar**: click the **Pixels** number at the top and claim
+   your daily 50 **Pixels** (pretend money; as the administrator you can
+   also give yourself some on the **Moderation** page). Buy something in the
+   **Catalog**, then wear it on the **Avatar** page.
    Games with an **Avatar Hero** (in Studio's Toolbox) show you as your
    avatar ([avatars and Pixels](avatars.md)).
 5. To put your own game on it, in Studio: **Platform > Publish, Play and

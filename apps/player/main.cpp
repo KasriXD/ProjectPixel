@@ -143,6 +143,8 @@ SDL_AppResult SDL_AppEvent(void* appstate, SDL_Event* event) {
     return toSdl(shell.game->handleEvent(*event));
 }
 
-void SDL_AppQuit(void* appstate, SDL_AppResult) {
+void SDL_AppQuit(void* appstate, SDL_AppResult result) {
     delete static_cast<Shell*>(appstate);
+    // The website watches for this line to go back to the game's page (docs/website.md).
+    px::log::info("The player closed ({})", result == SDL_APP_SUCCESS ? "left" : "stopped");
 }

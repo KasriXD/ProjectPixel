@@ -93,4 +93,12 @@ if [ "$bot_status" -ne 0 ] || [ "$browser_status" -ne 0 ]; then
   echo "FAILED: cross-play over $mode (browser exit $browser_status, desktop bot exit $bot_status)"
   exit 1
 fi
+# Leaving from the game's menu goes back to the game's page.
+if ! node "$root/tools/browser/platform_test.js" "$url" "$out/leave-$mode.png" --game "$game" \
+  --user webplayer --password web-pass-123 --leave "${browser_extra[@]}" > "$out/leave-$mode.log" 2>&1; then
+  cat "$out/leave-$mode.log"
+  echo "FAILED: leaving the game in the browser over $mode"
+  exit 1
+fi
+grep "Left from" "$out/leave-$mode.log"
 echo "PASSED: a browser and a desktop player played together over $mode"

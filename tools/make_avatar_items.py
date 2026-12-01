@@ -71,6 +71,7 @@ class Pose:
     def __init__(self, view, pose, frame):
         self.view, self.pose, self.frame = view, pose, frame
         self.parts = {}  # name -> (x0, y0, x1, y1, far)
+        self.hands = {}  # arm name -> how far its forearm and hand swing (side views)
         self.bob = 0
         self.build()
 
@@ -80,7 +81,15 @@ class Pose:
     def build(self):
         v, p, f = self.view, self.pose, self.frame
         walking = p == "walk"
-        b = 1 if (p == "idle" and f == 1) or (walking and f in (1, 3)) else 0
+        # Standing breathes (down a pixel on its second frame). Walking from the side dips at
+        # the contact frames (0 and 2: legs apart) and rises as the legs pass; from the front
+        # and back the body stays level and only the legs and arms move.
+        if p == "idle":
+            b = 1 if f == 1 else 0
+        elif walking and v == "side":
+            b = 1 if f in (0, 2) else 0
+        else:
+            b = 0
         self.bob = b
         if v == "side":
             self.part("head", 7, 4 + b, 17, 13 + b)
@@ -91,8 +100,8 @@ class Pose:
                     self.part("foot_far", 9, 28, 12, 29, True)
                     self.part("leg_near", 13, 21, 15, 25)
                     self.part("foot_near", 13, 26, 16, 27)
-                    self.part("arm_far", 8, 10, 10, 16, True)
-                    self.part("arm_near", 13, 9, 15, 16)
+                    self.part("arm_far", 8, 12, 10, 18, True)
+                    self.part("arm_near", 13, 12, 15, 19)
                 else:  # falling: legs apart, arms out
                     self.part("leg_far", 9, 23, 11, 28, True)
                     self.part("foot_far", 9, 29, 12, 30, True)
@@ -108,8 +117,10 @@ class Pose:
             self.part("foot_far", 10 - swing, 29 - lift_far, 13 - swing, 30 - lift_far, True)
             self.part("leg_near", 12 + swing, 23, 14 + swing, 28 - lift_near)
             self.part("foot_near", 12 + swing, 29 - lift_near, 15 + swing, 30 - lift_near)
-            self.part("arm_far", 10 + swing, 14 + b, 12 + swing, 21 + b, True)
-            self.part("arm_near", 11 - swing, 14 + b, 13 - swing, 21 + b)
+            # The shoulders stay put; the forearms and hands swing against the legs.
+            self.part("arm_far", 10, 14 + b, 12, 21 + b, True)
+            self.part("arm_near", 11, 14 + b, 13, 21 + b)
+            self.hands = {"arm_far": swing // 2, "arm_near": -(swing // 2)}
             return
         # front and back
         self.part("head", 6, 4 + b, 17, 13 + b)
@@ -126,6 +137,18 @@ class Pose:
 
     def get(self, name):
         return self.parts.get(name)
+
+    def limb_rows(self, name, bottom=None):
+        """(x0, x1, y) for each row of an arm down to `bottom`: the upper arm under the
+        shoulder, then the forearm and hand moved by its swing."""
+        x0, y0, x1, y1, _ = self.parts[name]
+        dx = self.hands.get(name, 0)
+        rows = []
+        for y in range(y0, (y1 if bottom is None else bottom) + 1):
+            k = y - y0
+            shift = 0 if k < 4 else dx
+            rows.append((x0 + shift, x1 + shift, y))
+        return rows
 
     def arms(self, front_pass):
         """Arms drawn in this pass: side views have the far arm behind, the near one in front."""
@@ -191,13 +214,22 @@ def draw_body(cv, pose, front_pass, skin):
     if front_pass:
         for name in pose.arms(True):
             x0, y0, x1, y1, far = pose.get(name)
-            cv.shaded((x0, y0, x1, y1), s, far, right_shadow=pose.view != "side")
             if pose.view == "side":
-                cv.rect(x0, y0, x0, y1, mix(s, 0.8))
+                # Over the body: a darker edge on both sides so it reads as an arm.
+                for ax0, ax1, y in pose.limb_rows(name):
+                    cv.rect(ax0, y, ax1, y, s)
+                    cv.px(ax0, y, mix(s, 0.68))
+                    cv.px(ax1, y, mix(s, 0.84))
+            else:
+                cv.shaded((x0, y0, x1, y1), s, far)
         return
     for name in pose.arms(False):
         x0, y0, x1, y1, far = pose.get(name)
-        cv.shaded((x0, y0, x1, y1), s, far)
+        if pose.view == "side":
+            for ax0, ax1, y in pose.limb_rows(name):
+                cv.rect(ax0, y, ax1, y, mix(s, 0.78))
+        else:
+            cv.shaded((x0, y0, x1, y1), s, far)
     for name in pose.legs():
         x0, y0, x1, y1, far = pose.get(name)
         cv.shaded((x0, y0, x1, y1), s, far)
@@ -505,9 +537,17 @@ def shirt_drawer(kind, color, extra=None):
         for name in pose.arms(front_pass):
             x0, y0, x1, y1, far = pose.get(name)
             bottom = y1 - 2 if long_ else min(y1, y0 + 2)
-            cv.shaded((x0, y0, x1, bottom), color_, far, right_shadow=pose.view != "side")
             if pose.view == "side":
-                cv.rect(x0, y0, x0, bottom, mix(color_, 0.7))
+                base = mix(color_, 0.78) if far else color_
+                rows = pose.limb_rows(name, bottom)
+                for ax0, ax1, y in rows:
+                    cv.rect(ax0, y, ax1, y, base)
+                    cv.px(ax0, y, mix(base, 0.7))
+                if long_ and kind in ("hoodie", "sweater"):
+                    ax0, ax1, y = rows[-1]
+                    cv.rect(ax0, y, ax1, y, mix(base, 0.8))
+                continue
+            cv.shaded((x0, y0, x1, bottom), color_, far, right_shadow=True)
             if long_ and kind in ("hoodie", "sweater"):
                 cv.rect(x0, bottom, x1, bottom, mix(color_, 0.8))
 

@@ -631,38 +631,8 @@ void GameSession::updateCameras() { runtime::updateCameras(m_scene, m_worldBound
 // Avatars: the pose and the way they face follow the movement (docs/avatars.md).
 void GameSession::updateAvatars() {
     auto& reg = m_scene.registry();
-    const float dt = m_dt;
     reg.each<scene::Avatar>([&](Entity e, scene::Avatar& a) {
-        constexpr float kMoving = 1.0f; // units per second
-        int pose = 0;
-        if (const auto* body = reg.tryGet<KinematicBody>(e)) {
-            const Vec2 v = body->velocity;
-            if (reg.tryGet<PlatformerController>(e) != nullptr) {
-                if (!body->onGround) pose = v.y < 0.0f ? 2 : 3;
-                else pose = std::abs(v.x) > kMoving ? 1 : 0;
-                if (v.x > kMoving) a.facing = "right";
-                else if (v.x < -kMoving) a.facing = "left";
-            } else {
-                const bool moving = std::abs(v.x) > kMoving || std::abs(v.y) > kMoving;
-                pose = moving ? 1 : 0;
-                if (moving) {
-                    if (std::abs(v.x) >= std::abs(v.y)) a.facing = v.x > 0.0f ? "right" : "left";
-                    else a.facing = v.y > 0.0f ? "down" : "up";
-                }
-            }
-        }
-        if (pose != a.pose) {
-            a.pose = pose;
-            a.time = 0.0f;
-        }
-        a.time += dt;
-        const auto p = static_cast<avatar::Pose>(pose);
-        const avatar::Direction d = a.facing == "left" ? avatar::Direction::Left
-                                    : a.facing == "down" ? avatar::Direction::Down
-                                    : a.facing == "up"   ? avatar::Direction::Up
-                                                         : avatar::Direction::Right;
-        const int count = std::max(1, avatar::frameCount(p, d));
-        a.frame = static_cast<int>(std::floor(a.time * avatar::framesPerSecond(p))) % count;
+        animateAvatar(a, reg.tryGet<KinematicBody>(e), reg.tryGet<PlatformerController>(e) != nullptr, m_dt);
     });
 }
 

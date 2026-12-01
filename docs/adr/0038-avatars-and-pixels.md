@@ -53,9 +53,11 @@ when it becomes real money, its history has to add up.
    service's database lock. A change that would go below 0 is refused, so
    two purchases at the same moment cannot both spend the same Pixels.
    Kinds: `welcome`, `daily`, `purchase`, `gift`, `taken`.
-6. **Pixels come only from the website for now**: a welcome gift (500, also
-   given to accounts that existed before), a daily reward (50 per UTC day)
-   and administrators (with an audit entry). Both amounts are options.
+6. **Pixels come only from the website for now**: a daily reward (50 per
+   UTC day), administrators (with an audit entry) and, if a website turns
+   it on, a welcome gift for new accounts. Both amounts are options; the
+   welcome gift is 0 by default (0.13.1: the founder preferred Pixels to be
+   earned rather than given at the door).
    Items are bought from the catalog and owned forever (`owned_items`);
    some starter items are free and owned by everyone. The platform checks
    that a saved look uses only owned items.

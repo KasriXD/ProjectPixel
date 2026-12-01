@@ -29,6 +29,7 @@
   let profile = null; // your own profile
   let social = { friends: [], incoming: [], outgoing: [], invitations: [] };
   let started = false; // the player is running (it cannot be unloaded: leaving reloads the page)
+  let playingGame = null; // the id of the game being played, when known
   let joined = false;
   let searchTimer = 0;
   let suggestTimer = 0;
@@ -152,10 +153,12 @@
   }
 
   // A yes/no question in a dialog; resolves to { ok, note }.
-  function ask(title, text, yes, withNote) {
+  // A question with Yes / Cancel; the Yes button is red unless `safe` (buying, say).
+  function ask(title, text, yes, withNote, safe) {
     $('confirm-title').textContent = title;
     $('confirm-text').textContent = text;
     $('confirm-yes').textContent = yes || 'Yes';
+    $('confirm-yes').className = safe ? '' : 'danger';
     $('confirm-note-label').hidden = !withNote;
     $('confirm-note').value = '';
     const dialog = $('confirm-dialog');
@@ -1384,7 +1387,8 @@
     $('item-dialog').close();
     const left = (shop.balance ?? 0) - item.price;
     const { ok } = await ask(item.price === 0 ? `Get ${item.name}?` : `Buy ${item.name} for ${item.price} Pixels?`,
-      item.price === 0 ? 'It is free.' : `You will have ${left} Pixels left.`, item.price === 0 ? 'Get it' : 'Buy');
+      item.price === 0 ? 'It is free.' : `You will have ${left} Pixels left.`, item.price === 0 ? 'Get it' : 'Buy',
+      false, true);
     if (!ok) {
       openItemDialog(item.id);
       return;
@@ -1794,6 +1798,17 @@
   function playerLine(text) {
     console.log(text); // tests read the console
     const line = String(text);
+    if (/The player closed \(left\)/.test(line) && !new URLSearchParams(location.search).has('frames')) {
+      // Left from the game's menu: back to its page (a fresh page: the player cannot restart).
+      // Test runs with ?frames= end by themselves and stay, so their results can be read.
+      go(playingGame ? `#game=${playingGame}` : '#friends');
+      return;
+    }
+    if (/The player closed/.test(line)) {
+      gameStatus('The game has ended.');
+      $('stage').hidden = true;
+      return;
+    }
     if (/Joined/.test(line)) {
       gameStatus('Playing. Have fun!');
       joined = true;
@@ -1827,6 +1842,7 @@
 
   async function play(id) {
     if (started) return;
+    playingGame = id;
     show('game');
     message('');
     $('game-title').textContent = 'Game ' + id;
@@ -1851,6 +1867,7 @@
     try {
       const { ticket } = await api('POST', `/api/v1/friends/${name(friend)}/join`);
       const f = social.friends.find((x) => x.username === friend);
+      if (f && f.presence.gameId) playingGame = f.presence.gameId;
       if (f && f.presence.gameTitle) {
         $('game-title').textContent = f.presence.gameTitle;
         document.title = f.presence.gameTitle;
@@ -1900,7 +1917,7 @@
       printErr: playerLine,
       setStatus: (s) => { if (s) gameStatus(s); },
       onAbort: (what) => gameStatus('The player stopped: ' + what),
-      onExit: () => gameStatus('The game has ended.'),
+      onExit: () => playerLine('The player closed (stopped)'),
     };
     const script = document.createElement('script');
     script.src = '/play/player/px-player.js';

@@ -76,7 +76,7 @@ struct ServiceConfig {
     bool firstAccountAdmin = false;          // the first account made becomes an administrator
     std::filesystem::path examplesDir;       // published as example games when the platform has no games yet
     // Pixels (docs/website.md#pixels): what a new account gets, and the daily reward (0: none).
-    std::int64_t welcomePixels = 500;
+    std::int64_t welcomePixels = 0; // none by default: Pixels come from the daily reward
     std::int64_t dailyPixels = 50;
 };
 

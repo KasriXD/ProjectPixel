@@ -1,6 +1,9 @@
 #include "px/runtime/Movement.hpp"
 
+#include "px/avatar/Avatar.hpp"
+
 #include <algorithm>
+#include <cmath>
 
 namespace px::runtime {
 
@@ -150,6 +153,44 @@ void addTilemapCollision(const Scene& scene, physics::CollisionWorld& world, con
 
 physics::Shape colliderShape(const BoxCollider& collider) {
     return collider.oneWay ? physics::Shape::OneWay : physics::Shape::Solid;
+}
+
+void animateAvatar(scene::Avatar& a, const KinematicBody* body, bool platformer, float dt) {
+    constexpr float kMoving = 1.0f; // units per second
+    int pose = 0;
+    if (body != nullptr) {
+        const Vec2 v = body->velocity;
+        if (platformer) {
+            if (!body->onGround) pose = v.y < 0.0f ? 2 : 3;
+            else pose = std::abs(v.x) > kMoving ? 1 : 0;
+            if (v.x > kMoving) a.facing = "right";
+            else if (v.x < -kMoving) a.facing = "left";
+        } else {
+            const bool moving = std::abs(v.x) > kMoving || std::abs(v.y) > kMoving;
+            pose = moving ? 1 : 0;
+            if (moving) {
+                // Diagonals keep the way it already faced when that is one of the two.
+                const bool horizontal = a.facing == "left" || a.facing == "right";
+                const float ax = std::abs(v.x);
+                const float ay = std::abs(v.y);
+                const bool sideways = ax > ay * 1.2f || (ax * 1.2f >= ay && horizontal);
+                if (sideways) a.facing = v.x > 0.0f ? "right" : "left";
+                else a.facing = v.y > 0.0f ? "down" : "up";
+            }
+        }
+    }
+    if (pose != a.pose) {
+        a.pose = pose;
+        a.time = 0.0f;
+    }
+    a.time += dt;
+    const auto p = static_cast<avatar::Pose>(pose);
+    const avatar::Direction d = a.facing == "left"   ? avatar::Direction::Left
+                                : a.facing == "down" ? avatar::Direction::Down
+                                : a.facing == "up"   ? avatar::Direction::Up
+                                                     : avatar::Direction::Right;
+    const int count = std::max(1, avatar::frameCount(p, d));
+    a.frame = static_cast<int>(std::floor(a.time * avatar::framesPerSecond(p))) % count;
 }
 
 void updateCameras(Scene& scene, const Rect& bounds, Vec2 viewSize) {

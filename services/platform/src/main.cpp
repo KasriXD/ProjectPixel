@@ -57,7 +57,7 @@ void usage() {
                  "                   [--first-account-admin] [--examples DIR]   (a website on one computer: the first\n"
                  "                    account is an administrator; a new website gets DIR's example games; docs/website.md)\n"
                  "                   [--welcome-pixels N] [--daily-pixels N]   (Pixels for new accounts and each\n"
-                 "                    day; default 500 and 50; docs/avatars.md)\n"
+                 "                    day; default 0 and 50; docs/avatars.md)\n"
                  "       px-platform --data DIR --make-admin NAME\n"
                  "       px-platform --data DIR --reset-link NAME [--public-url URL]   (a password reset link, 1 hour)\n"
                  "       px-platform --data DIR --dev-certificate HOST[,HOST...]   (self-signed, for testing HTTPS)\n"

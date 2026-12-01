@@ -15,6 +15,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <unordered_map>
 
 // The client side of a multiplayer game (docs/multiplayer.md). It sends
 // the player's input every tick and shows the world from the server's
@@ -112,6 +113,7 @@ private:
     void handleSnapshot(const std::vector<std::uint8_t>& data, double now);
     void handleSounds(const std::vector<std::uint8_t>& data);
     void releaseSounds(double renderTick);
+    void animateAvatars(float dt, scene::Entity own);
     void setDisconnected(std::string why);
     void sendInputs();
     void reconcile(const WorldState& newest, std::uint32_t lastInputSequence);
@@ -165,6 +167,17 @@ private:
     std::deque<PendingInput> m_pending;
     std::optional<Predicted> m_predicted;
     Vec2 m_smoothing{}; // visual offset that decays after a correction
+
+    // Avatars that move are posed here, from what the view shows (the own character: from
+    // its prediction), so their legs match where they are drawn; snapshots arrive late.
+    struct AvatarMotion {
+        std::string facing;
+        int pose = 0;
+        float time = 0.0f;
+        std::uint32_t seen = 0;
+    };
+    std::unordered_map<Guid, AvatarMotion> m_avatarMotion;
+    std::uint32_t m_avatarFrame = 0;
 
     // Sounds waiting for the view to catch up, and those that are due.
     struct PendingSound {

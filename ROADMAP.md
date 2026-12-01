@@ -7,8 +7,8 @@ Status key: **Done** (implemented and verified), **Partial**, **Planned**.
 
 Milestones 0-13 are done. Milestone 13 gave everyone a **2D avatar**
 (24 x 32 pixels, 10 skin colours, 95 items drawn in code) dressed from a
-**Catalog**, and **Pixels**, a test currency with a ledger: a welcome gift,
-a daily reward, buying items and administrators giving or taking Pixels.
+**Catalog**, and **Pixels**, a test currency with a ledger: a daily
+reward, buying items and administrators giving or taking Pixels.
 Games show each player as their own avatar (the Avatar component, Avatar
 Heroes in the Toolbox), in the player app, the browser and multiplayer.
 Real money (buying Pixels, paying creators) waits for the launch.
@@ -628,8 +628,8 @@ for the launch ([ADR 0038](docs/adr/0038-avatars-and-pixels.md),
 - [x] Looks travel to games: in join tickets (`pxct2`) and in the hello
       message (protocol 5); kept when a level restarts; the player app and
       Studio remember the logged-in account's avatar for offline play
-- [x] Pixels: a ledger with the balance after every change, a welcome gift
-      (also for older accounts), a daily reward, buying items (one at a
+- [x] Pixels: a ledger with the balance after every change, a daily
+      reward, a welcome gift if a website wants one (off by default), buying items (one at a
       time, never below 0), administrators giving and taking with an audit
       entry; account deletion and the data download include them
 - [x] The website: Catalog (search, kinds, sorting, try on, buy), the
@@ -647,6 +647,13 @@ headless Chromium at computer and phone sizes) and in CI run 46742198922
 
 Not done: buying Pixels with money, paying creators, paid games and
 in-game purchases, creators' own items, scripts changing avatars, trading.
+
+0.13.1, after the founder's test: the walk drawn again (the body dips as a
+foot lands, shoulders stay put and the hands swing); online, the own
+avatar walks, turns and stops with its predicted movement instead of a
+snapshot later; leaving a game from its menu on the website goes back to
+the game's page; no welcome gift by default; buying asks with a normal
+button, not a red one.
 
 ## Next milestones (founder's order)
 

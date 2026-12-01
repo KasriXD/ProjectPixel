@@ -461,6 +461,40 @@ TEST_CASE("Netgame: sounds and music reach the players they are for, in step wit
     CHECK(bo.music().fadeSeconds == 0.0f);
 }
 
+TEST_CASE("Netgame: the own avatar walks, turns and stops at once, not when the server's snapshot comes") {
+    runtime::LoadedGame game = loadExample("platformer");
+    for (const Entity e : game.startScene.entities()) {
+        if (game.startScene.tryGet<Player>(e) != nullptr) game.startScene.set<Avatar>(e);
+    }
+    Harness h(game);
+    LinkConditions slow;
+    slow.latencyMs = 80; // 160 ms there and back, plus the view's delay
+    GameClient& ada = h.addClient("Ada", slow);
+    h.runUntilPlaying();
+    h.run(30); // lands
+    const auto own = [&]() -> const Avatar& { return ada.view().get<Avatar>(ada.character()); };
+    REQUIRE(own().pose == 0);
+    h.hold(0, {"move_right"});
+    h.run(2);
+    CHECK(own().pose == 1); // walking the moment it moves
+    CHECK(own().facing == "right");
+    // The walk goes through its four frames in order, without starting over.
+    std::vector<int> frames;
+    for (int i = 0; i < 40; ++i) {
+        h.step();
+        CHECK(own().pose == 1);
+        if (frames.empty() || frames.back() != own().frame) frames.push_back(own().frame);
+    }
+    REQUIRE(frames.size() >= 4);
+    for (std::size_t i = 1; i < frames.size(); ++i) CHECK(frames[i] == (frames[i - 1] + 1) % 4);
+    h.hold(0, {"move_left"});
+    h.run(8);
+    CHECK(own().facing == "left");
+    h.hold(0, {});
+    h.run(12);
+    CHECK(own().pose == 0); // stopped (it slows down for a few ticks)
+}
+
 TEST_CASE("Netgame: players wear their avatars, from their Hello or their platform ticket") {
     // The platformer with an Avatar on its player (docs/avatars.md).
     runtime::LoadedGame game = loadExample("platformer");

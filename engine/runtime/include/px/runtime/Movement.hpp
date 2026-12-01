@@ -52,6 +52,11 @@ void addTilemapCollision(const scene::Scene& scene, physics::CollisionWorld& wor
 // The shape a box collider gives the collision world (solid or one-way).
 [[nodiscard]] physics::Shape colliderShape(const scene::BoxCollider& collider);
 
+// Poses an avatar from how its body moves (standing, walking, jumping, falling), turns
+// it the way it goes and advances its frame by `dt`. `platformer`: side view (jumps,
+// left and right); otherwise top-down (four directions). Without a body it stands.
+void animateAvatar(scene::Avatar& avatar, const scene::KinematicBody* body, bool platformer, float dt);
+
 // Moves every Camera to its target: the followed entity (or the camera's own
 // position), kept inside `bounds` when clampToBounds is set.
 void updateCameras(scene::Scene& scene, const Rect& bounds, Vec2 viewSize);

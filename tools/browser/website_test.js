@@ -186,18 +186,33 @@ async function main() {
     if (banned.status !== 401) throw new Error('the author can still use the website');
     log('Moderation: removed the post and banned its author');
 
-    // Avatars and Pixels: the catalog shows everything on you; buy, wear, change the skin, the daily reward.
+    // Pixels: none to start; the daily reward; the administrator gives some on the Moderation page.
+    await page.click('#pixels-link');
+    await visible('#pixels-page');
+    if ((await text('#pixels-balance')) !== '0') throw new Error('a new account has Pixels: ' + (await text('#pixels-balance')));
+    await page.click('#claim-daily');
+    await waitFor('the daily reward', async () => (await text('#pixels-balance')) === '50');
+    await page.click('#nav a[data-page=moderation]');
+    await visible('#moderation');
+    await page.fill('#grant-name', 'Owner');
+    await page.fill('#grant-amount', '150');
+    await page.fill('#grant-note', 'For the test');
+    await page.click('#grant-form button[type=submit]');
+    await waitFor('the gift', async () => (await text('#pixels-balance')) === '200');
+
+    // The catalog shows everything on you; buy, wear, change the skin.
     await page.click('#nav a[data-page=items]');
     await visible('#items-page');
     await waitFor('the catalog', async () => (await page.$$('#item-list canvas')).length > 60, 30);
-    if ((await text('#pixels-balance')) !== '500') throw new Error('balance: ' + (await text('#pixels-balance')));
     await page.click('[data-item=hat_cowboy]');
     await visible('#item-dialog[open]');
     if (!(await text('#item-price')).includes('120')) throw new Error('price: ' + (await text('#item-price')));
     await page.click('#item-buy');
-    await confirm();
+    await visible('#confirm-dialog[open]');
+    if ((await page.getAttribute('#confirm-yes', 'class') || '').includes('danger')) throw new Error('buying asks with a red button');
+    await page.click('#confirm-yes');
     await waitFor('the purchase', async () => (await text('#notice')).includes('is yours'));
-    await waitFor('the balance', async () => (await text('#pixels-balance')) === '380');
+    await waitFor('the balance', async () => (await text('#pixels-balance')) === '80');
     await page.click('#item-wear');
     await waitFor('wearing it', async () => (await text('#notice')).includes('You are wearing'));
     if (!(await api('GET', '/users/Owner/avatar')).look.includes('hat_cowboy')) throw new Error('not wearing the hat');
@@ -216,12 +231,10 @@ async function main() {
     await shot('avatar.png');
     await page.click('#pixels-link');
     await visible('#pixels-page');
-    await page.click('#claim-daily');
-    await waitFor('the daily reward', async () => (await text('#pixels-balance')) === '430');
-    if ((await page.$$('#pixel-history tr')).length !== 3) throw new Error('the history');
+    await waitFor('the history', async () => (await page.$$('#pixel-history tr')).length === 3);
     await fits('pixels');
     await shot('pixels.png');
-    log(`Catalog, buying and wearing a hat, a new skin saved, the daily reward: ${look}`);
+    log(`Pixels from the daily reward and a gift, buying and wearing a hat, a new skin saved: ${look}`);
 
     // Logging out: a visitor again.
     await page.click('#logout');

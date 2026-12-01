@@ -447,6 +447,7 @@ void GameClient::updateView(double now) {
         m_view.setWorldPosition(own, m_predicted->position + m_smoothing);
         if (auto* sprite = m_view.tryGet<Sprite>(own)) sprite->flipX = m_predicted->flipX;
     }
+    animateAvatars(static_cast<float>(dt), own);
     // Every client's camera follows its own character.
     if (!own.isNull()) {
         const Guid id = m_view.get<EntityInfo>(own).id;
@@ -454,6 +455,34 @@ void GameClient::updateView(double now) {
     }
     runtime::updateCameras(m_view, m_worldBounds, m_viewSize);
     releaseSounds(renderTick);
+}
+
+void GameClient::animateAvatars(float dt, Entity own) {
+    auto& reg = m_view.registry();
+    const std::uint32_t frame = ++m_avatarFrame;
+    reg.each<Avatar>([&](Entity e, Avatar& a) {
+        const bool predicted = e == own && m_predicted.has_value();
+        const auto* body = predicted ? &m_predicted->body : reg.tryGet<KinematicBody>(e);
+        if (body == nullptr) return; // standing still: as the server says
+        const bool platformer = predicted ? m_predicted->platformer.has_value()
+                                          : reg.tryGet<PlatformerController>(e) != nullptr;
+        auto [it, fresh] = m_avatarMotion.try_emplace(m_view.get<EntityInfo>(e).id);
+        AvatarMotion& m = it->second;
+        if (fresh) {
+            m.facing = a.facing;
+            m.pose = a.pose;
+            m.time = a.time;
+        }
+        a.facing = m.facing;
+        a.pose = m.pose;
+        a.time = m.time;
+        runtime::animateAvatar(a, body, platformer, dt);
+        m.facing = a.facing;
+        m.pose = a.pose;
+        m.time = a.time;
+        m.seen = frame;
+    });
+    std::erase_if(m_avatarMotion, [frame](const auto& entry) { return entry.second.seen != frame; });
 }
 
 ClientStats GameClient::stats() const {
