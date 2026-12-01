@@ -1,6 +1,6 @@
 # Architecture
 
-This describes the system **as it exists now** (v0.13.1). Planned parts are
+This describes the system **as it exists now** (v0.14.0). Planned parts are
 marked as such. Decisions and their alternatives are recorded in
 [docs/adr/](docs/adr/).
 
@@ -113,7 +113,9 @@ Applications compose modules:
   Communities, posts and reports about them (`Communities.cpp`) and the
   word list (`TextFilter.cpp`, [ADR 0037](docs/adr/0037-website-communities-and-moderation.md))
   and Pixels, the catalog and avatars (`Economy.cpp`, a ledger;
-  [ADR 0038](docs/adr/0038-avatars-and-pixels.md))
+  [ADR 0038](docs/adr/0038-avatars-and-pixels.md)), the home page's rows,
+  recommendations and charts (`Discover.cpp`;
+  [ADR 0039](docs/adr/0039-website-home-and-charts.md))
   join friends, presence and invitations (`Social.cpp`,
   [ADR 0027](docs/adr/0027-friends-presence-and-blocking.md)) and
   leaderboards (`Leaderboards.cpp`, [ADR 0028](docs/adr/0028-leaderboards.md))

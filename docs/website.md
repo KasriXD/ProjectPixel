@@ -50,6 +50,8 @@ allow it.
 
 | Page | What you find |
 |---|---|
+| **Home** | when you are logged in: hello, your friends (playing first), games to continue, games recommended for you ([below](#home-and-charts)) |
+| **Charts** | Trending, Playing now, Most played, Most liked and New, for all games or one kind |
 | **Games** | every published game with its picture. Pick a kind (**Platformers**, **Top-down**), search, and sort by **Popular**, **New**, **Most liked** or **Playing now** |
 | A game's page | its picture, description, who made it, plays, **likes** (the heart), leaderboards, **Play**, and **Report** if something is wrong. Its maker can **Edit** the title and description |
 | A person's page | their avatar and portrait, bio, games and communities, with **Add friend**, **Block** and **Report** |
@@ -58,7 +60,7 @@ allow it.
 | **Avatar** | dress your 2D avatar with what you own |
 | Pixels (top right) | your wallet: balance, the daily reward, every change |
 | **Friends** | your friends, who is playing what, friend requests |
-| **You** | your portrait, bio, who may join your games, email, password, your data, deleting your account |
+| **You** (your name, top right) | your status, banner, favourite games, what your page shows, portrait, bio, who may join your games, email, password, your data, deleting your account |
 | **Moderation** | for administrators: reports, banning, and what moderators did |
 
 Anyone can look around without an account. Playing, liking, posting,
@@ -85,6 +87,56 @@ Publish** on the **Publish** tab. **Open on the Website** shows its page.
   there (320 x 180 pixels looks best), otherwise what the game's camera shows
   in the open scene.
 
+## Home and charts
+
+When you are logged in, the website opens on **Home**:
+
+- **Hey, your name!** with your avatar, and a button for your daily Pixels
+  when you have not claimed them yet.
+- **Friends**: everyone you are friends with, with their avatar. Those
+  **playing** come first (a blue ring and the game's name, with **Join**
+  if you may), then those **online** (a green ring), then the rest.
+- **Continue**: the games you played lately, newest first, with **Play**.
+- **Recommended for you**: games you have not played, each saying why:
+  - *liked by people who like what you like*: people who liked a game you
+    like also liked this one;
+  - *a friend of yours likes it*;
+  - *played by people who play what you play*;
+  - *more platformers* (or top-down games): the kind you play most;
+  - *popular here*, when there is nothing else to go on.
+
+  Nothing is sent anywhere to work this out: the website looks at the likes
+  and plays it already has, each time you open Home.
+
+**Charts** shows the games in order, for all games or one kind:
+
+| Chart | Order |
+|---|---|
+| **Trending** | played the most in the last 7 days |
+| **Playing now** | the most people in its game servers right now |
+| **Most played** | the most plays of all time |
+| **Most liked** | the most hearts |
+| **New** | published most recently |
+
+**See all** shows the top 50 of one chart.
+
+## Your page
+
+Everyone has a page: click a name anywhere. It shows their avatar on a
+coloured **banner**, their **status** (a short line, such as *Making a
+speedrun game*), how many friends, games, plays of their games, likes and
+communities they have, their **favourite games**, their games, the games
+they **like**, their **friends** and their communities.
+
+Change yours on **You** (click your name at the top right):
+
+- **Status**: up to 60 characters.
+- **Banner**: one of 8 colours.
+- **Favourite games**: up to 6, from your games, games you like and games
+  you played; the arrow moves one up.
+- **On your page**: whether others see the games you like and your friends
+  (you always see them on your own page).
+
 ## Communities
 
 A community is a group with a wall of posts: for a game, a kind of game,
@@ -106,6 +158,20 @@ speedrunning, pixel art, anything.
 People who blocked each other do not see each other's posts. If someone
 deletes their account, their posts go, and a community they owned goes to
 its longest-serving moderator (or member).
+
+### Community settings
+
+The owner changes these with **Edit** on the community's page:
+
+| Setting | Choices |
+|---|---|
+| **Who can join** | **Anyone**; **People you accept**: they click **Ask to join**, and the owner and moderators **Accept** or **Decline** them on the **Requests** tab; **Nobody new for now** |
+| **Who can post** | **Every member**, or **Only the owner and moderators** (a news community) |
+| **Rules** | up to 1000 characters, shown under the description |
+| **Banner** | one of 8 colours |
+| **The game it is about** | any public game: the community shows it, and the game's page lists its communities |
+
+The owner and moderators can **Pin** one post: it stays at the top.
 
 ## Moderation
 
@@ -200,6 +266,24 @@ in 0.12.0:
 New in 0.13.0: Pixels, the catalog and avatars, listed in
 [avatars.md](avatars.md#for-developers-the-http-api).
 
+New in 0.14.0:
+
+| Request | Does |
+|---|---|
+| `GET /api/v1/home` | the home page: `user` (with `look`, `status`), `pixels`, `friends` (playing, then online, then the rest; with `look` and `presence`), `friendRequests`, `continue`, `recommended` |
+| `GET /api/v1/me/recent?limit=` | games you played, newest first, each with `lastPlayed` |
+| `GET /api/v1/me/recommended?limit=` | games for you, each with a `reason` |
+| `GET /api/v1/charts?type=&limit=&chart=` | the charts (`trending`, `playing`, `played`, `liked`, `new`), each with `title`, `about` and `games` with `rank` and `value` |
+| `GET /api/v1/games?sort=trending` | also `sort=new` (by publishing date) |
+| `PATCH /api/v1/me` | also `status`, `banner` (0-7), `favorites` (up to 6 game ids), `showLikes`, `showFriends` |
+| `GET /api/v1/users/{name}` | also `look`, `status`, `banner`, `stats`, `favorites`, `liked` and `friendList` (unless hidden) |
+| `POST` / `PATCH /api/v1/communities[/{id}]` | also `joinMode` (`open`, `approval`, `closed`), `postMode` (`members`, `moderators`), `rules`, `banner`, `gameId` (or `null`) |
+| `POST /api/v1/communities/{id}/members` | in an `approval` community: `202 {"requested": true}`; `closed`: `403` |
+| `GET /api/v1/communities/{id}/requests` | the owner and moderators: who asked to join |
+| `POST` / `DELETE /api/v1/communities/{id}/requests/{name}` | accept / decline (or take back your own) |
+| `PUT /api/v1/communities/{id}/pin` `{post}` | pin a post (`null`: none); the first page of posts carries `pinned` |
+| `GET /api/v1/games/{id}/communities` | communities about a game |
+
 Text that breaks the word list is refused with `400 blocked_words`.
 `GET /api/v1/platform` says `"firstAccountAdmin": true` while the next new
 account would become the administrator.
@@ -213,6 +297,10 @@ account would become the administrator.
   open. Posts are plain text.
 - The word list knows English only and matches words, not meaning.
 - Pixels are test money: they cannot be bought or cashed out yet.
+- Recommendations only know likes, plays and friends on this website; with
+  few people they are mostly *popular here*.
+- Plays are counted when someone joins a game (from the website or the
+  app), not how long they play.
 - The Windows download's website runs without email, so there are no
   password resets by email: an administrator can make a reset link with
   `px-platform --data DATA_FOLDER --reset-link NAME`.

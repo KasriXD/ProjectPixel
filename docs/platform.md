@@ -327,6 +327,7 @@ game server when it starts it.
 | profiles, friends, invitations, blocks, reports about accounts | Bearer | see [social.md](social.md#http-api) |
 | likes, kinds of games, communities, posts, reports about them | Bearer | see [website.md](website.md#for-developers-the-http-api) |
 | Pixels, the catalog, avatars | Bearer | see [avatars.md](avatars.md#for-developers-the-http-api) |
+| home, recommendations, charts, profile and community settings | Bearer | see [website.md](website.md#for-developers-the-http-api) |
 | `GET /games/{id}/leaderboards`, `POST /server/leaderboards`, ... | | see [leaderboards.md](leaderboards.md#http-api) |
 
 Outside `/api/v1`: `GET /` (a list of games), `GET /play` and

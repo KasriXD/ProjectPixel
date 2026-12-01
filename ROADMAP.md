@@ -5,15 +5,22 @@ Status key: **Done** (implemented and verified), **Partial**, **Planned**.
 
 ## Current focus
 
-Milestones 0-13 are done. Milestone 13 gave everyone a **2D avatar**
+Milestones 0-14 are done. Milestone 14 (Website 2.0) gave members a
+**home page** ("Hey, name", friends with those playing and online first,
+Continue, Recommended), **Charts** (trending, playing now, most played, most
+liked, new), richer **people's pages** (status, banner, favourite games,
+numbers, likes and friends, with privacy choices) and **community
+settings** (join requests, news-only posting, rules, a banner, the game it
+is about, a pinned post). Next, in the founder's order: paid games and
+in-game purchases, engine power, Studio 2.0.
+
+Milestone 13 gave everyone a **2D avatar**
 (24 x 32 pixels, 10 skin colours, 95 items drawn in code) dressed from a
 **Catalog**, and **Pixels**, a test currency with a ledger: a daily
 reward, buying items and administrators giving or taking Pixels.
 Games show each player as their own avatar (the Avatar component, Avatar
 Heroes in the Toolbox), in the player app, the browser and multiplayer.
 Real money (buying Pixels, paying creators) waits for the launch.
-Next, in the founder's order: Website 2.0, paid games and in-game
-purchases, engine power, Studio 2.0.
 
 Milestone 12 made the platform a website:
 anyone can look at the games, a page for each game (with likes) and each
@@ -655,15 +662,49 @@ snapshot later; leaving a game from its menu on the website goes back to
 the game's page; no welcome gift by default; buying asks with a normal
 button, not a red one.
 
+## Milestone 14: Website 2.0 (**Done**)
+
+Scope chosen by the founder: "a better home page with a 'hey your name', a
+friends row with the online friends first, a continue row of the games you
+recently played, a recommended row based on what games you like", charts,
+"more options to change in your profile, more settings you can change in
+your community" ([ADR 0039](docs/adr/0039-website-home-and-charts.md),
+[guide](docs/website.md#home-and-charts)).
+
+- [x] Plays recorded per person and game, and per game per day (database
+      version 6, migrated on start)
+- [x] Home: hello with the avatar and the daily reward, friends (playing,
+      online, offline) with their avatars and Join, Continue with Play,
+      Recommended with a reason for each game
+- [x] Recommendations from likes and plays (people who like what you like,
+      friends, the kinds you play, popularity), worked out on the platform
+- [x] Charts: trending (7 days), playing now, most played, most liked, new;
+      one kind; one chart ranked to 50; `sort=trending` and `sort=new`
+- [x] People's pages: banner colour, status, numbers, favourite games (up to
+      6), liked games and friends (each can be hidden), avatar
+- [x] Communities: anyone / ask to join / closed, members / news-only
+      posting, rules, a banner, the game it is about (listed on the game's
+      page), a pinned post, a Requests tab
+- [x] Members start on Home; You under your name; the menu on its own row
+      on narrower screens
+- [x] Tests: home, recommendations' order and reasons, friends' order,
+      charts, profiles and privacy, community settings and requests, pins
+      (C++ against a real platform); the new pages in headless Chromium at
+      computer and phone sizes; a version-5 website upgraded
+
+Verified: on Linux (all tests, also under ASan+UBSan; the website in
+headless Chromium at computer and phone sizes; a 0.13 website's data
+upgraded to version 6).
+
+Not done: chat, notifications, groups' own pages for games (beyond linking),
+time played, reviews.
+
 ## Next milestones (founder's order)
 
-1. **Website 2.0**: a home page ("Hey, name"), friends with online ones
-   first, Continue playing, Recommended; charts; richer profiles; more
-   community settings.
-2. **Paid games and in-game purchases** with Pixels.
-3. **Engine power**: particles, lighting, game UI, physics, pathfinding,
+1. **Paid games and in-game purchases** with Pixels.
+2. **Engine power**: particles, lighting, game UI, physics, pathfinding,
    tweens, bigger worlds.
-4. **Studio 2.0**: a start page, templates, a tabbed toolbar, explanations.
+3. **Studio 2.0**: a start page, templates, a tabbed toolbar, explanations.
 
 ---
 

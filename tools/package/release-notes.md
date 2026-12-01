@@ -9,7 +9,12 @@ games with their pages and likes, people's pages, communities and a
 Moderation page open in your web browser. The first account you make there
 is its administrator.
 
-**New in 0.13: avatars and Pixels.** Dress your own 2D avatar from the
+**New in 0.14: Website 2.0.** A **Home** page with your friends (playing
+first), games to continue and games recommended for you; **Charts**; your
+own page with a banner, a status and favourite games; communities with
+join requests, rules and a pinned post.
+
+**Since 0.13: avatars and Pixels.** Dress your own 2D avatar from the
 **Catalog** with **Pixels** (test money: 50 each day),
 and games with an **Avatar Hero** show you as yourself.
 
