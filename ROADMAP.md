@@ -797,6 +797,12 @@ Pixels", with real money still for the launch
 - [x] Database version 8; account deletion and the data download cover
       purchases
 
+Verified: on Linux (all tests, also under ASan+UBSan; the website and
+accounts browser tests at computer and phone sizes, the social test up to
+playing) and in CI run 46902209361 (all 14 jobs); CI made the release
+v0.16.0. The CI run of 0.15.3 failed once on a slow iOS simulator and
+passed when run again.
+
 Not done: real payments and cashing out, refunds, gifting games, sales and
 discounts, prices changed without publishing.
 
