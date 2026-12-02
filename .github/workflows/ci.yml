@@ -709,7 +709,9 @@ jobs:
           echo "::notice title=iOS simulator::$(grep Finished simulator.log)"
           # Started without a game: the launcher.
           xcrun simctl launch --console-pty "$device" dev.px.player > launcher.log 2>&1 &
-          sleep 12
+          # A slow simulator can take a while: wait for the launcher instead of a fixed time.
+          for _ in $(seq 1 60); do grep -q "Launcher open" launcher.log && break; sleep 1; done
+          sleep 2
           xcrun simctl io "$device" screenshot simulator-launcher.png
           xcrun simctl terminate "$device" dev.px.player
           sleep 2
