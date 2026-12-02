@@ -430,6 +430,56 @@ struct Bindings {
         return 1;
     }
 
+    static int worldSetTile(lua_State* L) {
+        requireAuthority(L, "World.setTile");
+        const Vec2 p = checkVec2(L, 1);
+        const double tile = checkFinite(L, 2);
+        if (tile != std::floor(tile) || tile < -1.0 || tile > 65535.0) {
+            luaL_argerrorL(L, 2, "tile must be a whole number from -1 (empty) to 65535");
+        }
+        ScriptSystem& s = system(L);
+        scene::Entity target = scene::kNullEntity;
+        if (!lua_isnoneornil(L, 3)) {
+            target = checkLiveEntity(L, 3);
+            (void)need<scene::Tilemap>(L, s, target, "Tilemap");
+        } else {
+            // The tilemap drawn on top at that point.
+            int bestLayer = 0;
+            for (const scene::Entity e : s.m_scene.entities()) {
+                const auto* map = s.m_scene.tryGet<scene::Tilemap>(e);
+                if (map == nullptr || s.m_scene.tryGet<scene::Transform>(e) == nullptr) continue;
+                if (!map->worldBounds(s.m_scene.worldPosition(e)).contains(p)) continue;
+                if (target.isNull() || map->layer >= bestLayer) {
+                    target = e;
+                    bestLayer = map->layer;
+                }
+            }
+        }
+        if (target.isNull()) {
+            lua_pushboolean(L, 0);
+            return 1;
+        }
+        auto& map = s.m_scene.get<scene::Tilemap>(target);
+        const Vec2 origin = s.m_scene.worldPosition(target);
+        if (map.tileSize.x <= 0.0f || map.tileSize.y <= 0.0f) {
+            lua_pushboolean(L, 0);
+            return 1;
+        }
+        const float fx = std::floor((p.x - origin.x) / map.tileSize.x);
+        const float fy = std::floor((p.y - origin.y) / map.tileSize.y);
+        if (!(fx >= 0.0f) || !(fy >= 0.0f) || fx >= static_cast<float>(map.width) || fy >= static_cast<float>(map.height)) {
+            lua_pushboolean(L, 0);
+            return 1;
+        }
+        const auto index = static_cast<std::size_t>(fy) * static_cast<std::size_t>(map.width) + static_cast<std::size_t>(fx);
+        if (index < map.tiles.size() && map.tiles[index] != static_cast<int>(tile)) {
+            map.tiles[index] = static_cast<int>(tile);
+            s.m_host.tilemapsChanged();
+        }
+        lua_pushboolean(L, 1);
+        return 1;
+    }
+
     // --- Input ----------------------------------------------------------------------
 
     // A player character: a live entity with a Player component.
@@ -832,24 +882,10 @@ struct Bindings {
         need<scene::Text>(L, s, e, "Text").text.assign(text, length);
     }
     static void getTextColor(lua_State* L, ScriptSystem& s, scene::Entity e) {
-        const Color c = need<scene::Text>(L, s, e, "Text").color;
-        const std::string hex = std::format("#{:02x}{:02x}{:02x}{:02x}", c.r, c.g, c.b, c.a);
-        lua_pushlstring(L, hex.data(), hex.size());
+        pushColor(L, need<scene::Text>(L, s, e, "Text").color);
     }
     static void setTextColor(lua_State* L, ScriptSystem& s, scene::Entity e, int idx) {
-        const std::string hex = luaL_checkstring(L, idx);
-        const auto digit = [](char c) -> int {
-            if (c >= '0' && c <= '9') return c - '0';
-            if (c >= 'a' && c <= 'f') return c - 'a' + 10;
-            if (c >= 'A' && c <= 'F') return c - 'A' + 10;
-            return -1;
-        };
-        const auto byteAt = [&](std::size_t i) { return digit(hex[i]) * 16 + digit(hex[i + 1]); };
-        bool ok = (hex.size() == 7 || hex.size() == 9) && hex[0] == '#';
-        for (std::size_t i = 1; ok && i < hex.size(); ++i) ok = digit(hex[i]) >= 0;
-        if (!ok) luaL_errorL(L, "entity.textColor: expected \"#rrggbb\" or \"#rrggbbaa\" (got \"%s\")", hex.c_str());
-        Color c{static_cast<std::uint8_t>(byteAt(1)), static_cast<std::uint8_t>(byteAt(3)),
-                static_cast<std::uint8_t>(byteAt(5)), static_cast<std::uint8_t>(hex.size() == 9 ? byteAt(7) : 255)};
+        const Color c = checkColor(L, idx, "entity.textColor");
         need<scene::Text>(L, s, e, "Text").color = c;
     }
     static void getSoundPlaying(lua_State* L, ScriptSystem& s, scene::Entity e) {
@@ -956,6 +992,635 @@ struct Bindings {
         return 0;
     }
 
+    // --- Components by name (entity:get / entity:set) ------------------------------------
+
+    static Color checkColor(lua_State* L, int idx, const char* what) {
+        const std::string hex = luaL_checkstring(L, idx);
+        const auto digit = [](char c) -> int {
+            if (c >= '0' && c <= '9') return c - '0';
+            if (c >= 'a' && c <= 'f') return c - 'a' + 10;
+            if (c >= 'A' && c <= 'F') return c - 'A' + 10;
+            return -1;
+        };
+        const auto byteAt = [&](std::size_t i) { return digit(hex[i]) * 16 + digit(hex[i + 1]); };
+        bool ok = (hex.size() == 7 || hex.size() == 9) && hex[0] == '#';
+        for (std::size_t i = 1; ok && i < hex.size(); ++i) ok = digit(hex[i]) >= 0;
+        if (!ok) luaL_errorL(L, "%s: expected \"#rrggbb\" or \"#rrggbbaa\" (got \"%s\")", what, hex.c_str());
+        return Color{static_cast<std::uint8_t>(byteAt(1)), static_cast<std::uint8_t>(byteAt(3)),
+                     static_cast<std::uint8_t>(byteAt(5)), static_cast<std::uint8_t>(hex.size() == 9 ? byteAt(7) : 255)};
+    }
+    static void pushColor(lua_State* L, Color c) {
+        const std::string hex = std::format("#{:02x}{:02x}{:02x}{:02x}", c.r, c.g, c.b, c.a);
+        lua_pushlstring(L, hex.data(), hex.size());
+    }
+
+    static const scene::ComponentInfo& checkComponentName(lua_State* L, int idx) {
+        std::string name = luaL_checkstring(L, idx);
+        if (name == "Script") name = "Scripts";
+        const scene::ComponentInfo* info = scene::findComponentType(name);
+        if (info == nullptr) {
+            const std::string hint = suggestName(name, scene::componentTypeNames());
+            luaL_errorL(L, "unknown component '%s'%s", name.c_str(), hint.c_str());
+        }
+        return *info;
+    }
+    static const scene::FieldInfo& checkFieldName(lua_State* L, const scene::ComponentInfo& info, int idx) {
+        const char* name = luaL_checkstring(L, idx);
+        const scene::FieldInfo* f = info.findField(name);
+        if (f == nullptr) {
+            std::vector<std::string> names;
+            for (const auto& field : info.fields) names.emplace_back(field.name);
+            const std::string hint = suggestName(name, names);
+            const std::string component(info.name);
+            luaL_errorL(L, "%s has no field '%s'%s", component.c_str(), name, hint.c_str());
+        }
+        return *f;
+    }
+    // The component of a live entity (an error if it has none).
+    static void* componentOf(lua_State* L, ScriptSystem& s, scene::Entity e, const scene::ComponentInfo& info) {
+        void* c = info.get(s.m_scene, e);
+        if (c == nullptr) {
+            const std::string name = entityName(s, e);
+            const std::string component(info.name);
+            luaL_errorL(L, "entity '%s' has no %s component", name.c_str(), component.c_str());
+        }
+        return c;
+    }
+
+    static void pushField(lua_State* L, ScriptSystem& s, const scene::FieldInfo& f, void* c) {
+        using FK = scene::FieldKind;
+        switch (f.kind) {
+            case FK::Float: lua_pushnumber(L, f.ref<float>(c)); return;
+            case FK::Int: lua_pushnumber(L, f.ref<int>(c)); return;
+            case FK::Bool: lua_pushboolean(L, f.ref<bool>(c)); return;
+            case FK::String: {
+                const std::string& v = f.ref<std::string>(c);
+                lua_pushlstring(L, v.data(), v.size());
+                return;
+            }
+            case FK::Vec2: {
+                const Vec2 v = f.ref<Vec2>(c);
+                lua_pushvector(L, v.x, v.y, 0.0f);
+                return;
+            }
+            case FK::Rect: {
+                const Rect r = f.ref<Rect>(c);
+                lua_createtable(L, 0, 4);
+                lua_pushnumber(L, r.x);
+                lua_setfield(L, -2, "x");
+                lua_pushnumber(L, r.y);
+                lua_setfield(L, -2, "y");
+                lua_pushnumber(L, r.w);
+                lua_setfield(L, -2, "w");
+                lua_pushnumber(L, r.h);
+                lua_setfield(L, -2, "h");
+                return;
+            }
+            case FK::Color: pushColor(L, f.ref<Color>(c)); return;
+            case FK::Asset: {
+                const assets::AssetId id = f.ref<assets::AssetId>(c);
+                if (id.isNil()) {
+                    lua_pushnil(L);
+                } else {
+                    std::string name = s.m_host.assetName(id);
+                    if (name.empty()) name = id.toString();
+                    lua_pushlstring(L, name.data(), name.size());
+                }
+                return;
+            }
+            case FK::EntityRef: {
+                const Guid id = f.ref<Guid>(c);
+                const scene::Entity other = id.isNil() ? scene::kNullEntity : s.m_scene.findById(id);
+                if (other.isNull()) {
+                    lua_pushnil(L);
+                } else {
+                    s.pushEntity(L, other);
+                }
+                return;
+            }
+            case FK::StringList: {
+                const auto& list = f.ref<std::vector<std::string>>(c);
+                lua_createtable(L, static_cast<int>(list.size()), 0);
+                int n = 0;
+                for (const std::string& v : list) {
+                    lua_pushlstring(L, v.data(), v.size());
+                    lua_rawseti(L, -2, ++n);
+                }
+                return;
+            }
+            case FK::RectList:
+            case FK::TileGrid:
+            case FK::ScriptList: break;
+        }
+        const std::string name(f.name);
+        luaL_errorL(L, "the field '%s' cannot be read from scripts", name.c_str());
+    }
+
+    static double checkFieldNumber(lua_State* L, const scene::FieldInfo& f, int idx, double v) {
+        if (!f.range.contains(v)) {
+            const std::string name(f.name);
+            const std::string why = f.range.describe();
+            luaL_errorL(L, "%s %s", name.c_str(), why.c_str());
+        }
+        (void)idx;
+        return v;
+    }
+
+    static void setField(lua_State* L, ScriptSystem& s, const scene::FieldInfo& f, void* c, int idx) {
+        using FK = scene::FieldKind;
+        const std::string name(f.name);
+        switch (f.kind) {
+            case FK::Float:
+                f.ref<float>(c) = static_cast<float>(checkFieldNumber(L, f, idx, checkFinite(L, idx)));
+                return;
+            case FK::Int: {
+                const double v = checkFinite(L, idx);
+                if (v != std::floor(v) || std::abs(v) > 2.0e9) luaL_errorL(L, "%s must be a whole number", name.c_str());
+                f.ref<int>(c) = static_cast<int>(checkFieldNumber(L, f, idx, v));
+                return;
+            }
+            case FK::Bool:
+                luaL_checktype(L, idx, LUA_TBOOLEAN);
+                f.ref<bool>(c) = lua_toboolean(L, idx) != 0;
+                return;
+            case FK::String: {
+                size_t length = 0;
+                const char* text = luaL_checklstring(L, idx, &length);
+                const std::size_t maxLength = std::min<std::size_t>(f.maxLength, scene::kMaxTextLength);
+                if (length > maxLength || length < f.minLength) {
+                    luaL_errorL(L, "%s must be %d to %d bytes long", name.c_str(), static_cast<int>(f.minLength),
+                                static_cast<int>(maxLength));
+                }
+                if (!f.allows(std::string_view(text, length))) {
+                    const std::string choices = scene::describeChoices(f);
+                    luaL_errorL(L, "%s %s", name.c_str(), choices.c_str());
+                }
+                f.ref<std::string>(c).assign(text, length);
+                return;
+            }
+            case FK::Vec2: {
+                const Vec2 v = checkVec2(L, idx);
+                (void)checkFieldNumber(L, f, idx, v.x);
+                (void)checkFieldNumber(L, f, idx, v.y);
+                f.ref<Vec2>(c) = v;
+                return;
+            }
+            case FK::Rect: {
+                luaL_checktype(L, idx, LUA_TTABLE);
+                Rect r;
+                float* parts[] = {&r.x, &r.y, &r.w, &r.h};
+                const char* keys[] = {"x", "y", "w", "h"};
+                for (int i = 0; i < 4; ++i) {
+                    lua_getfield(L, idx, keys[i]);
+                    const double v = lua_isnumber(L, -1) ? lua_tonumber(L, -1) : 0.0;
+                    lua_pop(L, 1);
+                    if (!std::isfinite(v)) luaL_errorL(L, "%s.%s must be finite", name.c_str(), keys[i]);
+                    *parts[i] = static_cast<float>(v);
+                }
+                if (r.w < 0.0f || r.h < 0.0f) luaL_errorL(L, "%s: w and h cannot be negative", name.c_str());
+                f.ref<Rect>(c) = r;
+                return;
+            }
+            case FK::Color: f.ref<Color>(c) = checkColor(L, idx, name.c_str()); return;
+            case FK::Asset: {
+                if (lua_isnil(L, idx)) {
+                    if (f.isRequired()) luaL_errorL(L, "%s needs an asset", name.c_str());
+                    f.ref<assets::AssetId>(c) = {};
+                    return;
+                }
+                const char* assetName = luaL_checkstring(L, idx);
+                const assets::AssetId id = s.m_host.findAsset(f.assetType, assetName);
+                if (id.isNil()) {
+                    const std::string hint = suggestName(assetName, s.m_host.assetNames(f.assetType));
+                    const std::string type(assets::assetTypeName(f.assetType));
+                    luaL_errorL(L, "%s: no %s named '%s'%s", name.c_str(), type.c_str(), assetName, hint.c_str());
+                }
+                f.ref<assets::AssetId>(c) = id;
+                return;
+            }
+            case FK::EntityRef: {
+                if (lua_isnil(L, idx)) {
+                    f.ref<Guid>(c) = {};
+                    return;
+                }
+                const scene::Entity other = checkLiveEntity(L, idx);
+                f.ref<Guid>(c) = need<scene::EntityInfo>(L, s, other, "EntityInfo").id;
+                return;
+            }
+            case FK::StringList: {
+                luaL_checktype(L, idx, LUA_TTABLE);
+                std::vector<std::string> list;
+                const int n = lua_objlen(L, idx);
+                if (static_cast<std::size_t>(n) > f.maxCount) {
+                    luaL_errorL(L, "%s holds at most %d values", name.c_str(), static_cast<int>(f.maxCount));
+                }
+                for (int i = 1; i <= n; ++i) {
+                    lua_rawgeti(L, idx, i);
+                    size_t length = 0;
+                    const char* text = lua_tolstring(L, -1, &length);
+                    if (text == nullptr || length > f.maxLength || length == 0) {
+                        luaL_errorL(L, "%s: values must be text of 1 to %d bytes", name.c_str(),
+                                    static_cast<int>(std::min<std::size_t>(f.maxLength, 100000)));
+                    }
+                    list.emplace_back(text, length);
+                    lua_pop(L, 1);
+                }
+                f.ref<std::vector<std::string>>(c) = std::move(list);
+                return;
+            }
+            case FK::RectList:
+            case FK::TileGrid:
+            case FK::ScriptList: break;
+        }
+        luaL_errorL(L, "the field '%s' cannot be changed from scripts", name.c_str());
+    }
+
+    static int entityGet(lua_State* L) {
+        const scene::Entity e = checkLiveEntity(L, 1);
+        ScriptSystem& s = system(L);
+        const scene::ComponentInfo& info = checkComponentName(L, 2);
+        const scene::FieldInfo& f = checkFieldName(L, info, 3);
+        pushField(L, s, f, componentOf(L, s, e, info));
+        return 1;
+    }
+    static int entitySet(lua_State* L) {
+        requireAuthority(L, "Entity:set");
+        const scene::Entity e = checkLiveEntity(L, 1);
+        ScriptSystem& s = system(L);
+        const scene::ComponentInfo& info = checkComponentName(L, 2);
+        const scene::FieldInfo& f = checkFieldName(L, info, 3);
+        if (lua_gettop(L) < 4) luaL_errorL(L, "Entity:set needs a value");
+        setField(L, s, f, componentOf(L, s, e, info), 4);
+        if (info.name == "Tilemap") s.m_host.tilemapsChanged();
+        return 0;
+    }
+
+    // Components scripts may not add or remove: they change who plays and what runs.
+    static bool lockedComponent(std::string_view name) {
+        return name == "Scripts" || name == "Player" || name == "PrefabInstance";
+    }
+    static int entityAddComponent(lua_State* L) {
+        requireAuthority(L, "Entity:addComponent");
+        const scene::Entity e = checkLiveEntity(L, 1);
+        ScriptSystem& s = system(L);
+        const scene::ComponentInfo& info = checkComponentName(L, 2);
+        const std::string name(info.name);
+        if (lockedComponent(info.name)) luaL_errorL(L, "addComponent: scripts cannot add %s", name.c_str());
+        if (info.has(s.m_scene, e)) {
+            lua_pushboolean(L, 0);
+            return 1;
+        }
+        // What it needs comes with it (as in Studio).
+        for (const scene::ComponentInfo* missing : scene::missingRequirements(s.m_scene, e, info)) {
+            if (lockedComponent(missing->name)) luaL_errorL(L, "addComponent: %s needs a component scripts cannot add", name.c_str());
+            missing->add(s.m_scene, e);
+        }
+        info.add(s.m_scene, e);
+        if (info.name == "Tilemap") s.m_host.tilemapsChanged();
+        lua_pushboolean(L, 1);
+        return 1;
+    }
+    static int entityRemoveComponent(lua_State* L) {
+        requireAuthority(L, "Entity:removeComponent");
+        const scene::Entity e = checkLiveEntity(L, 1);
+        ScriptSystem& s = system(L);
+        const scene::ComponentInfo& info = checkComponentName(L, 2);
+        const std::string name(info.name);
+        if (lockedComponent(info.name) || info.name == "Transform") {
+            luaL_errorL(L, "removeComponent: scripts cannot remove %s", name.c_str());
+        }
+        if (!info.has(s.m_scene, e)) {
+            lua_pushboolean(L, 0);
+            return 1;
+        }
+        const auto needing = scene::dependents(s.m_scene, e, info);
+        if (!needing.empty()) {
+            const std::string other(needing.front()->name);
+            luaL_errorL(L, "removeComponent: %s needs %s; remove it first", other.c_str(), name.c_str());
+        }
+        if (info.name == "Tilemap") s.m_host.tilemapsChanged();
+        info.remove(s.m_scene, e);
+        lua_pushboolean(L, 1);
+        return 1;
+    }
+
+    // --- Physics -------------------------------------------------------------------------
+
+    static int physicsRaycast(lua_State* L) {
+        const Vec2 from = checkVec2(L, 1);
+        const Vec2 to = checkVec2(L, 2);
+        scene::Entity ignore = scene::kNullEntity;
+        bool solidsOnly = false;
+        if (!lua_isnoneornil(L, 3)) {
+            luaL_checktype(L, 3, LUA_TTABLE);
+            lua_getfield(L, 3, "ignore");
+            if (!lua_isnil(L, -1)) ignore = checkEntity(L, -1);
+            lua_pop(L, 1);
+            lua_getfield(L, 3, "solidsOnly");
+            solidsOnly = lua_toboolean(L, -1) != 0;
+            lua_pop(L, 1);
+        }
+        ScriptSystem& s = system(L);
+        const auto hit = s.m_host.raycast(from, to, ignore, solidsOnly);
+        if (!hit) {
+            lua_pushnil(L);
+            return 1;
+        }
+        lua_createtable(L, 0, 4);
+        lua_pushvector(L, hit->point.x, hit->point.y, 0.0f);
+        lua_setfield(L, -2, "position");
+        lua_pushvector(L, hit->normal.x, hit->normal.y, 0.0f);
+        lua_setfield(L, -2, "normal");
+        lua_pushnumber(L, hit->distance);
+        lua_setfield(L, -2, "distance");
+        if (!hit->entity.isNull() && s.m_scene.isAlive(hit->entity)) {
+            s.pushEntity(L, hit->entity);
+            lua_setfield(L, -2, "entity");
+        }
+        return 1;
+    }
+
+    static int physicsOverlap(lua_State* L) {
+        const Vec2 centre = checkVec2(L, 1);
+        const Vec2 size = checkVec2(L, 2);
+        if (size.x < 0.0f || size.y < 0.0f) luaL_argerrorL(L, 2, "size cannot be negative");
+        const Rect area = Rect::fromCenter(centre, size);
+        ScriptSystem& s = system(L);
+        lua_createtable(L, 0, 0);
+        int n = 0;
+        for (const scene::Entity e : s.m_scene.entities()) {
+            const auto* c = s.m_scene.tryGet<scene::BoxCollider>(e);
+            if (c == nullptr || s.m_scene.tryGet<scene::Transform>(e) == nullptr) continue;
+            if (!c->worldRect(s.m_scene.worldPosition(e)).intersects(area)) continue;
+            s.pushEntity(L, e);
+            lua_rawseti(L, -2, ++n);
+        }
+        return 1;
+    }
+
+    static int physicsFindPath(lua_State* L) {
+        const Vec2 from = checkVec2(L, 1);
+        const Vec2 to = checkVec2(L, 2);
+        Vec2 size{12.0f, 12.0f};
+        int maxNodes = 4000;
+        bool diagonal = true;
+        if (!lua_isnoneornil(L, 3)) {
+            luaL_checktype(L, 3, LUA_TTABLE);
+            lua_getfield(L, 3, "size");
+            if (!lua_isnil(L, -1)) {
+                size = checkVec2(L, -1);
+                if (size.x <= 0.0f || size.y <= 0.0f || size.x > 1024.0f || size.y > 1024.0f) {
+                    luaL_errorL(L, "Physics.findPath: size must be between 0 and 1024");
+                }
+            }
+            lua_pop(L, 1);
+            lua_getfield(L, 3, "maxNodes");
+            if (!lua_isnil(L, -1)) maxNodes = static_cast<int>(std::clamp(checkFinite(L, -1), 1.0, 20000.0));
+            lua_pop(L, 1);
+            lua_getfield(L, 3, "diagonal");
+            if (!lua_isnil(L, -1)) diagonal = lua_toboolean(L, -1) != 0;
+            lua_pop(L, 1);
+        }
+        const auto path = system(L).m_host.findPath(from, to, size, maxNodes, diagonal);
+        if (!path) {
+            lua_pushnil(L);
+            return 1;
+        }
+        lua_createtable(L, static_cast<int>(path->size()), 0);
+        int n = 0;
+        for (const Vec2 p : *path) {
+            lua_pushvector(L, p.x, p.y, 0.0f);
+            lua_rawseti(L, -2, ++n);
+        }
+        return 1;
+    }
+
+    static int entityEmit(lua_State* L) {
+        requireAuthority(L, "Entity:emit");
+        const scene::Entity e = checkLiveEntity(L, 1);
+        const double count = lua_isnoneornil(L, 2) ? 10.0 : checkFinite(L, 2);
+        if (count != std::floor(count) || count < 1.0 || count > 500.0) {
+            luaL_argerrorL(L, 2, "count must be a whole number from 1 to 500");
+        }
+        auto& emitter = need<scene::ParticleEmitter>(L, system(L), e, "ParticleEmitter");
+        // A running total: each screen makes the particles it has not made yet.
+        emitter.emitted = static_cast<int>((static_cast<long long>(emitter.emitted) + static_cast<long long>(count)) % 1000000000LL);
+        return 0;
+    }
+
+    static int entityApplyImpulse(lua_State* L) {
+        requireAuthority(L, "Entity:applyImpulse");
+        const scene::Entity e = checkLiveEntity(L, 1);
+        const Vec2 impulse = checkVec2(L, 2);
+        ScriptSystem& s = system(L);
+        if (auto* p = s.m_scene.tryGet<scene::PhysicsBody>(e); p != nullptr && s.m_scene.tryGet<scene::KinematicBody>(e) == nullptr) {
+            p->velocity = p->velocity + impulse * (1.0f / p->mass);
+            p->onGround = false;
+            return 0;
+        }
+        if (auto* k = s.m_scene.tryGet<scene::KinematicBody>(e)) {
+            k->velocity = k->velocity + impulse;
+            if (impulse.y < 0.0f) k->onGround = false;
+            return 0;
+        }
+        (void)need<scene::PhysicsBody>(L, s, e, "PhysicsBody or KinematicBody");
+        return 0;
+    }
+
+    // --- Tween ---------------------------------------------------------------------------
+
+    static constexpr std::size_t kMaxTweens = 4096;
+    static constexpr int kMaxTweenTracks = 16;
+
+    // One goal of Tween.to: what changes, read from its key and the target value at the top of the stack.
+    static ScriptSystem::TweenTrack tweenTrack(lua_State* L, ScriptSystem& s, scene::Entity e, const std::string& key,
+                                               int valueIdx) {
+        using Track = ScriptSystem::TweenTrack;
+        using FK = scene::FieldKind;
+        Track track;
+        track.key = key;
+        std::string component;
+        std::string field;
+        if (key == "position") {
+            track.target = Track::Target::WorldPosition;
+            (void)need<scene::Transform>(L, s, e, "Transform");
+        } else if (key == "alpha") {
+            track.target = Track::Target::Alpha;
+            if (s.m_scene.tryGet<scene::Sprite>(e) == nullptr && s.m_scene.tryGet<scene::Text>(e) == nullptr) {
+                (void)need<scene::Sprite>(L, s, e, "Sprite or Text");
+            }
+        } else if (key == "localPosition") {
+            component = "Transform", field = "position";
+        } else if (key == "rotation" || key == "scale") {
+            component = "Transform", field = key;
+        } else if (key == "tint") {
+            component = "Sprite", field = "tint";
+        } else if (key == "textColor") {
+            component = "Text", field = "color";
+        } else if (const auto dot = key.find('.'); dot != std::string::npos) {
+            component = key.substr(0, dot);
+            field = key.substr(dot + 1);
+        } else {
+            luaL_errorL(L, "Tween.to: unknown goal '%s' (use position, localPosition, rotation, scale, tint, alpha, "
+                           "textColor or \"Component.field\")",
+                        key.c_str());
+        }
+        if (!component.empty()) {
+            const scene::ComponentInfo* info = scene::findComponentType(component);
+            if (info == nullptr) {
+                const std::string hint = suggestName(component, scene::componentTypeNames());
+                luaL_errorL(L, "Tween.to: unknown component '%s'%s", component.c_str(), hint.c_str());
+            }
+            const scene::FieldInfo* f = info->findField(field);
+            if (f == nullptr || (f->kind != FK::Float && f->kind != FK::Int && f->kind != FK::Vec2 && f->kind != FK::Color)) {
+                luaL_errorL(L, "Tween.to: '%s' is not a number, vector or colour field", key.c_str());
+            }
+            (void)componentOf(L, s, e, *info);
+            track.target = Track::Target::Field;
+            track.component = info;
+            track.field = f;
+        }
+        const bool color = track.target == Track::Target::Field && track.field->kind == FK::Color;
+        const bool vector = track.target == Track::Target::WorldPosition ||
+                            (track.target == Track::Target::Field && track.field->kind == FK::Vec2);
+        if (color) {
+            const Color c = checkColor(L, valueIdx, ("Tween.to " + key).c_str());
+            track.size = 4;
+            track.to = {static_cast<double>(c.r), static_cast<double>(c.g), static_cast<double>(c.b), static_cast<double>(c.a)};
+        } else if (vector) {
+            const Vec2 v = checkVec2(L, valueIdx);
+            track.size = 2;
+            track.to = {v.x, v.y, 0.0, 0.0};
+        } else {
+            const double v = checkFinite(L, valueIdx);
+            track.size = 1;
+            track.to[0] = track.target == Track::Target::Alpha ? std::clamp(v, 0.0, 1.0) : v;
+        }
+        return track;
+    }
+
+    static ScriptSystem::Easing checkEasing(lua_State* L, const char* name) {
+        const auto names = ScriptSystem::easingNames();
+        for (std::size_t i = 0; i < names.size(); ++i) {
+            if (names[i] == name) return static_cast<ScriptSystem::Easing>(i);
+        }
+        std::vector<std::string> all(names.begin(), names.end());
+        const std::string hint = suggestName(name, all);
+        luaL_errorL(L, "Tween.to: unknown easing '%s'%s", name, hint.c_str());
+    }
+
+    static int tweenTo(lua_State* L) {
+        requireAuthority(L, "Tween.to");
+        const scene::Entity e = checkLiveEntity(L, 1);
+        luaL_checktype(L, 2, LUA_TTABLE);
+        const double seconds = checkFinite(L, 3);
+        if (seconds < 0.0 || seconds > 3600.0) luaL_argerrorL(L, 3, "seconds must be 0 to 3600");
+        ScriptSystem& s = system(L);
+        if (s.m_tweens.size() >= kMaxTweens) {
+            luaL_errorL(L, "Tween.to: too many tweens at once (the limit is %d)", static_cast<int>(kMaxTweens));
+        }
+        ScriptSystem::Tween tween;
+        tween.entity = e;
+        tween.duration = static_cast<float>(seconds);
+        // The goals, in a stable (sorted) order.
+        std::vector<std::string> keys;
+        lua_pushnil(L);
+        while (lua_next(L, 2) != 0) {
+            if (lua_type(L, -2) != LUA_TSTRING) luaL_errorL(L, "Tween.to: goals are named, e.g. {position = Vec2(10, 0)}");
+            keys.emplace_back(lua_tostring(L, -2));
+            lua_pop(L, 1);
+        }
+        if (keys.empty()) luaL_argerrorL(L, 2, "give at least one goal, e.g. {position = Vec2(10, 0)}");
+        if (static_cast<int>(keys.size()) > kMaxTweenTracks) luaL_argerrorL(L, 2, "at most 16 goals per tween");
+        std::sort(keys.begin(), keys.end());
+        for (const std::string& key : keys) {
+            lua_getfield(L, 2, key.c_str());
+            tween.tracks.push_back(tweenTrack(L, s, e, key, lua_gettop(L)));
+            lua_pop(L, 1);
+        }
+        if (!lua_isnoneornil(L, 4)) {
+            luaL_checktype(L, 4, LUA_TTABLE);
+            lua_getfield(L, 4, "easing");
+            if (!lua_isnil(L, -1)) tween.easing = checkEasing(L, luaL_checkstring(L, -1));
+            lua_pop(L, 1);
+            lua_getfield(L, 4, "delay");
+            if (!lua_isnil(L, -1)) {
+                const double delay = checkFinite(L, -1);
+                if (delay < 0.0 || delay > 3600.0) luaL_errorL(L, "Tween.to: delay must be 0 to 3600 seconds");
+                tween.delay = static_cast<float>(delay);
+            }
+            lua_pop(L, 1);
+            lua_getfield(L, 4, "loops");
+            if (!lua_isnil(L, -1)) {
+                const double loops = checkFinite(L, -1);
+                if (loops != std::floor(loops) || loops < -1.0 || loops > 1.0e6) {
+                    luaL_errorL(L, "Tween.to: loops is a whole number (-1: forever)");
+                }
+                tween.loops = static_cast<int>(loops);
+            }
+            lua_pop(L, 1);
+            lua_getfield(L, 4, "yoyo");
+            tween.yoyo = lua_toboolean(L, -1) != 0;
+            lua_pop(L, 1);
+            lua_getfield(L, 4, "done");
+            if (!lua_isnil(L, -1)) {
+                if (!lua_isfunction(L, -1)) luaL_errorL(L, "Tween.to: done must be a function");
+                tween.doneRef = lua_ref(L, -1);
+            }
+            lua_pop(L, 1);
+        }
+        // A newer tween of the same thing takes over from older ones.
+        for (ScriptSystem::Tween& old : s.m_tweens) {
+            if (old.entity != e) continue;
+            std::erase_if(old.tracks, [&](const ScriptSystem::TweenTrack& t) {
+                for (const auto& mine : tween.tracks) {
+                    if (mine.target == t.target && mine.component == t.component && mine.field == t.field) return true;
+                }
+                return false;
+            });
+        }
+        tween.id = s.m_nextTweenId++;
+        tween.ownerInstance = s.m_currentInstance;
+        tween.script = s.currentScriptName();
+        s.m_tweens.push_back(std::move(tween));
+        lua_pushinteger(L, s.m_tweens.back().id);
+        return 1;
+    }
+
+    static int tweenCancel(lua_State* L) {
+        requireAuthority(L, "Tween.cancel");
+        ScriptSystem& s = system(L);
+        int cancelled = 0;
+        if (lua_isnumber(L, 1)) {
+            const int id = lua_tointeger(L, 1);
+            std::erase_if(s.m_tweens, [&](ScriptSystem::Tween& t) {
+                if (t.id != id) return false;
+                s.releaseTween(t);
+                ++cancelled;
+                return true;
+            });
+        } else {
+            const scene::Entity e = checkEntity(L, 1);
+            std::erase_if(s.m_tweens, [&](ScriptSystem::Tween& t) {
+                if (t.entity != e) return false;
+                s.releaseTween(t);
+                ++cancelled;
+                return true;
+            });
+        }
+        lua_pushinteger(L, cancelled);
+        return 1;
+    }
+
+    static int tweenIsPlaying(lua_State* L) {
+        const int id = luaL_checkinteger(L, 1);
+        const ScriptSystem& s = system(L);
+        const bool playing = std::any_of(s.m_tweens.begin(), s.m_tweens.end(),
+                                         [&](const ScriptSystem::Tween& t) { return t.id == id && !t.tracks.empty(); });
+        lua_pushboolean(L, playing);
+        return 1;
+    }
+
     // --- Entity metatable -------------------------------------------------------------
 
     static const Binding* findEntityMember(std::string_view name);
@@ -1047,6 +1712,45 @@ using A = ApiAvailability;
 
 // clang-format off
 const Binding kBindings[] = {
+    // Physics: queries and pushes.
+    {{"Physics", "raycast", K::Function, A::Everywhere,
+      "Physics.raycast(from: vector, to: vector, options: table?): table?",
+      "The first thing on the line from `from` to `to`: solid tiles, solid boxes and, unless options.solidsOnly, "
+      "moving bodies (characters). nil if nothing. The answer has position, normal (the side hit), distance and "
+      "entity (nil for tiles). options.ignore: an entity to see through (usually the one looking). One-way "
+      "platforms and triggers never stop it.", false, true},
+     &Bindings::physicsRaycast},
+    {{"Physics", "overlap", K::Function, A::Everywhere, "Physics.overlap(position: vector, size: vector): {Entity}",
+      "Every entity whose BoxCollider (solid or trigger) overlaps the box of `size` centred on `position`.", false,
+      true},
+     &Bindings::physicsOverlap},
+    {{"Physics", "findPath", K::Function, A::Everywhere,
+      "Physics.findPath(from: vector, to: vector, options: table?): {vector}?",
+      "A way around walls from `from` to `to`: the points to walk to, in order, ending at `to` (straight lines "
+      "between them are clear). nil when there is none or `to` is inside a wall. For top-down games and things "
+      "that fly (it knows nothing of gravity). options: size (the body that must fit, default Vec2(12, 12)), "
+      "maxNodes (how hard to look, default 4000, at most 20000), diagonal (default true).", false, true},
+     &Bindings::physicsFindPath},
+
+    // Tween: values that change smoothly over time.
+    {{"Tween", "to", K::Function, A::AuthorityOnly,
+      "Tween.to(entity: Entity, goals: table, seconds: number, options: table?): number",
+      "Changes values smoothly to the goals over `seconds`, e.g. `Tween.to(door, {position = Vec2(0, -32)}, 0.5)`. "
+      "Goals: position (in the world), localPosition, rotation, scale, tint, alpha (0-1, Sprite or Text), "
+      "textColor, or \"Component.field\" for any number, vector or colour field (\"Light.radius\"). Options: "
+      "easing (linear, inQuad, outQuad (default), inOutQuad, inCubic, outCubic, inOutCubic, inSine, outSine, "
+      "inOutSine, inBack, outBack, inOutBack, outBounce, outElastic), delay (seconds), loops (more runs; -1 "
+      "forever), yoyo (every other run goes back), done (a function called with the entity when it ends). A new "
+      "tween of the same value replaces the old one. Returns its id. At most 4096 at once."},
+     &Bindings::tweenTo},
+    {{"Tween", "cancel", K::Function, A::AuthorityOnly, "Tween.cancel(tween: any): number",
+      "Stops a tween (by its id) or every tween of an entity where they are; done is not called. Returns how "
+      "many stopped."},
+     &Bindings::tweenCancel},
+    {{"Tween", "isPlaying", K::Function, A::AuthorityOnly, "Tween.isPlaying(id: number): boolean",
+      "Whether the tween is still running (or waiting for its delay).", false, true},
+     &Bindings::tweenIsPlaying},
+
     // Lifecycle: functions a behaviour table may define.
     {{"Lifecycle", "Start", K::Event, A::Everywhere, "function Behaviour:Start()",
       "Runs once, before the first Tick, after every entity of the scene exists. Set up state here."}},
@@ -1119,6 +1823,10 @@ const Binding kBindings[] = {
       "True if a tile at the world position has the tag in its tileset (e.g. \"water\"; see docs/tilesets.md).",
       false, true},
      &Bindings::worldTileHasTag},
+    {{"World", "setTile", K::Function, A::AuthorityOnly, "World.setTile(position: vector, tile: number, tilemap: Entity?): boolean",
+      "Changes the tile at a world position (-1 empties it) in `tilemap`, or in the tilemap drawn on top there. "
+      "Solid tiles block from the next movement on. Returns false when no tilemap covers the position."},
+     &Bindings::worldSetTile},
     {{"World", "spawn", K::Function, A::AuthorityOnly,
       "World.spawn(prefab: string, position: vector?, parent: Entity?): Entity",
       "Creates a copy of a prefab (by its name in the project) and returns its root. It is placed at `position` "
@@ -1310,6 +2018,31 @@ const Binding kBindings[] = {
     {{"Entity", "hasComponent", K::Method, A::Everywhere, "entity:hasComponent(name: string): boolean",
       "True if the entity has the named component, e.g. \"Player\" (see docs/components.md).", false, true},
      &Bindings::entityHasComponent},
+    {{"Entity", "emit", K::Method, A::AuthorityOnly, "entity:emit(count: number?)",
+      "A burst of `count` particles (default 10, at most 500) from the entity's ParticleEmitter, even when it is "
+      "not emitting: an explosion, a puff of dust, coins sparkling."},
+     &Bindings::entityEmit},
+    {{"Entity", "applyImpulse", K::Method, A::AuthorityOnly, "entity:applyImpulse(impulse: vector)",
+      "Pushes a PhysicsBody (its velocity changes by impulse / mass) or a character's KinematicBody (by impulse: "
+      "knock-back, launch pads). Y points down: Vec2(0, -300) throws it up."},
+     &Bindings::entityApplyImpulse},
+    {{"Entity", "get", K::Method, A::Everywhere, "entity:get(component: string, field: string): any",
+      "Reads any field of a component by name, as in docs/components.md: numbers, booleans, text, vectors, "
+      "colours (\"#rrggbbaa\"), assets (by name), entities and lists of text. "
+      "E.g. `entity:get(\"Light\", \"radius\")`.", false, true},
+     &Bindings::entityGet},
+    {{"Entity", "set", K::Method, A::AuthorityOnly, "entity:set(component: string, field: string, value: any)",
+      "Changes any field of a component by name, checked like a scene file (ranges, choices, lengths). Assets "
+      "are given by name. E.g. `entity:set(\"Sprite\", \"tint\", \"#ff0000\")`."},
+     &Bindings::entitySet},
+    {{"Entity", "addComponent", K::Method, A::AuthorityOnly, "entity:addComponent(component: string): boolean",
+      "Adds a component with its default values (and any it needs). False if the entity has it already. Not "
+      "Scripts, Player or PrefabInstance."},
+     &Bindings::entityAddComponent},
+    {{"Entity", "removeComponent", K::Method, A::AuthorityOnly, "entity:removeComponent(component: string): boolean",
+      "Removes a component. False if the entity does not have it; an error if another component needs it. Not "
+      "Transform, Scripts, Player or PrefabInstance."},
+     &Bindings::entityRemoveComponent},
     {{"Entity", "playAnimation", K::Method, A::AuthorityOnly, "entity:playAnimation(name: string?)",
       "Plays the animation clip with this asset name from its start (needs an Animator). A looping clip plays "
       "until another is chosen; a clip that does not loop plays once, then the Animator chooses again (idle, "
@@ -1357,7 +2090,8 @@ void Bindings::registerApi(lua_State* L, ScriptSystem& s) {
     };
 
     // Globals and library tables.
-    for (const char* group : {"Game", "World", "Input", "Players", "Data", "Leaderboard", "Store", "Sound", "Events"}) {
+    for (const char* group : {"Game", "World", "Input", "Players", "Data", "Leaderboard", "Store", "Sound", "Events",
+                              "Tween", "Physics"}) {
         lua_createtable(L, 0, 8);
         for (const Binding& b : kBindings) {
             if (b.info.group != group || b.function == nullptr || !available(b)) continue;
@@ -1559,8 +2293,8 @@ std::string generateApiReferenceMarkdown() {
     md += "Guide and examples: [scripting.md](scripting.md). *Available in*: **all** means authority and "
           "client scripts; **authority** means only where game state is decided (single-player session, "
           "server). *Pure* members have no side effects (data nodes in visual scripting).\n";
-    const char* groups[] = {"Lifecycle", "Globals",     "Game",  "World",  "Input", "Players",
-                            "Data",      "Leaderboard", "Store", "Sound", "Events", "Entity"};
+    const char* groups[] = {"Lifecycle", "Globals",     "Game",  "World",  "Input",  "Players", "Data",
+                            "Leaderboard", "Store", "Sound", "Events", "Physics", "Tween", "Entity"};
     const char* intro[] = {
         "Functions a behaviour table may define. The engine calls them; see the lifecycle rules in scripting.md.",
         "Global functions.",
@@ -1581,6 +2315,10 @@ std::string generateApiReferenceMarkdown() {
         "At most 32 sounds start per tick; more are an error. In multiplayer every player hears them "
         "unless they are played for one player.",
         "Custom events between scripts. Values must be serializable.",
+        "Questions about the world: what a line hits, what is in an area (docs/physics.md). PhysicsBody "
+        "components fall, slide, bounce and are pushed by the engine itself.",
+        "Tweens change values smoothly over time: doors that slide, coins that bob, text that fades. They advance "
+        "with the simulation (deterministic) before Tick, so what they change replicates like any other change.",
         "An `Entity` is a handle to a scene entity. Properties need the named component; accessing a "
         "destroyed entity is an error except `isValid()`. Writable properties can only be assigned by "
         "authority scripts.",

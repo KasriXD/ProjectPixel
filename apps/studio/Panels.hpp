@@ -8,6 +8,7 @@
 #include "px/project/Project.hpp"
 #include "px/project/Tileset.hpp"
 #include "px/scripting/Graph.hpp"
+#include "px/render/Particles.hpp"
 #include "px/render/Camera2D.hpp"
 #include "px/render/Renderer2D.hpp"
 #include "px/scene/ComponentInfo.hpp"
@@ -101,6 +102,10 @@ private:
     float m_dpi = 1.0f;          // framebuffer pixels per ImGui pixel
     bool m_cameraReady = false;
     int m_initFrames = 0;
+    render::ParticleSystem m_sceneParticles; // what the editor's view shows
+    render::ParticleSystem m_gameParticles;  // what the game view shows
+    double m_effectsTime = 0.0;
+    std::optional<Vec2> m_gamePointer; // the mouse over the game view, in game pixels
     render::TextureHandle m_sceneTarget = render::kNoTexture;
     Vec2i m_sceneTargetSize{};
     render::TextureHandle m_gameTarget = render::kNoTexture;

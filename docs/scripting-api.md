@@ -56,6 +56,7 @@ Finding entities in the running scene.
 | `World.findWithTag(tag: string): {Entity}` | function, pure | all | All entities with the tag, in hierarchy order. |
 | `World.tileAt(position: vector): number?` | function, pure | all | The tile number at a world position (from the tilemap drawn on top there), or nil where there is no tile. |
 | `World.tileHasTag(position: vector, tag: string): boolean` | function, pure | all | True if a tile at the world position has the tag in its tileset (e.g. "water"; see docs/tilesets.md). |
+| `World.setTile(position: vector, tile: number, tilemap: Entity?): boolean` | function | authority | Changes the tile at a world position (-1 empties it) in `tilemap`, or in the tilemap drawn on top there. Solid tiles block from the next movement on. Returns false when no tilemap covers the position. |
 | `World.spawn(prefab: string, position: vector?, parent: Entity?): Entity` | function | authority | Creates a copy of a prefab (by its name in the project) and returns its root. It is placed at `position` (world; default: the parent's position, or [0, 0]), under `parent` if given. The entities exist at once; their scripts start at the next tick. At most 1000 entities can be spawned per tick. |
 
 ## Input
@@ -131,6 +132,26 @@ Custom events between scripts. Values must be serializable.
 | `Events.on(name: string, handler: (value: any?) -> ()): number` | function | all | Registers a listener and returns its id. Listeners registered by a behaviour are removed when its entity is destroyed or its script fails. |
 | `Events.off(id: number): boolean` | function | all | Removes a listener. Returns false if it did not exist. |
 
+## Physics
+
+Questions about the world: what a line hits, what is in an area (docs/physics.md). PhysicsBody components fall, slide, bounce and are pushed by the engine itself.
+
+| Member | Kind | Available in | Description |
+|---|---|---|---|
+| `Physics.raycast(from: vector, to: vector, options: table?): table?` | function, pure | all | The first thing on the line from `from` to `to`: solid tiles, solid boxes and, unless options.solidsOnly, moving bodies (characters). nil if nothing. The answer has position, normal (the side hit), distance and entity (nil for tiles). options.ignore: an entity to see through (usually the one looking). One-way platforms and triggers never stop it. |
+| `Physics.overlap(position: vector, size: vector): {Entity}` | function, pure | all | Every entity whose BoxCollider (solid or trigger) overlaps the box of `size` centred on `position`. |
+| `Physics.findPath(from: vector, to: vector, options: table?): {vector}?` | function, pure | all | A way around walls from `from` to `to`: the points to walk to, in order, ending at `to` (straight lines between them are clear). nil when there is none or `to` is inside a wall. For top-down games and things that fly (it knows nothing of gravity). options: size (the body that must fit, default Vec2(12, 12)), maxNodes (how hard to look, default 4000, at most 20000), diagonal (default true). |
+
+## Tween
+
+Tweens change values smoothly over time: doors that slide, coins that bob, text that fades. They advance with the simulation (deterministic) before Tick, so what they change replicates like any other change.
+
+| Member | Kind | Available in | Description |
+|---|---|---|---|
+| `Tween.to(entity: Entity, goals: table, seconds: number, options: table?): number` | function | authority | Changes values smoothly to the goals over `seconds`, e.g. `Tween.to(door, {position = Vec2(0, -32)}, 0.5)`. Goals: position (in the world), localPosition, rotation, scale, tint, alpha (0-1, Sprite or Text), textColor, or "Component.field" for any number, vector or colour field ("Light.radius"). Options: easing (linear, inQuad, outQuad (default), inOutQuad, inCubic, outCubic, inOutCubic, inSine, outSine, inOutSine, inBack, outBack, inOutBack, outBounce, outElastic), delay (seconds), loops (more runs; -1 forever), yoyo (every other run goes back), done (a function called with the entity when it ends). A new tween of the same value replaces the old one. Returns its id. At most 4096 at once. |
+| `Tween.cancel(tween: any): number` | function | authority | Stops a tween (by its id) or every tween of an entity where they are; done is not called. Returns how many stopped. |
+| `Tween.isPlaying(id: number): boolean` | function, pure | authority | Whether the tween is still running (or waiting for its delay). |
+
 ## Entity
 
 An `Entity` is a handle to a scene entity. Properties need the named component; accessing a destroyed entity is an error except `isValid()`. Writable properties can only be assigned by authority scripts.
@@ -161,6 +182,12 @@ An `Entity` is a handle to a scene entity. Properties need the named component; 
 | `entity:respawn()` | method | authority | Sends a Player back to its spawn point and stops it, as when it falls off the level (counts as a respawn). Use it for hazards and enemies. Errors for entities without a Player component. |
 | `entity:hasTag(tag: string): boolean` | method, pure | all | True if the entity's Tags component contains the tag. |
 | `entity:hasComponent(name: string): boolean` | method, pure | all | True if the entity has the named component, e.g. "Player" (see docs/components.md). |
+| `entity:emit(count: number?)` | method | authority | A burst of `count` particles (default 10, at most 500) from the entity's ParticleEmitter, even when it is not emitting: an explosion, a puff of dust, coins sparkling. |
+| `entity:applyImpulse(impulse: vector)` | method | authority | Pushes a PhysicsBody (its velocity changes by impulse / mass) or a character's KinematicBody (by impulse: knock-back, launch pads). Y points down: Vec2(0, -300) throws it up. |
+| `entity:get(component: string, field: string): any` | method, pure | all | Reads any field of a component by name, as in docs/components.md: numbers, booleans, text, vectors, colours ("#rrggbbaa"), assets (by name), entities and lists of text. E.g. `entity:get("Light", "radius")`. |
+| `entity:set(component: string, field: string, value: any)` | method | authority | Changes any field of a component by name, checked like a scene file (ranges, choices, lengths). Assets are given by name. E.g. `entity:set("Sprite", "tint", "#ff0000")`. |
+| `entity:addComponent(component: string): boolean` | method | authority | Adds a component with its default values (and any it needs). False if the entity has it already. Not Scripts, Player or PrefabInstance. |
+| `entity:removeComponent(component: string): boolean` | method | authority | Removes a component. False if the entity does not have it; an error if another component needs it. Not Transform, Scripts, Player or PrefabInstance. |
 | `entity:playAnimation(name: string?)` | method | authority | Plays the animation clip with this asset name from its start (needs an Animator). A looping clip plays until another is chosen; a clip that does not loop plays once, then the Animator chooses again (idle, run, ...). nil goes back to the automatic choice at once. |
 | `entity:playSound(name: string, volume: number?, pitch: number?)` | method | authority | Plays a sound from the entity, following it while it plays (louder on screen, panned to its side). |
 | `entity:getChildren(): {Entity}` | method, pure | all | The entity's direct children, in hierarchy order. |

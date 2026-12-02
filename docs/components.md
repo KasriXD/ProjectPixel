@@ -99,6 +99,24 @@ No saved fields: `{}`.
 
 Runtime: `velocity` (Units per second.), `onGround` (Standing on something.), `hitCeiling` (Bumped into something above this tick.), `hitWall` (Bumped into something sideways this tick.)
 
+## PhysicsBody
+
+*Physics.* Falls, slides, bounces and can be pushed: crates, balls, rocks. Characters stand on it and push it; scripts give it impulses.
+
+Requires Transform and BoxCollider on the same entity.
+
+| Field | Type | Default | Allowed values | Description |
+|---|---|---|---|---|
+| `gravity` | number | 900 | must be between -10000 and 10000 | Pull downwards in units per second per second (0: top-down games, things that float). |
+| `bounce` | number | 0 | must be between 0 and 1 | How much it bounces back when it hits something: 0 stops, 1 bounces back as fast as it came. |
+| `friction` | number | 600 | must be between 0 and 1e+05 | How quickly it stops sliding on the ground, in units per second per second (without gravity: always). |
+| `drag` | number | 0 | must be between 0 and 100 | Share of its speed lost per second in the air (0: none). |
+| `mass` | number | 1 | must be greater than 0 and at most 1e+05 | Heavier things are harder to push and move less from impulses. |
+| `maxSpeed` | number | 800 | must be between 0 and 1e+05 | Fastest speed on each axis, units per second. |
+| `pushable` | boolean | true |  | Characters push it by walking into it. |
+
+Runtime: `velocity` (Units per second.), `onGround` (Resting on something.)
+
 ## PlatformerController
 
 *Gameplay.* Side-view running and jumping driven by the move_left, move_right and jump input actions.
@@ -215,6 +233,113 @@ Written as a list of scripts directly: `"Scripts": [...]`. Luau behaviours, each
 | `visible` | boolean | true |  | Whether it is drawn. |
 
 Runtime: `pose` (0 standing, 1 walking, 2 jumping, 3 falling.), `frame` (The frame of the pose being shown.), `time` (Seconds in the current pose.)
+
+## ParticleEmitter
+
+*Effects.* Sends out little particles: smoke, sparks, dust, rain, magic. Only drawn (each screen makes its own); scripts add bursts with entity:emit.
+
+| Field | Type | Default | Allowed values | Description |
+|---|---|---|---|---|
+| `texture` | asset | none | a texture asset | An image for each particle (none: little squares). |
+| `source` | rectangle | [0, 0, 0, 0] |  | The part of the image to use (empty: all of it). |
+| `emitting` | boolean | true |  | Sends out `rate` particles every second. Off: only bursts (entity:emit) make particles. |
+| `rate` | number | 20 | must be between 0 and 2000 | Particles per second while emitting. |
+| `lifetime` | number | 1 | must be between 0.01 and 60 | Seconds each particle lives. |
+| `lifetimeVariance` | number | 0.30000001192092896 | must be between 0 and 1 | Each lives up to this share shorter or longer. |
+| `speed` | number | 40 | must be between 0 and 10000 | Starting speed, units per second. |
+| `speedVariance` | number | 0.5 | must be between 0 and 1 | Each starts up to this share slower or faster. |
+| `direction` | number | -90 | must be between -360 and 360 | Where they fly, in degrees clockwise from right: -90 is up, 90 down. |
+| `spread` | number | 60 | must be between 0 and 360 | How many degrees around the direction they may start in (360: every way). |
+| `gravity` | vector | [0, 0] |  | Pull on them, units per second per second (0, 200: they fall). |
+| `drag` | number | 0 | must be between 0 and 100 | Share of their speed lost every second. |
+| `area` | vector | [0, 0] | must be between 0 and 1e+05 | They start anywhere in a box of this size around the entity (0, 0: from its middle). |
+| `startSize` | number | 4 | must be between 0 and 1000 | Size when they start. |
+| `endSize` | number | 1 | must be between 0 and 1000 | Size when they end. |
+| `startColor` | colour | #ffffff |  | Colour when they start (multiplies the image). |
+| `endColor` | colour | #ffffff00 |  | Colour when they end; transparent fades them out. |
+| `maxParticles` | integer | 200 | must be between 1 and 2000 | Most alive at once. |
+| `layer` | integer | 5 |  | Draw order: lower layers are drawn first. |
+| `additive` | boolean | false |  | Colours add up and glow where particles overlap (fire, magic). |
+
+Runtime: `emitted` (Particles asked for by entity:emit so far.)
+
+## Panel
+
+*UI.* A box on the screen or in the world: a backdrop for the HUD, a window, a picture.
+
+| Field | Type | Default | Allowed values | Description |
+|---|---|---|---|---|
+| `size` | vector | [80, 24] | must be between 0 and 1e+05 | Width and height. |
+| `color` | colour | #101020c8 |  | The colour of the box (with a texture: multiplies it). |
+| `borderColor` | colour | #00000000 |  | A line around it (transparent: none). |
+| `borderWidth` | number | 1 | must be between 0 and 64 | How thick the line is. |
+| `texture` | asset | none | a texture asset | A picture stretched over the box (none: just the colour). |
+| `source` | rectangle | [0, 0, 0, 0] |  | The part of the picture to show (empty: all of it). |
+| `anchor` | text | "top-left" | `top-left`, `top`, `top-right`, `left`, `center`, `right`, `bottom-left`, `bottom`, `bottom-right` | The point of the box placed at the position (on the screen: also the point of the screen the position is measured from). |
+| `screen` | boolean | true |  | Part of the screen (the HUD) instead of the world. Inside a player's character only that player sees it. |
+| `layer` | integer | 90 |  | Draw order: higher layers are drawn on top. |
+| `visible` | boolean | true |  | Whether it is drawn. |
+
+## Bar
+
+*UI.* A bar that fills up: health, energy, progress. Above a character or on the screen.
+
+| Field | Type | Default | Allowed values | Description |
+|---|---|---|---|---|
+| `value` | number | 1 |  | How full it is, from 0 to max. |
+| `max` | number | 1 | must be greater than 0 and at most 1e+09 | The value of a full bar. |
+| `size` | vector | [24, 3] | must be between 0 and 1e+05 | Width and height. |
+| `fillColor` | colour | #58d468 |  | The full part. |
+| `backColor` | colour | #141420c8 |  | The empty part. |
+| `borderColor` | colour | #00000000 |  | A line around it (transparent: none). |
+| `direction` | text | "right" | `right`, `left`, `up`, `down` | Which way it fills up. |
+| `offset` | vector | [0, 0] |  | Where it is from the entity's position (a bar above a head: 0, -14). |
+| `anchor` | text | "center" | `top-left`, `top`, `top-right`, `left`, `center`, `right`, `bottom-left`, `bottom`, `bottom-right` | The point of the bar placed at the position (on the screen: also the point of the screen the position is measured from). |
+| `screen` | boolean | false |  | Part of the screen (the HUD) instead of the world (health over an enemy). |
+| `layer` | integer | 95 |  | Draw order: higher layers are drawn on top. |
+| `visible` | boolean | true |  | Whether it is drawn. |
+
+## Button
+
+*UI.* A button on the screen. Clicking or tapping it presses an input action, which scripts read with Input.
+
+| Field | Type | Default | Allowed values | Description |
+|---|---|---|---|---|
+| `label` | text | "OK" |  | The text on it. |
+| `action` | text | "" |  | The input action it presses (for example "jump" or one of your own, like "shop"); scripts read it with Input.wasPressed. |
+| `size` | vector | [64, 18] | must be between 1 and 1e+05 | Width and height in screen pixels. |
+| `color` | colour | #383870eb |  | The colour of the button. |
+| `hoverColor` | colour | #545496f5 |  | Its colour while the mouse is over it. |
+| `pressedColor` | colour | #242450 |  | Its colour while it is held down. |
+| `textColor` | colour | #ffffff |  | The colour of the label. |
+| `borderColor` | colour | #ffffff6e |  | A line around it (transparent: none). |
+| `textScale` | number | 1 | must be between 0.25 and 16 | Size of the label: 2 doubles it. |
+| `anchor` | text | "top-left" | `top-left`, `top`, `top-right`, `left`, `center`, `right`, `bottom-left`, `bottom`, `bottom-right` | The point of the button placed at the position, and the point of the screen the position is measured from. |
+| `layer` | integer | 110 |  | Draw order among the screen's things: higher on top (and clicked first). |
+| `visible` | boolean | true |  | Whether it is shown (hidden buttons cannot be clicked). |
+| `enabled` | boolean | true |  | Off: greyed out and not clickable. |
+
+## Lighting
+
+*Effects.* Makes the scene dark: things are drawn in the ambient colour except where Lights shine. The screen (HUD) stays lit. The first one in the scene counts.
+
+| Field | Type | Default | Allowed values | Description |
+|---|---|---|---|---|
+| `ambient` | colour | #282848 |  | The light everywhere: the colour things are drawn in away from Lights (white: no darkness). |
+| `enabled` | boolean | true |  | Whether the scene is dark. |
+
+## Light
+
+*Effects.* A soft round light, seen where a Lighting component makes the scene dark: torches, lamps, glowing things.
+
+| Field | Type | Default | Allowed values | Description |
+|---|---|---|---|---|
+| `color` | colour | #ffecc8 |  | The colour of the light. |
+| `radius` | number | 64 | must be between 0 and 1e+05 | How far it reaches, in world units. |
+| `intensity` | number | 1 | must be between 0 and 8 | How strong: 1 shows things in their own colours at the middle; more lights up a bigger middle fully. |
+| `offset` | vector | [0, 0] |  | Where the light is, from the entity's position. |
+| `flicker` | number | 0 | must be between 0 and 1 | 0: steady; up to 1: it flickers like a flame. |
+| `enabled` | boolean | true |  | Whether it shines. |
 
 ## PrefabInstance
 

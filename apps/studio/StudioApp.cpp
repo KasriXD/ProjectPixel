@@ -619,6 +619,9 @@ void StudioApp::advancePlay(double elapsed) {
             tapped = m_bindings.heldActions(m_keysPressed);
             held = m_bindings.heldActions(m_keysDown) | tapped;
         }
+        tapped |= m_uiClicked;
+        held |= m_uiHeld | m_uiClicked;
+        m_uiClicked = 0;
         m_keysPressed = {};
         const runtime::InputFrame frame{held, (held & ~m_previousHeld) | tapped};
         if (!m_play->advance(frame)) break; // paused
@@ -1308,6 +1311,7 @@ void StudioApp::drawMenuBar() {
     if (ImGui::BeginMenu("View")) {
         ImGui::MenuItem("Grid", nullptr, &m_settings.showGrid);
         ImGui::MenuItem("Colliders", nullptr, &m_settings.showColliders);
+        ImGui::MenuItem("Lighting", nullptr, &m_settings.showLighting);
         ImGui::MenuItem("Snap To Grid", nullptr, &m_settings.snapToGrid);
         if (ImGui::MenuItem("Frame Selection", "F", false, haveDoc)) m_viewport->frameSelection(*this);
         ImGui::Separator();

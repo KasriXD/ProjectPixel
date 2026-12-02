@@ -8,6 +8,7 @@
 #include "px/project/SceneFormat.hpp"
 #include "px/render/Camera2D.hpp"
 #include "px/render/SceneRenderer.hpp"
+#include "px/render/Particles.hpp"
 #include "px/render/TextureCache.hpp"
 #include "px/runtime/GameLoader.hpp"
 #include "px/runtime/GameSession.hpp"
@@ -47,6 +48,27 @@ public:
     void beginFrame(Color) override {}
     void drawSprite(const SpriteDraw& draw) override { sprites.push_back(draw); }
     void fillRect(const Rect& rect, Color color) override { fills.push_back({rect, color}); }
+    void fillRectAdditive(const Rect& rect, Color color) override {
+        fills.push_back({rect, color});
+        ++additiveFills;
+    }
+    bool lightingWorks = true;
+    std::vector<Color> ambients;
+    struct LightDraw {
+        Vec2 centre;
+        float radius;
+        Color color;
+    };
+    std::vector<LightDraw> lights;
+    int lightMaps = 0;
+    int additiveFills = 0;
+    bool beginLights(Vec2, Color ambient) override {
+        if (!lightingWorks) return false;
+        ambients.push_back(ambient);
+        return true;
+    }
+    void drawLight(Vec2 centre, float radius, Color color) override { lights.push_back({centre, radius, color}); }
+    void endLights() override { ++lightMaps; }
     void drawRect(const Rect&, Color) override {}
     void drawDebugText(Vec2, std::string_view, Color) override {}
     void endFrame() override {}
@@ -454,4 +476,181 @@ TEST_CASE("Avatars are drawn from one texture per look, in their pose, turned th
     (void)avatars.get("s7");
     CHECK(avatars.size() == 2);
     CHECK(renderer.destroyed == 1);
+}
+
+TEST_CASE("Particles: a steady flow, bursts from entity:emit, limits, drawn by layer; gone with their emitter") {
+    Scene scene;
+    const Entity torch = scene.createEntity("Torch");
+    scene.set(torch, Transform{{100, 100}});
+    ParticleEmitter fire;
+    fire.rate = 60.0f;
+    fire.lifetime = 2.0f;
+    fire.lifetimeVariance = 0.0f;
+    fire.additive = true;
+    fire.layer = 7;
+    scene.set(torch, fire);
+    ParticleSystem particles;
+    for (int i = 0; i < 60; ++i) particles.update(scene, 1.0f / 60.0f);
+    CHECK(particles.count() >= 58);
+    CHECK(particles.count() <= 61);
+    // A burst: only the new ones, once.
+    scene.get<ParticleEmitter>(torch).emitting = false;
+    scene.get<ParticleEmitter>(torch).emitted += 25;
+    const std::size_t before = particles.count();
+    particles.update(scene, 1.0f / 60.0f);
+    CHECK(particles.count() == before + 25);
+    particles.update(scene, 1.0f / 60.0f);
+    CHECK(particles.count() == before + 25);
+    // maxParticles caps them.
+    scene.get<ParticleEmitter>(torch).maxParticles = 50;
+    scene.get<ParticleEmitter>(torch).emitted += 500;
+    particles.update(scene, 1.0f / 60.0f);
+    CHECK(particles.count() <= 85);
+    // They die after their lifetime.
+    for (int i = 0; i < 150; ++i) particles.update(scene, 1.0f / 60.0f);
+    CHECK(particles.count() == 0);
+    // Drawn as glowing squares with the scene, only when asked to.
+    scene.get<ParticleEmitter>(torch).emitting = true;
+    for (int i = 0; i < 30; ++i) particles.update(scene, 1.0f / 60.0f);
+    RecordingRenderer r;
+    MemoryFileSystem files;
+    assets::AssetRegistry registry;
+    TextureCache textures(r, files, registry);
+    Camera2D camera;
+    camera.center = {100, 100};
+    camera.viewport = {320, 180};
+    SceneRenderOptions options;
+    auto stats = renderScene(scene, camera, r, textures, options);
+    CHECK(stats.particles == 0);
+    options.particles = &particles;
+    stats = renderScene(scene, camera, r, textures, options);
+    CHECK(stats.particles == 1);
+    CHECK(r.additiveFills > 20);
+    // The emitter goes: so do its particles.
+    scene.destroyEntity(torch);
+    particles.update(scene, 1.0f / 60.0f);
+    CHECK(particles.count() == 0);
+}
+
+TEST_CASE("Lighting: a dark scene with lights where they are; none without Lighting or when turned off") {
+    Scene scene;
+    const Entity torch = scene.createEntity("Torch");
+    scene.set(torch, Transform{{100, 100}});
+    Light light;
+    light.radius = 40.0f;
+    light.intensity = 1.5f;
+    scene.set(torch, light);
+    const Entity far = scene.createEntity("Far");
+    scene.set(far, Transform{{5000, 100}});
+    scene.set(far, Light{});
+    RecordingRenderer r;
+    MemoryFileSystem files;
+    assets::AssetRegistry registry;
+    TextureCache textures(r, files, registry);
+    Camera2D camera;
+    camera.center = {100, 100};
+    camera.viewport = {320, 180};
+    camera.zoom = 2.0f;
+    auto stats = renderScene(scene, camera, r, textures);
+    CHECK_FALSE(stats.lit); // no Lighting: not dark
+    CHECK(r.lights.empty());
+    const Entity world = scene.createEntity("World");
+    Lighting dark;
+    dark.ambient = Color{10, 10, 30, 255};
+    scene.set(world, dark);
+    stats = renderScene(scene, camera, r, textures);
+    CHECK(stats.lit);
+    CHECK(stats.lights == 1); // the far one is off screen
+    REQUIRE(r.ambients.size() == 1);
+    CHECK(r.ambients[0] == Color{10, 10, 30, 255});
+    REQUIRE(r.lights.size() == 2); // 1.5: twice, each at 3/4
+    CHECK(r.lights[0].centre == Vec2{160, 90});
+    CHECK(r.lights[0].radius == doctest::Approx(80.0f)); // zoomed in twice
+    CHECK(r.lights[0].color.a == 191);
+    CHECK(r.lightMaps == 1);
+    SceneRenderOptions off;
+    off.lighting = false;
+    stats = renderScene(scene, camera, r, textures, off);
+    CHECK_FALSE(stats.lit);
+    scene.get<Lighting>(world).enabled = false;
+    stats = renderScene(scene, camera, r, textures);
+    CHECK_FALSE(stats.lit);
+    // A renderer without lighting simply skips it.
+    scene.get<Lighting>(world).enabled = true;
+    r.lightingWorks = false;
+    stats = renderScene(scene, camera, r, textures);
+    CHECK_FALSE(stats.lit);
+}
+
+TEST_CASE("Game UI: panels, bars and buttons are placed like texts; buttons are found by point and by player") {
+    Scene scene;
+    const Entity hud = scene.createEntity("Hud");
+    scene.set(hud, Transform{{-4, 4}});
+    Panel panel;
+    panel.size = {60, 20};
+    panel.anchor = "top-right";
+    panel.borderColor = Color{255, 255, 255, 255};
+    scene.set(hud, panel);
+    const Entity enemy = scene.createEntity("Enemy");
+    scene.set(enemy, Transform{{100, 100}});
+    Bar health;
+    health.value = 3.0f;
+    health.max = 4.0f;
+    health.size = {20, 4};
+    health.offset = {0, -12};
+    scene.set(enemy, health);
+    const Entity shop = scene.createEntity("Shop");
+    scene.set(shop, Transform{{0, -8}});
+    Button button;
+    button.label = "SHOP";
+    button.action = "shop";
+    button.size = {40, 16};
+    button.anchor = "bottom";
+    scene.set(shop, button);
+    // A button inside player 2's character: only theirs.
+    const Entity character = scene.createEntity("Hero");
+    scene.set(character, Transform{{0, 0}});
+    Player owner;
+    owner.owner = 2;
+    scene.set(character, owner);
+    const Entity mine = scene.createEntity("Mine", character);
+    scene.set(mine, Transform{{4, 4}});
+    Button own;
+    own.action = "use";
+    scene.set(mine, own);
+
+    Camera2D camera;
+    camera.center = {100, 100};
+    camera.viewport = {320, 180};
+    // The panel hangs from the top-right corner, 4 pixels in.
+    CHECK(placeBox(scene, hud, panel.size, panel.anchor, true, {}, camera) == Rect{256, 4, 60, 20});
+    // The bar is centred 12 above the enemy, in the world.
+    CHECK(placeBox(scene, enemy, health.size, health.anchor, false, health.offset, camera) == Rect{150, 76, 20, 4});
+    // The shop button sits at the bottom middle, 8 up.
+    CHECK(buttonActionAt(scene, camera, {160, 165}) == "shop");
+    CHECK(buttonActionAt(scene, camera, {160, 120}).empty());
+    // Player 2's own button: only for player 2 (and for views of everything).
+    SceneRenderOptions two;
+    two.viewer = 2;
+    SceneRenderOptions three;
+    three.viewer = 3;
+    CHECK(buttonActionAt(scene, camera, {10, 10}, two) == "use");
+    CHECK(buttonActionAt(scene, camera, {10, 10}, three).empty());
+    // Disabled and hidden buttons are not found.
+    scene.get<Button>(shop).enabled = false;
+    CHECK(buttonActionAt(scene, camera, {160, 165}).empty());
+    scene.get<Button>(shop).enabled = true;
+
+    // Drawn: the panel with its border, the bar 3/4 full, the button.
+    RecordingRenderer r;
+    MemoryFileSystem files;
+    assets::AssetRegistry registry;
+    TextureCache textures(r, files, registry);
+    const auto stats = renderScene(scene, camera, r, textures, three);
+    CHECK(stats.sprites >= 3);
+    bool barFill = false;
+    for (const auto& [rect, color] : r.fills) {
+        if (rect == Rect{150, 76, 15, 4} && color == health.fillColor) barFill = true;
+    }
+    CHECK(barFill);
 }

@@ -108,6 +108,22 @@ struct KinematicBody {
     Entity ground;           // runtime: solid entity it stands on (null for tiles); used to carry riders
 };
 
+// A box that falls, slides, bounces and can be pushed: crates, balls, rocks.
+// The engine moves it by its velocity with gravity, stopped by solid tiles and
+// boxes; characters stand on it and push it by walking into it. Needs a
+// Transform and a solid BoxCollider (ignored on entities with a KinematicBody).
+struct PhysicsBody {
+    float gravity = 900.0f;   // units/s^2 downwards (0: top-down games, floating things)
+    float bounce = 0.0f;      // 0: stops where it hits; 1: bounces back as fast
+    float friction = 600.0f;  // units/s^2 of slowing while sliding on the ground (without gravity: always)
+    float drag = 0.0f;        // share of its speed lost per second in the air
+    float mass = 1.0f;        // heavier things are harder to push and move less from impulses
+    float maxSpeed = 800.0f;  // units/s on each axis
+    bool pushable = true;     // characters push it by walking into it
+    Vec2 velocity{};          // runtime
+    bool onGround = false;    // runtime
+};
+
 // Reusable side-view character movement. Requires Transform, BoxCollider and
 // KinematicBody. Reads the "move_left", "move_right" and "jump" actions.
 struct PlatformerController {
@@ -257,6 +273,107 @@ struct Text {
 };
 
 inline constexpr std::size_t kMaxTextLength = 2000; // bytes
+
+// Sends out little particles: smoke, sparks, dust, rain, magic (docs/effects.md).
+// Only drawn: they do not collide, and each player's screen makes its own (so
+// they cost the network nothing). Scripts add bursts with entity:emit(count).
+struct ParticleEmitter {
+    assets::AssetId texture;          // nil: little squares
+    Rect source{};                    // part of the texture; empty: all of it
+    bool emitting = true;             // sends out `rate` particles per second
+    float rate = 20.0f;
+    float lifetime = 1.0f;            // seconds each particle lives
+    float lifetimeVariance = 0.3f;    // up to this share shorter or longer
+    float speed = 40.0f;              // units per second when it starts
+    float speedVariance = 0.5f;
+    float direction = -90.0f;         // degrees clockwise from right (-90: up)
+    float spread = 60.0f;             // degrees around `direction` it may start in
+    Vec2 gravity{};                   // units/s^2 (e.g. 0, 200: falling sparks)
+    float drag = 0.0f;                // share of speed lost per second
+    Vec2 area{};                      // starts anywhere in a box of this size around the entity
+    float startSize = 4.0f;           // size when it starts, then...
+    float endSize = 1.0f;             // ...when it ends
+    Color startColor = colors::white;
+    Color endColor{255, 255, 255, 0}; // fades out by default
+    int maxParticles = 200;           // alive at once
+    int layer = 5;                    // draw order, as Sprite.layer
+    bool additive = false;            // colours add up and glow (fire, magic)
+    int emitted = 0;                  // runtime: particles asked for by entity:emit, all together
+};
+
+inline constexpr int kMaxParticlesPerEmitter = 2000;
+
+// --- Game UI (docs/game-ui.md) ---------------------------------------------------------
+// Placed like a Text: on the screen (`screen`) the entity's position is measured
+// from the `anchor` point of the screen and inside a player's character only that
+// player sees it; in the world it sits at the entity with its anchor point.
+
+// A box: a backdrop for a HUD, a window, a picture on the screen.
+struct Panel {
+    Vec2 size{80.0f, 24.0f};
+    Color color{16, 16, 32, 200};
+    Color borderColor = colors::transparent;
+    float borderWidth = 1.0f;
+    assets::AssetId texture;  // drawn stretched over the box (nil: the colour only)
+    Rect source{};            // part of the texture; empty: all of it
+    std::string anchor = "top-left";
+    bool screen = true;
+    int layer = 90;
+    bool visible = true;
+};
+
+// A bar that fills up: health, energy, progress, a timer.
+struct Bar {
+    float value = 1.0f;
+    float max = 1.0f;
+    Vec2 size{24.0f, 3.0f};
+    Color fillColor{88, 212, 104, 255};
+    Color backColor{20, 20, 32, 200};
+    Color borderColor = colors::transparent;
+    std::string direction = "right"; // which way it fills: right, left, up or down
+    Vec2 offset{};                    // from the entity's position (a bar above a head: 0, -14)
+    std::string anchor = "center";
+    bool screen = false;
+    int layer = 95;
+    bool visible = true;
+};
+
+// A button on the screen. Clicking or tapping it presses the input action
+// `action` (as a key bound to it would), so scripts read it with Input and it
+// works in multiplayer like any other input.
+struct Button {
+    std::string label = "OK";
+    std::string action;              // an input action of the project
+    Vec2 size{64.0f, 18.0f};
+    Color color{56, 56, 112, 235};
+    Color hoverColor{84, 84, 150, 245};
+    Color pressedColor{36, 36, 80, 255};
+    Color textColor = colors::white;
+    Color borderColor{255, 255, 255, 110};
+    float textScale = 1.0f;
+    std::string anchor = "top-left";
+    int layer = 110;
+    bool visible = true;
+    bool enabled = true;             // off: shown greyed out, not clickable
+};
+
+// Makes the scene dark (docs/effects.md#lighting): everything is drawn in the
+// `ambient` colour except where Lights shine. The screen (HUD) stays lit. The
+// first Lighting in the scene counts; scripts change it for day and night.
+struct Lighting {
+    Color ambient{40, 40, 72, 255}; // white: no darkness
+    bool enabled = true;
+};
+
+// A soft round light, seen where a Lighting component makes the scene dark.
+struct Light {
+    Color color{255, 236, 200, 255};
+    float radius = 64.0f;   // world units
+    float intensity = 1.0f; // how strong (more than 1 lights up the middle fully)
+    Vec2 offset{};          // from the entity's position
+    float flicker = 0.0f;   // 0: steady; up to 1: like a flame
+    bool enabled = true;
+};
 
 // Draws the entity as an avatar (docs/avatars.md): a 24x32 figure from the
 // avatar catalog. In a player's character it wears that player's own avatar;

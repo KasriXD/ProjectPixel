@@ -23,6 +23,7 @@ struct SpriteDraw {
     bool flipX = false;
     bool flipY = false;
     Color tint = colors::white;
+    bool additive = false;   // add to what is there (glow) instead of covering it
 };
 
 // Minimal 2D renderer interface. Everything above this interface (scene
@@ -43,10 +44,19 @@ public:
     virtual void beginFrame(Color clearColor) = 0;
     virtual void drawSprite(const SpriteDraw& draw) = 0;
     virtual void fillRect(const Rect& rect, Color color) = 0;
+    // A rectangle whose colour adds to what is there (particles that glow).
+    virtual void fillRectAdditive(const Rect& rect, Color color) { fillRect(rect, color); }
     virtual void drawRect(const Rect& rect, Color color) = 0; // 1-pixel outline
     // Fixed 8x8 debug font, ASCII only. Not the final text system.
     virtual void drawDebugText(Vec2 position, std::string_view text, Color color) = 0;
     virtual void endFrame() = 0;
+
+    // Lighting (docs/effects.md#lighting): beginLights starts a light map of `size`
+    // filled with `ambient`; drawLight adds a soft round light; endLights multiplies
+    // the map over what was drawn. Renderers that cannot answer false and skip it.
+    virtual bool beginLights(Vec2 /*size*/, Color /*ambient*/) { return false; }
+    virtual void drawLight(Vec2 /*centre*/, float /*radius*/, Color /*color*/) {}
+    virtual void endLights() {}
 
     static constexpr float kDebugGlyphSize = 8.0f;
 };

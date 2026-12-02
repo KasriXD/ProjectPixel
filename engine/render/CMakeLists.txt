@@ -11,6 +11,7 @@ px_add_module(render
     SOURCES
         src/AvatarTextures.cpp
         src/Camera2D.cpp
+        src/Particles.cpp
         src/SceneRenderer.cpp
         src/Text.cpp
         src/TextureCache.cpp

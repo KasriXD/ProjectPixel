@@ -29,6 +29,10 @@ public:
     void drawRect(const Rect& rect, Color color) override;
     void drawDebugText(Vec2 position, std::string_view text, Color color) override;
     void endFrame() override;
+    void fillRectAdditive(const Rect& rect, Color color) override;
+    bool beginLights(Vec2 size, Color ambient) override;
+    void drawLight(Vec2 centre, float radius, Color color) override;
+    void endLights() override;
 
     [[nodiscard]] SDL_Renderer* sdlRenderer() const { return m_renderer; }
 
@@ -49,6 +53,14 @@ private:
 
     SDL_Renderer* m_renderer;
     std::vector<SDL_Texture*> m_textures; // index = handle - 1; nullptr = free slot
+    // Lighting: the light map, a soft round light, and where drawing went before.
+    SDL_Texture* m_lightMap = nullptr;
+    Vec2i m_lightMapSize{};
+    SDL_Texture* m_lightTexture = nullptr;
+    SDL_Texture* m_lightPrevious = nullptr;
+    Vec2 m_lightSize{};
+    bool m_lighting = false;
+    bool m_lightingBroken = false;
 };
 
 } // namespace px::platform

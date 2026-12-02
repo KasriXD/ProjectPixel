@@ -163,6 +163,32 @@ struct Tables {
         field<&KinematicBody::hitWall>("hitWall", "Bumped into something sideways this tick.")
             .withFlags(kFieldRuntime),
     };
+    std::vector<FieldInfo> physicsBody{
+        field<&PhysicsBody::gravity>("gravity", "Pull downwards in units per second per second (0: top-down "
+                                                "games, things that float).")
+            .withRange(-10000.0, 10000.0)
+            .withStep(10.0f),
+        field<&PhysicsBody::bounce>("bounce", "How much it bounces back when it hits something: 0 stops, 1 "
+                                              "bounces back as fast as it came.")
+            .withRange(0.0, 1.0)
+            .withStep(0.05f),
+        field<&PhysicsBody::friction>("friction", "How quickly it stops sliding on the ground, in units per "
+                                                  "second per second (without gravity: always).")
+            .withRange(0.0, 100000.0)
+            .withStep(10.0f),
+        field<&PhysicsBody::drag>("drag", "Share of its speed lost per second in the air (0: none).")
+            .withRange(0.0, 100.0)
+            .withStep(0.1f),
+        field<&PhysicsBody::mass>("mass", "Heavier things are harder to push and move less from impulses.")
+            .withRange(0.0, 100000.0, true)
+            .withStep(0.1f),
+        field<&PhysicsBody::maxSpeed>("maxSpeed", "Fastest speed on each axis, units per second.")
+            .withRange(0.0, 100000.0)
+            .withStep(10.0f),
+        field<&PhysicsBody::pushable>("pushable", "Characters push it by walking into it."),
+        field<&PhysicsBody::velocity>("velocity", "Units per second.").withFlags(kFieldRuntime),
+        field<&PhysicsBody::onGround>("onGround", "Resting on something.").withFlags(kFieldRuntime),
+    };
     std::vector<FieldInfo> platformer{
         field<&PlatformerController::maxSpeed>("maxSpeed", "Top running speed, units per second.")
             .withRange(0.0, kInf)
@@ -345,6 +371,116 @@ struct Tables {
         field<&Avatar::frame>("frame", "The frame of the pose being shown.").withFlags(kFieldRuntime),
         field<&Avatar::time>("time", "Seconds in the current pose.").withFlags(kFieldRuntime),
     };
+    std::vector<FieldInfo> particles{
+        field<&ParticleEmitter::texture>("texture", "An image for each particle (none: little squares).")
+            .ofAsset(assets::AssetType::Texture)
+            .withFlags(kFieldOptional),
+        field<&ParticleEmitter::source>("source", "The part of the image to use (empty: all of it)."),
+        field<&ParticleEmitter::emitting>("emitting", "Sends out `rate` particles every second. Off: only bursts "
+                                                      "(entity:emit) make particles."),
+        field<&ParticleEmitter::rate>("rate", "Particles per second while emitting.").withRange(0.0, 2000.0).withStep(1.0f),
+        field<&ParticleEmitter::lifetime>("lifetime", "Seconds each particle lives.").withRange(0.01, 60.0).withStep(0.05f),
+        field<&ParticleEmitter::lifetimeVariance>("lifetimeVariance", "Each lives up to this share shorter or longer.")
+            .withRange(0.0, 1.0)
+            .withStep(0.05f),
+        field<&ParticleEmitter::speed>("speed", "Starting speed, units per second.").withRange(0.0, 10000.0).withStep(1.0f),
+        field<&ParticleEmitter::speedVariance>("speedVariance", "Each starts up to this share slower or faster.")
+            .withRange(0.0, 1.0)
+            .withStep(0.05f),
+        field<&ParticleEmitter::direction>("direction", "Where they fly, in degrees clockwise from right: -90 is up, "
+                                                        "90 down.")
+            .withRange(-360.0, 360.0)
+            .withStep(1.0f),
+        field<&ParticleEmitter::spread>("spread", "How many degrees around the direction they may start in (360: "
+                                                  "every way).")
+            .withRange(0.0, 360.0)
+            .withStep(1.0f),
+        field<&ParticleEmitter::gravity>("gravity", "Pull on them, units per second per second (0, 200: they fall)."),
+        field<&ParticleEmitter::drag>("drag", "Share of their speed lost every second.").withRange(0.0, 100.0).withStep(0.1f),
+        field<&ParticleEmitter::area>("area", "They start anywhere in a box of this size around the entity (0, 0: "
+                                              "from its middle).")
+            .withRange(0.0, 100000.0)
+            .withStep(1.0f),
+        field<&ParticleEmitter::startSize>("startSize", "Size when they start.").withRange(0.0, 1000.0).withStep(0.5f),
+        field<&ParticleEmitter::endSize>("endSize", "Size when they end.").withRange(0.0, 1000.0).withStep(0.5f),
+        field<&ParticleEmitter::startColor>("startColor", "Colour when they start (multiplies the image)."),
+        field<&ParticleEmitter::endColor>("endColor", "Colour when they end; transparent fades them out."),
+        field<&ParticleEmitter::maxParticles>("maxParticles", "Most alive at once.")
+            .withRange(1.0, static_cast<double>(kMaxParticlesPerEmitter)),
+        field<&ParticleEmitter::layer>("layer", "Draw order: lower layers are drawn first."),
+        field<&ParticleEmitter::additive>("additive", "Colours add up and glow where particles overlap (fire, magic)."),
+        field<&ParticleEmitter::emitted>("emitted", "Particles asked for by entity:emit so far.").withFlags(kFieldRuntime),
+    };
+    std::vector<std::string_view> directions{"right", "left", "up", "down"};
+    std::vector<FieldInfo> panel{
+        field<&Panel::size>("size", "Width and height.").withRange(0.0, 100000.0).withStep(1.0f),
+        field<&Panel::color>("color", "The colour of the box (with a texture: multiplies it)."),
+        field<&Panel::borderColor>("borderColor", "A line around it (transparent: none)."),
+        field<&Panel::borderWidth>("borderWidth", "How thick the line is.").withRange(0.0, 64.0).withStep(1.0f),
+        field<&Panel::texture>("texture", "A picture stretched over the box (none: just the colour).")
+            .ofAsset(assets::AssetType::Texture)
+            .withFlags(kFieldOptional),
+        field<&Panel::source>("source", "The part of the picture to show (empty: all of it)."),
+        field<&Panel::anchor>("anchor", "The point of the box placed at the position (on the screen: also the "
+                                        "point of the screen the position is measured from).")
+            .withChoices(anchors),
+        field<&Panel::screen>("screen", "Part of the screen (the HUD) instead of the world. Inside a player's "
+                                        "character only that player sees it."),
+        field<&Panel::layer>("layer", "Draw order: higher layers are drawn on top."),
+        field<&Panel::visible>("visible", "Whether it is drawn."),
+    };
+    std::vector<FieldInfo> bar{
+        field<&Bar::value>("value", "How full it is, from 0 to max.").withStep(0.1f),
+        field<&Bar::max>("max", "The value of a full bar.").withRange(0.0, 1.0e9, true).withStep(0.1f),
+        field<&Bar::size>("size", "Width and height.").withRange(0.0, 100000.0).withStep(1.0f),
+        field<&Bar::fillColor>("fillColor", "The full part."),
+        field<&Bar::backColor>("backColor", "The empty part."),
+        field<&Bar::borderColor>("borderColor", "A line around it (transparent: none)."),
+        field<&Bar::direction>("direction", "Which way it fills up.").withChoices(directions),
+        field<&Bar::offset>("offset", "Where it is from the entity's position (a bar above a head: 0, -14).")
+            .withStep(1.0f),
+        field<&Bar::anchor>("anchor", "The point of the bar placed at the position (on the screen: also the "
+                                      "point of the screen the position is measured from).")
+            .withChoices(anchors),
+        field<&Bar::screen>("screen", "Part of the screen (the HUD) instead of the world (health over an enemy)."),
+        field<&Bar::layer>("layer", "Draw order: higher layers are drawn on top."),
+        field<&Bar::visible>("visible", "Whether it is drawn."),
+    };
+    std::vector<FieldInfo> button{
+        field<&Button::label>("label", "The text on it.").withLength(0, 200),
+        field<&Button::action>("action", "The input action it presses (for example \"jump\" or one of your own, "
+                                         "like \"shop\"); scripts read it with Input.wasPressed.")
+            .withLength(0, 64),
+        field<&Button::size>("size", "Width and height in screen pixels.").withRange(1.0, 100000.0).withStep(1.0f),
+        field<&Button::color>("color", "The colour of the button."),
+        field<&Button::hoverColor>("hoverColor", "Its colour while the mouse is over it."),
+        field<&Button::pressedColor>("pressedColor", "Its colour while it is held down."),
+        field<&Button::textColor>("textColor", "The colour of the label."),
+        field<&Button::borderColor>("borderColor", "A line around it (transparent: none)."),
+        field<&Button::textScale>("textScale", "Size of the label: 2 doubles it.").withRange(0.25, 16.0).withStep(0.25f),
+        field<&Button::anchor>("anchor", "The point of the button placed at the position, and the point of the "
+                                         "screen the position is measured from.")
+            .withChoices(anchors),
+        field<&Button::layer>("layer", "Draw order among the screen's things: higher on top (and clicked first)."),
+        field<&Button::visible>("visible", "Whether it is shown (hidden buttons cannot be clicked)."),
+        field<&Button::enabled>("enabled", "Off: greyed out and not clickable."),
+    };
+    std::vector<FieldInfo> lighting{
+        field<&Lighting::ambient>("ambient", "The light everywhere: the colour things are drawn in away from "
+                                             "Lights (white: no darkness)."),
+        field<&Lighting::enabled>("enabled", "Whether the scene is dark."),
+    };
+    std::vector<FieldInfo> light{
+        field<&Light::color>("color", "The colour of the light."),
+        field<&Light::radius>("radius", "How far it reaches, in world units.").withRange(0.0, 100000.0).withStep(1.0f),
+        field<&Light::intensity>("intensity", "How strong: 1 shows things in their own colours at the middle; more "
+                                              "lights up a bigger middle fully.")
+            .withRange(0.0, 8.0)
+            .withStep(0.05f),
+        field<&Light::offset>("offset", "Where the light is, from the entity's position.").withStep(1.0f),
+        field<&Light::flicker>("flicker", "0: steady; up to 1: it flickers like a flame.").withRange(0.0, 1.0).withStep(0.05f),
+        field<&Light::enabled>("enabled", "Whether it shines."),
+    };
     std::vector<FieldInfo> scripts{
         wholeField("items", FieldKind::ScriptList, "Luau behaviours, each with its property values. They run in "
                                                    "this order.")
@@ -355,6 +491,7 @@ struct Tables {
     // adding one rejects files that loaded before.
     std::vector<std::string_view> characterRequires{"Transform", "BoxCollider", "KinematicBody"};
     std::vector<std::string_view> spriteRequires{"Sprite"};
+    std::vector<std::string_view> bodyRequires{"Transform", "BoxCollider"};
 
     std::vector<ComponentInfo> components;
 
@@ -379,6 +516,10 @@ struct Tables {
                                      "Moves by its velocity and stops at solid tiles and boxes (needs a "
                                      "BoxCollider and a Transform to move).",
                                      kinematicBody),
+            component<PhysicsBody>("PhysicsBody", "Physics",
+                                   "Falls, slides, bounces and can be pushed: crates, balls, rocks. Characters "
+                                   "stand on it and push it; scripts give it impulses.",
+                                   physicsBody, bodyRequires),
             component<PlatformerController>("PlatformerController", "Gameplay",
                                             "Side-view running and jumping driven by the move_left, move_right "
                                             "and jump input actions.",
@@ -407,6 +548,26 @@ struct Tables {
                               "Draws the entity as an avatar: in a player's character, that player's own; it "
                               "walks, jumps and turns with the entity's movement.",
                               avatar),
+            component<ParticleEmitter>("ParticleEmitter", "Effects",
+                                       "Sends out little particles: smoke, sparks, dust, rain, magic. Only drawn "
+                                       "(each screen makes its own); scripts add bursts with entity:emit.",
+                                       particles),
+            component<Panel>("Panel", "UI", "A box on the screen or in the world: a backdrop for the HUD, a window, "
+                                            "a picture.",
+                             panel),
+            component<Bar>("Bar", "UI", "A bar that fills up: health, energy, progress. Above a character or on "
+                                        "the screen.",
+                           bar),
+            component<Button>("Button", "UI", "A button on the screen. Clicking or tapping it presses an input "
+                                              "action, which scripts read with Input.",
+                              button),
+            component<Lighting>("Lighting", "Effects",
+                                "Makes the scene dark: things are drawn in the ambient colour except where Lights "
+                                "shine. The screen (HUD) stays lit. The first one in the scene counts.",
+                                lighting),
+            component<Light>("Light", "Effects", "A soft round light, seen where a Lighting component makes the "
+                                                 "scene dark: torches, lamps, glowing things.",
+                             light),
             component<PrefabInstance>("PrefabInstance", "General",
                                       "Marks a copy of a prefab. Studio updates it when the prefab changes; "
                                       "removing it unlinks the copy.",

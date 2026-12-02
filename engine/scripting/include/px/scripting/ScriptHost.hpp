@@ -1,6 +1,7 @@
 #pragma once
 
 #include "px/assets/AssetId.hpp"
+#include "px/assets/AssetRegistry.hpp"
 #include "px/core/Log.hpp"
 #include "px/core/Math.hpp"
 #include "px/core/Result.hpp"
@@ -90,7 +91,35 @@ public:
     [[nodiscard]] virtual std::string animationName(assets::AssetId /*clip*/) const { return {}; }
     [[nodiscard]] virtual std::vector<std::string> animationNames() const { return {}; }
 
+    // --- Physics queries (Physics.raycast) ---------------------------------------------
+    struct RayResult {
+        Vec2 point{};
+        Vec2 normal{};
+        float distance = 0.0f;
+        scene::Entity entity; // null: tiles
+    };
+    // The first solid (and, unless `solidsOnly`, moving body) on the segment; never `ignore`.
+    [[nodiscard]] virtual std::optional<RayResult> raycast(Vec2 /*from*/, Vec2 /*to*/, scene::Entity /*ignore*/,
+                                                           bool /*solidsOnly*/) const {
+        return std::nullopt;
+    }
+
+    // A way around walls for a body of `size` (Physics.findPath); nothing when there is none.
+    [[nodiscard]] virtual std::optional<std::vector<Vec2>> findPath(Vec2 /*from*/, Vec2 /*to*/, Vec2 /*size*/,
+                                                                    int /*maxNodes*/, bool /*diagonal*/) const {
+        return std::nullopt;
+    }
+
+    // --- Assets by name (entity:get / entity:set of asset fields) --------------------
+    [[nodiscard]] virtual assets::AssetId findAsset(assets::AssetType /*type*/, std::string_view /*name*/) const {
+        return {};
+    }
+    [[nodiscard]] virtual std::string assetName(assets::AssetId /*id*/) const { return {}; }
+    [[nodiscard]] virtual std::vector<std::string> assetNames(assets::AssetType /*type*/) const { return {}; }
+
     // --- Tiles -------------------------------------------------------------------------
+    // A script changed tiles or tilemaps (World.setTile, entity:set): collision is rebuilt.
+    virtual void tilemapsChanged() {}
     // Tags of a tile of the tileset image `tileset` (tiles of `tileSize`), or
     // nullptr when the image has no tileset.
     [[nodiscard]] virtual const std::vector<std::string>* tileTags(assets::AssetId /*tileset*/, Vec2 /*tileSize*/,

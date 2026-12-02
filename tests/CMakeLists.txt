@@ -22,7 +22,8 @@ add_executable(px_tests
     test_packages.cpp
     test_websocket.cpp
     test_audio.cpp
-    test_avatar.cpp)
+    test_avatar.cpp
+    test_engine_power.cpp)
 
 target_link_libraries(px_tests PRIVATE
     px_doctest

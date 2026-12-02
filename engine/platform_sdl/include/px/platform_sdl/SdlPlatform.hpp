@@ -67,6 +67,10 @@ public:
     // the clicks SDL makes from touches: those are taps).
     [[nodiscard]] const std::vector<Vec2>& clicks() const { return m_clicks; }
     void clearClicks() { m_clicks.clear(); }
+    // Where the mouse is over the game (virtual pixels), once it has moved there; and
+    // whether its left button is held. Not touches (those are fingers).
+    [[nodiscard]] std::optional<Vec2> mouse() const { return m_mouse; }
+    [[nodiscard]] bool mouseDown() const { return m_mouseDown; }
     [[nodiscard]] bool touchUsed() const { return m_touchUsed; }
 
     // Per-device settings that can change while playing.
@@ -108,6 +112,8 @@ private:
     std::map<std::uint64_t, Vec2> m_fingers; // by SDL finger id
     std::vector<Vec2> m_clicks;
     std::vector<Vec2> m_taps;
+    std::optional<Vec2> m_mouse;
+    bool m_mouseDown = false;
     bool m_touchUsed = false;
     Vec2i m_virtual{320, 180};
 };

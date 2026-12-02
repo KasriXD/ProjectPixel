@@ -682,6 +682,29 @@ void PlayerApp::reload() {
     log::info("Reloaded '{}' ({} scripts)", m_game.manifest.name, m_game.scripts->size());
 }
 
+render::SceneRenderOptions PlayerApp::uiOptions() {
+    render::SceneRenderOptions options;
+    options.viewer = networked() ? static_cast<int>(m_net->player()) : 0;
+    return options;
+}
+
+std::uint32_t PlayerApp::buttonActions(const std::vector<Vec2>& points) {
+    if (points.empty()) return 0;
+    const scene::Scene& scene = currentScene();
+    const auto& res = m_game.manifest.settings.display.virtualResolution;
+    const render::Camera2D camera =
+        render::cameraForScene(scene, {static_cast<float>(res.x), static_cast<float>(res.y)});
+    const render::SceneRenderOptions options = uiOptions();
+    std::uint32_t held = 0;
+    for (const Vec2 p : points) {
+        const std::string action = render::buttonActionAt(scene, camera, p, options);
+        if (action.empty()) continue;
+        const int index = m_actions.find(action);
+        if (index >= 0 && index < 32) held |= 1u << index;
+    }
+    return held;
+}
+
 runtime::InputFrame PlayerApp::nextInput() {
     if (m_scriptPlayer) return m_scriptPlayer->next();
     if (m_menuOpen || m_storeAsk) {
@@ -697,8 +720,15 @@ runtime::InputFrame PlayerApp::nextInput() {
     // Keyboard, gamepads and touch together. A key, button or tap released
     // between two ticks still counts as one press.
     const std::vector<Vec2> fingers = m_platform->touches();
-    const std::uint32_t touchHeld = touchVisible() ? m_touch.heldActions(fingers) : 0u;
-    const std::uint32_t touchTapped = touchVisible() ? m_touch.heldActions(m_platform->taps()) : 0u;
+    std::uint32_t touchHeld = touchVisible() ? m_touch.heldActions(fingers) : 0u;
+    std::uint32_t touchTapped = touchVisible() ? m_touch.heldActions(m_platform->taps()) : 0u;
+    // The game's own buttons: fingers and the mouse on them press their actions.
+    std::vector<Vec2> pointing = fingers;
+    if (m_platform->mouseDown() && m_platform->mouse()) pointing.push_back(*m_platform->mouse());
+    touchHeld |= buttonActions(pointing);
+    std::vector<Vec2> quick = m_platform->taps();
+    quick.insert(quick.end(), m_platform->clicks().begin(), m_platform->clicks().end());
+    touchTapped |= buttonActions(quick);
     m_touchHeld = touchHeld;
     const std::uint32_t tapped = m_bindings.heldActions(m_platform->keysPressed()) |
                                  m_bindings.heldActions(m_platform->padPressed()) | touchTapped;
@@ -771,6 +801,10 @@ PlayerApp::Status PlayerApp::iterate() {
     }
     for (int i = 0; i < steps; ++i) runTick();
     if (networked()) m_net->updateView(now);
+    // Effects follow the game: frozen while it is paused, one tick a frame in deterministic runs.
+    const bool paused = (m_menuOpen || m_storeAsk) && !networked();
+    m_effectsDt = paused ? 0.0 : (m_deterministic && !networked() ? steps * m_session->fixedDelta() : elapsed);
+    m_effectsTime += m_effectsDt;
     collectStore(now);
     playSounds();
 
@@ -820,10 +854,22 @@ void PlayerApp::drawFrame() {
     const render::Camera2D camera = render::cameraForScene(scene, viewport);
 
     renderer.beginFrame(scene.settings().backgroundColor);
+    m_particles.update(scene, static_cast<float>(m_effectsDt));
     render::SceneRenderOptions drawing;
     drawing.fonts = m_fonts.get();
     drawing.avatars = m_avatars.get();
     drawing.viewer = networked() ? static_cast<int>(m_net->player()) : 0;
+    drawing.particles = &m_particles;
+    drawing.time = m_effectsTime;
+    if (!m_menuOpen && !m_storeAsk) {
+        if (const auto fingers = m_platform->touches(); !fingers.empty()) {
+            drawing.pointer = fingers.front();
+            drawing.pointerDown = true;
+        } else if (!m_platform->touchUsed()) {
+            drawing.pointer = m_platform->mouse();
+            drawing.pointerDown = m_platform->mouseDown();
+        }
+    }
     render::renderScene(scene, camera, renderer, *m_textures, drawing);
     if (m_showDebug) render::renderCollisionOverlay(scene, camera, renderer);
     if (networked()) drawNameTags(camera);

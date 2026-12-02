@@ -11,6 +11,8 @@
 #include "px/platform_sdl/SdlAudio.hpp"
 #include "px/platform_sdl/SdlPlatform.hpp"
 #include "px/project/Project.hpp"
+#include "px/render/Particles.hpp"
+#include "px/render/SceneRenderer.hpp"
 #include "px/render/AvatarTextures.hpp"
 #include "px/render/Camera2D.hpp"
 #include "px/render/Text.hpp"
@@ -182,6 +184,12 @@ private:
     std::unique_ptr<render::TextureCache> m_textures;
     std::unique_ptr<render::FontCache> m_fonts;      // uses m_textures
     std::unique_ptr<render::AvatarTextures> m_avatars; // players' avatars (docs/avatars.md)
+    render::ParticleSystem m_particles; // ParticleEmitter particles (only drawn)
+    double m_effectsDt = 0.0;          // seconds the effects move this frame (0 while paused)
+    double m_effectsTime = 0.0;        // for flickering lights
+    // Game UI buttons (docs/game-ui.md): the actions held through them, from fingers and the mouse.
+    [[nodiscard]] std::uint32_t buttonActions(const std::vector<Vec2>& points);
+    [[nodiscard]] render::SceneRenderOptions uiOptions();
     [[nodiscard]] std::string avatarLook() const;
     [[nodiscard]] runtime::SessionOptions sessionOptions() const;
     std::unique_ptr<audio::Mixer> m_mixer;

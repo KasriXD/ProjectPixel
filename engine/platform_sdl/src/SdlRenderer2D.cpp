@@ -5,6 +5,9 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <vector>
 #include <string>
 
 namespace px::platform {
@@ -15,6 +18,8 @@ SdlRenderer2D::~SdlRenderer2D() {
     for (SDL_Texture* t : m_textures) {
         if (t != nullptr) SDL_DestroyTexture(t);
     }
+    if (m_lightMap != nullptr) SDL_DestroyTexture(m_lightMap);
+    if (m_lightTexture != nullptr) SDL_DestroyTexture(m_lightTexture);
 }
 
 render::TextureHandle SdlRenderer2D::createTexture(const assets::Image& image, assets::TextureFilter filter) {
@@ -118,6 +123,7 @@ void SdlRenderer2D::drawSprite(const render::SpriteDraw& draw) {
     int flip = SDL_FLIP_NONE;
     if (draw.flipX) flip |= SDL_FLIP_HORIZONTAL;
     if (draw.flipY) flip |= SDL_FLIP_VERTICAL;
+    if (draw.additive) SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_ADD);
     if (draw.rotation == 0.0f && flip == SDL_FLIP_NONE) {
         SDL_RenderTexture(m_renderer, texture, srcPtr, &dst);
     } else {
@@ -125,6 +131,7 @@ void SdlRenderer2D::drawSprite(const render::SpriteDraw& draw) {
         SDL_RenderTextureRotated(m_renderer, texture, srcPtr, &dst, draw.rotation, &center,
                                  static_cast<SDL_FlipMode>(flip));
     }
+    if (draw.additive) SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
 }
 
 void SdlRenderer2D::fillRect(const Rect& rect, Color c) {
@@ -148,5 +155,85 @@ void SdlRenderer2D::drawDebugText(Vec2 position, std::string_view text, Color c)
 }
 
 void SdlRenderer2D::endFrame() { SDL_RenderPresent(m_renderer); }
+
+void SdlRenderer2D::fillRectAdditive(const Rect& rect, Color c) {
+    SDL_SetRenderDrawBlendMode(m_renderer, SDL_BLENDMODE_ADD);
+    SDL_SetRenderDrawColor(m_renderer, c.r, c.g, c.b, c.a);
+    const SDL_FRect r{rect.x, rect.y, rect.w, rect.h};
+    SDL_RenderFillRect(m_renderer, &r);
+    SDL_SetRenderDrawBlendMode(m_renderer, SDL_BLENDMODE_BLEND);
+}
+
+bool SdlRenderer2D::beginLights(Vec2 size, Color ambient) {
+    if (m_lightingBroken || m_lighting || size.x < 1.0f || size.y < 1.0f) return false;
+    const Vec2i pixels{static_cast<int>(std::ceil(size.x)), static_cast<int>(std::ceil(size.y))};
+    if (m_lightMap == nullptr || pixels != m_lightMapSize) {
+        if (m_lightMap != nullptr) SDL_DestroyTexture(m_lightMap);
+        m_lightMap = SDL_CreateTexture(m_renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, pixels.x, pixels.y);
+        if (m_lightMap == nullptr) {
+            log::warn("Lighting is off: no light map ({})", SDL_GetError());
+            m_lightingBroken = true;
+            return false;
+        }
+        SDL_SetTextureBlendMode(m_lightMap, SDL_BLENDMODE_MOD);
+        SDL_SetTextureScaleMode(m_lightMap, SDL_SCALEMODE_LINEAR);
+        m_lightMapSize = pixels;
+    }
+    if (m_lightTexture == nullptr) {
+        // A soft round light: bright in the middle, fading to nothing at the edge.
+        constexpr int kSize = 128;
+        std::vector<std::uint8_t> pixelsRgba(static_cast<std::size_t>(kSize * kSize * 4));
+        for (int y = 0; y < kSize; ++y) {
+            for (int x = 0; x < kSize; ++x) {
+                const float dx = (static_cast<float>(x) + 0.5f) / (kSize * 0.5f) - 1.0f;
+                const float dy = (static_cast<float>(y) + 0.5f) / (kSize * 0.5f) - 1.0f;
+                const float d = std::min(1.0f, std::sqrt(dx * dx + dy * dy));
+                const float v = (1.0f - d) * (1.0f - d) * (1.0f + 2.0f * d); // smooth to the edge
+                const auto b = static_cast<std::uint8_t>(std::lround(std::clamp(v, 0.0f, 1.0f) * 255.0f));
+                std::uint8_t* p = &pixelsRgba[static_cast<std::size_t>((y * kSize + x) * 4)];
+                p[0] = b;
+                p[1] = b;
+                p[2] = b;
+                p[3] = 255;
+            }
+        }
+        m_lightTexture = SDL_CreateTexture(m_renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, kSize, kSize);
+        if (m_lightTexture == nullptr || !SDL_UpdateTexture(m_lightTexture, nullptr, pixelsRgba.data(), kSize * 4)) {
+            log::warn("Lighting is off: no light texture ({})", SDL_GetError());
+            m_lightingBroken = true;
+            return false;
+        }
+        SDL_SetTextureBlendMode(m_lightTexture, SDL_BLENDMODE_ADD);
+        SDL_SetTextureScaleMode(m_lightTexture, SDL_SCALEMODE_LINEAR);
+    }
+    m_lightPrevious = SDL_GetRenderTarget(m_renderer);
+    if (!SDL_SetRenderTarget(m_renderer, m_lightMap)) {
+        log::warn("Lighting is off: cannot draw the light map ({})", SDL_GetError());
+        m_lightingBroken = true;
+        return false;
+    }
+    SDL_SetRenderDrawColor(m_renderer, ambient.r, ambient.g, ambient.b, 255);
+    SDL_RenderClear(m_renderer);
+    m_lightSize = size;
+    m_lighting = true;
+    return true;
+}
+
+void SdlRenderer2D::drawLight(Vec2 centre, float radius, Color c) {
+    if (!m_lighting || radius <= 0.0f) return;
+    SDL_SetTextureColorMod(m_lightTexture, c.r, c.g, c.b);
+    SDL_SetTextureAlphaMod(m_lightTexture, c.a);
+    const SDL_FRect dst{centre.x - radius, centre.y - radius, radius * 2.0f, radius * 2.0f};
+    SDL_RenderTexture(m_renderer, m_lightTexture, nullptr, &dst);
+}
+
+void SdlRenderer2D::endLights() {
+    if (!m_lighting) return;
+    m_lighting = false;
+    SDL_SetRenderTarget(m_renderer, m_lightPrevious);
+    const SDL_FRect src{0, 0, m_lightSize.x, m_lightSize.y};
+    const SDL_FRect dst{0, 0, m_lightSize.x, m_lightSize.y};
+    SDL_RenderTexture(m_renderer, m_lightMap, &src, &dst);
+}
 
 } // namespace px::platform

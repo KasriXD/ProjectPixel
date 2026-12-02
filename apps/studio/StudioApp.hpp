@@ -178,6 +178,11 @@ public:
 
     // Keyboard state for the game, fed only while the viewport has focus.
     void setGameInputFocus(bool focused) { m_gameHasFocus = focused; }
+    // Game UI buttons in the game view (docs/game-ui.md): actions held, and pressed since the last tick.
+    void setUiActions(std::uint32_t held, std::uint32_t clicked) {
+        m_uiHeld = held;
+        m_uiClicked |= clicked;
+    }
     // The example project for a game type (empty if it was not found).
     [[nodiscard]] std::filesystem::path exampleFolder(project::GameType type) const;
     [[nodiscard]] project::GameType gameType() const {
@@ -290,6 +295,8 @@ private:
     KeyStates m_keysPressed{};
     std::uint32_t m_previousHeld = 0;
     bool m_gameHasFocus = false;
+    std::uint32_t m_uiHeld = 0;
+    std::uint32_t m_uiClicked = 0;
 
     std::unique_ptr<HierarchyPanel> m_hierarchy;
     std::unique_ptr<InspectorPanel> m_inspector;

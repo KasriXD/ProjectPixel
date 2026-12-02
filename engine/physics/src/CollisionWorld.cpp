@@ -123,7 +123,7 @@ Floor findFloor(const std::vector<Solid>& solids, const Rect& box, float startBo
 
 } // namespace
 
-MoveResult CollisionWorld::moveBox(const Rect& box, Vec2 delta, float snapDown) const {
+MoveResult CollisionWorld::moveBox(const Rect& box, Vec2 delta, float snapDown, SolidOwner ignore) const {
     MoveResult result;
     result.box = box;
 
@@ -135,6 +135,7 @@ MoveResult CollisionWorld::moveBox(const Rect& box, Vec2 delta, float snapDown) 
     swept.h += lift;
     std::vector<Solid> solids;
     querySolids(swept, solids);
+    if (ignore != kNoOwner) std::erase_if(solids, [ignore](const Solid& s) { return s.owner == ignore; });
 
     // X axis: only fully solid shapes block sideways movement.
     if (delta.x != 0.0f) {
@@ -149,12 +150,14 @@ MoveResult CollisionWorld::moveBox(const Rect& box, Vec2 delta, float snapDown) 
                 if (allowed < dx) {
                     dx = allowed;
                     result.hitRight = true;
+                    result.wallOwner = solid.owner;
                 }
             } else if (dx < 0.0f && s.right() <= result.box.left() + kSkin) {
                 const float allowed = s.right() - result.box.left();
                 if (allowed > dx) {
                     dx = allowed;
                     result.hitLeft = true;
+                    result.wallOwner = solid.owner;
                 }
             }
         }
@@ -197,6 +200,105 @@ MoveResult CollisionWorld::moveBox(const Rect& box, Vec2 delta, float snapDown) 
     result.box.y += dy;
     result.moved.y = dy;
     return result;
+}
+
+void CollisionWorld::setBox(SolidOwner owner, const Rect& rect) {
+    for (Solid& s : m_boxes) {
+        if (s.owner == owner) s.rect = rect;
+    }
+}
+
+namespace {
+
+// Where the segment from + d * t (t in [0, 1]) enters `r`, if it does.
+std::optional<RayHit> rayBox(Vec2 from, Vec2 d, const Rect& r) {
+    float tMin = 0.0f;
+    float tMax = 1.0f;
+    Vec2 normal{};
+    const float origin[2] = {from.x, from.y};
+    const float dir[2] = {d.x, d.y};
+    const float lo[2] = {r.left(), r.top()};
+    const float hi[2] = {r.right(), r.bottom()};
+    for (int axis = 0; axis < 2; ++axis) {
+        if (std::abs(dir[axis]) < 1.0e-9f) {
+            if (origin[axis] < lo[axis] || origin[axis] > hi[axis]) return std::nullopt;
+            continue;
+        }
+        float t1 = (lo[axis] - origin[axis]) / dir[axis];
+        float t2 = (hi[axis] - origin[axis]) / dir[axis];
+        float sign = -1.0f; // entering through the low side
+        if (t1 > t2) {
+            std::swap(t1, t2);
+            sign = 1.0f;
+        }
+        if (t1 > tMin) {
+            tMin = t1;
+            normal = axis == 0 ? Vec2{sign, 0.0f} : Vec2{0.0f, sign};
+        }
+        tMax = std::min(tMax, t2);
+        if (tMin > tMax) return std::nullopt;
+    }
+    RayHit hit;
+    hit.point = from + d * tMin;
+    hit.normal = normal;
+    hit.distance = tMin; // as a fraction for now
+    return hit;
+}
+
+} // namespace
+
+std::optional<RayHit> CollisionWorld::raycast(Vec2 from, Vec2 to, SolidOwner ignore) const {
+    const Vec2 d = to - from;
+    const float lengthTotal = std::sqrt(d.x * d.x + d.y * d.y);
+    std::optional<RayHit> best;
+    const auto consider = [&](const Rect& r, SolidOwner owner) {
+        auto hit = rayBox(from, d, r);
+        if (hit && (!best || hit->distance < best->distance)) {
+            hit->owner = owner;
+            best = hit;
+        }
+    };
+    for (const auto& grid : m_grids) {
+        // Walk the cells the segment crosses (Amanatides-Woo), stopping at the first solid one.
+        const Vec2 a{(from.x - grid.origin.x) / grid.cellSize.x, (from.y - grid.origin.y) / grid.cellSize.y};
+        const Vec2 b{(to.x - grid.origin.x) / grid.cellSize.x, (to.y - grid.origin.y) / grid.cellSize.y};
+        int x = static_cast<int>(std::floor(a.x));
+        int y = static_cast<int>(std::floor(a.y));
+        const int endX = static_cast<int>(std::floor(b.x));
+        const int endY = static_cast<int>(std::floor(b.y));
+        const Vec2 step{b.x - a.x, b.y - a.y};
+        const int sx = step.x > 0 ? 1 : (step.x < 0 ? -1 : 0);
+        const int sy = step.y > 0 ? 1 : (step.y < 0 ? -1 : 0);
+        const float inf = 1.0e30f;
+        const float dtx = sx != 0 ? std::abs(1.0f / step.x) : inf;
+        const float dty = sy != 0 ? std::abs(1.0f / step.y) : inf;
+        float tx = sx > 0 ? (std::floor(a.x) + 1.0f - a.x) * dtx : (sx < 0 ? (a.x - std::floor(a.x)) * dtx : inf);
+        float ty = sy > 0 ? (std::floor(a.y) + 1.0f - a.y) * dty : (sy < 0 ? (a.y - std::floor(a.y)) * dty : inf);
+        const int maxSteps = std::abs(endX - x) + std::abs(endY - y) + 2;
+        for (int i = 0; i < maxSteps; ++i) {
+            const Shape shape = grid.shapeAt(x, y);
+            if (shape != Shape::Empty && shape != Shape::OneWay) {
+                consider(Rect{grid.origin.x + static_cast<float>(x) * grid.cellSize.x,
+                              grid.origin.y + static_cast<float>(y) * grid.cellSize.y, grid.cellSize.x, grid.cellSize.y},
+                         kNoOwner);
+                break;
+            }
+            if (x == endX && y == endY) break;
+            if (tx < ty) {
+                x += sx;
+                tx += dtx;
+            } else {
+                y += sy;
+                ty += dty;
+            }
+        }
+    }
+    for (const Solid& s : m_boxes) {
+        if (s.shape == Shape::OneWay || (ignore != kNoOwner && s.owner == ignore)) continue;
+        consider(s.rect, s.owner);
+    }
+    if (best) best->distance *= lengthTotal;
+    return best;
 }
 
 bool CollisionWorld::overlapsSolid(const Rect& box) const {

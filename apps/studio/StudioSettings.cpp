@@ -70,6 +70,8 @@ StudioSettings StudioSettings::load(const std::filesystem::path& file) {
             s.showGrid = value == "1";
         } else if (key == "showColliders") {
             s.showColliders = value == "1";
+        } else if (key == "showLighting") {
+            s.showLighting = value == "1";
         } else if (key == "clearConsoleOnPlay") {
             s.clearConsoleOnPlay = value == "1";
         } else if (key == "newProjectFolder") {
@@ -95,6 +97,7 @@ bool StudioSettings::save(const std::filesystem::path& file) const {
     out << "snapToGrid=" << (snapToGrid ? 1 : 0) << '\n';
     out << "showGrid=" << (showGrid ? 1 : 0) << '\n';
     out << "showColliders=" << (showColliders ? 1 : 0) << '\n';
+    out << "showLighting=" << (showLighting ? 1 : 0) << '\n';
     out << "clearConsoleOnPlay=" << (clearConsoleOnPlay ? 1 : 0) << '\n';
     if (!newProjectFolder.empty()) out << "newProjectFolder=" << toUtf8(newProjectFolder) << '\n';
     out << "layout=" << layout << '\n';

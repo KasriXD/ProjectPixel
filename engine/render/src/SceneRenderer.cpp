@@ -20,6 +20,10 @@ struct DrawItem {
     const Text* text = nullptr;
     Entity entity = kNullEntity;
     const Avatar* avatar = nullptr;
+    const ParticleEmitter* emitter = nullptr;
+    const Panel* panel = nullptr;
+    const Bar* bar = nullptr;
+    const Button* button = nullptr;
 };
 
 // Rounds a screen rectangle to whole pixels so that adjacent tiles share
@@ -182,6 +186,93 @@ bool shownTo(const Scene& scene, Entity e, int viewer) {
     return true;
 }
 
+void outline(IRenderer2D& renderer, const Rect& r, Color color, float width) {
+    if (color.a == 0 || width <= 0.0f) return;
+    const float w = std::min({width, r.w * 0.5f, r.h * 0.5f});
+    renderer.fillRect({r.x, r.y, r.w, w}, color);
+    renderer.fillRect({r.x, r.bottom() - w, r.w, w}, color);
+    renderer.fillRect({r.x, r.y + w, w, r.h - 2.0f * w}, color);
+    renderer.fillRect({r.right() - w, r.y + w, w, r.h - 2.0f * w}, color);
+}
+
+Rect snapBox(Rect r) {
+    const float left = std::round(r.x);
+    const float top = std::round(r.y);
+    return {left, top, std::max(1.0f, std::round(r.right()) - left), std::max(1.0f, std::round(r.bottom()) - top)};
+}
+
+Color dim(Color c) { return {static_cast<std::uint8_t>(c.r / 2 + 40), static_cast<std::uint8_t>(c.g / 2 + 40),
+                             static_cast<std::uint8_t>(c.b / 2 + 40), c.a}; }
+
+void drawUi(const Scene& scene, const DrawItem& item, const Camera2D& camera, IRenderer2D& renderer,
+            TextureCache& textures, const SceneRenderOptions& options, SceneRenderStats& stats) {
+    if (const Panel* panel = item.panel) {
+        const Rect box = snapBox(placeBox(scene, item.entity, panel->size, panel->anchor, panel->screen, {}, camera, options));
+        if (box.right() < 0.0f || box.bottom() < 0.0f || box.x > camera.viewport.x || box.y > camera.viewport.y) return;
+        if (!panel->texture.isNil()) {
+            SpriteDraw draw;
+            draw.texture = textures.get(panel->texture);
+            if (!textures.isMissing(draw.texture)) draw.source = panel->source;
+            draw.dest = box;
+            draw.tint = panel->color;
+            renderer.drawSprite(draw);
+        } else if (panel->color.a > 0) {
+            renderer.fillRect(box, panel->color);
+        }
+        const float scale = panel->screen ? (options.screenArea.w > 0.0f ? options.screenScale : 1.0f) : camera.zoom;
+        outline(renderer, box, panel->borderColor, std::max(1.0f, std::round(panel->borderWidth * scale)));
+        ++stats.sprites;
+    } else if (const Bar* bar = item.bar) {
+        const Rect box = snapBox(placeBox(scene, item.entity, bar->size, bar->anchor, bar->screen, bar->offset, camera, options));
+        if (box.right() < 0.0f || box.bottom() < 0.0f || box.x > camera.viewport.x || box.y > camera.viewport.y) return;
+        const float full = bar->max > 0.0f ? std::clamp(bar->value / bar->max, 0.0f, 1.0f) : 0.0f;
+        if (bar->backColor.a > 0) renderer.fillRect(box, bar->backColor);
+        Rect fill = box;
+        if (bar->direction == "left") {
+            fill.w = std::round(box.w * full);
+            fill.x = box.right() - fill.w;
+        } else if (bar->direction == "up") {
+            fill.h = std::round(box.h * full);
+            fill.y = box.bottom() - fill.h;
+        } else if (bar->direction == "down") {
+            fill.h = std::round(box.h * full);
+        } else {
+            fill.w = std::round(box.w * full);
+        }
+        if (fill.w > 0.0f && fill.h > 0.0f) renderer.fillRect(fill, bar->fillColor);
+        outline(renderer, box, bar->borderColor, 1.0f);
+        ++stats.sprites;
+    } else if (const Button* button = item.button) {
+        const Rect box = snapBox(placeBox(scene, item.entity, button->size, button->anchor, true, {}, camera, options));
+        const bool over = options.pointer && box.contains(*options.pointer);
+        Color color = button->color;
+        if (!button->enabled) {
+            color = dim(color);
+        } else if (over && options.pointerDown) {
+            color = button->pressedColor;
+        } else if (over) {
+            color = button->hoverColor;
+        }
+        renderer.fillRect(box, color);
+        const float scale = options.screenArea.w > 0.0f ? options.screenScale : 1.0f;
+        outline(renderer, box, button->borderColor, std::max(1.0f, std::round(scale)));
+        if (options.fonts != nullptr && !button->label.empty()) {
+            Text label;
+            label.text = button->label;
+            label.scale = button->textScale;
+            label.color = button->enabled ? button->textColor : dim(button->textColor);
+            label.align = "center";
+            const LoadedFont font = options.fonts->get({});
+            const TextLayout layout = layoutText(*font.data, label);
+            const float px = button->textScale * scale;
+            const Vec2 at{std::round(box.x + (box.w - layout.size.x * px) * 0.5f),
+                          std::round(box.y + (box.h - layout.size.y * px) * 0.5f + (over && options.pointerDown ? px : 0.0f))};
+            drawTextLayout(renderer, font, layout, label, at, px);
+        }
+        ++stats.sprites;
+    }
+}
+
 void drawText(const Scene& scene, const DrawItem& item, const Camera2D& camera, IRenderer2D& renderer,
               const SceneRenderOptions& options, SceneRenderStats& stats) {
     const Text& text = *item.text;
@@ -198,9 +289,88 @@ void drawText(const Scene& scene, const DrawItem& item, const Camera2D& camera, 
 
 } // namespace
 
+Rect placeBox(const Scene& scene, Entity entity, Vec2 size, std::string_view anchorName, bool screen, Vec2 offset,
+              const Camera2D& camera, const SceneRenderOptions& options) {
+    const Vec2 anchor = anchorFactor(anchorName);
+    Vec2 point;
+    float scale = 1.0f;
+    if (screen) {
+        const bool whole = options.screenArea.w <= 0.0f || options.screenArea.h <= 0.0f;
+        const Rect area = whole ? Rect{0, 0, camera.viewport.x, camera.viewport.y} : options.screenArea;
+        scale = whole ? 1.0f : options.screenScale;
+        const auto* t = scene.tryGet<Transform>(entity);
+        point = Vec2{area.x + anchor.x * area.w, area.y + anchor.y * area.h} +
+                ((t != nullptr ? t->position : Vec2{}) + offset) * scale;
+    } else {
+        scale = camera.zoom;
+        point = camera.worldToScreen(scene.worldPosition(entity) + offset);
+    }
+    const Vec2 scaled = size * scale;
+    return {point.x - anchor.x * scaled.x, point.y - anchor.y * scaled.y, scaled.x, scaled.y};
+}
+
+std::string buttonActionAt(const Scene& scene, const Camera2D& camera, Vec2 point, const SceneRenderOptions& options) {
+    const Button* best = nullptr;
+    for (const Entity e : scene.entities()) {
+        const auto* b = scene.tryGet<Button>(e);
+        if (b == nullptr || !b->visible || !b->enabled || b->action.empty() || scene.tryGet<Transform>(e) == nullptr) continue;
+        if (!shownTo(scene, e, options.viewer)) continue;
+        const Rect box = placeBox(scene, e, b->size, b->anchor, true, {}, camera, options);
+        if (!box.contains(point)) continue;
+        if (best == nullptr || b->layer >= best->layer) best = b;
+    }
+    return best != nullptr ? best->action : std::string();
+}
+
+namespace {
+
+// How bright a flickering light is now: wobbling quickly, a little differently for each light.
+float flickerOf(const Light& light, const Guid& id, double time) {
+    if (light.flicker <= 0.0f) return 1.0f;
+    const double phase = static_cast<double>(id.low() % 1000) * 0.0137;
+    const double t = time + phase;
+    const double wave = 0.5 * std::sin(t * 9.1) + 0.3 * std::sin(t * 23.7 + 1.3) + 0.2 * std::sin(t * 4.3 + 2.1);
+    return static_cast<float>(1.0 - light.flicker * 0.35 * (0.5 + 0.5 * wave));
+}
+
+} // namespace
+
+void drawLighting(const Scene& scene, const Camera2D& camera, IRenderer2D& renderer, const SceneRenderOptions& options,
+                  SceneRenderStats& stats) {
+    const Lighting* lighting = nullptr;
+    for (const Entity e : scene.entities()) {
+        if (const auto* l = scene.tryGet<Lighting>(e)) {
+            lighting = l;
+            break;
+        }
+    }
+    if (lighting == nullptr || !lighting->enabled) return;
+    if (!renderer.beginLights(camera.viewport, lighting->ambient)) return;
+    stats.lit = true;
+    const Rect view = camera.visibleWorldRect();
+    for (const Entity e : scene.entities()) {
+        const auto* light = scene.tryGet<Light>(e);
+        if (light == nullptr || !light->enabled || light->radius <= 0.0f || light->intensity <= 0.0f) continue;
+        if (scene.tryGet<Transform>(e) == nullptr) continue;
+        const Vec2 centre = scene.worldPosition(e) + light->offset;
+        const Rect reach = Rect::fromCenter(centre, {light->radius * 2.0f, light->radius * 2.0f});
+        if (!reach.intersects(view)) continue;
+        const auto* info = scene.tryGet<EntityInfo>(e);
+        const float strength = light->intensity * flickerOf(*light, info != nullptr ? info->id : Guid{}, options.time);
+        // Strengths over 1: the same light again (the map adds up).
+        const int passes = std::clamp(static_cast<int>(std::ceil(strength)), 1, 8);
+        Color c = light->color;
+        c.a = static_cast<std::uint8_t>(std::clamp(std::lround(255.0f * strength / static_cast<float>(passes)), 0L, 255L));
+        for (int i = 0; i < passes; ++i) renderer.drawLight(camera.worldToScreen(centre), light->radius * camera.zoom, c);
+        ++stats.lights;
+    }
+    renderer.endLights();
+}
+
 SceneRenderStats renderScene(const Scene& scene, const Camera2D& camera, IRenderer2D& renderer,
                              TextureCache& textures, const SceneRenderOptions& options) {
     std::vector<DrawItem> items;
+    std::vector<DrawItem> overlay; // world UI: above the world and its darkness, below the screen
     std::vector<DrawItem> screen;
     items.reserve(scene.entityCount());
     for (const Entity e : scene.entities()) {
@@ -220,6 +390,38 @@ SceneRenderStats renderScene(const Scene& scene, const Camera2D& camera, IRender
             item.avatar = a;
             items.push_back(item);
         }
+        if (scene.tryGet<Transform>(e) != nullptr) {
+            // Game UI: on the screen with the screen texts, or in the world by layer.
+            if (const auto* panel = scene.tryGet<Panel>(e); panel != nullptr && panel->visible) {
+                DrawItem item{panel->layer, {}, nullptr, nullptr, nullptr, e};
+                item.panel = panel;
+                if (!panel->screen) {
+                    overlay.push_back(item);
+                } else if (options.screenTexts && shownTo(scene, e, options.viewer)) {
+                    screen.push_back(item);
+                }
+            }
+            if (const auto* bar = scene.tryGet<Bar>(e); bar != nullptr && bar->visible) {
+                DrawItem item{bar->layer, {}, nullptr, nullptr, nullptr, e};
+                item.bar = bar;
+                if (!bar->screen) {
+                    overlay.push_back(item);
+                } else if (options.screenTexts && shownTo(scene, e, options.viewer)) {
+                    screen.push_back(item);
+                }
+            }
+            if (const auto* button = scene.tryGet<Button>(e);
+                button != nullptr && button->visible && options.screenTexts && shownTo(scene, e, options.viewer)) {
+                DrawItem item{button->layer, {}, nullptr, nullptr, nullptr, e};
+                item.button = button;
+                screen.push_back(item);
+            }
+        }
+        if (const auto* emitter = options.particles != nullptr ? scene.tryGet<ParticleEmitter>(e) : nullptr) {
+            DrawItem item{emitter->layer, {}, nullptr, nullptr, nullptr, e};
+            item.emitter = emitter;
+            items.push_back(item);
+        }
         const auto* text = options.fonts != nullptr ? scene.tryGet<Text>(e) : nullptr;
         if (text == nullptr || !text->visible || text->text.empty() || scene.tryGet<Transform>(e) == nullptr) continue;
         if (text->screen) {
@@ -233,6 +435,7 @@ SceneRenderStats renderScene(const Scene& scene, const Camera2D& camera, IRender
     const auto byLayer = [](const DrawItem& a, const DrawItem& b) { return a.layer < b.layer; };
     std::stable_sort(items.begin(), items.end(), byLayer);
     std::stable_sort(screen.begin(), screen.end(), byLayer);
+    std::stable_sort(overlay.begin(), overlay.end(), byLayer);
 
     SceneRenderStats stats;
     for (const DrawItem& item : items) {
@@ -244,9 +447,22 @@ SceneRenderStats renderScene(const Scene& scene, const Camera2D& camera, IRender
             drawText(scene, item, camera, renderer, options, stats);
         } else if (item.avatar != nullptr) {
             drawAvatar(*item.avatar, item.world, camera, renderer, *options.avatars, stats);
+        } else if (item.emitter != nullptr) {
+            options.particles->draw(scene, item.entity, *item.emitter, camera, renderer, textures);
+            ++stats.particles;
+        } else {
+            drawUi(scene, item, camera, renderer, textures, options, stats);
         }
     }
-    for (const DrawItem& item : screen) drawText(scene, item, camera, renderer, options, stats);
+    if (options.lighting) drawLighting(scene, camera, renderer, options, stats);
+    for (const DrawItem& item : overlay) drawUi(scene, item, camera, renderer, textures, options, stats);
+    for (const DrawItem& item : screen) {
+        if (item.text != nullptr) {
+            drawText(scene, item, camera, renderer, options, stats);
+        } else {
+            drawUi(scene, item, camera, renderer, textures, options, stats);
+        }
+    }
     return stats;
 }
 

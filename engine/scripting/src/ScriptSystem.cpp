@@ -352,6 +352,13 @@ void ScriptSystem::disable(std::size_t index) {
     Instance& inst = m_instances[index];
     inst.enabled = false;
     const int owner = static_cast<int>(index);
+    // Their tweens go on; their callbacks do not.
+    for (Tween& t : m_tweens) {
+        if (t.ownerInstance == owner && t.doneRef != 0) {
+            m_vm->releaseRef(t.doneRef);
+            t.doneRef = 0;
+        }
+    }
     std::erase_if(m_listeners, [&](const Listener& l) {
         if (l.ownerInstance != owner) return false;
         m_vm->releaseRef(l.functionRef);
@@ -405,6 +412,7 @@ void ScriptSystem::start() {
 }
 
 void ScriptSystem::tick(float dt) {
+    advanceTweens(dt);
     const std::size_t count = m_instances.size();
     for (std::size_t i = 0; i < count; ++i) {
         const Instance& inst = m_instances[i];
@@ -569,6 +577,227 @@ ScriptStats ScriptSystem::stats() const {
     s.errors = m_errorCount;
     s.memoryBytes = m_vm->memoryUsed();
     return s;
+}
+
+} // namespace px::scripting
+
+namespace px::scripting {
+
+// --- Tweens ---------------------------------------------------------------------------------
+
+std::span<const std::string_view> ScriptSystem::easingNames() {
+    static constexpr std::string_view names[] = {"linear",  "inQuad",   "outQuad",   "inOutQuad", "inCubic",
+                                                 "outCubic", "inOutCubic", "inSine",  "outSine",   "inOutSine",
+                                                 "inBack",  "outBack",  "inOutBack", "outBounce", "outElastic"};
+    return names;
+}
+
+float ScriptSystem::ease(Easing easing, float t) {
+    constexpr float kPi = 3.14159265358979f;
+    t = std::clamp(t, 0.0f, 1.0f);
+    const auto bounceOut = [](float x) {
+        constexpr float n = 7.5625f;
+        constexpr float d = 2.75f;
+        if (x < 1.0f / d) return n * x * x;
+        if (x < 2.0f / d) {
+            x -= 1.5f / d;
+            return n * x * x + 0.75f;
+        }
+        if (x < 2.5f / d) {
+            x -= 2.25f / d;
+            return n * x * x + 0.9375f;
+        }
+        x -= 2.625f / d;
+        return n * x * x + 0.984375f;
+    };
+    constexpr float c1 = 1.70158f;
+    constexpr float c2 = c1 * 1.525f;
+    constexpr float c3 = c1 + 1.0f;
+    switch (easing) {
+        case Easing::Linear: return t;
+        case Easing::InQuad: return t * t;
+        case Easing::OutQuad: return 1.0f - (1.0f - t) * (1.0f - t);
+        case Easing::InOutQuad: return t < 0.5f ? 2.0f * t * t : 1.0f - std::pow(-2.0f * t + 2.0f, 2.0f) / 2.0f;
+        case Easing::InCubic: return t * t * t;
+        case Easing::OutCubic: return 1.0f - std::pow(1.0f - t, 3.0f);
+        case Easing::InOutCubic: return t < 0.5f ? 4.0f * t * t * t : 1.0f - std::pow(-2.0f * t + 2.0f, 3.0f) / 2.0f;
+        case Easing::InSine: return 1.0f - std::cos(t * kPi / 2.0f);
+        case Easing::OutSine: return std::sin(t * kPi / 2.0f);
+        case Easing::InOutSine: return -(std::cos(kPi * t) - 1.0f) / 2.0f;
+        case Easing::InBack: return c3 * t * t * t - c1 * t * t;
+        case Easing::OutBack: return 1.0f + c3 * std::pow(t - 1.0f, 3.0f) + c1 * std::pow(t - 1.0f, 2.0f);
+        case Easing::InOutBack:
+            return t < 0.5f ? (std::pow(2.0f * t, 2.0f) * ((c2 + 1.0f) * 2.0f * t - c2)) / 2.0f
+                            : (std::pow(2.0f * t - 2.0f, 2.0f) * ((c2 + 1.0f) * (t * 2.0f - 2.0f) + c2) + 2.0f) / 2.0f;
+        case Easing::OutBounce: return bounceOut(t);
+        case Easing::OutElastic: {
+            if (t == 0.0f || t == 1.0f) return t;
+            const float c4 = (2.0f * kPi) / 3.0f;
+            return std::pow(2.0f, -10.0f * t) * std::sin((t * 10.0f - 0.75f) * c4) + 1.0f;
+        }
+    }
+    return t;
+}
+
+bool ScriptSystem::readTrack(Entity entity, TweenTrack& track, std::array<double, 4>& out) {
+    using FK = scene::FieldKind;
+    switch (track.target) {
+        case TweenTrack::Target::WorldPosition: {
+            if (m_scene.tryGet<scene::Transform>(entity) == nullptr) return false;
+            const Vec2 p = m_scene.worldPosition(entity);
+            out = {p.x, p.y, 0.0, 0.0};
+            return true;
+        }
+        case TweenTrack::Target::Alpha: {
+            if (const auto* sprite = m_scene.tryGet<scene::Sprite>(entity)) {
+                out[0] = sprite->tint.a / 255.0;
+                return true;
+            }
+            if (const auto* text = m_scene.tryGet<scene::Text>(entity)) {
+                out[0] = text->color.a / 255.0;
+                return true;
+            }
+            return false;
+        }
+        case TweenTrack::Target::Field: {
+            void* c = track.component->get(m_scene, entity);
+            if (c == nullptr) return false;
+            const scene::FieldInfo& f = *track.field;
+            if (f.kind == FK::Float) out[0] = f.ref<float>(c);
+            else if (f.kind == FK::Int) out[0] = f.ref<int>(c);
+            else if (f.kind == FK::Vec2) out = {f.ref<Vec2>(c).x, f.ref<Vec2>(c).y, 0.0, 0.0};
+            else if (f.kind == FK::Color) {
+                const Color col = f.ref<Color>(c);
+                out = {static_cast<double>(col.r), static_cast<double>(col.g), static_cast<double>(col.b),
+                       static_cast<double>(col.a)};
+            } else {
+                return false;
+            }
+            return true;
+        }
+    }
+    return false;
+}
+
+void ScriptSystem::writeTrack(Entity entity, const TweenTrack& track, const std::array<double, 4>& v) {
+    using FK = scene::FieldKind;
+    const auto byte = [](double x) { return static_cast<std::uint8_t>(std::clamp(std::lround(x), 0L, 255L)); };
+    switch (track.target) {
+        case TweenTrack::Target::WorldPosition:
+            if (m_scene.tryGet<scene::Transform>(entity) != nullptr) {
+                m_scene.setWorldPosition(entity, {static_cast<float>(v[0]), static_cast<float>(v[1])});
+            }
+            return;
+        case TweenTrack::Target::Alpha:
+            if (auto* sprite = m_scene.tryGet<scene::Sprite>(entity)) {
+                sprite->tint.a = byte(v[0] * 255.0);
+            } else if (auto* text = m_scene.tryGet<scene::Text>(entity)) {
+                text->color.a = byte(v[0] * 255.0);
+            }
+            return;
+        case TweenTrack::Target::Field: {
+            void* c = track.component->get(m_scene, entity);
+            if (c == nullptr) return;
+            const scene::FieldInfo& f = *track.field;
+            const auto clampTo = [&f](double x) {
+                if (f.range.min != -scene::kUnbounded) x = std::max(x, f.range.min);
+                if (f.range.max != scene::kUnbounded) x = std::min(x, f.range.max);
+                return x;
+            };
+            if (f.kind == FK::Float) f.ref<float>(c) = static_cast<float>(clampTo(v[0]));
+            else if (f.kind == FK::Int) f.ref<int>(c) = static_cast<int>(std::lround(clampTo(v[0])));
+            else if (f.kind == FK::Vec2) f.ref<Vec2>(c) = {static_cast<float>(clampTo(v[0])), static_cast<float>(clampTo(v[1]))};
+            else if (f.kind == FK::Color) f.ref<Color>(c) = Color{byte(v[0]), byte(v[1]), byte(v[2]), byte(v[3])};
+            return;
+        }
+    }
+}
+
+void ScriptSystem::releaseTween(Tween& tween) {
+    if (tween.doneRef != 0) m_vm->releaseRef(tween.doneRef);
+    tween.doneRef = 0;
+}
+
+void ScriptSystem::advanceTweens(float dt) {
+    if (m_tweens.empty()) return;
+    struct Done {
+        int ref;
+        int owner;
+        Entity entity;
+        std::string script;
+    };
+    std::vector<Done> done;
+    for (Tween& t : m_tweens) {
+        if (!m_scene.isAlive(t.entity)) {
+            t.tracks.clear(); // removed below, without its callback
+            continue;
+        }
+        t.time += dt;
+        if (t.time < t.delay) continue;
+        if (!t.started) {
+            t.started = true;
+            std::erase_if(t.tracks, [&](TweenTrack& track) { return !readTrack(t.entity, track, track.from); });
+        }
+        // (Sums of tick lengths are a little off: a run within a millionth of its end has ended.)
+        float run = t.duration > 0.0f ? (t.time - t.delay) / t.duration : 1.0f;
+        const bool finishedRun = run >= 1.0f - 1.0e-5f;
+        if (finishedRun) run = 1.0f;
+        const float e = ease(t.easing, t.forward ? std::min(run, 1.0f) : 1.0f - std::min(run, 1.0f));
+        for (const TweenTrack& track : t.tracks) {
+            std::array<double, 4> v{};
+            for (int i = 0; i < track.size; ++i) {
+                v[static_cast<std::size_t>(i)] = track.from[static_cast<std::size_t>(i)] +
+                                                 (track.to[static_cast<std::size_t>(i)] - track.from[static_cast<std::size_t>(i)]) * e;
+            }
+            writeTrack(t.entity, track, v);
+        }
+        if (!finishedRun) continue;
+        if (t.loops != 0) {
+            if (t.loops > 0) --t.loops;
+            t.time = 0.0f;
+            t.delay = 0.0f; // the delay is only before the first run
+            if (t.yoyo) t.forward = !t.forward;
+            continue;
+        }
+        if (t.doneRef != 0) {
+            done.push_back({t.doneRef, t.ownerInstance, t.entity, t.script});
+            t.doneRef = 0;
+        }
+        t.tracks.clear();
+    }
+    std::erase_if(m_tweens, [this](Tween& t) {
+        if (!t.tracks.empty() || !t.started) {
+            if (m_scene.isAlive(t.entity)) return false;
+        }
+        releaseTween(t);
+        return true;
+    });
+    for (const Done& d : done) {
+        if (d.owner >= 0) {
+            const Instance& inst = m_instances[static_cast<std::size_t>(d.owner)];
+            if (!inst.enabled || inst.destroyed) {
+                m_vm->releaseRef(d.ref);
+                continue;
+            }
+        }
+        m_currentInstance = d.owner;
+        const ScriptVm::CallResult result = m_vm->call(d.ref, [&](lua_State* L) {
+            if (m_scene.isAlive(d.entity)) {
+                pushEntity(L, d.entity);
+            } else {
+                lua_pushnil(L);
+            }
+            return 1;
+        });
+        m_currentInstance = -1;
+        m_vm->releaseRef(d.ref);
+        if (!result.ok) {
+            const std::string entity =
+                d.owner >= 0 ? m_instances[static_cast<std::size_t>(d.owner)].entityName : std::string();
+            reportError(d.script, entity, "a tween's done function", result);
+            if (d.owner >= 0) disable(static_cast<std::size_t>(d.owner));
+        }
+    }
 }
 
 } // namespace px::scripting

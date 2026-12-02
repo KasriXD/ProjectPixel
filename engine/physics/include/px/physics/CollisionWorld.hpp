@@ -3,6 +3,7 @@
 #include "px/core/Math.hpp"
 
 #include <cstdint>
+#include <optional>
 #include <vector>
 
 // Collision for kinematic, axis-aligned movement: solid tile grids and solid
@@ -58,6 +59,15 @@ struct MoveResult {
     bool hitTop = false;    // ceiling (moving up, Y-down world)
     bool hitBottom = false; // ground (moving down)
     SolidOwner groundOwner = kNoOwner; // owner of the solid that stopped downward movement
+    SolidOwner wallOwner = kNoOwner;   // owner of the solid that stopped sideways movement
+};
+
+// Where a ray first meets a solid.
+struct RayHit {
+    Vec2 point{};
+    Vec2 normal{};          // the side it hit, e.g. (0, -1) for the top of a floor
+    float distance = 0.0f;  // from the ray's start
+    SolidOwner owner = kNoOwner;
 };
 
 class CollisionWorld {
@@ -83,7 +93,16 @@ public:
     // sideways. With `snapDown` > 0 a box that ends up above a floor within
     // that distance below is moved down onto it (walking down slopes and
     // steps without leaving the ground); pass it only for grounded bodies.
-    [[nodiscard]] MoveResult moveBox(const Rect& box, Vec2 delta, float snapDown = 0.0f) const;
+    // Boxes of `ignore` (a body's own box) do not block it.
+    [[nodiscard]] MoveResult moveBox(const Rect& box, Vec2 delta, float snapDown = 0.0f,
+                                     SolidOwner ignore = kNoOwner) const;
+
+    // Moves the boxes of `owner` to `rect` (a body that moved this tick).
+    void setBox(SolidOwner owner, const Rect& rect);
+
+    // The first solid on the segment from `from` to `to`: solid tiles and slopes (as whole
+    // cells) and solid boxes; one-way floors do not stop rays. Boxes of `ignore` are skipped.
+    [[nodiscard]] std::optional<RayHit> raycast(Vec2 from, Vec2 to, SolidOwner ignore = kNoOwner) const;
 
     // True if `box` strictly overlaps any solid.
     [[nodiscard]] bool overlapsSolid(const Rect& box) const;

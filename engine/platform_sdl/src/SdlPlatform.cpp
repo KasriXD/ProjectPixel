@@ -112,10 +112,22 @@ bool SdlPlatform::processEvent(const SDL_Event& event) {
             updatePad();
             break;
         case SDL_EVENT_MOUSE_BUTTON_DOWN:
-            if (event.button.button == SDL_BUTTON_LEFT && event.button.which != SDL_TOUCH_MOUSEID && m_clicks.size() < 16) {
+            if (event.button.button == SDL_BUTTON_LEFT && event.button.which != SDL_TOUCH_MOUSEID) {
                 SDL_Event e = event;
                 SDL_ConvertEventToRenderCoordinates(m_renderer, &e);
-                m_clicks.push_back({e.button.x, e.button.y});
+                if (m_clicks.size() < 16) m_clicks.push_back({e.button.x, e.button.y});
+                m_mouse = Vec2{e.button.x, e.button.y};
+                m_mouseDown = true;
+            }
+            break;
+        case SDL_EVENT_MOUSE_BUTTON_UP:
+            if (event.button.button == SDL_BUTTON_LEFT && event.button.which != SDL_TOUCH_MOUSEID) m_mouseDown = false;
+            break;
+        case SDL_EVENT_MOUSE_MOTION:
+            if (event.motion.which != SDL_TOUCH_MOUSEID) {
+                SDL_Event e = event;
+                SDL_ConvertEventToRenderCoordinates(m_renderer, &e);
+                m_mouse = Vec2{e.motion.x, e.motion.y};
             }
             break;
         case SDL_EVENT_FINGER_DOWN:

@@ -15,6 +15,7 @@ struct StudioSettings {
     bool snapToGrid = true;
     bool showGrid = true;
     bool showColliders = true;
+    bool showLighting = true; // darkness and lights (Lighting) in the editor's view too
     bool clearConsoleOnPlay = true;
     float uiScale = 1.0f; // multiplied with the monitor's scale
     // Panel arrangement: "standard" (Explorer and Properties on the right)

@@ -183,6 +183,9 @@ void ViewportPanel::drawToolbar(StudioApp& app) {
         ImGui::SameLine();
         ImGui::Checkbox("Colliders", &s.showColliders);
         ImGui::SameLine();
+        ImGui::Checkbox("Lights", &s.showLighting);
+        ui::tooltip("Show the darkness and lights of a Lighting component while editing (games always show them)");
+        ImGui::SameLine();
         ImGui::TextDisabled("%.0f%%", m_camera.zoom / m_dpi * 100.0f);
         ui::tooltip("Zoom (mouse wheel). F frames the selection.");
         ImGui::SameLine();
@@ -240,6 +243,11 @@ void ViewportPanel::drawSceneView(StudioApp& app, ImVec2 size) {
         render::SceneRenderOptions drawing;
         drawing.fonts = app.fonts();
         drawing.avatars = app.avatars();
+        m_effectsTime += ImGui::GetIO().DeltaTime;
+        m_sceneParticles.update(scene, ImGui::GetIO().DeltaTime);
+        drawing.particles = &m_sceneParticles;
+        drawing.time = m_effectsTime;
+        drawing.lighting = app.playing() || app.settings().showLighting;
         if (const auto* project = app.project()) {
             const Vec2i res = project->manifest().settings.display.virtualResolution;
             render::Camera2D game = render::cameraForScene(scene, {static_cast<float>(res.x), static_cast<float>(res.y)});
@@ -299,6 +307,11 @@ void ViewportPanel::drawGameView(StudioApp& app, ImVec2 size) {
     render::SceneRenderOptions drawing;
     drawing.fonts = app.fonts();
     drawing.avatars = app.avatars();
+    m_gameParticles.update(scene, ImGui::GetIO().DeltaTime);
+    drawing.particles = &m_gameParticles;
+    drawing.time = m_effectsTime;
+    drawing.pointer = m_gamePointer;
+    drawing.pointerDown = m_gamePointer.has_value() && ImGui::IsMouseDown(ImGuiMouseButton_Left);
     render::renderScene(scene, camera, r, *app.textures(), drawing);
     if (app.settings().showColliders && !app.gameCameraInPlay) render::renderCollisionOverlay(scene, camera, r);
 
@@ -335,6 +348,24 @@ void ViewportPanel::drawGameView(StudioApp& app, ImVec2 size) {
     dl->AddRectFilled(cursor, {cursor.x + size.x, cursor.y + size.y}, color(12, 12, 16));
     dl->AddImage(ImTextureRef(ui::textureId(app, m_gameTarget)), p0, {p0.x + shown.x, p0.y + shown.y});
     if (ImGui::IsItemClicked()) ImGui::SetWindowFocus();
+    // The game's own buttons, under the mouse.
+    m_gamePointer.reset();
+    if (ImGui::IsItemHovered() && shown.x > 0.0f && shown.y > 0.0f) {
+        const ImVec2 mouse = ImGui::GetMousePos();
+        const Vec2 at{(mouse.x - p0.x) / shown.x * view.x, (mouse.y - p0.y) / shown.y * view.y};
+        if (at.x >= 0.0f && at.y >= 0.0f && at.x < view.x && at.y < view.y) m_gamePointer = at;
+    }
+    std::uint32_t held = 0;
+    std::uint32_t clicked = 0;
+    if (m_gamePointer) {
+        const std::string action = render::buttonActionAt(scene, camera, *m_gamePointer, drawing);
+        const int index = action.empty() ? -1 : static_cast<int>(play->session().actions().find(action));
+        if (index >= 0 && index < 32) {
+            if (ImGui::IsMouseDown(ImGuiMouseButton_Left)) held |= 1u << index;
+            if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) clicked |= 1u << index;
+        }
+    }
+    app.setUiActions(held, clicked);
     const bool focused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
     const char* hint = focused ? "Keyboard goes to the game. F5 stops, F6 pauses."
                                : "Click the game to give it the keyboard.";

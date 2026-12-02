@@ -197,6 +197,7 @@ std::vector<ReplicatedComponent> buildReplicated() {
         {"Tilemap", {}, false},
         {"BoxCollider", {}, false},
         {"KinematicBody", {"velocity", "onGround"}, false},
+        {"PhysicsBody", {}, false},
         {"PlatformerController", {}, false},
         {"TopDownController", {}, false},
         {"Player", {}, false},
@@ -205,6 +206,12 @@ std::vector<ReplicatedComponent> buildReplicated() {
         {"Text", {}, false},
         {"AudioSource", {}, false},
         {"Avatar", {}, false},
+        {"ParticleEmitter", {}, false},
+        {"Lighting", {}, false},
+        {"Panel", {}, false},
+        {"Bar", {}, false},
+        {"Button", {}, false},
+        {"Light", {}, false},
         // Scripts run only on the server.
     };
     std::vector<ReplicatedComponent> out;

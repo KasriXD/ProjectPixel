@@ -262,6 +262,12 @@ private:
     void updatePlatformers();
     void updateTopDown();
     void moveKinematicBodies();
+    void updatePhysicsBodies();
+    // A character walked into a pushable PhysicsBody: move it, then the character after it.
+    void pushBody(scene::Entity pusher, scene::KinematicBody& body, Vec2 wanted, const physics::MoveResult& first);
+    [[nodiscard]] scene::Entity solidEntity(physics::SolidOwner owner) const;
+    // Moves a pushable body sideways by up to `dx` (less when heavy), pushing the ones it meets; how far it went.
+    float shove(scene::Entity target, float dx, int depth);
     void updateTriggers();
     void updateKillPlane();
     void updateAnimations();
@@ -317,6 +323,12 @@ private:
     [[nodiscard]] Result<const project::LeaderboardDef*> findBoard(std::string_view board) const;
     assets::AssetId findSound(std::string_view name) const override;
     std::string soundName(assets::AssetId sound) const override;
+    assets::AssetId findAsset(assets::AssetType type, std::string_view name) const override;
+    std::string assetName(assets::AssetId id) const override;
+    std::vector<std::string> assetNames(assets::AssetType type) const override;
+    void tilemapsChanged() override { m_staticCollisionDirty = true; }
+    std::optional<RayResult> raycast(Vec2 from, Vec2 to, scene::Entity ignore, bool solidsOnly) const override;
+    std::optional<std::vector<Vec2>> findPath(Vec2 from, Vec2 to, Vec2 size, int maxNodes, bool diagonal) const override;
     std::vector<std::string> soundNames() const override;
     Status playSound(const scripting::SoundRequest& request) override;
     Status playMusic(scene::Entity player, assets::AssetId sound, float volume, float fadeSeconds) override;
@@ -373,6 +385,12 @@ private:
     std::vector<GameEvent> m_events;
     std::vector<SoundEvent> m_sounds;
     std::vector<std::pair<std::string, assets::AssetId>> m_soundAssets; // the project's sounds by name
+    struct NamedAsset {
+        assets::AssetType type;
+        std::string name;
+        assets::AssetId id;
+    };
+    std::vector<NamedAsset> m_namedAssets; // every asset of the project, for scripts
     std::optional<MusicState> m_localMusic; // playing alone: Sound.playMusicFor the local character
     std::unique_ptr<scripting::ScriptSystem> m_scripts;
     std::vector<scene::Entity> m_pendingDestroy;

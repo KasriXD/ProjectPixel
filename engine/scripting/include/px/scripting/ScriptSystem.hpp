@@ -1,6 +1,7 @@
 #pragma once
 
 #include "px/core/Result.hpp"
+#include "px/scene/ComponentInfo.hpp"
 #include "px/scene/Scene.hpp"
 #include "px/scripting/ScriptHost.hpp"
 #include "px/scripting/ScriptLibrary.hpp"
@@ -10,6 +11,7 @@
 #include <array>
 #include <cstdint>
 #include <memory>
+#include <span>
 #include <string>
 #include <unordered_map>
 #include <variant>
@@ -145,6 +147,44 @@ private:
         std::uint32_t generation = 0;
         int ref = 0;
     };
+    // Tweens (Tween.to): values that change smoothly over time (docs/scripting.md#tweens).
+  public:
+    enum class Easing : std::uint8_t {
+        Linear, InQuad, OutQuad, InOutQuad, InCubic, OutCubic, InOutCubic, InSine, OutSine, InOutSine,
+        InBack, OutBack, InOutBack, OutBounce, OutElastic
+    };
+    [[nodiscard]] static float ease(Easing easing, float t);
+    [[nodiscard]] static std::span<const std::string_view> easingNames();
+  private:
+    struct TweenTrack {
+        enum class Target : std::uint8_t { WorldPosition, Field, Alpha } target = Target::Field;
+        const scene::ComponentInfo* component = nullptr;
+        const scene::FieldInfo* field = nullptr;
+        std::string key;    // as the script wrote it ("position", "Light.radius")
+        int size = 1;       // numbers 1, vectors 2, colours 4
+        std::array<double, 4> from{};
+        std::array<double, 4> to{};
+    };
+    struct Tween {
+        int id = 0;
+        scene::Entity entity;
+        std::vector<TweenTrack> tracks;
+        float duration = 1.0f;
+        float delay = 0.0f;
+        float time = 0.0f; // seconds since it was made (the delay included, once)
+        Easing easing = Easing::OutQuad;
+        int loops = 0;     // more runs after the first (-1: forever)
+        bool yoyo = false;
+        bool forward = true;
+        bool started = false; // `from` values were read
+        int doneRef = 0;
+        int ownerInstance = -1;
+        std::string script;
+    };
+    void advanceTweens(float dt);
+    [[nodiscard]] bool readTrack(scene::Entity entity, TweenTrack& track, std::array<double, 4>& out);
+    void writeTrack(scene::Entity entity, const TweenTrack& track, const std::array<double, 4>& value);
+    void releaseTween(Tween& tween);
 
     ScriptSystem(scene::Scene& scene, std::shared_ptr<const ScriptLibrary> library, IScriptHost& host,
                  const ScriptSystemOptions& options);
@@ -178,6 +218,8 @@ private:
     std::vector<QueuedEvent> m_eventQueue;
     std::vector<Listener> m_listeners;
     int m_nextListenerId = 1;
+    std::vector<Tween> m_tweens;
+    int m_nextTweenId = 1;
     int m_entityMethodsRef = 0;
 
     // Execution context, for bindings.

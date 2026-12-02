@@ -2,10 +2,15 @@
 
 #include "px/render/AvatarTextures.hpp"
 #include "px/render/Camera2D.hpp"
+#include "px/render/Particles.hpp"
 #include "px/render/Renderer2D.hpp"
 #include "px/render/Text.hpp"
 #include "px/render/TextureCache.hpp"
 #include "px/scene/Scene.hpp"
+
+#include <optional>
+#include <string>
+#include <string_view>
 
 namespace px::render {
 
@@ -15,6 +20,9 @@ struct SceneRenderStats {
     int culledSprites = 0; // sprites skipped because they were off-screen
     int texts = 0;         // Text components drawn
     int avatars = 0;       // Avatar components drawn
+    int particles = 0;     // particle emitters drawn
+    int lights = 0;        // lights drawn (0 when the scene is not dark)
+    bool lit = false;      // a Lighting component darkened the scene
 };
 
 struct SceneRenderOptions {
@@ -29,6 +37,16 @@ struct SceneRenderOptions {
     // size means the whole viewport at scale 1.
     Rect screenArea{};
     float screenScale = 1.0f;
+    // Particles (ParticleEmitter): nullptr draws none. Update it once a frame before drawing.
+    const ParticleSystem* particles = nullptr;
+    // Lighting (Lighting and Light components): off for editors that want to see everything.
+    bool lighting = true;
+    // Seconds, for flickering lights.
+    double time = 0.0;
+    // The mouse or finger over the game's screen (screen pixels), for buttons' hover and
+    // pressed looks; `pointerDown` while it is pressed.
+    std::optional<Vec2> pointer;
+    bool pointerDown = false;
 };
 
 // Builds a camera from the scene's first Camera component (or a default
@@ -37,9 +55,11 @@ struct SceneRenderOptions {
 // being simulated (e.g. a future editor view) supply your own Camera2D.
 [[nodiscard]] Camera2D cameraForScene(const scene::Scene& scene, Vec2 viewport);
 
-// Draws tilemaps, sprites, avatars and world texts ordered by layer (stable
-// within a layer: tilemaps, then the rest in hierarchy order), culling
-// anything outside the camera view; then the screen texts by layer.
+// Draws tilemaps, sprites, avatars, particles and world texts ordered by layer
+// (stable within a layer: tilemaps, then the rest in hierarchy order), culling
+// anything outside the camera view; then the darkness and lights of a
+// Lighting component; then panels and bars in the world (never darkened);
+// then the screen (texts, panels, bars, buttons) by layer.
 SceneRenderStats renderScene(const scene::Scene& scene, const Camera2D& camera, IRenderer2D& renderer,
                              TextureCache& textures, const SceneRenderOptions& options = {});
 
@@ -54,6 +74,20 @@ struct TextPlacement {
 [[nodiscard]] TextPlacement placeText(const scene::Scene& scene, scene::Entity entity, const scene::Text& text,
                                       const TextLayout& layout, const Camera2D& camera,
                                       const SceneRenderOptions& options = {});
+
+// Where a Panel, Bar or Button is on the screen (screen pixels), placed like a Text.
+[[nodiscard]] Rect placeBox(const scene::Scene& scene, scene::Entity entity, Vec2 size, std::string_view anchor,
+                            bool screen, Vec2 offset, const Camera2D& camera, const SceneRenderOptions& options = {});
+
+// The input action of the button at `point` (screen pixels) that `options.viewer` can
+// see and use, the top one when several overlap; empty when there is none.
+[[nodiscard]] std::string buttonActionAt(const scene::Scene& scene, const Camera2D& camera, Vec2 point,
+                                         const SceneRenderOptions& options = {});
+
+// Darkens the scene with its Lighting component and adds its Lights (renderScene does
+// this after the world, before the screen).
+void drawLighting(const scene::Scene& scene, const Camera2D& camera, IRenderer2D& renderer,
+                  const SceneRenderOptions& options, SceneRenderStats& stats);
 
 // Debug overlay: outlines of colliders (solid = green, trigger = yellow) and
 // solid tilemap cells (blue) in the camera view.
