@@ -895,8 +895,8 @@ explanations", in the spirit of Roblox Studio
 
 Verified: on Linux (all tests, also under ASan+UBSan; screenshots of the
 start page, the Create dialog, every toolbar tab and the editor with the
-Dark Dungeon template, under a virtual display) and in CI (see the release
-notes of v0.18.0). The toolbar and Help panel have not been used with a real
+Dark Dungeon template, under a virtual display) and in CI run 46956947577
+(all 14 jobs); CI made the release v0.18.0. The toolbar and Help panel have not been used with a real
 mouse yet; hover explanations were checked through the code paths only.
 
 Not done: saving your own project as a template from Studio, templates with
