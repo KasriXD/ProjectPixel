@@ -8,6 +8,7 @@
 #include "px/core/Log.hpp"
 #include "px/editor/Picking.hpp"
 #include "px/editor/Prefabs.hpp"
+#include "px/editor/Templates.hpp"
 #include "px/core/Version.hpp"
 #include "px/platform_sdl/SdlKeys.hpp"
 #include "px/project/SceneFormat.hpp"
@@ -143,7 +144,9 @@ const char* studioUsage() {
            "  --picture F     with --smoke-test: save the catalog picture Publish sends\n"
            "  --projects-folder DIR\n"
            "                  --smoke-test without a project: from the welcome screen through\n"
-           "                  the tutorial, making and saving a first game in DIR\n";
+           "                  the tutorial, making and saving a first game in DIR\n"
+           "  --new-project DIR --template ID [--name NAME]\n"
+           "                  make a project from a template (see docs/templates.md) and exit\n";
 }
 
 std::optional<StudioOptions> parseStudioArgs(int argc, char** argv, std::string& error) {
@@ -170,6 +173,19 @@ std::optional<StudioOptions> parseStudioArgs(int argc, char** argv, std::string&
                 return std::nullopt;
             }
             (arg == "--projects-folder" ? o.projectsFolder : o.welcomeScreenshotPath) = fromUtf8(argv[++i]);
+        } else if (arg == "--new-project" || arg == "--template" || arg == "--name") {
+            if (i + 1 >= argc) {
+                error = std::format("{} needs a value", arg);
+                return std::nullopt;
+            }
+            const char* value = argv[++i];
+            if (arg == "--new-project") {
+                o.newProjectDir = fromUtf8(value);
+            } else if (arg == "--template") {
+                o.templateId = value;
+            } else {
+                o.newProjectName = value;
+            }
         } else if (arg == "--reset-layout") {
             o.resetLayout = true;
         } else if (arg == "--verbose") {
@@ -190,12 +206,45 @@ std::optional<StudioOptions> parseStudioArgs(int argc, char** argv, std::string&
         error = "--screenshot, --picture, --projects-folder and --welcome-screenshot require --smoke-test";
         return std::nullopt;
     }
+    if (o.newProjectDir.empty() != o.templateId.empty()) {
+        error = "--new-project and --template go together";
+        return std::nullopt;
+    }
+    if (!o.newProjectDir.empty()) return o;
     if (o.smokeTest && o.projectDir.empty() == o.projectsFolder.empty()) {
         error = "--smoke-test needs a project folder, or --projects-folder for the tutorial run";
         return std::nullopt;
     }
     (void)parseInt;
     return o;
+}
+
+int makeProjectFromTemplate(const StudioOptions& options) {
+    const auto templatesFolder = findContentFolder("templates", "empty-platformer.template.json", PX_TEMPLATES_DIR);
+    std::vector<std::string> problems;
+    const auto templates = editor::loadTemplates(templatesFolder, &problems);
+    for (const auto& p : problems) log::warn("{}", p);
+    const auto info = std::find_if(templates.begin(), templates.end(),
+                                   [&](const editor::TemplateInfo& t) { return t.id == options.templateId; });
+    if (info == templates.end()) {
+        std::string names;
+        for (const auto& t : templates) names += (names.empty() ? "" : ", ") + t.id;
+        log::error("No template '{}' in {} (there are: {})", options.templateId, toUtf8(templatesFolder), names);
+        return 1;
+    }
+    auto library = editor::Library::load(findContentFolder("library", "library.json", PX_LIBRARY_DIR));
+    if (!library) {
+        log::error("The starter library is not available: {}", library.error().message);
+        return 1;
+    }
+    const std::string name = options.newProjectName.empty() ? info->manifest.projectName : options.newProjectName;
+    auto project = editor::createFromTemplate(options.newProjectDir, name, *info, library.value());
+    if (!project) {
+        log::error("{}", project.error().message);
+        return 1;
+    }
+    log::info("Made '{}' from the template '{}' in {}", name, info->manifest.name, toUtf8(options.newProjectDir));
+    return 0;
 }
 
 // --- Lifetime --------------------------------------------------------------------------------

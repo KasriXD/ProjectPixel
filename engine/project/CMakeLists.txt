@@ -4,6 +4,7 @@ px_add_module(project
         src/Font.cpp
         src/JsonUtil.cpp
         src/LibraryFormat.cpp
+        src/TemplateFormat.cpp
         src/Package.cpp
         src/Prefab.cpp
         src/ProjectFormat.cpp

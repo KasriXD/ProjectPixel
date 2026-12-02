@@ -1,0 +1,15 @@
+{
+  "format": "px.template",
+  "formatVersion": 1,
+  "name": "Sunny Hills",
+  "order": 70,
+  "gameType": "platformer",
+  "projectName": "Sunny Hills",
+  "description": "The platformer example: a finished little level with art, animations, sounds and scripts to look into.",
+  "features": [
+    "Example",
+    "Scripts",
+    "Sounds"
+  ],
+  "copy": "../examples/platformer"
+}

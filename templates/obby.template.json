@@ -1,0 +1,86 @@
+{
+  "format": "px.template",
+  "formatVersion": 1,
+  "name": "Obby",
+  "order": 30,
+  "gameType": "platformer",
+  "projectName": "My Obby",
+  "description": "A jumping course: gaps, spikes, a spring, a moving platform and checkpoints, with a flag at the end. Falling brings you back to the last checkpoint.",
+  "features": [
+    "Checkpoints",
+    "Spring",
+    "Moving platform"
+  ],
+  "background": "#86c8f2",
+  "maps": [
+    {
+      "object": "Ground",
+      "name": "Course",
+      "rows": [
+        " ",
+        " ",
+        " ",
+        "                                                                           o",
+        " ",
+        " ",
+        "                                        o                         o   m           oK",
+        "                        o      o    o     o                    ~~~~~            ~~~~~~     o",
+        "                                       ---              o                               ---",
+        "                                 ---         ---                                                    o",
+        "                          [==]                                                               ---",
+        "   P   s           [==]   ####                      K   ^^   J                                        e     F",
+        "[==============]   ####   ####                    [============]                                  [============]",
+        "################   ####   %%%%                    ##############                                  ##############",
+        "################   %%%%   %%%%                    ##############                                  ##############"
+      ],
+      "legend": {
+        "=": 0,
+        "[": 4,
+        "]": 5,
+        "#": 1,
+        "%": 6,
+        "S": 2,
+        "M": 7,
+        "-": 10,
+        "~": 11,
+        "P": {
+          "object": "Platformer Hero"
+        },
+        "s": {
+          "object": "Sign",
+          "properties": {
+            "message": "Reach the flag! Fall and you go back to the last checkpoint."
+          }
+        },
+        "K": {
+          "object": "Checkpoint"
+        },
+        "J": {
+          "object": "Spring"
+        },
+        "F": {
+          "object": "Goal Flag"
+        },
+        "e": {
+          "object": "Slime"
+        },
+        "m": {
+          "object": "Moving Platform",
+          "properties": {
+            "offset": [
+              80,
+              0
+            ],
+            "period": 4
+          }
+        },
+        "o": {
+          "object": "Coin"
+        },
+        "^": {
+          "object": "Spikes"
+        }
+      }
+    }
+  ]
+}

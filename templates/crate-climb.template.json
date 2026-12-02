@@ -1,0 +1,89 @@
+{
+  "format": "px.template",
+  "formatVersion": 1,
+  "name": "Crate Climb",
+  "order": 60,
+  "gameType": "platformer",
+  "projectName": "Crate Climb",
+  "description": "Physics to play with: push a crate to the wall and climb it, bounce a ball around, then reach the flag.",
+  "features": [
+    "Physics",
+    "Pushable crates",
+    "Bouncing"
+  ],
+  "background": "#a6d6f0",
+  "maps": [
+    {
+      "object": "Ground",
+      "name": "Ground",
+      "rows": [
+        " ",
+        " ",
+        " ",
+        " ",
+        " ",
+        " ",
+        "                                               o o",
+        "                                              -----",
+        "                          o   o   o   o  J",
+        "                       [==================]",
+        "                       ####################",
+        "                       ####################",
+        "   P  s     C   C      ####################     b     C     F",
+        "[=====================]#################### [==================]",
+        "########################################### ####################",
+        "########################################### ####################"
+      ],
+      "legend": {
+        "=": 0,
+        "[": 4,
+        "]": 5,
+        "#": 1,
+        "%": 6,
+        "S": 2,
+        "M": 7,
+        "-": 10,
+        "~": 11,
+        "P": {
+          "object": "Platformer Hero",
+          "components": {
+            "PlatformerController": {
+              "jumpSpeed": 320
+            }
+          }
+        },
+        "C": {
+          "object": "Pushable Crate"
+        },
+        "J": {
+          "object": "Spring"
+        },
+        "F": {
+          "object": "Goal Flag"
+        },
+        "o": {
+          "object": "Coin"
+        },
+        "b": {
+          "object": "Pushable Crate",
+          "name": "Bouncy Crate",
+          "components": {
+            "PhysicsBody": {
+              "bounce": 0.75,
+              "mass": 0.6
+            },
+            "Sprite": {
+              "tint": "#ffb0b0"
+            }
+          }
+        },
+        "s": {
+          "object": "Sign",
+          "properties": {
+            "message": "Too high? Push a crate to the wall and climb on it."
+          }
+        }
+      }
+    }
+  ]
+}

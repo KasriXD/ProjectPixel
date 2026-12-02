@@ -1,0 +1,49 @@
+{
+  "format": "px.template",
+  "formatVersion": 1,
+  "name": "Empty Platformer",
+  "order": 10,
+  "gameType": "platformer",
+  "projectName": "My Platformer",
+  "description": "A hero on a long strip of ground and nothing else: build your own level with the Toolbox.",
+  "features": [
+    "Side view",
+    "Blank level"
+  ],
+  "maps": [
+    {
+      "object": "Ground",
+      "name": "Ground",
+      "rows": [
+        " ",
+        " ",
+        " ",
+        " ",
+        " ",
+        " ",
+        " ",
+        " ",
+        " ",
+        " ",
+        "    P",
+        "[==============================================]",
+        "################################################",
+        "################################################"
+      ],
+      "legend": {
+        "=": 0,
+        "[": 4,
+        "]": 5,
+        "#": 1,
+        "%": 6,
+        "S": 2,
+        "M": 7,
+        "-": 10,
+        "~": 11,
+        "P": {
+          "object": "Platformer Hero"
+        }
+      }
+    }
+  ]
+}

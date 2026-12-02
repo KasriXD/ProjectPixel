@@ -1,0 +1,141 @@
+{
+  "format": "px.template",
+  "formatVersion": 1,
+  "name": "Dark Dungeon",
+  "order": 50,
+  "gameType": "topdown",
+  "projectName": "Dark Dungeon",
+  "description": "Explore by torchlight: find the key, open the treasure room and reach the stairs. Hunting beetles chase you around the walls.",
+  "features": [
+    "Lighting",
+    "Key and door",
+    "Hunting beetles"
+  ],
+  "background": "#101018",
+  "maps": [
+    {
+      "object": "Meadow",
+      "name": "Floor",
+      "rows": [
+        "__________________________________",
+        "_ccccccccccc______________________",
+        "_ccccccccccc______________________",
+        "_ccccccccccc______________________",
+        "_ccccccccccc_rrrrrrrrr____________",
+        "_ccccccccccc_rrrrrrrrr____________",
+        "_ccccccccccc_rrrrrrrrr____________",
+        "_ccccccccccc______________________",
+        "_ccccccccccc______________________",
+        "_ccccccccccc______________________",
+        "__________________________________",
+        "__________________________________",
+        "_______________________tttttttttt_",
+        "_______________________tttttttttt_",
+        "_______________________tttttttttt_",
+        "_______________________tttttttttt_",
+        "_______________________tttttttttt_",
+        "_______________________tttttttttt_",
+        "_______________________tttttttttt_",
+        "_______________________tttttttttt_",
+        "_______________________tttttttttt_",
+        "__________________________________"
+      ],
+      "legend": {
+        ",": 0,
+        "*": 1,
+        ":": 2,
+        ";": 3,
+        "_": 5,
+        "w": 6,
+        "c": 13,
+        "r": 14,
+        "t": 15
+      }
+    },
+    {
+      "object": "Wall Ring",
+      "name": "Walls",
+      "rows": [
+        "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB",
+        "BT         TB         BT        TB",
+        "B           B         B    g     B",
+        "B           B         B       x  B",
+        "B   P       BT       TB     h    B",
+        "B                g               B",
+        "B           B         B          B",
+        "B       s   B         B   x      B",
+        "B           B         B          B",
+        "BT         TB         B          B",
+        "BBBBBB BBBBBBBBBBBBBBBB          B",
+        "BT                    BBBBBLBBBBBB",
+        "B                     BT        TB",
+        "B  g     xx   B       B          B",
+        "B             B       B          B",
+        "B    h        B  k    B  g       B",
+        "B                     B          B",
+        "B             B       B       X  B",
+        "B       g     B    h  B        g B",
+        "B             B       B          B",
+        "B                    TBT        TB",
+        "BBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBBB"
+      ],
+      "legend": {
+        "#": 8,
+        "B": 9,
+        "H": 10,
+        "~": 4,
+        "P": {
+          "object": "Top-down Hero",
+          "components": {
+            "Light": {
+              "radius": 72,
+              "intensity": 1.5,
+              "color": "#ffe8c8"
+            }
+          }
+        },
+        "s": {
+          "object": "Sign",
+          "properties": {
+            "message": "Find the key. The treasure room is in the south-east."
+          }
+        },
+        "k": {
+          "object": "Key"
+        },
+        "L": {
+          "object": "Lock Block"
+        },
+        "h": {
+          "object": "Hunting Beetle"
+        },
+        "x": {
+          "object": "Spike Trap"
+        },
+        "T": {
+          "object": "Torch"
+        },
+        "X": {
+          "object": "Exit Stairs"
+        },
+        "g": {
+          "object": "Gem"
+        }
+      }
+    }
+  ],
+  "objects": [
+    {
+      "object": "Darkness",
+      "at": [
+        0,
+        0
+      ],
+      "components": {
+        "Lighting": {
+          "ambient": "#24223c"
+        }
+      }
+    }
+  ]
+}

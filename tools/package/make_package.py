@@ -205,6 +205,7 @@ def make(build, config, out, name, web_player=""):
     ignore = shutil.ignore_patterns("*.pxpkg", "__pycache__", ".*")
     shutil.copytree(os.path.join(ROOT, "examples"), os.path.join(target, "examples"), ignore=ignore)
     shutil.copytree(os.path.join(ROOT, "library"), os.path.join(target, "library"), ignore=ignore)
+    shutil.copytree(os.path.join(ROOT, "templates"), os.path.join(target, "templates"), ignore=ignore)
     start = write_docs(target)
     open(os.path.join(target, "Start Here.html"), "w", encoding="utf-8").write(start)
     for helper, file_name in (("host.cmd", "Play together - host.cmd"), ("join.cmd", "Play together - join.cmd"),
@@ -343,6 +344,10 @@ def check(zip_path, runner):
     run("px-studio", "--smoke-test", "--projects-folder", os.path.join(folder, "my games"),
         "--welcome-screenshot", os.path.join(folder, "welcome.png"), "--screenshot", os.path.join(folder, "tutorial.png"),
         expect="Smoke test passed")
+    # Templates from the download: one built from the Toolbox, one copied from an example.
+    for template in ("dungeon", "platformer-example"):
+        run("px-studio", "--new-project", os.path.join(folder, "from templates", template), "--template", template,
+            expect="from the template")
     if os.path.isfile(os.path.join(top, "px-platform" + exe)):
         check_website(top, exe, folder, prefix, env)
     for page in ("Start Here.html", "Start website.cmd", os.path.join("docs", "start-here.html"),

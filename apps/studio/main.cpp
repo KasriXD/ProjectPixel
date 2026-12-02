@@ -31,6 +31,9 @@ SDL_AppResult SDL_AppInit(void** appstate, int argc, char* argv[]) {
         std::fputs(px::studio::studioUsage(), stderr);
         return error.empty() ? SDL_APP_SUCCESS : SDL_APP_FAILURE;
     }
+    if (!options->newProjectDir.empty()) {
+        return px::studio::makeProjectFromTemplate(*options) == 0 ? SDL_APP_SUCCESS : SDL_APP_FAILURE;
+    }
     auto app = px::studio::StudioApp::create(std::move(*options));
     if (!app) {
         px::log::error("{}", app.error().message);

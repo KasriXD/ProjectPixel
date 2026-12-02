@@ -1,0 +1,104 @@
+{
+  "format": "px.template",
+  "formatVersion": 1,
+  "name": "Coin Rush",
+  "order": 40,
+  "gameType": "platformer",
+  "projectName": "Coin Rush",
+  "description": "Collect every coin to win: platforms to jump through, a spring, slimes to dodge. The Collect-All Rules count the coins on the screen.",
+  "features": [
+    "Collect them all",
+    "Slimes",
+    "Spring"
+  ],
+  "background": "#9fd8ff",
+  "maps": [
+    {
+      "object": "Ground",
+      "name": "Hills",
+      "rows": [
+        " ",
+        " ",
+        " ",
+        " ",
+        " ",
+        " ",
+        "                                o o",
+        "                               -----                         o o",
+        "             o o                                            ------",
+        "            -----  o      o o",
+        "                         -----                       o o",
+        "      o o                               o o         ------",
+        "     -----              o     o        -----",
+        "                      [==========]                o       e       o",
+        "   P  s   o       oJ  ############   o  e    o  [====================]",
+        "[====================]############[============]######################",
+        "######################%%%%%%%%%%%%####################################",
+        "######################%%%%%%%%%%%%##############%%%%%%%%%%%%%%%%%%%%%%"
+      ],
+      "legend": {
+        "=": 0,
+        "[": 4,
+        "]": 5,
+        "#": 1,
+        "%": 6,
+        "S": 2,
+        "M": 7,
+        "-": 10,
+        "~": 11,
+        "P": {
+          "object": "Platformer Hero"
+        },
+        "J": {
+          "object": "Spring"
+        },
+        "e": {
+          "object": "Slime"
+        },
+        "o": {
+          "object": "Coin"
+        },
+        "s": {
+          "object": "Sign",
+          "properties": {
+            "message": "Collect every coin to win!"
+          }
+        }
+      }
+    }
+  ],
+  "objects": [
+    {
+      "object": "Collect-All Rules",
+      "at": [
+        0,
+        0
+      ]
+    },
+    {
+      "object": "Cloud",
+      "at": [
+        [
+          60,
+          40
+        ],
+        [
+          220,
+          24
+        ],
+        [
+          430,
+          52
+        ],
+        [
+          700,
+          30
+        ],
+        [
+          940,
+          44
+        ]
+      ]
+    }
+  ]
+}

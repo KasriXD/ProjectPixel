@@ -1,0 +1,15 @@
+{
+  "format": "px.template",
+  "formatVersion": 1,
+  "name": "Garden Quest",
+  "order": 80,
+  "gameType": "topdown",
+  "projectName": "Garden Quest",
+  "description": "The top-down example: a garden with keys, gates, beetles and an exit, with all its scripts to look into.",
+  "features": [
+    "Example",
+    "Scripts",
+    "Keys and gates"
+  ],
+  "copy": "../examples/topdown"
+}

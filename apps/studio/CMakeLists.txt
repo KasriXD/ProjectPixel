@@ -26,6 +26,7 @@ px_windows_resources(px_studio studio "${PX_PRODUCT_NAME} Studio: make games")
 target_compile_definitions(px_studio PRIVATE
     PX_EXAMPLES_DIR="${PX_EXAMPLES_DIR}"
     PX_LIBRARY_DIR="${CMAKE_SOURCE_DIR}/library"
+    PX_TEMPLATES_DIR="${CMAKE_SOURCE_DIR}/templates"
     PX_DOCS_DIR="${CMAKE_SOURCE_DIR}/docs"
     # Where the build puts the programs Studio starts for multiplayer tests
     # (a package keeps them next to px-studio instead).

@@ -10,6 +10,8 @@
 #include "px/editor/Picking.hpp"
 #include "px/editor/PlayMode.hpp"
 #include "px/editor/SceneDocument.hpp"
+#include "px/editor/Templates.hpp"
+#include "px/project/Template.hpp"
 #include "px/editor/Tutorial.hpp"
 #include "px/project/SceneFormat.hpp"
 #include "px/runtime/GameLoader.hpp"
@@ -908,4 +910,123 @@ TEST_CASE("Library: broken library files are reported clearly") {
     REQUIRE_FALSE(foreign.ok());
     CHECK(contains(foreign.error().message, "Library object 'X'"));
     CHECK(contains(foreign.error().message, "not in the project"));
+}
+
+// --- Templates (docs/templates.md) -------------------------------------------------------------
+
+TEST_CASE("Templates: every template makes a project that loads and plays without script errors") {
+    const Library library = must(Library::load(kLibrary));
+    std::vector<std::string> problems;
+    const auto templates = loadTemplates(std::filesystem::path(PX_TEMPLATES_DIR), &problems);
+    for (const auto& p : problems) INFO(p);
+    CHECK(problems.empty());
+    REQUIRE(templates.size() >= 8);
+    CHECK(templates.front().id == "empty-platformer"); // gallery order
+    for (const TemplateInfo& info : templates) {
+        CAPTURE(info.id);
+        CHECK_FALSE(info.manifest.description.empty());
+        TempFolder temp;
+        auto project = must(createFromTemplate(temp.path() / "game", info.manifest.projectName, info, library));
+        CHECK(project->manifest().name == info.manifest.projectName);
+        CHECK(project->manifest().settings.gameType == info.manifest.gameType);
+        project.reset();
+        DirectoryFileSystem files(temp.path() / "game");
+        auto game = must(runtime::loadGame(files));
+        auto session = must(runtime::startSession(game));
+        REQUIRE_FALSE(session->player().isNull());
+        for (int i = 0; i < 180; ++i) session->tick({});
+        CHECK(session->state().scriptErrors == 0);
+        CHECK_FALSE(session->state().levelComplete); // standing still wins nothing
+        const scene::Scene& scene = session->scene();
+        if (info.id == "obby") {
+            REQUIRE(scene.settings().killPlaneY.has_value());
+            CHECK(*scene.settings().killPlaneY == doctest::Approx(15 * 16 + 48));
+            int checkpoints = 0;
+            for (const Entity e : scene.entities()) checkpoints += scene.get<EntityInfo>(e).name.starts_with("Checkpoint");
+            CHECK(checkpoints == 2);
+        }
+        if (info.id == "dungeon") {
+            CHECK(scene.tryGet<Light>(session->player()) != nullptr); // the hero carries a light
+            bool dark = false;
+            for (const Entity e : scene.entities()) dark = dark || scene.tryGet<Lighting>(e) != nullptr;
+            CHECK(dark);
+        }
+        if (info.id == "crate-climb") {
+            CHECK(scene.get<PlatformerController>(session->player()).jumpSpeed == doctest::Approx(320.0f));
+            int crates = 0;
+            for (const Entity e : scene.entities()) crates += scene.tryGet<PhysicsBody>(e) != nullptr;
+            CHECK(crates == 4);
+        }
+        if (info.id == "coin-rush") CHECK(session->state().objective.starts_with("COINS 0/"));
+    }
+}
+
+TEST_CASE("Templates: the format is checked, with clear messages") {
+    const auto bad = [](std::string_view json) {
+        auto parsed = project::parseTemplate(json, "t.template.json");
+        REQUIRE_FALSE(parsed.ok());
+        return parsed.error().message;
+    };
+    CHECK(bad(R"({"format": "px.template", "formatVersion": 1, "name": "X", "gameType": "racing", "copy": "a"})")
+              .find("unknown game type 'racing'") != std::string::npos);
+    CHECK(bad(R"({"format": "px.template", "formatVersion": 1, "name": "X", "gameType": "platformer"})")
+              .find("needs \"copy\"") != std::string::npos);
+    CHECK(bad(R"({"format": "px.template", "formatVersion": 1, "name": "X", "gameType": "platformer",
+                  "maps": [{"object": "Ground", "rows": ["ab"], "legend": {"ab": 1}}]})")
+              .find("single characters") != std::string::npos);
+    CHECK(bad(R"({"format": "px.template", "formatVersion": 1, "name": "X", "gameType": "platformer",
+                  "objects": [{"object": "Coin", "at": [1, 2], "components": {"Sprit": {}}}]})")
+              .find("unknown component") != std::string::npos);
+    CHECK(bad(R"({"format": "px.template", "formatVersion": 1, "name": "X", "gameType": "platformer",
+                  "objects": [{"object": "Coin"}]})")
+              .find("missing \"at\"") != std::string::npos);
+
+    // A template naming a Toolbox object that does not exist fails to build, and says which.
+    const Library library = must(Library::load(kLibrary));
+    TemplateInfo info;
+    info.id = "broken";
+    info.manifest = must(project::parseTemplate(
+        R"({"format": "px.template", "formatVersion": 1, "name": "Broken", "gameType": "topdown",
+            "objects": [{"object": "Platformer Hero", "at": [0, 0]}]})",
+        "broken.template.json"));
+    TempFolder temp;
+    auto made = createFromTemplate(temp.path() / "game", "Broken", info, library);
+    REQUIRE_FALSE(made.ok());
+    CHECK(made.error().message.find("no 'Platformer Hero' for topdown games") != std::string::npos);
+}
+
+TEST_CASE("Templates: a simple bot finishes Crate Climb by pushing a crate to the wall and climbing it") {
+    const Library library = must(Library::load(kLibrary));
+    const auto templates = loadTemplates(std::filesystem::path(PX_TEMPLATES_DIR));
+    const auto it = std::find_if(templates.begin(), templates.end(), [](const auto& t) { return t.id == "crate-climb"; });
+    REQUIRE(it != templates.end());
+    TempFolder temp;
+    must(createFromTemplate(temp.path() / "game", "Crate Climb", *it, library)).reset();
+    DirectoryFileSystem files(temp.path() / "game");
+    auto game = must(runtime::loadGame(files));
+    auto session = must(runtime::startSession(game));
+    const std::uint32_t right = 1u << session->actions().find("move_right");
+    const std::uint32_t jump = 1u << session->actions().find("jump");
+    // Walk right; jump when stuck against something or at the edge of the ground.
+    float lastX = -1.0f;
+    int stuck = 0;
+    int held = 0;
+    for (int tick = 0; tick < 60 * 40 && !session->state().levelComplete; ++tick) {
+        const Entity hero = session->player();
+        const auto& body = session->scene().get<KinematicBody>(hero);
+        const float x = session->scene().worldPosition(hero).x;
+        stuck = std::abs(x - lastX) < 0.05f ? stuck + 1 : 0;
+        lastX = x;
+        const Vec2 feet = session->scene().worldPosition(hero) + Vec2{10.0f, 12.0f};
+        const bool edge = body.onGround && !session->collisionWorld().overlapsSolid(Rect{feet.x, feet.y, 2, 8});
+        if (held == 0 && body.onGround && (stuck > 8 || edge)) held = 24;
+        std::uint32_t buttons = right;
+        if (held > 0) {
+            buttons |= jump;
+            --held;
+        }
+        session->tick(runtime::InputFrame::fromHeld(buttons, held == 23 ? jump : 0u));
+    }
+    CHECK(session->state().levelComplete);
+    CHECK(session->state().scriptErrors == 0);
 }

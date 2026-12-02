@@ -34,7 +34,8 @@ target_compile_definitions(px_tests PRIVATE
     PX_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"
     PX_DOCS_DIR="${CMAKE_SOURCE_DIR}/docs"
     PX_SOURCE_DIR="${CMAKE_SOURCE_DIR}"
-    PX_LIBRARY_DIR="${CMAKE_SOURCE_DIR}/library")
+    PX_LIBRARY_DIR="${CMAKE_SOURCE_DIR}/library"
+    PX_TEMPLATES_DIR="${CMAKE_SOURCE_DIR}/templates")
 px_target_defaults(px_tests)
 if(PX_ENABLE_PLATFORM)
     target_sources(px_tests PRIVATE test_accounts.cpp test_operations.cpp test_platform.cpp test_social.cpp

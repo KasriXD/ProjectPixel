@@ -62,7 +62,15 @@ struct StudioOptions {
     std::filesystem::path welcomeScreenshotPath; // --welcome-screenshot: the welcome screen
     bool resetLayout = false;
     bool verbose = false;
+    // --new-project DIR --template ID [--name NAME]: make a project from a template and
+    // exit, without a window (docs/templates.md).
+    std::filesystem::path newProjectDir;
+    std::string templateId;
+    std::string newProjectName;
 };
+
+// --new-project: makes the project; 0 when it worked.
+[[nodiscard]] int makeProjectFromTemplate(const StudioOptions& options);
 
 [[nodiscard]] std::optional<StudioOptions> parseStudioArgs(int argc, char** argv, std::string& error);
 [[nodiscard]] const char* studioUsage();
