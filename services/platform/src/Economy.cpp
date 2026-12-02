@@ -19,6 +19,37 @@ namespace {
 
 constexpr std::int64_t kMaxGrant = 1'000'000;
 constexpr int kHistoryRows = 50;
+constexpr std::int64_t kPlusPeriod = 30 * 86400; // Pixels+ gives its Pixels every 30 days
+
+// Pixels+ (docs/avatars.md#pixels): three tiers, each a monthly gift and a bigger daily reward.
+struct PlusTier {
+    int id;
+    const char* name;
+    std::int64_t monthly;
+    std::int64_t dailyBonus;
+};
+constexpr PlusTier kPlusTiers[] = {
+    {1, "Pixels+ Basic", 450, 10},
+    {2, "Pixels+", 1000, 25},
+    {3, "Pixels+ Premium", 2200, 50},
+};
+const PlusTier* plusTier(std::int64_t id) {
+    for (const auto& t : kPlusTiers) {
+        if (t.id == id) return &t;
+    }
+    return nullptr;
+}
+
+// Pixel packs (bought with money at the launch; free in the test store).
+struct Pack {
+    const char* id;
+    std::int64_t pixels;
+    const char* name;
+};
+constexpr Pack kPacks[] = {
+    {"p400", 400, "A handful"},     {"p800", 800, "A pocketful"},   {"p1700", 1700, "A bagful"},
+    {"p4500", 4500, "A chestful"},  {"p10000", 10000, "A vault"},
+};
 
 std::int64_t today() { return now() / 86400; }
 
@@ -81,12 +112,6 @@ struct Economy {
 
     // --- Pixels ------------------------------------------------------------------------------
     json wallet(const User& me) {
-        std::int64_t claimed = 0;
-        {
-            auto st = c.db().prepare("SELECT daily_claimed FROM users WHERE id = ?1");
-            st.bind(1, me.id);
-            if (st.step()) claimed = st.integer(0);
-        }
         json history = json::array();
         auto st = c.db().prepare(
             "SELECT t.id, t.amount, t.balance, t.kind, t.detail, t.item, t.created, COALESCE(u.username, '') FROM "
@@ -99,12 +124,187 @@ struct Economy {
             if (!st.text(7).empty()) row["by"] = st.text(7);
             history.push_back(std::move(row));
         }
-        const std::int64_t daily = c.config().dailyPixels;
-        return {{"balance", balance(me.id)},
+        json out = summary(me.id);
+        out["nextDaily"] = (today() + 1) * 86400;
+        out["transactions"] = history;
+        return out;
+    }
+
+    // --- Pixels+ -----------------------------------------------------------------------------
+    struct Membership {
+        int tier = 0;    // what they have now (0: none)
+        int paid = 0;    // the tier whose Pixels this period has had
+        std::int64_t until = 0; // the end of the period (the next monthly gift)
+        std::int64_t since = 0;
+    };
+
+    Membership membership(std::int64_t userId) {
+        auto st = c.db().prepare("SELECT plus_tier, plus_paid, plus_until, plus_since FROM users WHERE id = ?1");
+        st.bind(1, userId);
+        Membership m;
+        if (st.step()) {
+            m.tier = static_cast<int>(st.integer(0));
+            m.paid = static_cast<int>(st.integer(1));
+            m.until = st.integer(2);
+            m.since = st.integer(3);
+        }
+        return m;
+    }
+
+    void saveMembership(std::int64_t userId, const Membership& m) {
+        auto st = c.db().prepare("UPDATE users SET plus_tier = ?1, plus_paid = ?2, plus_until = ?3, plus_since = ?4 WHERE id = ?5");
+        st.bind(1, m.tier).bind(2, m.paid).bind(3, m.until).bind(4, m.since).bind(5, userId);
+        st.run();
+    }
+
+    // A member whose period is over gets the next month's Pixels (once, however long ago it
+    // ended). With the database locked.
+    Membership renew(std::int64_t userId) {
+        Membership m = membership(userId);
+        const PlusTier* tier = plusTier(m.tier);
+        if (tier == nullptr || now() < m.until) return m;
+        Database::Transaction tx(c.db());
+        change(userId, tier->monthly, "plus", std::format("{}: this month's Pixels", tier->name));
+        m.paid = m.tier;
+        m.until = now() + kPlusPeriod;
+        saveMembership(userId, m);
+        tx.commit();
+        return m;
+    }
+
+    std::int64_t dailyFor(const Membership& m) {
+        const std::int64_t base = c.config().dailyPixels;
+        if (base <= 0) return 0;
+        const PlusTier* tier = plusTier(m.tier);
+        return base + (tier != nullptr ? tier->dailyBonus : 0);
+    }
+
+    json membershipJson(const Membership& m) {
+        json j = {{"tier", m.tier}};
+        if (const PlusTier* tier = plusTier(m.tier)) {
+            j["name"] = tier->name;
+            j["until"] = m.until;
+            j["since"] = m.since;
+        }
+        return j;
+    }
+
+    // Balance, the daily reward and Pixels+ (renewing it if due). With the database locked.
+    json summary(std::int64_t userId) {
+        const Membership m = renew(userId);
+        std::int64_t claimed = 0;
+        {
+            auto st = c.db().prepare("SELECT daily_claimed FROM users WHERE id = ?1");
+            st.bind(1, userId);
+            if (st.step()) claimed = st.integer(0);
+        }
+        const std::int64_t daily = dailyFor(m);
+        return {{"balance", balance(userId)},
                 {"daily", daily},
                 {"canClaimDaily", daily > 0 && claimed < today()},
-                {"nextDaily", (today() + 1) * 86400},
-                {"transactions", history}};
+                {"plus", membershipJson(m)},
+                {"store", c.config().testStore ? "test" : "closed"}};
+    }
+
+    void requireStore() {
+        if (!c.config().testStore) {
+            fail(403, "store_closed", "Buying Pixels and Pixels+ come when Project Pixel launches");
+        }
+    }
+
+    // GET /me/plus: the tiers and yours.
+    void getPlus(const httplib::Request& req, httplib::Response& res) {
+        const User me = c.requireUser(req);
+        std::lock_guard lock(c.dbMutex());
+        const Membership m = renew(me.id);
+        json tiers = json::array();
+        for (const auto& t : kPlusTiers) {
+            tiers.push_back({{"id", t.id}, {"name", t.name}, {"monthly", t.monthly}, {"dailyBonus", t.dailyBonus},
+                             {"daily", c.config().dailyPixels > 0 ? c.config().dailyPixels + t.dailyBonus : 0}});
+        }
+        sendJson(res, 200, {{"plus", membershipJson(m)}, {"tiers", tiers}, {"store", c.config().testStore ? "test" : "closed"},
+                            {"balance", balance(me.id)}});
+    }
+
+    // POST /me/plus {tier}: join or change tier. A period's Pixels come once: joining
+    // again, or switching back and forth, gives nothing more until the period ends;
+    // moving up gives the difference.
+    void setPlus(const httplib::Request& req, httplib::Response& res) {
+        const User me = c.requireUser(req);
+        requireStore();
+        c.limit("plus:" + std::to_string(me.id), 20, 3600);
+        const json body = parseBody(req);
+        if (!body.contains("tier") || !body["tier"].is_number_integer() || plusTier(body["tier"].get<int>()) == nullptr) {
+            fail(400, "bad_request", "tier is 1, 2 or 3");
+        }
+        const PlusTier& tier = *plusTier(body["tier"].get<int>());
+        std::lock_guard lock(c.dbMutex());
+        Membership m = renew(me.id);
+        Database::Transaction tx(c.db());
+        if (now() >= m.until) {
+            change(me.id, tier.monthly, "plus", std::format("{}: this month's Pixels", tier.name));
+            m.paid = tier.id;
+            m.until = now() + kPlusPeriod;
+        } else {
+            const PlusTier* paid = plusTier(m.paid);
+            const std::int64_t had = paid != nullptr ? paid->monthly : 0;
+            if (tier.monthly > had) {
+                change(me.id, tier.monthly - had, "plus", std::format("{}: the rest of this month's Pixels", tier.name));
+                m.paid = tier.id;
+            }
+        }
+        if (m.tier == 0) m.since = now();
+        m.tier = tier.id;
+        saveMembership(me.id, m);
+        tx.commit();
+        log::info("'{}' has {} now", me.username, tier.name);
+        sendJson(res, 200, summary(me.id));
+    }
+
+    void cancelPlus(const httplib::Request& req, httplib::Response& res) {
+        const User me = c.requireUser(req);
+        std::lock_guard lock(c.dbMutex());
+        Membership m = membership(me.id);
+        m.tier = 0; // this period's Pixels stay theirs; nothing more comes
+        m.since = 0;
+        saveMembership(me.id, m);
+        sendJson(res, 200, summary(me.id));
+    }
+
+    // --- Pixel packs ---------------------------------------------------------------------------
+    void packs(const httplib::Request& req, httplib::Response& res) {
+        (void)req;
+        json out = json::array();
+        for (const auto& p : kPacks) out.push_back({{"id", p.id}, {"pixels", p.pixels}, {"name", p.name}});
+        sendJson(res, 200, {{"packs", out}, {"store", c.config().testStore ? "test" : "closed"}});
+    }
+
+    void buyPack(const httplib::Request& req, httplib::Response& res) {
+        const User me = c.requireUser(req);
+        requireStore();
+        c.limit("pack:" + std::to_string(me.id), 20, 3600);
+        const std::string id = req.matches[1].str();
+        const Pack* pack = nullptr;
+        for (const auto& p : kPacks) {
+            if (id == p.id) pack = &p;
+        }
+        if (pack == nullptr) fail(404, "not_found", "There is no such pack");
+        std::lock_guard lock(c.dbMutex());
+        Database::Transaction tx(c.db());
+        change(me.id, pack->pixels, "pack", std::format("{} Pixels (test store, free)", pack->pixels));
+        tx.commit();
+        sendJson(res, 200, summary(me.id));
+    }
+
+    // GET /admin/users/{name}/pixels: someone's balance and history, for administrators.
+    void adminWallet(const httplib::Request& req, httplib::Response& res) {
+        (void)c.requireAdmin(req);
+        std::lock_guard lock(c.dbMutex());
+        auto target = c.userByName(req.matches[1].str());
+        if (!target) fail(404, "not_found", "There is no such account");
+        json out = wallet(*target);
+        out["username"] = target->username;
+        sendJson(res, 200, out);
     }
 
     void getWallet(const httplib::Request& req, httplib::Response& res) {
@@ -125,7 +325,9 @@ struct Economy {
         auto mark = c.db().prepare("UPDATE users SET daily_claimed = ?1 WHERE id = ?2");
         mark.bind(1, today()).bind(2, me.id);
         mark.run();
-        change(me.id, daily, "daily", "Daily reward");
+        const Membership m = membership(me.id);
+        const PlusTier* tier = plusTier(m.tier);
+        change(me.id, dailyFor(m), "daily", tier != nullptr ? std::format("Daily reward ({})", tier->name) : "Daily reward");
         tx.commit();
         sendJson(res, 200, wallet(me));
     }
@@ -256,6 +458,17 @@ std::string accountLook(PlatformService::Context& context, std::int64_t userId) 
     return avatar::normalizeLook(look); // empty: the default look
 }
 
+json pixelsSummary(PlatformService::Context& context, std::int64_t userId) {
+    Economy economy(context);
+    return economy.summary(userId);
+}
+
+int plusTierOf(PlatformService::Context& context, std::int64_t userId) {
+    auto st = context.db().prepare("SELECT plus_tier FROM users WHERE id = ?1");
+    st.bind(1, userId);
+    return st.step() ? static_cast<int>(st.integer(0)) : 0;
+}
+
 void giveWelcomePixels(PlatformService::Context& context, std::int64_t userId) {
     const std::int64_t gift = context.config().welcomePixels;
     if (gift <= 0) return;
@@ -272,6 +485,12 @@ void registerEconomyRoutes(httplib::Server& http, PlatformService::Context& cont
     http.Get("/api/v1/me/pixels", bind(&Economy::getWallet));
     http.Post("/api/v1/me/pixels/daily", bind(&Economy::claimDaily));
     http.Post(std::format("/api/v1/admin/users/{}/pixels", kName), bind(&Economy::grant));
+    http.Get(std::format("/api/v1/admin/users/{}/pixels", kName), bind(&Economy::adminWallet));
+    http.Get("/api/v1/me/plus", bind(&Economy::getPlus));
+    http.Post("/api/v1/me/plus", bind(&Economy::setPlus));
+    http.Delete("/api/v1/me/plus", bind(&Economy::cancelPlus));
+    http.Get("/api/v1/pixel-packs", bind(&Economy::packs));
+    http.Post(R"(/api/v1/pixel-packs/([a-z0-9]{1,16})/buy)", bind(&Economy::buyPack));
     http.Get("/api/v1/catalog", bind(&Economy::catalog));
     http.Post(R"(/api/v1/catalog/([a-z0-9_]{1,64})/buy)", bind(&Economy::buy));
     http.Get("/api/v1/me/avatar", bind(&Economy::getAvatar));

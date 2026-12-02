@@ -798,3 +798,143 @@ TEST_CASE("Community settings: join requests, closed doors, announcements, rules
     REQUIRE(web.call("PATCH", "/communities/" + id, ada.token(), {{"gameId", nullptr}}).ok());
     CHECK_FALSE(web.call("GET", "/communities/" + id).body["community"].contains("game"));
 }
+
+TEST_CASE("Messages: between friends, read and unread, blocks, the word list, reports") {
+    TestPlatform p;
+    const Web web{p.service->url()};
+    auto boss = p.account("Boss");
+    REQUIRE(p.service->setRole("Boss", Role::Admin).ok());
+    auto ada = p.account("Ada");
+    auto bob = p.account("Bob");
+    auto cyd = p.account("Cyd");
+    // Only friends.
+    auto refused = web.call("POST", "/messages/Bob", ada.token(), {{"body", "hi"}});
+    CHECK(refused.status == 403);
+    CHECK(refused.message() == "You can message friends only");
+    befriend(web, ada, bob, "Bob");
+    CHECK(web.call("GET", "/users/Bob", ada.token()).body["profile"]["canMessage"] == true);
+    CHECK(web.call("GET", "/users/Cyd", ada.token()).body["profile"]["canMessage"] == false);
+
+    auto sent = web.call("POST", "/messages/Bob", ada.token(), {{"body", "  Want to play Jumper?  "}});
+    REQUIRE_MESSAGE(sent.ok(), sent.message());
+    CHECK(sent.body["message"]["body"] == "Want to play Jumper?");
+    REQUIRE(web.call("POST", "/messages/Bob", ada.token(), {{"body", "I am online now"}}).ok());
+    CHECK(web.call("POST", "/messages/Bob", ada.token(), {{"body", "   "}}).status == 400);
+    CHECK(web.call("POST", "/messages/Bob", ada.token(), {{"body", "fuck this"}}).status == 400);
+    CHECK(web.call("POST", "/messages/Bob", ada.token(), {{"body", std::string(1001, 'a')}}).status == 400);
+    CHECK(web.call("POST", "/messages/Ada", ada.token(), {{"body", "me"}}).status == 403);
+
+    // Bob's inbox: one conversation, two unread; reading it marks them read.
+    CHECK(web.call("GET", "/me/social", bob.token()).body["social"]["unreadMessages"] == 2);
+    CHECK(web.call("GET", "/home", bob.token()).body["unreadMessages"] == 2);
+    auto inbox = web.call("GET", "/messages", bob.token());
+    REQUIRE(inbox.ok());
+    REQUIRE(inbox.body["conversations"].size() == 1);
+    CHECK(inbox.body["conversations"][0]["username"] == "Ada");
+    CHECK(inbox.body["conversations"][0]["unread"] == 2);
+    CHECK(inbox.body["conversations"][0]["last"]["body"] == "I am online now");
+    CHECK(inbox.body["conversations"][0]["last"]["mine"] == false);
+    auto thread = web.call("GET", "/messages/Ada", bob.token());
+    REQUIRE(thread.ok());
+    REQUIRE(thread.body["messages"].size() == 2);
+    CHECK(thread.body["messages"][0]["body"] == "I am online now"); // newest first
+    CHECK(thread.body["with"]["canMessage"] == true);
+    CHECK(web.call("GET", "/me/social", bob.token()).body["social"]["unreadMessages"] == 0);
+    REQUIRE(web.call("POST", "/messages/Ada", bob.token(), {{"body", "Sure!"}}).ok());
+    CHECK(web.call("GET", "/messages", ada.token()).body["conversations"][0]["last"]["body"] == "Sure!");
+    CHECK(web.call("GET", "/messages/Ada?limit=1", bob.token()).body["more"] == true);
+
+    // Nobody: friends cannot message them either.
+    REQUIRE(web.call("PATCH", "/me", bob.token(), {{"messagePolicy", "nobody"}}).ok());
+    CHECK(web.call("POST", "/messages/Bob", ada.token(), {{"body", "hello?"}}).status == 403);
+    CHECK(web.call("GET", "/users/Bob", bob.token()).body["profile"]["messagePolicy"] == "nobody");
+    REQUIRE(web.call("PATCH", "/me", bob.token(), {{"messagePolicy", "friends"}}).ok());
+    CHECK(web.call("PATCH", "/me", bob.token(), {{"messagePolicy", "anyone"}}).status == 400);
+
+    // Reports: only the receiver; the administrator removes it and the copy stays in the report.
+    const auto messageId = std::to_string(sent.body["message"]["id"].get<std::int64_t>());
+    CHECK(web.call("POST", "/messages/" + messageId + "/reports", cyd.token(), {{"reason", "x"}}).status == 404);
+    REQUIRE(web.call("POST", "/messages/" + messageId + "/reports", bob.token(), {{"reason", "Spam"}}).ok());
+    auto reports = web.call("GET", "/admin/content-reports", boss.token());
+    REQUIRE(reports.body["reports"].size() == 1);
+    CHECK(reports.body["reports"][0]["kind"] == "message");
+    CHECK(reports.body["reports"][0]["excerpt"] == "Want to play Jumper?");
+    CHECK(reports.body["reports"][0]["present"] == true);
+    const auto reportId = std::to_string(reports.body["reports"][0]["id"].get<std::int64_t>());
+    REQUIRE(web.call("POST", "/admin/content-reports/" + reportId + "/resolve", boss.token(), {{"action", "remove"}}).ok());
+    CHECK(web.call("GET", "/messages/Ada", bob.token()).body["messages"].size() == 2);
+
+    // Blocking hides the conversation and stops messages both ways.
+    REQUIRE(web.call("POST", "/blocks", bob.token(), {{"username", "Ada"}}).ok());
+    CHECK(web.call("POST", "/messages/Bob", ada.token(), {{"body", "still there?"}}).status == 403);
+    CHECK(web.call("GET", "/messages", bob.token()).body["conversations"].empty());
+    CHECK(web.call("GET", "/messages/Ada", bob.token()).status == 404);
+
+    // Deleting an account deletes its messages; the export had them.
+    const json data = json::parse(ada.exportData().value());
+    CHECK(data["messages"].size() == 2);
+    REQUIRE(ada.deleteAccount("password-Ada").ok());
+    REQUIRE(web.call("DELETE", "/blocks/Ada", bob.token()).status != 500);
+}
+
+TEST_CASE("Pixels+: tiers, a monthly gift once per month, a bigger daily reward; Pixel packs; the test store") {
+    TestPlatform p;
+    const Web web{p.service->url()};
+    auto boss = p.account("Boss");
+    REQUIRE(p.service->setRole("Boss", Role::Admin).ok());
+    auto ada = p.account("Ada");
+    const auto A = ada.token();
+
+    auto plus = web.call("GET", "/me/plus", A);
+    REQUIRE(plus.ok());
+    CHECK(plus.body["tiers"].size() == 3);
+    CHECK(plus.body["tiers"][0]["monthly"] == 450);
+    CHECK(plus.body["tiers"][2]["daily"] == 100);
+    CHECK(plus.body["plus"]["tier"] == 0);
+    CHECK(plus.body["store"] == "test");
+
+    // Joining Pixels+: this month's Pixels at once.
+    auto joined = web.call("POST", "/me/plus", A, {{"tier", 2}});
+    REQUIRE_MESSAGE(joined.ok(), joined.message());
+    CHECK(joined.body["balance"] == 1000);
+    CHECK(joined.body["plus"]["name"] == "Pixels+");
+    CHECK(joined.body["daily"] == 75);
+    // Leaving and joining again in the same month gives nothing more; moving up gives the difference.
+    REQUIRE(web.call("DELETE", "/me/plus", A).ok());
+    CHECK(web.call("POST", "/me/plus", A, {{"tier", 2}}).body["balance"] == 1000);
+    CHECK(web.call("POST", "/me/plus", A, {{"tier", 1}}).body["balance"] == 1000);
+    auto premium = web.call("POST", "/me/plus", A, {{"tier", 3}});
+    CHECK(premium.body["balance"] == 2200);
+    CHECK(web.call("POST", "/me/plus", A, {{"tier", 4}}).status == 400);
+    // The daily reward with the Premium bonus.
+    CHECK(web.call("POST", "/me/pixels/daily", A).body["balance"] == 2300);
+    // The badge.
+    CHECK(web.call("GET", "/users/Ada").body["profile"]["plus"] == 3);
+
+    // Pixel packs (free in the test store).
+    auto packs = web.call("GET", "/pixel-packs");
+    REQUIRE(packs.body["packs"].size() == 5);
+    CHECK(web.call("POST", "/pixel-packs/p800/buy", A).body["balance"] == 3100);
+    CHECK(web.call("POST", "/pixel-packs/p999/buy", A).status == 404);
+    CHECK(web.call("POST", "/pixel-packs/p800/buy").status == 401);
+
+    // Administrators look up someone's Pixels; others cannot.
+    auto lookup = web.call("GET", "/admin/users/Ada/pixels", boss.token());
+    REQUIRE(lookup.ok());
+    CHECK(lookup.body["balance"] == 3100);
+    CHECK(lookup.body["transactions"].size() == 4); // joining, moving up, the daily reward, a pack
+    CHECK(lookup.body["transactions"][0]["kind"] == "pack");
+    CHECK(web.call("GET", "/admin/users/Ada/pixels", A).status == 403);
+}
+
+TEST_CASE("Pixels+: without the test store, nothing is free") {
+    TestPlatform p(false, 0, [](platform::ServiceConfig& c) { c.testStore = false; });
+    const Web web{p.service->url()};
+    auto ada = p.account("Ada");
+    CHECK(web.call("GET", "/me/plus", ada.token()).body["store"] == "closed");
+    auto refused = web.call("POST", "/me/plus", ada.token(), {{"tier", 1}});
+    CHECK(refused.status == 403);
+    CHECK(refused.body["error"]["code"] == "store_closed");
+    CHECK(web.call("POST", "/pixel-packs/p400/buy", ada.token()).status == 403);
+    CHECK(web.call("GET", "/me/pixels", ada.token()).body["balance"] == 0);
+}

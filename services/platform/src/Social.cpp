@@ -6,6 +6,7 @@
 #include "ServiceContext.hpp"
 #include "Discover.hpp"
 #include "Economy.hpp"
+#include "Messages.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -241,6 +242,7 @@ struct Social {
         const bool admin = viewer && viewer->admin();
         j["look"] = accountLook(c, p.id);
         j["status"] = p.status;
+        j["plus"] = plusTierOf(c, p.id);
         j["banner"] = p.banner;
         j["stats"] = {
             {"friends", count("SELECT COUNT(*) FROM friends WHERE user_id = ?1", p.id)},
@@ -292,6 +294,11 @@ struct Social {
         if (self) {
             j["showLikes"] = p.showLikes;
             j["showFriends"] = p.showFriends;
+            auto st = c.db().prepare("SELECT message_policy FROM users WHERE id = ?1");
+            st.bind(1, p.id);
+            j["messagePolicy"] = st.step() ? st.text(0) : std::string("friends");
+        } else if (viewer) {
+            j["canMessage"] = mayMessage(c, viewer->id, p.id);
         }
     }
 
@@ -370,6 +377,13 @@ struct Social {
             if (!body[field].is_boolean()) fail(400, "bad_request", std::format("{} must be true or false", field));
             return body[field].get<bool>();
         };
+        std::optional<std::string> messagePolicy;
+        if (body.contains("messagePolicy")) {
+            messagePolicy = stringField(body, "messagePolicy", 20, true, "messagePolicy");
+            if (*messagePolicy != "friends" && *messagePolicy != "nobody") {
+                fail(400, "bad_request", "messagePolicy is \"friends\" or \"nobody\"");
+            }
+        }
         const auto showLikes = flag("showLikes");
         const auto showFriends = flag("showFriends");
         std::optional<JoinPolicy> policy;
@@ -419,6 +433,11 @@ struct Social {
                 st.bind(1, text).bind(2, me.id);
                 st.run();
             }
+            if (messagePolicy) {
+                auto st = c.db().prepare("UPDATE users SET message_policy = ?1 WHERE id = ?2");
+                st.bind(1, *messagePolicy).bind(2, me.id);
+                st.run();
+            }
             for (const auto& [value, column] : {std::pair{showLikes, "show_likes"}, std::pair{showFriends, "show_friends"}}) {
                 if (!value) continue;
                 auto st = c.db().prepare(std::format("UPDATE users SET {} = ?1 WHERE id = ?2", column));
@@ -454,14 +473,8 @@ struct Social {
         json out;
         out["user"] = {{"username", me.username}, {"avatar", self->avatar}, {"look", accountLook(c, me.id)},
                        {"status", self->status}};
-        {
-            auto st = c.db().prepare("SELECT pixels, daily_claimed FROM users WHERE id = ?1");
-            st.bind(1, me.id);
-            (void)st.step();
-            const std::int64_t daily = c.config().dailyPixels;
-            out["pixels"] = {{"balance", st.integer(0)}, {"daily", daily},
-                             {"canClaimDaily", daily > 0 && st.integer(1) < now() / 86400}};
-        }
+        out["pixels"] = pixelsSummary(c, me.id);
+        out["user"]["plus"] = out["pixels"]["plus"]["tier"];
         // Friends: playing first, then online, then the rest; by name within each.
         std::vector<std::pair<Person, Presence>> friends;
         {
@@ -491,6 +504,7 @@ struct Social {
                                  {"status", p.status}, {"presence", presence}});
         }
         out["friends"] = friendRow;
+        out["unreadMessages"] = unreadMessages(c, me.id);
         out["friendRequests"] = count("SELECT COUNT(*) FROM friend_requests r JOIN users u ON u.id = r.from_id WHERE "
                                       "r.to_id = ?1 AND u.banned = 0", me.id);
         out["continue"] = recentGames(c, me, 12);
@@ -561,7 +575,9 @@ struct Social {
                     {st.integer(0), st.text(1), static_cast<int>(st.integer(2)), st.integer(3), st.text(4), st.integer(5)});
             }
         }
-        sendJson(res, 200, {{"social", out}});
+        json j = out;
+        j["unreadMessages"] = unreadMessages(c, me.id);
+        sendJson(res, 200, {{"social", j}});
     }
 
     void requestFriend(const httplib::Request& req, httplib::Response& res) {

@@ -4,6 +4,7 @@
 #include "Accounts.hpp"
 
 #include "Communities.hpp"
+#include "Messages.hpp"
 #include "ServiceContext.hpp"
 
 #include <algorithm>
@@ -350,6 +351,7 @@ struct Accounts {
             leaveAllCommunities(c, user.id);
             run("DELETE FROM owned_items WHERE user_id = ?1", user.id);
             run("DELETE FROM play_history WHERE user_id = ?1", user.id);
+            forgetMessages(c, user.id);
             run("DELETE FROM pixel_transactions WHERE user_id = ?1", user.id);
             run("UPDATE pixel_transactions SET by_id = NULL WHERE by_id = ?1", user.id);
             for (const char* sql : {"DELETE FROM sessions WHERE user_id = ?1",
@@ -461,11 +463,19 @@ struct Accounts {
                                return json{{"item", s.text(0)}, {"price", s.integer(1)}, {"acquired", s.integer(2)}};
                            })},
             {"avatar", rows("SELECT avatar_look FROM users WHERE id = ?1", [](const Statement& s) { return s.text(0); })},
-            {"profile", rows("SELECT status, banner, favorites, show_likes, show_friends FROM users WHERE id = ?1",
+            {"profile", rows("SELECT status, banner, favorites, show_likes, show_friends, message_policy, plus_tier, "
+                             "plus_since, plus_until FROM users WHERE id = ?1",
                              [](const Statement& s) {
                                  return json{{"status", s.text(0)}, {"banner", s.integer(1)}, {"favorites", s.text(2)},
-                                             {"showLikes", s.integer(3) != 0}, {"showFriends", s.integer(4) != 0}};
+                                             {"showLikes", s.integer(3) != 0}, {"showFriends", s.integer(4) != 0},
+                                             {"messagePolicy", s.text(5)}, {"plusTier", s.integer(6)},
+                                             {"plusSince", s.integer(7)}, {"plusUntil", s.integer(8)}};
                              })},
+            {"messages", rows("SELECT f.username, t.username, m.body, m.created FROM messages m JOIN users f ON f.id = "
+                              "m.from_id JOIN users t ON t.id = m.to_id WHERE m.from_id = ?1 OR m.to_id = ?1 ORDER BY m.id",
+                              [](const Statement& s) {
+                                  return json{{"from", s.text(0)}, {"to", s.text(1)}, {"body", s.text(2)}, {"created", s.integer(3)}};
+                              })},
             {"played", rows("SELECT h.game_id, g.title, h.first_played, h.last_played, h.times FROM play_history h JOIN "
                             "games g ON g.id = h.game_id WHERE h.user_id = ?1 ORDER BY h.last_played DESC",
                             [](const Statement& s) {

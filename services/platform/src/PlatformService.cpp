@@ -6,6 +6,7 @@
 #include "Communities.hpp"
 #include "Discover.hpp"
 #include "Economy.hpp"
+#include "Messages.hpp"
 
 #include "Database.hpp"
 #include "WebFiles.hpp"
@@ -939,6 +940,7 @@ void PlatformService::migrate() {
     if (version < 4) migrateTo4();
     if (version < 5) migrateTo5();
     if (version < 6) migrateTo6();
+    if (version < 7) migrateTo7();
 }
 
 void PlatformService::migrateTo1() {
@@ -1243,6 +1245,31 @@ COMMIT;
 )SQL");
 }
 
+// Version 7 (0.15.0, Website 3.0): messages between people, Pixels+ (a
+// membership with a monthly gift of Pixels) and who may send you messages.
+void PlatformService::migrateTo7() {
+    m_db->exec(R"SQL(
+BEGIN;
+CREATE TABLE messages (
+    id INTEGER PRIMARY KEY,
+    from_id INTEGER NOT NULL REFERENCES users(id),
+    to_id INTEGER NOT NULL REFERENCES users(id),
+    body TEXT NOT NULL,
+    created INTEGER NOT NULL,
+    read_at INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX messages_from ON messages(from_id, to_id, id);
+CREATE INDEX messages_to ON messages(to_id, from_id, id);
+CREATE INDEX messages_unread ON messages(to_id, read_at);
+ALTER TABLE users ADD COLUMN message_policy TEXT NOT NULL DEFAULT 'friends';
+ALTER TABLE users ADD COLUMN plus_tier INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN plus_paid INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN plus_until INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN plus_since INTEGER NOT NULL DEFAULT 0;
+PRAGMA user_version = 7;
+COMMIT;
+)SQL");
+}
+
 void PlatformService::reloadWords(bool force) {
     const auto file = m_config.dataDir / "blocked-words.txt";
     std::error_code ec;
@@ -1397,6 +1424,7 @@ void PlatformService::registerRoutes(httplib::Server& http) {
     registerCommunityRoutes(http, i);
     registerEconomyRoutes(http, i);
     registerDiscoverRoutes(http, i);
+    registerMessageRoutes(http, i);
     registerLeaderboardRoutes(http, i);
     registerAccountRoutes(http, i);
     registerOperationRoutes(http, i);

@@ -78,6 +78,9 @@ struct ServiceConfig {
     // Pixels (docs/website.md#pixels): what a new account gets, and the daily reward (0: none).
     std::int64_t welcomePixels = 0; // none by default: Pixels come from the daily reward
     std::int64_t dailyPixels = 50;
+    // Pixel packs and Pixels+ without money (docs/avatars.md#pixels-and-pixels): free, for
+    // trying things out. Off: the website shows them as coming at the launch.
+    bool testStore = true;
 };
 
 class PlatformService {
@@ -136,6 +139,7 @@ private:
     void migrateTo4();
     void migrateTo5();
     void migrateTo6();
+    void migrateTo7();
     void publishExamples();
 
     struct Impl;

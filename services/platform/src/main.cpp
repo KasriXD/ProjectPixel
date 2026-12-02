@@ -58,6 +58,7 @@ void usage() {
                  "                    account is an administrator; a new website gets DIR's example games; docs/website.md)\n"
                  "                   [--welcome-pixels N] [--daily-pixels N]   (Pixels for new accounts and each\n"
                  "                    day; default 0 and 50; docs/avatars.md)\n"
+                 "                   [--no-test-store]   (no free Pixel packs and Pixels+ for testing)\n"
                  "       px-platform --data DIR --make-admin NAME\n"
                  "       px-platform --data DIR --reset-link NAME [--public-url URL]   (a password reset link, 1 hour)\n"
                  "       px-platform --data DIR --dev-certificate HOST[,HOST...]   (self-signed, for testing HTTPS)\n"
@@ -227,6 +228,8 @@ int main(int argc, char** argv) {
                 config.welcomePixels = std::stoll(value());
             } else if (arg == "--daily-pixels") {
                 config.dailyPixels = std::stoll(value());
+            } else if (arg == "--no-test-store") {
+                config.testStore = false;
             } else if (arg == "--first-account-admin") {
                 config.firstAccountAdmin = true;
             } else if (arg == "--examples") {

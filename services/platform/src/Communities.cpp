@@ -628,8 +628,8 @@ struct Communities {
         const Rank mine = !viewer ? Rank::None : viewer->admin() ? Rank::Owner : roleOf(community.id, viewer->id);
         // Nothing between people who blocked each other (either way).
         auto st = c.db().prepare(
-            "SELECT p.id, u.username, u.avatar, p.body, p.created, p.author_id FROM posts p JOIN users u ON u.id = p.author_id "
-            "WHERE p.community_id = ?1 AND u.banned = 0 AND (?2 = 0 OR p.id < ?2) AND NOT EXISTS (SELECT 1 FROM blocks b "
+            "SELECT p.id, u.username, u.avatar, p.body, p.created, p.author_id, u.plus_tier FROM posts p JOIN users u ON "
+            "u.id = p.author_id WHERE p.community_id = ?1 AND u.banned = 0 AND (?2 = 0 OR p.id < ?2) AND NOT EXISTS (SELECT 1 FROM blocks b "
             "WHERE (b.user_id = ?3 AND b.blocked_id = p.author_id) OR (b.user_id = p.author_id AND b.blocked_id = ?3)) "
             "ORDER BY p.id DESC LIMIT ?4");
         st.bind(1, community.id).bind(2, before).bind(3, viewer ? viewer->id : std::int64_t{-1}).bind(4, limit + 1);
@@ -643,7 +643,8 @@ struct Communities {
             const bool mineToo = viewer && st.integer(5) == viewer->id;
             const std::string authorRole = roleName(roleOf(community.id, st.integer(5)));
             json item = {{"id", st.integer(0)},
-                         {"author", {{"username", st.text(1)}, {"avatar", st.integer(2)}, {"role", authorRole}}},
+                         {"author", {{"username", st.text(1)}, {"avatar", st.integer(2)}, {"role", authorRole},
+                                     {"plus", st.integer(6)}}},
                          {"body", st.text(3)},
                          {"created", st.integer(4)},
                          {"canDelete", mineToo || mine >= Rank::Moderator}};
@@ -855,8 +856,9 @@ struct Communities {
         std::lock_guard lock(c.dbMutex());
         auto st = c.db().prepare(std::format(
             "SELECT r.id, r.kind, r.target_id, r.community_id, COALESCE(c.name, ''), a.username, r.excerpt, rep.username, "
-            "r.reason, r.state, r.resolution, r.created, (c.id IS NOT NULL AND (r.kind = 'community' OR EXISTS (SELECT 1 "
-            "FROM posts p WHERE p.id = r.target_id))) FROM content_reports r LEFT JOIN communities c ON c.id = r.community_id "
+            "r.reason, r.state, r.resolution, r.created, CASE r.kind WHEN 'message' THEN EXISTS (SELECT 1 FROM messages m "
+            "WHERE m.id = r.target_id) ELSE (c.id IS NOT NULL AND (r.kind = 'community' OR EXISTS (SELECT 1 FROM posts p "
+            "WHERE p.id = r.target_id))) END FROM content_reports r LEFT JOIN communities c ON c.id = r.community_id "
             "JOIN users a ON a.id = r.author_id JOIN users rep ON rep.id = r.reporter_id {} ORDER BY r.id DESC LIMIT 500",
             openOnly ? "WHERE r.state = 'open'" : ""));
         json out = json::array();
@@ -910,6 +912,11 @@ struct Communities {
                 del.bind(1, target);
                 del.run();
                 c.audit(admin, "remove_post", std::format("post {}", target), note);
+            } else if (kind == "message") {
+                auto del = c.db().prepare("DELETE FROM messages WHERE id = ?1");
+                del.bind(1, target);
+                del.run();
+                c.audit(admin, "remove_message", std::format("message {}", target), note);
             } else if (byId(target)) {
                 hide(admin, target, true, note);
             }
