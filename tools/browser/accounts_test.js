@@ -57,12 +57,22 @@ async function main() {
     isMobile: o.phone, hasTouch: o.phone, acceptDownloads: true,
   });
   const page = await context.newPage();
+  // Waits until fn() is true in the page. (Not waitForFunction: it polls with eval, which the
+  // page's content security policy refuses when the browser player is there.)
+  const until = async (fn, seconds = 20) => {
+    const end = Date.now() + seconds * 1000;
+    while (Date.now() < end) {
+      if (await page.evaluate(fn)) return;
+      await page.waitForTimeout(50);
+    }
+    throw new Error('timed out waiting for ' + String(fn).slice(0, 80));
+  };
   // The sidebar's pages (on narrow screens, a drawer behind the menu button).
   const openSide = async () => {
     const narrow = await page.isVisible('#menu-button');
     const open = await page.evaluate(() => document.body.classList.contains('menu-open'));
     if (narrow && !open) await page.click('#menu-button');
-    await page.waitForFunction(() => innerWidth > 1024 || (getComputedStyle(document.getElementById('side')).visibility === 'visible' &&
+    await until(() => innerWidth > 1024 || (getComputedStyle(document.getElementById('side')).visibility === 'visible' &&
       getComputedStyle(document.getElementById('side')).transform === 'none'));
   };
   const openPage = async (name) => {
@@ -187,7 +197,7 @@ async function main() {
     if (await login('ana', 'first-password') !== 401) throw new Error('the old password still works');
     if (await login('ana', 'second-password') !== 200) throw new Error('the new password does not work');
     await page.reload();
-    await page.waitForFunction(() => document.body.classList.contains('member')); // still logged in
+    await until(() => document.body.classList.contains('member')); // still logged in
     log('Password changed');
 
     // Downloading the data.

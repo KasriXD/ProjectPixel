@@ -33,6 +33,16 @@ async function main() {
     isMobile: o.phone, hasTouch: o.phone,
   });
   const page = await context.newPage();
+  // Waits until fn() is true in the page. (Not waitForFunction: it polls with eval, which the
+  // page's content security policy refuses when the browser player is there.)
+  const until = async (fn, seconds = 20) => {
+    const end = Date.now() + seconds * 1000;
+    while (Date.now() < end) {
+      if (await page.evaluate(fn)) return;
+      await page.waitForTimeout(50);
+    }
+    throw new Error('timed out waiting for ' + String(fn).slice(0, 80));
+  };
   const lines = [];
   const started = Date.now();
   const log = (text) => console.log(`[${((Date.now() - started) / 1000).toFixed(1)} s] ${text}`);
@@ -83,7 +93,7 @@ async function main() {
     const narrow = await page.isVisible('#menu-button');
     const open = await page.evaluate(() => document.body.classList.contains('menu-open'));
     if (narrow && !open) await page.click('#menu-button');
-    await page.waitForFunction(() => getComputedStyle(document.getElementById('side')).visibility === 'visible' &&
+    await until(() => getComputedStyle(document.getElementById('side')).visibility === 'visible' &&
       getComputedStyle(document.getElementById('side')).transform === 'none' || innerWidth > 1024);
   };
   // The answer to a dialog from ask(): its button.
@@ -124,7 +134,7 @@ async function main() {
     await visible('#details');
     await waitFor('the administrator note', async () => (await text('#notice')).includes('administrator'));
     if ((await page.evaluate(() => location.hash)) !== gameHash) throw new Error('not back on the game');
-    await page.waitForFunction(() => document.body.classList.contains('admin'));
+    await until(() => document.body.classList.contains('admin'));
     await page.click('#details-like');
     await waitFor('the like', async () => (await text('#details-likes')) === '1' &&
       (await page.getAttribute('#details-like', 'aria-pressed')) === 'true');
@@ -361,9 +371,10 @@ async function main() {
     await visible('#search-page');
     await waitFor('the games found', async () => (await page.$$('#search-results li')).length === 2);
     await page.fill('#find', 'cap');
-    await visible('#find-menu');
+    await waitFor('the menu for "cap"', async () => (await text('#find-menu')).includes('cap in Catalog'));
     await page.press('#find', 'ArrowDown');
     await page.press('#find', 'ArrowDown');
+    await waitFor('Catalog chosen', async () => (await page.getAttribute('#find-catalog', 'aria-selected')) === 'true');
     await page.press('#find', 'Enter');
     await waitFor('the caps', async () => (await page.$$('#search-results li')).length >= 3);
     if (!(await page.evaluate(() => location.hash)).startsWith('#search=catalog/')) throw new Error('not the catalog');

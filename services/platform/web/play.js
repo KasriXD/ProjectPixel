@@ -1852,7 +1852,9 @@
     }
   }
 
+  let searchCount = 0; // only the latest search's results are shown
   async function searchPage(kind, words) {
+    const mine = ++searchCount;
     show('search-page');
     message('');
     document.title = `${words} · Search`;
@@ -1886,7 +1888,7 @@
         const { communities } = await api('GET', `/api/v1/communities?search=${q}&limit=50`);
         items = communities.map((c) => communityItem(c));
       }
-      if (shown !== 'search-page') return;
+      if (shown !== 'search-page' || mine !== searchCount) return;
       list.replaceChildren(...items);
       $('no-results').hidden = items.length > 0;
       $('no-results').textContent = kind === 'people' && words.length < 2 ? 'Type at least two letters of a name.'
