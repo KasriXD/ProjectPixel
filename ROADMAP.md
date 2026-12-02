@@ -751,6 +751,12 @@ sizes).
 Not done: real payments, messages to people who are not friends, group
 conversations, messages pushed instantly, Trade, gift cards.
 
+0.15.1 and 0.15.2: only the latest search's results are shown (two quick
+searches could finish out of order); the page never gets wider than the
+screen with wider fonts (checked at 390, 700, 1030 and 1100 px with a wide
+font on every page); the browser tests wait without eval, which the page's
+content security policy refuses when the browser player is installed.
+
 ## Next milestones (founder's order)
 
 1. **Paid games and in-game purchases** with Pixels.

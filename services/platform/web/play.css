@@ -575,3 +575,8 @@ a.balance { margin-left: 0; }
 .conversations .stack.end { flex: none; }
 .menu-button { position: relative; }
 #menu-badge { position: absolute; top: -.4rem; right: -.5rem; }
+.plan { min-width: 0; }
+.plan button { white-space: normal; text-align: left; }
+.tabs { overflow-x: auto; scrollbar-width: none; }
+.tabs button { flex: none; }
+.layout > main { min-width: 0; width: 100%; }
