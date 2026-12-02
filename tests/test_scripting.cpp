@@ -792,14 +792,14 @@ TEST_CASE("Client realm: authority-only API is absent and entity state is read-o
     for (const auto& m : scripting::apiReference()) {
         if (m.availability == scripting::ApiAvailability::AuthorityOnly) ++authorityOnly;
     }
-    CHECK(authorityOnly == 35); // addScore, setObjective, completeLevel, spawn, destroy, setParent, respawn,
+    CHECK(authorityOnly == 36); // addScore, setObjective, completeLevel, spawn, destroy, setParent, respawn,
                                 // playAnimation, Data.get, Data.set, Data.increment, Leaderboard.submit,
                                 // Leaderboard.best, Leaderboard.rank, Leaderboard.top, Store.prompt,
                                 // Store.owns, Store.price, the Purchased event, Sound.play,
                                 // Sound.playAt, Sound.playFor, Sound.playMusic, Sound.playMusicFor,
                                 // Sound.stopMusic, Sound.music, playSound, World.setTile, set,
                                 // addComponent, removeComponent, applyImpulse, Tween.to, Tween.cancel,
-                                // Tween.isPlaying
+                                // Tween.isPlaying, emit
 }
 
 TEST_CASE("math.random is deterministic per session seed") {
