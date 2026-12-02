@@ -486,8 +486,17 @@ TEST_CASE("Big worlds: a 1024 x 256 tile world with 3000 things ticks quickly") 
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count() / kTicks;
     MESSAGE("Big world: " << s.scene().entityCount() << " entities, " << ms << " ms per tick");
     CHECK(s.scene().worldPosition(s.scene().findByName("Hero")).x > 320.0f);
-    // A tick is 16.7 ms at 60 per second; generous for sanitizer builds.
-    CHECK(ms < 16.0);
+    // A tick is 16.7 ms at 60 per second. Debug and sanitizer builds (and WebAssembly
+    // in Node) are several times slower; before the buckets, a GCC debug build took
+    // about 19.5 ms and now about 4.
+#if defined(__SANITIZE_ADDRESS__)
+    constexpr double kBudget = 120.0;
+#elif defined(NDEBUG)
+    constexpr double kBudget = 16.0;
+#else
+    constexpr double kBudget = 80.0;
+#endif
+    CHECK(ms < kBudget);
     // What a player joining it first receives.
     net::NetIdMap ids;
     const net::WorldState world = net::captureWorld(s.scene(), ids, 1);
