@@ -844,6 +844,13 @@ pathfinding, tweens, bigger worlds"
 - [x] Toolbox: Torch, Darkness, Sparkles, Pushable Crate, Pushable Block,
       Hunting Beetle, Health Bar, Button
 
+Verified: on Linux (all tests, also under ASan+UBSan; a px-player screenshot
+of the top-down example made dark, with a torch, the hero's light, flame
+particles, a health bar over the beetle and a HUD panel, bar and button) and
+in CI run 46928098957 (all 14 jobs); CI made the release v0.17.0. Pressing
+game buttons with a real mouse or finger has not been tried by hand yet, and
+lighting has not been looked at in the browser or on phones.
+
 Not done: rigid bodies that rotate and roll, shadows, a UI layout system and
 text boxes, sending each player only the part of the world near them,
 platformer pathfinding (jumps), visual-script nodes made for tweens'
