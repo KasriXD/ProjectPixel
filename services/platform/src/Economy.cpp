@@ -10,6 +10,7 @@
 #include "ServiceContext.hpp"
 #include "px/avatar/Avatar.hpp"
 #include "px/core/Version.hpp"
+#include "px/online/PackageCheck.hpp"
 
 #include <memory>
 
@@ -73,21 +74,23 @@ struct Economy {
     }
 
     std::int64_t change(std::int64_t userId, std::int64_t amount, std::string_view kind, std::string_view detail,
-                        std::string_view item = {}, std::int64_t by = 0) {
+                        std::string_view item = {}, std::int64_t by = 0, std::int64_t gameId = 0) {
         const std::int64_t after = balance(userId) + amount;
-        if (after < 0) fail(402, "not_enough_pixels", "You do not have enough Pixels");
+        if (after < 0) {
+            fail(402, "not_enough_pixels", std::format("You need {} more Pixels", -after));
+        }
         auto up = c.db().prepare("UPDATE users SET pixels = ?1 WHERE id = ?2");
         up.bind(1, after).bind(2, userId);
         up.run();
         auto st = c.db().prepare(
-            "INSERT INTO pixel_transactions (user_id, amount, balance, kind, detail, item, by_id, created) VALUES "
-            "(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)");
+            "INSERT INTO pixel_transactions (user_id, amount, balance, kind, detail, item, by_id, created, game_id) VALUES "
+            "(?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)");
         // (std::string: an empty string_view may have no data, which SQLite takes as NULL.)
         st.bind(1, userId).bind(2, amount).bind(3, after).bind(4, std::string(kind)).bind(5, std::string(detail))
             .bind(6, std::string(item));
         if (by != 0) st.bind(7, by);
         else st.bindNull(7);
-        st.bind(8, now());
+        st.bind(8, now()).bind(9, gameId);
         st.run();
         return after;
     }
@@ -456,6 +459,67 @@ std::string accountLook(PlatformService::Context& context, std::int64_t userId) 
     st.bind(1, userId);
     std::string look = st.step() ? st.text(0) : std::string();
     return avatar::normalizeLook(look); // empty: the default look
+}
+
+std::vector<project::ProductDef> productsOf(PlatformService::Context& c, std::int64_t gameId, int version) {
+    auto st = c.db().prepare(version > 0 ? "SELECT products FROM versions WHERE game_id = ?1 AND number = ?2"
+                                         : "SELECT v.products FROM versions v JOIN games g ON g.id = v.game_id AND "
+                                           "v.number = g.latest_version WHERE v.game_id = ?1");
+    st.bind(1, gameId);
+    if (version > 0) st.bind(2, version);
+    if (!st.step()) return {};
+    auto products = online::productsFromJson(st.text(0));
+    return products ? std::move(products.value()) : std::vector<project::ProductDef>{};
+}
+
+std::set<std::string> passesOf(PlatformService::Context& c, std::int64_t userId, std::int64_t gameId) {
+    auto st = c.db().prepare("SELECT product FROM game_passes WHERE user_id = ?1 AND game_id = ?2");
+    st.bind(1, userId).bind(2, gameId);
+    std::set<std::string> out;
+    while (st.step()) out.insert(st.text(0));
+    return out;
+}
+
+json sell(PlatformService::Context& c, std::int64_t buyerId, const Sale& sale) {
+    Economy economy(c);
+    Database::Transaction tx(c.db());
+    const bool own = buyerId == sale.ownerId; // creators get their own things for free
+    if (sale.kind == "game") {
+        auto have = c.db().prepare("SELECT 1 FROM game_access WHERE user_id = ?1 AND game_id = ?2");
+        have.bind(1, buyerId).bind(2, sale.gameId);
+        if (have.step() || own) fail(409, "owned", "You can play this game already");
+    } else if (sale.kind == "pass") {
+        if (passesOf(c, buyerId, sale.gameId).contains(sale.product)) fail(409, "owned", "You have this pass already");
+    }
+    std::int64_t paid = own ? 0 : sale.price;
+    std::int64_t earned = 0;
+    const std::string what = sale.kind == "game" ? sale.game : std::format("{} in {}", sale.name, sale.game);
+    if (paid > 0) {
+        economy.change(buyerId, -paid, sale.kind == "game" ? "game" : sale.kind == "pass" ? "pass" : "product",
+                       "Bought " + what, sale.product, 0, sale.gameId);
+        earned = paid * std::clamp(c.config().creatorShare, 0, 100) / 100;
+        if (earned > 0) {
+            economy.change(sale.ownerId, earned, "sale", std::format("Sold {}", what), sale.product, 0, sale.gameId);
+        }
+        auto st = c.db().prepare("INSERT INTO sales (game_id, buyer_id, kind, product, name, price, earned, created) "
+                                 "VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)");
+        st.bind(1, sale.gameId).bind(2, buyerId).bind(3, sale.kind).bind(4, sale.product)
+            .bind(5, sale.kind == "game" ? sale.game : sale.name).bind(6, paid).bind(7, earned).bind(8, now());
+        st.run();
+    }
+    if (sale.kind == "game") {
+        auto st = c.db().prepare("INSERT OR IGNORE INTO game_access (user_id, game_id, price, created) VALUES (?1, ?2, ?3, ?4)");
+        st.bind(1, buyerId).bind(2, sale.gameId).bind(3, paid).bind(4, now());
+        st.run();
+    } else if (sale.kind == "pass") {
+        auto st = c.db().prepare(
+            "INSERT OR IGNORE INTO game_passes (user_id, game_id, product, price, created) VALUES (?1, ?2, ?3, ?4, ?5)");
+        st.bind(1, buyerId).bind(2, sale.gameId).bind(3, sale.product).bind(4, paid).bind(5, now());
+        st.run();
+    }
+    tx.commit();
+    log::info("Sold {} ({}) to user {} for {} Pixels; {} to its creator", what, sale.kind, buyerId, paid, earned);
+    return {{"paid", paid}, {"balance", economy.balance(buyerId)}, {"free", own}};
 }
 
 json pixelsSummary(PlatformService::Context& context, std::int64_t userId) {

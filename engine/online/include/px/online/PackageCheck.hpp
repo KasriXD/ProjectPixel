@@ -39,6 +39,7 @@ struct PackageReport {
     std::string firstScriptError;
     std::vector<std::string> warnings;
     std::vector<project::LeaderboardDef> leaderboards; // declared in project.json
+    std::vector<project::ProductDef> products;         // declared in project.json (docs/store.md)
 };
 
 // Validates `package` completely (manifest, every scene, prefab, animation,
@@ -51,6 +52,9 @@ struct PackageReport {
 // Leaderboard declarations as the platform stores them per version.
 [[nodiscard]] std::string leaderboardsToJson(const std::vector<project::LeaderboardDef>& boards);
 [[nodiscard]] Result<std::vector<project::LeaderboardDef>> leaderboardsFromJson(std::string_view json);
+// Products as the platform stores them per version (the prices it charges).
+[[nodiscard]] std::string productsToJson(const std::vector<project::ProductDef>& products);
+[[nodiscard]] Result<std::vector<project::ProductDef>> productsFromJson(std::string_view json);
 [[nodiscard]] Result<PackageReport> reportFromJson(std::string_view json);
 
 } // namespace px::online

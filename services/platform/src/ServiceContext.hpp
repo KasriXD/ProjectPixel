@@ -128,7 +128,9 @@ inline std::int64_t pathId(const httplib::Request& req, std::size_t index = 1) {
 inline constexpr const char* kGameColumns = R"(g.id, g.title, g.description, g.owner_id, u.username, g.visibility,
     g.game_type, g.max_players, g.latest_version,
     COALESCE((SELECT package_hash FROM versions v WHERE v.game_id = g.id AND v.number = g.latest_version), ''),
-    g.plays, g.created, g.updated, g.hidden, g.hidden_note, u.banned, g.thumbnail, g.likes)";
+    g.plays, g.created, g.updated, g.hidden, g.hidden_note, u.banned, g.thumbnail, g.likes, g.price)";
+// How many columns kGameColumns has (queries read what they add after it from here).
+inline constexpr int kGameColumnCount = 19;
 
 struct GameRow {
     GameInfo info;
@@ -156,6 +158,7 @@ inline GameRow readGame(const Statement& s) {
     row.ownerBanned = s.integer(15) != 0;
     g.thumbnail = s.text(16);
     g.likes = s.integer(17);
+    g.price = s.integer(18);
     return row;
 }
 
@@ -467,10 +470,34 @@ struct PlatformService::Context {
         return *row;
     }
 
+    // Whether `user` may play the game: it is free, theirs, or they bought it (docs/store.md).
+    // With the database locked.
+    bool mayPlay(const User& user, const GameRow& row) {
+        if (row.info.price == 0 || user.id == row.info.ownerId) return true;
+        auto st = db().prepare("SELECT 1 FROM game_access WHERE user_id = ?1 AND game_id = ?2");
+        st.bind(1, user.id).bind(2, row.info.id);
+        return st.step();
+    }
+
+    // Which of these games `viewer` bought. With the database locked.
+    std::set<std::int64_t> ownedGames(const std::optional<User>& viewer, const std::vector<GameRow>& rows) {
+        std::set<std::int64_t> out;
+        if (!viewer || rows.empty()) return out;
+        auto st = db().prepare("SELECT game_id FROM game_access WHERE user_id = ?1");
+        st.bind(1, viewer->id);
+        std::set<std::int64_t> wanted;
+        for (const auto& r : rows) wanted.insert(r.info.id);
+        while (st.step()) {
+            if (wanted.contains(st.integer(0))) out.insert(st.integer(0));
+        }
+        return out;
+    }
+
     // `liked`: whether the viewer likes it (likedGames() asks the database).
-    json gameJson(GameRow row, const std::optional<User>& viewer, bool liked = false) {
+    json gameJson(GameRow row, const std::optional<User>& viewer, bool liked = false, bool owned = false) {
         row.info.playing = s.m_fleet->playing(row.info.id);
         row.info.liked = viewer && liked;
+        row.info.owned = row.info.price == 0 || (viewer && (owned || viewer->id == row.info.ownerId));
         const bool privileged = viewer && (viewer->admin() || viewer->id == row.info.ownerId);
         if (!privileged) {
             row.info.hidden = false;

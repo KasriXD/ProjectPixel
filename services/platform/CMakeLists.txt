@@ -26,6 +26,7 @@ add_library(px_platform_service STATIC
     src/Discover.cpp
     src/Economy.cpp
     src/Messages.cpp
+    src/Sales.cpp
     src/TextFilter.cpp
     "${CMAKE_CURRENT_BINARY_DIR}/WebFiles.generated.cpp")
 target_include_directories(px_platform_service PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")

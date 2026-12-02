@@ -157,6 +157,11 @@ public:
     };
     // The game's leaderboards (top `limit` each) and the bests of these players.
     [[nodiscard]] Result<ServerLeaderboards> serverLeaderboards(int limit, const std::vector<std::string>& userIds);
+    // The store (docs/store.md): the passes a player has in this server's game.
+    [[nodiscard]] Result<std::vector<std::string>> serverPasses(const std::string& userId);
+    // The player said yes: the platform charges them the published price. Answers the
+    // Pixels paid (0 for the game's creator); an error's message is for the player.
+    [[nodiscard]] Result<std::int64_t> serverBuy(const std::string& userId, const std::string& product);
 
 private:
     struct Response {

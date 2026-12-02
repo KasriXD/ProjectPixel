@@ -81,6 +81,9 @@ struct ServiceConfig {
     // Pixel packs and Pixels+ without money (docs/avatars.md#pixels-and-pixels): free, for
     // trying things out. Off: the website shows them as coming at the launch.
     bool testStore = true;
+    // The share of a game's sales (the game, its passes and products) its creator gets,
+    // in percent (docs/store.md); the rest is the platform's.
+    int creatorShare = 70;
 };
 
 class PlatformService {
@@ -140,6 +143,7 @@ private:
     void migrateTo5();
     void migrateTo6();
     void migrateTo7();
+    void migrateTo8();
     void publishExamples();
 
     struct Impl;

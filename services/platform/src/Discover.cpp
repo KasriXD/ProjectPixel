@@ -61,9 +61,10 @@ struct Discover {
         std::vector<GameRow> plain;
         for (const auto& r : rows) plain.push_back(r.first);
         const std::set<std::int64_t> liked = c.likedGames(viewer, plain);
+        const std::set<std::int64_t> owned = c.ownedGames(viewer, plain);
         json out = json::array();
         for (const auto& [row, value] : rows) {
-            json g = c.gameJson(row, viewer, liked.contains(row.info.id));
+            json g = c.gameJson(row, viewer, liked.contains(row.info.id), owned.contains(row.info.id));
             if (valueName != nullptr) g[valueName] = value;
             out.push_back(std::move(g));
         }
@@ -113,7 +114,7 @@ struct Discover {
             "(?1 = '' OR g.game_type = ?1) ORDER BY {} LIMIT ?2",
             kGameColumns, value, kListed, order));
         st.bind(1, type).bind(2, fetch);
-        auto found = rows(st, [](const Statement& s) { return s.integer(18); });
+        auto found = rows(st, [](const Statement& s) { return s.integer(kGameColumnCount); });
         if (id == "playing") {
             for (auto& [row, v] : found) v = c.fleet().playing(row.info.id);
             std::stable_sort(found.begin(), found.end(), [](const auto& a, const auto& b) { return a.second > b.second; });
@@ -185,7 +186,7 @@ json recentGames(PlatformService::Context& c, const User& me, int limit) {
     std::vector<std::pair<GameRow, std::int64_t>> found;
     while (st.step()) {
         GameRow row = readGame(st);
-        if (PlatformService::Context::mayView(me, row)) found.emplace_back(std::move(row), st.integer(18));
+        if (PlatformService::Context::mayView(me, row)) found.emplace_back(std::move(row), st.integer(kGameColumnCount));
     }
     Discover d{c};
     return d.gamesJson(found, me, "lastPlayed");
@@ -260,7 +261,7 @@ json recommendedGames(PlatformService::Context& c, const User& me, int limit) {
     if (static_cast<int>(candidates.size()) > limit) candidates.resize(static_cast<std::size_t>(limit));
     json out = json::array();
     for (auto& cand : candidates) {
-        json g = c.gameJson(cand.row, me, false);
+        json g = c.gameJson(cand.row, me, false, c.mayPlay(me, cand.row));
         g["reason"] = cand.reason;
         out.push_back(std::move(g));
     }

@@ -228,7 +228,8 @@ struct Social {
         st.bind(1, p->id);
         std::vector<GameRow> rows;
         while (st.step()) rows.push_back(readGame(st));
-        for (auto& row : rows) out.games.push_back(c.gameJson(row, viewer).get<GameInfo>());
+        const std::set<std::int64_t> bought = c.ownedGames(viewer, rows);
+        for (auto& row : rows) out.games.push_back(c.gameJson(row, viewer, false, bought.contains(row.info.id)).get<GameInfo>());
         json j = out;
         addProfileExtras(j, *p, viewer);
         sendJson(res, 200, {{"profile", j}});
@@ -261,7 +262,7 @@ struct Social {
             auto row = c.gameById(id);
             if (!row || !PlatformService::Context::mayView(viewer, *row) || row->info.latestVersion == 0) continue;
             if (row->info.visibility != online::Visibility::Public && !self) continue;
-            favorites.push_back(c.gameJson(*row, viewer, false));
+            favorites.push_back(c.gameJson(*row, viewer, false, viewer && c.mayPlay(*viewer, *row)));
         }
         j["favorites"] = favorites;
         if (p.showLikes || self || admin) {
@@ -274,8 +275,11 @@ struct Social {
             std::vector<GameRow> rows;
             while (st.step()) rows.push_back(readGame(st));
             const std::set<std::int64_t> mine = c.likedGames(viewer, rows);
+            const std::set<std::int64_t> bought = c.ownedGames(viewer, rows);
             json liked = json::array();
-            for (auto& row : rows) liked.push_back(c.gameJson(row, viewer, mine.contains(row.info.id)));
+            for (auto& row : rows) {
+                liked.push_back(c.gameJson(row, viewer, mine.contains(row.info.id), bought.contains(row.info.id)));
+            }
             j["liked"] = liked;
         }
         if (p.showFriends || self || admin) {
@@ -670,6 +674,10 @@ struct Social {
                 fail(403, "not_allowed", std::format("{} is in a game you cannot play", other.username));
             }
             if (game->info.hidden && !me.admin()) fail(403, "hidden", "This game has been taken down by a moderator");
+            if (!me.admin() && !c.mayPlay(me, *game)) {
+                fail(402, "buy_first", std::format("Buy {} first ({} Pixels) to join {}", game->info.title,
+                                                   game->info.price, other.username));
+            }
             auto st = c.db().prepare("SELECT package_hash FROM versions WHERE game_id = ?1 AND number = ?2");
             st.bind(1, where->gameId).bind(2, where->version);
             if (!st.step()) fail(409, "not_found", "That version of the game is gone");

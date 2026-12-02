@@ -38,6 +38,7 @@
 #include "px/online/PlatformClient.hpp"
 #include "px/online/PlatformLeaderboardStore.hpp"
 #include "px/online/PlatformPlayerStore.hpp"
+#include "px/online/PlatformStore.hpp"
 #endif
 
 #include <atomic>
@@ -385,6 +386,7 @@ int main(int argc, char** argv) {
 #if defined(PX_HAVE_PLATFORM)
     std::unique_ptr<online::PlatformClient> platform;
     std::shared_ptr<online::PlatformLeaderboardStore> boardStore;
+    std::shared_ptr<online::PlatformStore> store;
     if (managed) {
         const auto key = crypto::fromHex(options->platformKey);
         const char* serverKey = std::getenv("PX_SERVER_KEY");
@@ -402,6 +404,9 @@ int main(int argc, char** argv) {
         serverOptions.playerStore = std::make_shared<online::PlatformPlayerStore>(*platform);
         boardStore = std::make_shared<online::PlatformLeaderboardStore>(*platform, game->manifest.leaderboards);
         serverOptions.leaderboards = boardStore;
+        // The platform charges purchases (docs/store.md); without it they are tests.
+        store = std::make_shared<online::PlatformStore>(*platform);
+        serverOptions.store = store;
     }
 #else
     if (managed) {
@@ -537,6 +542,7 @@ int main(int argc, char** argv) {
         if (link.joinable()) link.join();
         serverOptions.playerStore.reset();
         if (boardStore) boardStore->flush(5.0); // the last scores, while the session still exists
+        if (store) store->flush(5.0);           // purchases players already said yes to
         (void)platform->serverEnded();
     }
 #endif

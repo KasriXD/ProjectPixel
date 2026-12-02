@@ -41,6 +41,7 @@ Result<PackageReport> checkPackage(project::Package& package, const PackageCheck
     report.name = manifest->name;
     report.gameType = std::string(project::gameTypeName(manifest->settings.gameType));
     report.leaderboards = manifest->leaderboards;
+    report.products = manifest->products;
 
     // Images: decoded with the engine's limits and written again as PNG, so
     // players only ever decode files the platform produced.
@@ -165,6 +166,41 @@ Result<std::vector<project::LeaderboardDef>> leaderboardsFromJson(std::string_vi
     }
 }
 
+std::string productsToJson(const std::vector<project::ProductDef>& products) {
+    nlohmann::json list = nlohmann::json::array();
+    for (const auto& p : products) {
+        list.push_back({{"id", p.id},
+                        {"name", p.name},
+                        {"description", p.description},
+                        {"price", p.price},
+                        {"kind", std::string(project::productKindName(p.kind))}});
+    }
+    return list.dump();
+}
+
+Result<std::vector<project::ProductDef>> productsFromJson(std::string_view json) {
+    try {
+        const auto list = nlohmann::json::parse(json);
+        std::vector<project::ProductDef> out;
+        for (const auto& item : list) {
+            project::ProductDef p;
+            p.id = item.at("id").get<std::string>();
+            p.name = item.value("name", p.id);
+            p.description = item.value("description", std::string());
+            p.price = item.at("price").get<std::int64_t>();
+            p.kind = project::parseProductKind(item.value("kind", std::string("pass"))).value_or(project::ProductKind::Pass);
+            if (!project::isValidLeaderboardId(p.id) || p.price < 1 || p.price > project::kMaxProductPrice ||
+                p.name.size() > project::kMaxProductName || p.description.size() > project::kMaxProductDescription) {
+                return makeError(ErrorCode::InvalidData, "bad product '{}'", p.id);
+            }
+            out.push_back(std::move(p));
+        }
+        return out;
+    } catch (const std::exception& e) {
+        return makeError(ErrorCode::InvalidData, "Invalid products: {}", e.what());
+    }
+}
+
 std::string reportToJson(const PackageReport& r) {
     nlohmann::json j;
     j["name"] = r.name;
@@ -183,6 +219,7 @@ std::string reportToJson(const PackageReport& r) {
     j["firstScriptError"] = r.firstScriptError;
     j["warnings"] = r.warnings;
     j["leaderboards"] = nlohmann::json::parse(leaderboardsToJson(r.leaderboards));
+    j["products"] = nlohmann::json::parse(productsToJson(r.products));
     return j.dump();
 }
 
@@ -209,6 +246,11 @@ Result<PackageReport> reportFromJson(std::string_view json) {
             auto boards = leaderboardsFromJson(j["leaderboards"].dump());
             if (!boards) return boards.error();
             r.leaderboards = std::move(boards.value());
+        }
+        if (j.contains("products")) {
+            auto products = productsFromJson(j["products"].dump());
+            if (!products) return products.error();
+            r.products = std::move(products.value());
         }
         return r;
     } catch (const std::exception& e) {

@@ -332,6 +332,8 @@ struct Accounts {
                                         "DELETE FROM game_days WHERE game_id = ?1",
                                         "UPDATE communities SET game_id = 0 WHERE game_id = ?1",
                                         "DELETE FROM game_likes WHERE game_id = ?1",
+                                        "DELETE FROM game_access WHERE game_id = ?1",
+                                        "DELETE FROM game_passes WHERE game_id = ?1", "DELETE FROM sales WHERE game_id = ?1",
                                         "DELETE FROM invitations WHERE game_id = ?1", "DELETE FROM reports WHERE game_id = ?1",
                                         "DELETE FROM versions WHERE game_id = ?1", "DELETE FROM games WHERE id = ?1"}) {
                     run(sql, g);
@@ -353,6 +355,10 @@ struct Accounts {
             run("DELETE FROM play_history WHERE user_id = ?1", user.id);
             forgetMessages(c, user.id);
             run("DELETE FROM pixel_transactions WHERE user_id = ?1", user.id);
+            // What they bought goes; creators keep their sales, without the buyer.
+            run("DELETE FROM game_access WHERE user_id = ?1", user.id);
+            run("DELETE FROM game_passes WHERE user_id = ?1", user.id);
+            run("UPDATE sales SET buyer_id = 0 WHERE buyer_id = ?1", user.id);
             run("UPDATE pixel_transactions SET by_id = NULL WHERE by_id = ?1", user.id);
             for (const char* sql : {"DELETE FROM sessions WHERE user_id = ?1",
                                     "DELETE FROM account_tokens WHERE user_id = ?1",
@@ -482,6 +488,25 @@ struct Accounts {
                                 return json{{"gameId", s.integer(0)}, {"game", s.text(1)}, {"first", s.integer(2)},
                                             {"last", s.integer(3)}, {"times", s.integer(4)}};
                             })},
+            {"boughtGames", rows("SELECT a.game_id, g.title, a.price, a.created FROM game_access a JOIN games g ON "
+                                 "g.id = a.game_id WHERE a.user_id = ?1",
+                                 [](const Statement& s) {
+                                     return json{{"gameId", s.integer(0)}, {"game", s.text(1)}, {"price", s.integer(2)},
+                                                 {"created", s.integer(3)}};
+                                 })},
+            {"passes", rows("SELECT p.game_id, g.title, p.product, p.price, p.created FROM game_passes p JOIN games g ON "
+                            "g.id = p.game_id WHERE p.user_id = ?1",
+                            [](const Statement& s) {
+                                return json{{"gameId", s.integer(0)}, {"game", s.text(1)}, {"product", s.text(2)},
+                                            {"price", s.integer(3)}, {"created", s.integer(4)}};
+                            })},
+            {"purchases", rows("SELECT s.game_id, g.title, s.kind, s.product, s.name, s.price, s.created FROM sales s JOIN "
+                               "games g ON g.id = s.game_id WHERE s.buyer_id = ?1 ORDER BY s.id",
+                               [](const Statement& s) {
+                                   return json{{"gameId", s.integer(0)}, {"game", s.text(1)}, {"kind", s.text(2)},
+                                               {"product", s.text(3)}, {"name", s.text(4)}, {"price", s.integer(5)},
+                                               {"created", s.integer(6)}};
+                               })},
             {"likes", rows("SELECT l.game_id, g.title, l.created FROM game_likes l JOIN games g ON g.id = l.game_id "
                            "WHERE l.user_id = ?1",
                            [](const Statement& s) {

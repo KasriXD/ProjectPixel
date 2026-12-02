@@ -77,6 +77,8 @@ struct GameInfo {
     bool hidden = false;      // by a moderator (owner and admins see it)
     std::string moderationNote;
     std::string thumbnail;    // hash of the picture at /games/{id}/thumbnail; empty: none
+    std::int64_t price = 0;   // Pixels to buy before playing (docs/store.md); 0: free
+    bool owned = false;       // the account asking may play it (bought it, made it, or it is free)
 };
 
 struct GameQuery {

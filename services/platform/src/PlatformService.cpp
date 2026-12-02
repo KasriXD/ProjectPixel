@@ -7,6 +7,7 @@
 #include "Discover.hpp"
 #include "Economy.hpp"
 #include "Messages.hpp"
+#include "Sales.hpp"
 
 #include "Database.hpp"
 #include "WebFiles.hpp"
@@ -140,6 +141,7 @@ struct PlatformService::Impl : PlatformService::Context {
         const std::string type = req.get_param_value("type").substr(0, 40);
         std::vector<GameRow> rows;
         std::set<std::int64_t> liked;
+        std::set<std::int64_t> owned;
         {
             std::lock_guard lock(s.m_dbMutex);
             // Trending: plays in the last 7 days (Discover.cpp has the charts).
@@ -160,9 +162,10 @@ struct PlatformService::Impl : PlatformService::Context {
             st.bind(1, search).bind(2, likePattern(search)).bind(3, limitCount).bind(4, offset).bind(5, type);
             while (st.step()) rows.push_back(readGame(st));
             liked = likedGames(viewer, rows);
+            owned = ownedGames(viewer, rows);
         }
         json games = json::array();
-        for (auto& r : rows) games.push_back(gameJson(r, viewer, liked.contains(r.info.id)));
+        for (auto& r : rows) games.push_back(gameJson(r, viewer, liked.contains(r.info.id), owned.contains(r.info.id)));
         if (sort == "playing") {
             std::stable_sort(games.begin(), games.end(),
                              [](const json& a, const json& b) { return a["playing"].get<int>() > b["playing"].get<int>(); });
@@ -190,11 +193,17 @@ struct PlatformService::Impl : PlatformService::Context {
         const auto viewer = currentUser(req);
         const GameRow row = viewableGame(pathId(req), viewer);
         bool liked = false;
+        bool owned = false;
+        json store;
         {
             std::lock_guard lock(s.m_dbMutex);
             liked = likedGames(viewer, {row}).contains(row.info.id);
+            owned = ownedGames(viewer, {row}).contains(row.info.id);
+            store = storeOfGame(*this, row, viewer);
         }
-        sendJson(res, 200, {{"game", gameJson(row, viewer, liked)}});
+        json game = gameJson(row, viewer, liked, owned);
+        game["products"] = store;
+        sendJson(res, 200, {{"game", game}});
     }
 
     // PUT / DELETE /games/{id}/like: people who like a game (docs/website.md).
@@ -289,6 +298,16 @@ struct PlatformService::Impl : PlatformService::Context {
             if (!v) fail(400, "bad_request", "visibility is \"public\", \"unlisted\" or \"private\"");
             auto st = db().prepare("UPDATE games SET visibility = ?1 WHERE id = ?2");
             st.bind(1, online::visibilityName(*v)).bind(2, id);
+            st.run();
+        }
+        if (body.contains("price")) {
+            if (!body["price"].is_number_integer()) fail(400, "bad_request", "price must be a whole number");
+            const std::int64_t price = body["price"].get<std::int64_t>();
+            if (price < 0 || price > kMaxGamePrice) {
+                fail(400, "bad_request", std::format("price must be 0 (free) to {} Pixels", kMaxGamePrice));
+            }
+            auto st = db().prepare("UPDATE games SET price = ?1 WHERE id = ?2");
+            st.bind(1, price).bind(2, id);
             st.run();
         }
         if (body.contains("maxPlayers")) {
@@ -395,7 +414,7 @@ struct PlatformService::Impl : PlatformService::Context {
         const int number = static_cast<int>(next.integer(0));
         auto st = db().prepare(
             "INSERT INTO versions (game_id, number, package_hash, bytes, notes, engine_version, script_errors, report, "
-            "created, leaderboards) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)");
+            "created, leaderboards, products) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)");
         st.bind(1, id)
             .bind(2, number)
             .bind(3, hash)
@@ -405,7 +424,8 @@ struct PlatformService::Impl : PlatformService::Context {
             .bind(7, report->scriptErrors)
             .bind(8, run->output)
             .bind(9, now())
-            .bind(10, online::leaderboardsToJson(report->leaderboards));
+            .bind(10, online::leaderboardsToJson(report->leaderboards))
+            .bind(11, online::productsToJson(report->products));
         st.run();
         auto upd = db().prepare("UPDATE games SET latest_version = ?1, game_type = ?2, updated = ?3 WHERE id = ?4");
         upd.bind(1, number).bind(2, report->gameType).bind(3, now()).bind(4, id);
@@ -578,6 +598,12 @@ struct PlatformService::Impl : PlatformService::Context {
         const GameRow row = viewableGame(id, user);
         if (row.info.hidden && !user.admin()) fail(403, "hidden", "This game has been taken down by a moderator");
         if (row.info.latestVersion == 0) fail(409, "not_published", "This game has not been published yet");
+        {
+            std::lock_guard lock(s.m_dbMutex);
+            if (!user.admin() && !mayPlay(user, row)) {
+                fail(402, "buy_first", std::format("Buy this game first ({} Pixels)", row.info.price));
+            }
+        }
         Fleet::GameRef ref{id, row.info.latestVersion, packagePath(row.info.packageHash), row.info.maxPlayers,
                            row.info.title};
         std::set<std::string> avoid;
@@ -941,6 +967,7 @@ void PlatformService::migrate() {
     if (version < 5) migrateTo5();
     if (version < 6) migrateTo6();
     if (version < 7) migrateTo7();
+    if (version < 8) migrateTo8();
 }
 
 void PlatformService::migrateTo1() {
@@ -1270,6 +1297,43 @@ COMMIT;
 )SQL");
 }
 
+// Version 8 (0.16.0, paid games and the store): a price on games, products in
+// each version, who may play paid games, passes people have, and sales.
+void PlatformService::migrateTo8() {
+    m_db->exec(R"SQL(
+BEGIN;
+ALTER TABLE games ADD COLUMN price INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE versions ADD COLUMN products TEXT NOT NULL DEFAULT '[]';
+ALTER TABLE pixel_transactions ADD COLUMN game_id INTEGER NOT NULL DEFAULT 0;
+CREATE TABLE game_access (
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    game_id INTEGER NOT NULL REFERENCES games(id),
+    price INTEGER NOT NULL,
+    created INTEGER NOT NULL,
+    PRIMARY KEY (user_id, game_id));
+CREATE TABLE game_passes (
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    game_id INTEGER NOT NULL REFERENCES games(id),
+    product TEXT NOT NULL,
+    price INTEGER NOT NULL,
+    created INTEGER NOT NULL,
+    PRIMARY KEY (user_id, game_id, product));
+CREATE TABLE sales (
+    id INTEGER PRIMARY KEY,
+    game_id INTEGER NOT NULL REFERENCES games(id),
+    buyer_id INTEGER NOT NULL REFERENCES users(id),
+    kind TEXT NOT NULL,
+    product TEXT NOT NULL DEFAULT '',
+    name TEXT NOT NULL DEFAULT '',
+    price INTEGER NOT NULL,
+    earned INTEGER NOT NULL,
+    created INTEGER NOT NULL);
+CREATE INDEX sales_game ON sales(game_id, id);
+PRAGMA user_version = 8;
+COMMIT;
+)SQL");
+}
+
 void PlatformService::reloadWords(bool force) {
     const auto file = m_config.dataDir / "blocked-words.txt";
     std::error_code ec;
@@ -1425,6 +1489,7 @@ void PlatformService::registerRoutes(httplib::Server& http) {
     registerEconomyRoutes(http, i);
     registerDiscoverRoutes(http, i);
     registerMessageRoutes(http, i);
+    registerSalesRoutes(http, i);
     registerLeaderboardRoutes(http, i);
     registerAccountRoutes(http, i);
     registerOperationRoutes(http, i);

@@ -579,6 +579,26 @@ Status PlatformClient::serverRelease(const std::string& userId) {
     return {};
 }
 
+Result<std::vector<std::string>> PlatformClient::serverPasses(const std::string& userId) {
+    auto body = call("GET", "/server/store/" + encodeQuery(userId), {}, Auth::Server);
+    if (!body) return body.error();
+    try {
+        return json::parse(body.value()).at("passes").get<std::vector<std::string>>();
+    } catch (const std::exception& e) {
+        return makeError(ErrorCode::InvalidData, "Unexpected answer: {}", e.what());
+    }
+}
+
+Result<std::int64_t> PlatformClient::serverBuy(const std::string& userId, const std::string& product) {
+    auto body = call("POST", "/server/store/" + encodeQuery(userId), json{{"product", product}}.dump(), Auth::Server);
+    if (!body) return body.error();
+    try {
+        return json::parse(body.value()).at("paid").get<std::int64_t>();
+    } catch (const std::exception& e) {
+        return makeError(ErrorCode::InvalidData, "Unexpected answer: {}", e.what());
+    }
+}
+
 Status PlatformClient::serverEnded() {
     auto body = call("POST", "/server/ended", "{}", Auth::Server);
     if (!body) return body.error();

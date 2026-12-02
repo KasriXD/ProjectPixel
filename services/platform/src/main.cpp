@@ -15,6 +15,7 @@
 #include "px/core/Version.hpp"
 
 #include <csignal>
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <optional>
@@ -59,6 +60,7 @@ void usage() {
                  "                   [--welcome-pixels N] [--daily-pixels N]   (Pixels for new accounts and each\n"
                  "                    day; default 0 and 50; docs/avatars.md)\n"
                  "                   [--no-test-store]   (no free Pixel packs and Pixels+ for testing)\n"
+                 "                   [--creator-share PERCENT]   (of a game's sales its creator gets; default 70)\n"
                  "       px-platform --data DIR --make-admin NAME\n"
                  "       px-platform --data DIR --reset-link NAME [--public-url URL]   (a password reset link, 1 hour)\n"
                  "       px-platform --data DIR --dev-certificate HOST[,HOST...]   (self-signed, for testing HTTPS)\n"
@@ -230,6 +232,8 @@ int main(int argc, char** argv) {
                 config.dailyPixels = std::stoll(value());
             } else if (arg == "--no-test-store") {
                 config.testStore = false;
+            } else if (arg == "--creator-share") {
+                config.creatorShare = std::clamp(std::stoi(value()), 0, 100);
             } else if (arg == "--first-account-admin") {
                 config.firstAccountAdmin = true;
             } else if (arg == "--examples") {
