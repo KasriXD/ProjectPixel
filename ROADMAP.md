@@ -746,7 +746,8 @@ Pixels, the daily reward and a Pixels+ tip, no history
 
 Verified: on Linux (all tests, also under ASan+UBSan; the website,
 accounts and (up to playing) social browser tests at computer and phone
-sizes).
+sizes) and in CI run 46787404556 (all 14 jobs, including the social test
+with the browser player at both sizes); CI made the release v0.15.2.
 
 Not done: real payments, messages to people who are not friends, group
 conversations, messages pushed instantly, Trade, gift cards.
