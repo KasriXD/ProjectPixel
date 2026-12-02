@@ -126,6 +126,22 @@ public:
         return makeError(ErrorCode::Unsupported, "leaderboards are not available here");
     }
 
+    // --- The store (authority realm only, docs/store.md) -----------------------------------
+    // `product` is a product id from project.json. Errors are shown to the script author.
+    // Whether the player has a pass (always false for consumables).
+    [[nodiscard]] virtual Result<bool> storeOwns(scene::Entity /*player*/, std::string_view /*product*/) const {
+        return makeError(ErrorCode::Unsupported, "the store is not available here");
+    }
+    // Asks the player whether to buy; Purchased(player, product) follows if they do. False
+    // when nothing is asked (they own the pass, or are already being asked something).
+    [[nodiscard]] virtual Result<bool> storePrompt(scene::Entity /*player*/, std::string_view /*product*/) {
+        return makeError(ErrorCode::Unsupported, "the store is not available here");
+    }
+    // The product's price in Pixels.
+    [[nodiscard]] virtual Result<std::int64_t> storePrice(std::string_view /*product*/) const {
+        return makeError(ErrorCode::Unsupported, "the store is not available here");
+    }
+
     // --- Sounds and music, by asset name (authority realm only, docs/audio.md) ----------------
     [[nodiscard]] virtual assets::AssetId findSound(std::string_view /*name*/) const { return {}; }
     [[nodiscard]] virtual std::string soundName(assets::AssetId /*sound*/) const { return {}; }

@@ -618,6 +618,34 @@ struct Bindings {
         return 1;
     }
 
+    // --- The store -------------------------------------------------------------------------
+
+    static int storeOwns(lua_State* L) {
+        const scene::Entity player = checkEntity(L, 1);
+        const std::string product = checkBoard(L, 2);
+        auto owns = system(L).m_host.storeOwns(player, product);
+        if (!owns) luaL_errorL(L, "Store.owns: %s", owns.error().message.c_str());
+        lua_pushboolean(L, owns.value() ? 1 : 0);
+        return 1;
+    }
+
+    static int storePrompt(lua_State* L) {
+        const scene::Entity player = checkEntity(L, 1);
+        const std::string product = checkBoard(L, 2);
+        auto asked = system(L).m_host.storePrompt(player, product);
+        if (!asked) luaL_errorL(L, "Store.prompt: %s", asked.error().message.c_str());
+        lua_pushboolean(L, asked.value() ? 1 : 0);
+        return 1;
+    }
+
+    static int storePrice(lua_State* L) {
+        const std::string product = checkBoard(L, 1);
+        auto price = system(L).m_host.storePrice(product);
+        if (!price) luaL_errorL(L, "Store.price: %s", price.error().message.c_str());
+        lua_pushnumber(L, static_cast<double>(price.value()));
+        return 1;
+    }
+
     static int leaderboardTop(lua_State* L) {
         const std::string board = checkBoard(L, 1);
         const double count = lua_isnoneornil(L, 2) ? 10.0 : checkFinite(L, 2);
@@ -1036,6 +1064,10 @@ const Binding kBindings[] = {
       "Start. Playing alone, it runs once for the player at the start."}},
     {{"Lifecycle", "PlayerLeft", K::Event, A::Everywhere, "function Behaviour:PlayerLeft(player: Entity)",
       "A player left the game. Their character is still readable here and is removed right after."}},
+    {{"Lifecycle", "Purchased", K::Event, A::AuthorityOnly, "function Behaviour:Purchased(player: Entity, product: string)",
+      "A player bought a product of the game (docs/store.md), after Store.prompt and their yes. Every behaviour "
+      "receives it; give them what they bought here. Passes stay theirs (Store.owns); consumables can be bought "
+      "again."}},
 
     // Globals
     {{"Globals", "Vec2", K::Global, A::Everywhere, "Vec2(x: number, y: number): vector",
@@ -1143,6 +1175,20 @@ const Binding kBindings[] = {
       "The best `count` (default 10, at most 100) scores, best first, as tables with rank, name and score. "
       "On the platform the list is refreshed from it every few seconds.", false, true},
      &Bindings::leaderboardTop},
+
+    // Store: things the game sells for Pixels (docs/store.md).
+    {{"Store", "prompt", K::Function, A::AuthorityOnly, "Store.prompt(player: Entity, product: string): boolean",
+      "Asks the player whether to buy a product declared in project.json (`products`); the engine shows the "
+      "question with the price, not the game. If they buy it, Purchased(player, product) runs. Returns false "
+      "when nothing is asked: they own that pass already, or are being asked about something else."},
+     &Bindings::storePrompt},
+    {{"Store", "owns", K::Function, A::AuthorityOnly, "Store.owns(player: Entity, product: string): boolean",
+      "Whether the player has a pass (bought before, here or on the website). Always false for consumables.",
+      false, true},
+     &Bindings::storeOwns},
+    {{"Store", "price", K::Function, A::AuthorityOnly, "Store.price(product: string): number",
+      "The product's price in Pixels, as declared in project.json.", false, true},
+     &Bindings::storePrice},
 
     // Sound: sounds and music (docs/audio.md).
     {{"Sound", "play", K::Function, A::AuthorityOnly, "Sound.play(name: string, volume: number?, pitch: number?)",
@@ -1311,7 +1357,7 @@ void Bindings::registerApi(lua_State* L, ScriptSystem& s) {
     };
 
     // Globals and library tables.
-    for (const char* group : {"Game", "World", "Input", "Players", "Data", "Leaderboard", "Sound", "Events"}) {
+    for (const char* group : {"Game", "World", "Input", "Players", "Data", "Leaderboard", "Store", "Sound", "Events"}) {
         lua_createtable(L, 0, 8);
         for (const Binding& b : kBindings) {
             if (b.info.group != group || b.function == nullptr || !available(b)) continue;
@@ -1514,7 +1560,7 @@ std::string generateApiReferenceMarkdown() {
           "client scripts; **authority** means only where game state is decided (single-player session, "
           "server). *Pure* members have no side effects (data nodes in visual scripting).\n";
     const char* groups[] = {"Lifecycle", "Globals",     "Game",  "World",  "Input", "Players",
-                            "Data",      "Leaderboard", "Sound", "Events", "Entity"};
+                            "Data",      "Leaderboard", "Store", "Sound", "Events", "Entity"};
     const char* intro[] = {
         "Functions a behaviour table may define. The engine calls them; see the lifecycle rules in scripting.md.",
         "Global functions.",
@@ -1527,6 +1573,9 @@ std::string generateApiReferenceMarkdown() {
         "Loaded before PlayerJoined, saved while they play and when they leave.",
         "Leaderboards declared in project.json (`leaderboards`): each player's best score, shared between "
         "everyone who plays the game on the platform (docs/leaderboards.md).",
+        "Things the game sells for Pixels, declared in project.json (`products`): passes (bought once, kept) and "
+        "consumables (bought again and again). The engine asks the player; the platform charges the published "
+        "price. In Studio and when playing alone, purchases are tests: nothing is charged (docs/store.md).",
         "Sound effects and music (docs/audio.md). Sounds are named by their asset name, as Studio shows it (e.g. \"Coin\"). "
         "Volume 1 (the default) plays a sound as recorded, up to 4; pitch is 0.25..4 (2 is an octave up and twice as fast). "
         "At most 32 sounds start per tick; more are an error. In multiplayer every player hears them "

@@ -93,6 +93,11 @@ public:
     // tick they were played on, except those of the own character, which is
     // shown ahead of the rest. Entities are view() entity GUIDs.
     [[nodiscard]] std::vector<runtime::SoundEvent> takeSounds();
+    // The store (docs/store.md): questions the server asks this player, to show (the
+    // program draws them, not the game), and how purchases they said yes to ended.
+    [[nodiscard]] std::vector<StorePromptMessage> takeStorePrompts() { return std::exchange(m_storePrompts, {}); }
+    [[nodiscard]] std::vector<StoreResultMessage> takeStoreResults() { return std::exchange(m_storeResults, {}); }
+    void answerStore(std::uint32_t prompt, bool yes);
     // The music this player should hear.
     [[nodiscard]] runtime::MusicState music() const;
 
@@ -186,6 +191,8 @@ private:
     };
     std::deque<PendingSound> m_pendingSounds;
     std::vector<runtime::SoundEvent> m_dueSounds;
+    std::vector<StorePromptMessage> m_storePrompts;
+    std::vector<StoreResultMessage> m_storeResults;
 
     ClientStats m_stats;
     std::vector<NetEvent> m_events;

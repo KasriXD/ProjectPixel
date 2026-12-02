@@ -541,3 +541,53 @@ TEST_CASE("Netgame: players wear their avatars, from their Hello or their platfo
     REQUIRE_FALSE(character.isNull());
     CHECK(h.server->session().scene().get<Avatar>(character).look == "s1;face_grin;shirt_suit");
 }
+
+TEST_CASE("Netgame: the store asks the player over the network; their yes runs Purchased on the server") {
+    runtime::LoadedGame game = loadExample("topdown");
+    game.manifest.products = {{"vip", "VIP", "A golden name", 100, project::ProductKind::Pass}};
+    auto scripts = std::make_shared<scripting::ScriptLibrary>(*game.scripts);
+    const assets::AssetId shopId{Guid(0x5701, 1)};
+    REQUIRE(scripts->add(shopId, "scripts/shop.luau", R"lua(
+        local Shop = {}
+        function Shop:PlayerJoined(player) Store.prompt(player, "vip") end
+        function Shop:Purchased(player, product)
+            Game.setObjective("bought " .. product .. " " .. tostring(Store.owns(player, product)))
+        end
+        return Shop
+    )lua").ok());
+    game.scripts = scripts;
+    Scripts attached;
+    attached.items.push_back({shopId, {}});
+    game.startScene.set(game.startScene.createEntity("Shop"), attached);
+
+    auto store = std::make_shared<runtime::MemoryStore>();
+    ServerOptions options;
+    options.store = store;
+    Harness h(game, options);
+    GameClient& ada = h.addClient("Ada");
+    GameClient& bob = h.addClient("Bob");
+    h.runUntilPlaying();
+    h.run(10);
+    auto adaPrompts = ada.takeStorePrompts();
+    auto bobPrompts = bob.takeStorePrompts();
+    REQUIRE(adaPrompts.size() == 1);
+    REQUIRE(bobPrompts.size() == 1);
+    CHECK(adaPrompts[0].name == "VIP");
+    CHECK(adaPrompts[0].price == 100);
+    CHECK(adaPrompts[0].test);
+    CHECK_FALSE(adaPrompts[0].consumable);
+    // Bob says no; Ada says yes. Bob answering Ada's question does nothing.
+    bob.answerStore(adaPrompts[0].prompt, true);
+    bob.answerStore(bobPrompts[0].prompt, false);
+    h.run(5);
+    CHECK(store->purchases() == 0);
+    ada.answerStore(adaPrompts[0].prompt, true);
+    h.run(10);
+    CHECK(store->purchases() == 1);
+    CHECK(h.server->session().state().objective == "bought vip true");
+    auto results = ada.takeStoreResults();
+    REQUIRE(results.size() == 1);
+    CHECK(results[0].ok);
+    CHECK(results[0].text == "Test purchase: VIP (nothing was charged).");
+    CHECK(bob.takeStoreResults().empty());
+}

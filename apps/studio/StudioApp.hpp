@@ -25,6 +25,7 @@
 
 #include <filesystem>
 #include <functional>
+#include <deque>
 #include <memory>
 #include <optional>
 #include <string>
@@ -279,6 +280,9 @@ private:
     bool m_fontSmooth = false;
     bool m_openFontModal = false;
     std::unique_ptr<editor::PlayMode> m_play;
+    // A question about buying from the game being played (docs/store.md); in Studio
+    // purchases are tests and the game waits for the answer.
+    std::deque<runtime::PurchasePrompt> m_storeAsks;
     MultiplayerTest m_multiplayer;
     FixedStepClock m_playClock{1.0 / 60.0};
     runtime::KeyBindings m_bindings;

@@ -195,6 +195,52 @@ std::vector<LeaderboardDef> readLeaderboards(const Json& j, const std::string& p
     return out;
 }
 
+std::vector<ProductDef> readProducts(const Json& j, const std::string& path) {
+    if (!j.is_array()) fail(path, "expected an array of products");
+    if (j.size() > kMaxProducts) fail(path, std::format("too many products ({}); the limit is {}", j.size(), kMaxProducts));
+    std::vector<ProductDef> out;
+    for (std::size_t i = 0; i < j.size(); ++i) {
+        const std::string itemPath = detail::indexPath(path, i);
+        ObjectReader r(j[i], itemPath);
+        ProductDef p;
+        r.required("id", p.id);
+        if (!isValidLeaderboardId(p.id)) {
+            fail(detail::childPath(itemPath, "id"), "product ids are 1-32 characters: a-z, 0-9 and '_'");
+        }
+        for (const auto& other : out) {
+            if (other.id == p.id) fail(detail::childPath(itemPath, "id"), std::format("'{}' is used twice", p.id));
+        }
+        p.name = p.id;
+        r.optional("name", p.name);
+        if (p.name.empty() || p.name.size() > kMaxProductName) {
+            fail(detail::childPath(itemPath, "name"), std::format("must be 1 to {} characters", kMaxProductName));
+        }
+        r.optional("description", p.description);
+        if (p.description.size() > kMaxProductDescription) {
+            fail(detail::childPath(itemPath, "description"), std::format("must be at most {} characters", kMaxProductDescription));
+        }
+        for (const std::string* text : {&p.name, &p.description}) {
+            for (const char c : *text) {
+                if (static_cast<unsigned char>(c) < 0x20) fail(itemPath, "names and descriptions are one line");
+            }
+        }
+        int price = 0;
+        r.required("price", price);
+        p.price = price;
+        if (p.price < 1 || p.price > kMaxProductPrice) {
+            fail(detail::childPath(itemPath, "price"), std::format("must be 1 to {} Pixels", kMaxProductPrice));
+        }
+        std::string kind = "pass";
+        r.optional("kind", kind);
+        const auto parsed = parseProductKind(kind);
+        if (!parsed) fail(detail::childPath(itemPath, "kind"), "use \"pass\" (bought once, kept) or \"consumable\" (bought again and again)");
+        p.kind = *parsed;
+        r.finish();
+        out.push_back(std::move(p));
+    }
+    return out;
+}
+
 ProjectManifest readManifest(Json& root) {
     std::vector<std::string> warnings; // project migrations do not warn
     detail::checkAndMigrate(root, "px.project", kProjectFormatVersion, kProjectMigrations, "project", warnings);
@@ -214,6 +260,7 @@ ProjectManifest readManifest(Json& root) {
     if (const Json* input = r.find("input")) m.input = readInput(*input, "input");
     if (const Json* assetList = r.find("assets")) readAssets(*assetList, "assets", m.assets);
     if (const Json* boards = r.find("leaderboards")) m.leaderboards = readLeaderboards(*boards, "leaderboards");
+    if (const Json* products = r.find("products")) m.products = readProducts(*products, "products");
     r.required("startScene", m.startScene);
     const auto* start = m.assets.find(m.startScene);
     if (start == nullptr) {
@@ -227,6 +274,13 @@ ProjectManifest readManifest(Json& root) {
 }
 
 } // namespace
+
+std::string_view productKindName(ProductKind kind) noexcept { return kind == ProductKind::Consumable ? "consumable" : "pass"; }
+std::optional<ProductKind> parseProductKind(std::string_view name) noexcept {
+    if (name == "pass") return ProductKind::Pass;
+    if (name == "consumable") return ProductKind::Consumable;
+    return std::nullopt;
+}
 
 std::string_view leaderboardOrderName(LeaderboardOrder order) noexcept {
     return order == LeaderboardOrder::Lowest ? "lowest" : "highest";
@@ -323,6 +377,15 @@ std::string serializeProjectManifest(const ProjectManifest& m) {
                                   {"format", std::string(scoreFormatName(b.format))}});
         }
         root["leaderboards"] = std::move(boards);
+    }
+    if (!m.products.empty()) {
+        Json products = Json::array();
+        for (const auto& p : m.products) {
+            Json item{{"id", p.id}, {"name", p.name}, {"price", p.price}, {"kind", std::string(productKindName(p.kind))}};
+            if (!p.description.empty()) item["description"] = p.description;
+            products.push_back(std::move(item));
+        }
+        root["products"] = std::move(products);
     }
 
     Json assetList = Json::array();

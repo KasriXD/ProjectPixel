@@ -111,6 +111,13 @@ bool SdlPlatform::processEvent(const SDL_Event& event) {
         case SDL_EVENT_GAMEPAD_AXIS_MOTION:
             updatePad();
             break;
+        case SDL_EVENT_MOUSE_BUTTON_DOWN:
+            if (event.button.button == SDL_BUTTON_LEFT && event.button.which != SDL_TOUCH_MOUSEID && m_clicks.size() < 16) {
+                SDL_Event e = event;
+                SDL_ConvertEventToRenderCoordinates(m_renderer, &e);
+                m_clicks.push_back({e.button.x, e.button.y});
+            }
+            break;
         case SDL_EVENT_FINGER_DOWN:
         case SDL_EVENT_FINGER_MOTION:
         case SDL_EVENT_FINGER_UP:

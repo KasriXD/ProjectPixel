@@ -19,7 +19,7 @@ namespace px::net {
 
 inline constexpr std::uint32_t kProtocolMagic = 0x31584E50; // "PNX1" in memory order
 // 2: Hello carries a connect token; 3: encrypted (Secure.hpp); 4: sounds and music; 5: avatars (Hello carries the look)
-inline constexpr std::uint16_t kProtocolVersion = 5;
+inline constexpr std::uint16_t kProtocolVersion = 6;
 inline constexpr std::uint16_t kDefaultPort = 7777;
 
 // Clients only ever send small messages; anything larger is refused.
@@ -32,11 +32,14 @@ enum class MessageType : std::uint8_t {
     Hello = 1,   // reliable: who I am, which game I have
     Input = 2,   // unreliable: my recent input frames, the newest snapshot I have
     Goodbye = 3, // reliable: I am leaving
+    StoreAnswer = 4, // reliable: yes or no to a question about buying (docs/store.md)
     // server -> client
     Welcome = 16,  // reliable: you are player N
     Reject = 17,   // reliable, then disconnect: why you cannot play
     Snapshot = 18, // unreliable: the world, as a change from a state you have
     Sounds = 19,   // reliable: sounds the server's scripts started for you in one tick
+    StorePrompt = 20, // reliable: do you want to buy this? (the player's program asks, not the game)
+    StoreResult = 21, // reliable: how a purchase you answered yes to ended
 };
 
 // Why the server ended (or refused) a connection. Also the transport's
@@ -106,6 +109,27 @@ struct SoundsMessage {
     std::vector<NetSound> sounds;
 };
 
+// The store (docs/store.md): the server asks a player about buying a product
+// of the game; their program shows the question and sends the answer.
+struct StorePromptMessage {
+    std::uint32_t prompt = 0;
+    std::string product;
+    std::string name;
+    std::string description;
+    std::int64_t price = 0;
+    bool consumable = false;
+    bool test = false; // nothing is charged
+};
+struct StoreAnswerMessage {
+    std::uint32_t prompt = 0;
+    bool yes = false;
+};
+struct StoreResultMessage {
+    std::uint32_t prompt = 0;
+    bool ok = false;
+    std::string text;
+};
+
 // The snapshot body (the world change) is encoded by Replication.hpp.
 struct SnapshotHeader {
     std::uint32_t epoch = 0;        // increases when the server restarts the level
@@ -120,6 +144,9 @@ struct SnapshotHeader {
 [[nodiscard]] std::vector<std::uint8_t> encode(const WelcomeMessage& m);
 [[nodiscard]] std::vector<std::uint8_t> encode(const RejectMessage& m);
 [[nodiscard]] std::vector<std::uint8_t> encode(const SoundsMessage& m);
+[[nodiscard]] std::vector<std::uint8_t> encode(const StorePromptMessage& m);
+[[nodiscard]] std::vector<std::uint8_t> encode(const StoreAnswerMessage& m);
+[[nodiscard]] std::vector<std::uint8_t> encode(const StoreResultMessage& m);
 // Writes the type byte and header; the caller appends the body.
 void writeSnapshotHeader(ByteWriter& w, const SnapshotHeader& h);
 
@@ -131,6 +158,9 @@ void writeSnapshotHeader(ByteWriter& w, const SnapshotHeader& h);
 [[nodiscard]] Result<WelcomeMessage> decodeWelcome(std::span<const std::uint8_t> data);
 [[nodiscard]] Result<RejectMessage> decodeReject(std::span<const std::uint8_t> data);
 [[nodiscard]] Result<SoundsMessage> decodeSounds(std::span<const std::uint8_t> data);
+[[nodiscard]] Result<StorePromptMessage> decodeStorePrompt(std::span<const std::uint8_t> data);
+[[nodiscard]] Result<StoreAnswerMessage> decodeStoreAnswer(std::span<const std::uint8_t> data);
+[[nodiscard]] Result<StoreResultMessage> decodeStoreResult(std::span<const std::uint8_t> data);
 // Reads the type byte and header; `reader` is left at the body.
 [[nodiscard]] Result<SnapshotHeader> readSnapshotHeader(ByteReader& reader);
 

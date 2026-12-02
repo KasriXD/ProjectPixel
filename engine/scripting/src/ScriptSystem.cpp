@@ -359,7 +359,7 @@ void ScriptSystem::disable(std::size_t index) {
     });
 }
 
-void ScriptSystem::call(std::size_t index, LifecycleEvent event, Entity other, float dt) {
+void ScriptSystem::call(std::size_t index, LifecycleEvent event, Entity other, float dt, const std::string* text) {
     {
         const Instance& inst = m_instances[index];
         if (!inst.enabled || inst.destroyed) return;
@@ -378,6 +378,11 @@ void ScriptSystem::call(std::size_t index, LifecycleEvent event, Entity other, f
             case LifecycleEvent::TriggerExit:
             case LifecycleEvent::PlayerJoined:
             case LifecycleEvent::PlayerLeft: pushEntity(L, other); return 2;
+            case LifecycleEvent::Purchased:
+                pushEntity(L, other);
+                if (text != nullptr) lua_pushlstring(L, text->data(), text->size());
+                else lua_pushnil(L);
+                return 3;
             default: return 1;
         }
     });
@@ -465,6 +470,13 @@ void ScriptSystem::playerJoined(Entity character) {
     const std::size_t count = m_instances.size();
     for (std::size_t i = 0; i < count; ++i) {
         if (m_instances[i].started) call(i, LifecycleEvent::PlayerJoined, character);
+    }
+}
+
+void ScriptSystem::purchased(Entity character, const std::string& product) {
+    const std::size_t count = m_instances.size();
+    for (std::size_t i = 0; i < count; ++i) {
+        if (m_instances[i].started) call(i, LifecycleEvent::Purchased, character, 0.0f, &product);
     }
 }
 

@@ -265,7 +265,10 @@ TEST_CASE("Net: decoders survive random and mutated input") {
     sounds.sounds = {{assets::AssetId{Guid(1, 2)}, 0.5f, 2.0f, 7, Vec2{3, 4}}, {}};
     const std::vector<std::vector<std::uint8_t>> valid = {encode(hello), encode(input), encode(WelcomeMessage{1, 60, 2, "s"}),
                                                           encode(RejectMessage{DisconnectReason::Kicked, "x"}),
-                                                          encode(sounds)};
+                                                          encode(sounds),
+                                                          encode(StorePromptMessage{3, "vip", "VIP", "Gold", 100, false, true}),
+                                                          encode(StoreAnswerMessage{3, true}),
+                                                          encode(StoreResultMessage{3, true, "You bought VIP."})};
     const Scene scene = replicationScene();
     NetIdMap ids;
     ids.assignInitial(scene);
@@ -279,7 +282,7 @@ TEST_CASE("Net: decoders survive random and mutated input") {
         if (i % 2 == 0) {
             data.resize(rng() % 64);
             for (auto& b : data) b = static_cast<std::uint8_t>(rng());
-            if (!data.empty()) data[0] = static_cast<std::uint8_t>(1 + rng() % 19);
+            if (!data.empty()) data[0] = static_cast<std::uint8_t>(1 + rng() % 21);
         } else {
             data = i % 4 == 1 ? valid[rng() % valid.size()] : full.data();
             const int flips = 1 + static_cast<int>(rng() % 4);
@@ -296,6 +299,12 @@ TEST_CASE("Net: decoders survive random and mutated input") {
                 CHECK((n.volume >= 0.0f && n.volume <= 4.0f && n.pitch >= 0.25f && n.pitch <= 4.0f));
             }
         }
+        if (auto prompt = decodeStorePrompt(data)) {
+            ++decodedOk;
+            CHECK((prompt->prompt != 0 && prompt->price >= 1 && prompt->price <= project::kMaxProductPrice));
+        }
+        decodedOk += decodeStoreAnswer(data) ? 1 : 0;
+        decodedOk += decodeStoreResult(data) ? 1 : 0;
         ByteReader r(data);
         decodedOk += readWorldDelta(r, WorldState{}) ? 1 : 0;
         ByteReader r2(data);
@@ -490,4 +499,25 @@ TEST_CASE("Net: loopback transport connects, orders reliable messages, drops and
     events = pollAll(*server.value());
     REQUIRE(events.size() == 1);
     CHECK(events[0].type == NetEvent::Type::Disconnected);
+}
+
+TEST_CASE("Net: store messages round-trip and refuse nonsense") {
+    const StorePromptMessage prompt{42, "coins_50", "50 coins", "Spend them in the shop", 5, true, false};
+    auto p = decodeStorePrompt(encode(prompt));
+    REQUIRE(p.ok());
+    CHECK(p->prompt == 42);
+    CHECK(p->product == "coins_50");
+    CHECK(p->description == "Spend them in the shop");
+    CHECK(p->price == 5);
+    CHECK(p->consumable);
+    CHECK_FALSE(p->test);
+    auto a = decodeStoreAnswer(encode(StoreAnswerMessage{42, true}));
+    REQUIRE(a.ok());
+    CHECK(a->yes);
+    auto r = decodeStoreResult(encode(StoreResultMessage{42, false, "You need 30 more Pixels"}));
+    REQUIRE(r.ok());
+    CHECK(r->text == "You need 30 more Pixels");
+    CHECK_FALSE(decodeStorePrompt(encode(StorePromptMessage{0, "x", "X", "", 5, false, false})).ok()); // no id 0
+    CHECK_FALSE(decodeStorePrompt(encode(StorePromptMessage{1, "x", "X", "", 0, false, false})).ok()); // free
+    CHECK_FALSE(decodeStoreAnswer(encode(StoreResultMessage{1, true, ""})).ok()); // the wrong type
 }

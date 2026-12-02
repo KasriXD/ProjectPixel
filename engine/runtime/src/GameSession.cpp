@@ -155,6 +155,8 @@ Result<std::unique_ptr<GameSession>> GameSession::create(const project::ProjectM
     session->m_localData = options.localData ? options.localData : std::make_shared<PlayerData>();
     session->m_boards = project.leaderboards;
     session->m_leaderboards = options.leaderboards ? options.leaderboards : std::make_shared<MemoryLeaderboardStore>();
+    session->m_products = project.products;
+    session->m_store = options.store ? options.store : std::make_shared<MemoryStore>();
     session->m_localPlayerName = options.localPlayerName;
     session->m_animations = options.animations;
     session->m_tilesets = options.tilesets;
@@ -223,6 +225,7 @@ Result<Entity> GameSession::addPlayer(PlayerId id, std::string name, PlayerData 
     slot.account = account.empty() ? slot.name : std::move(account);
     slot.avatar = avatarLook.empty() ? std::string() : avatar::normalizeLook(avatarLook);
     m_leaderboards->playerJoined(slot.account);
+    m_store->playerJoined(slot.account);
     if (!m_templates.entries.empty()) {
         // Players take turns over the templates, so several Player entities
         // in a scene are several spawn points.
@@ -279,6 +282,9 @@ void GameSession::removePlayer(PlayerId id) {
     if (it == m_players.end()) return;
     if (m_scene.isAlive(it->character)) m_pendingLeaves.push_back(it->character);
     m_leaderboards->playerLeft(it->account);
+    m_store->playerLeft(it->account);
+    // Questions they did not answer go; purchases in progress finish (the platform keeps passes).
+    std::erase_if(m_purchases, [id](const OpenPurchase& o) { return o.player == id && !o.buying; });
     m_players.erase(it);
 }
 
@@ -336,6 +342,8 @@ void GameSession::tick(const InputFrame& input) {
         deliverPlayerChanges();
         flushPhase();
     }
+    deliverPurchases();
+    m_promptsThisTick = 0;
     m_scripts->tick(m_dt);
     flushPhase();
 
@@ -813,6 +821,127 @@ Result<std::vector<scripting::LeaderboardRow>> GameSession::leaderboardTop(std::
     auto def = findBoard(board);
     if (!def) return def.error();
     return m_leaderboards->top(*def.value(), count);
+}
+
+// --- The store ------------------------------------------------------------------------------
+
+Result<const project::ProductDef*> GameSession::findProduct(std::string_view product) const {
+    for (const auto& p : m_products) {
+        if (p.id == product) return &p;
+    }
+    return makeError(ErrorCode::InvalidArgument, "there is no product '{}'; declare it in project.json under \"products\"",
+                     product);
+}
+
+Result<GameSession::Buyer> GameSession::buyerOf(Entity player) const {
+    if (!m_scene.isAlive(player) || m_scene.tryGet<Player>(player) == nullptr) {
+        return makeError(ErrorCode::InvalidArgument, "the entity is not a player's character");
+    }
+    if (!m_multiplayer) return Buyer{kNoPlayer, "local"};
+    for (const PlayerSlot& p : m_players) {
+        if (p.character == player) return Buyer{p.id, p.account};
+    }
+    return makeError(ErrorCode::InvalidArgument, "the entity is not a player's character");
+}
+
+Result<bool> GameSession::storeOwns(Entity player, std::string_view product) const {
+    auto def = findProduct(product);
+    if (!def) return def.error();
+    auto who = buyerOf(player);
+    if (!who) return who.error();
+    if (def.value()->kind != project::ProductKind::Pass) return false;
+    return m_store->owns(who->account, def.value()->id);
+}
+
+Result<std::int64_t> GameSession::storePrice(std::string_view product) const {
+    auto def = findProduct(product);
+    if (!def) return def.error();
+    return def.value()->price;
+}
+
+Result<bool> GameSession::storePrompt(Entity player, std::string_view product) {
+    auto def = findProduct(product);
+    if (!def) return def.error();
+    auto who = buyerOf(player);
+    if (!who) return who.error();
+    if (++m_promptsThisTick > 16) return makeError(ErrorCode::LimitExceeded, "at most 16 questions per tick");
+    const project::ProductDef& p = *def.value();
+    if (p.kind == project::ProductKind::Pass && m_store->owns(who->account, p.id)) return false;
+    // One question at a time per player (an answered one still buying does not count).
+    for (const OpenPurchase& o : m_purchases) {
+        if (o.player == who->id && !o.buying) return false;
+    }
+    PurchasePrompt prompt;
+    prompt.id = m_nextPrompt++;
+    if (m_nextPrompt == 0) m_nextPrompt = 1;
+    prompt.player = who->id;
+    prompt.product = p.id;
+    prompt.name = p.name;
+    prompt.description = p.description;
+    prompt.price = p.price;
+    prompt.kind = p.kind;
+    prompt.test = m_store->test();
+    m_purchases.push_back({prompt.id, who->id, who->account, p.id, false});
+    m_newPrompts.push_back(std::move(prompt));
+    return true;
+}
+
+std::vector<PurchasePrompt> GameSession::takePurchasePrompts() { return std::exchange(m_newPrompts, {}); }
+
+std::vector<PurchaseNotice> GameSession::takePurchaseNotices() { return std::exchange(m_notices, {}); }
+
+bool GameSession::answerPurchase(PlayerId player, std::uint32_t prompt, bool yes) {
+    const auto it = std::find_if(m_purchases.begin(), m_purchases.end(),
+                                 [&](const OpenPurchase& o) { return o.id == prompt && o.player == player && !o.buying; });
+    if (it == m_purchases.end()) return false;
+    if (!yes) {
+        m_purchases.erase(it);
+        return true;
+    }
+    auto def = findProduct(it->product);
+    if (!def) {
+        m_purchases.erase(it);
+        return false;
+    }
+    it->buying = true;
+    m_store->buy(it->id, it->account, *def.value());
+    return true;
+}
+
+// Purchases the store finished: Purchased for scripts, a notice for the player.
+void GameSession::deliverPurchases() {
+    for (PurchaseOutcome& outcome : m_store->takeOutcomes()) {
+        const auto it = std::find_if(m_purchases.begin(), m_purchases.end(),
+                                     [&](const OpenPurchase& o) { return o.id == outcome.prompt; });
+        if (it == m_purchases.end()) continue;
+        const OpenPurchase open = *it;
+        m_purchases.erase(it);
+        auto def = findProduct(open.product);
+        const std::string name = def ? def.value()->name : open.product;
+        Entity character = kNullEntity;
+        if (!m_multiplayer) {
+            character = player();
+        } else {
+            character = characterOf(open.player);
+        }
+        PurchaseNotice notice;
+        notice.prompt = open.id;
+        notice.player = open.player;
+        notice.ok = outcome.ok;
+        if (outcome.ok) {
+            notice.text = m_store->test() ? std::format("Test purchase: {} (nothing was charged).", name)
+                                          : std::format("You bought {}.", name);
+            if (!character.isNull()) {
+                m_scripts->purchased(character, open.product);
+                flushPhase();
+            } else {
+                log::warn("{} bought {} but has left the game", open.account, open.product);
+            }
+        } else {
+            notice.text = outcome.message.empty() ? std::format("{} could not be bought.", name) : outcome.message;
+        }
+        m_notices.push_back(std::move(notice));
+    }
 }
 
 const std::vector<std::string>* GameSession::tileTags(assets::AssetId tileset, Vec2 tileSize, int tile) const {

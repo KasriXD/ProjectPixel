@@ -87,6 +87,8 @@ const char* playerUsage() {
            "  --server-key KEY    with --connect: the key the server must prove (a ticket's serverKey,\n"
            "                      or what px-server logs); traffic is encrypted either way\n"
            "  --scale N           initial window scale (default: from the project)\n"
+           "  --answer-purchases yes|no   with --input-script: how to answer the game's questions\n"
+           "                      about buying (default: no; docs/store.md)\n"
            "\n"
            "  In game: arrows/WASD move, Space/Z/W jump, R restart, F5 reload scripts and\n"
            "           scenes from disk, F1 debug overlay, F2 screenshot, Esc menu (settings, quit).\n"
@@ -111,6 +113,13 @@ std::optional<PlayerOptions> parsePlayerArgs(int argc, char** argv, std::string&
                 return std::nullopt;
             }
             o.screenshotPath = v;
+        } else if (arg == "--answer-purchases") {
+            const char* v = value();
+            if (v == nullptr || (std::string_view(v) != "yes" && std::string_view(v) != "no")) {
+                error = "--answer-purchases needs yes or no";
+                return std::nullopt;
+            }
+            o.answerPurchasesYes = std::string_view(v) == "yes";
         } else if (arg == "--input-script") {
             const char* v = value();
             if (v == nullptr) {
@@ -675,11 +684,13 @@ void PlayerApp::reload() {
 
 runtime::InputFrame PlayerApp::nextInput() {
     if (m_scriptPlayer) return m_scriptPlayer->next();
-    if (m_menuOpen) {
-        // Nothing pressed in the menu reaches the game, not even after it closes.
+    if (m_menuOpen || m_storeAsk) {
+        // Nothing pressed in the menu (or a question about buying) reaches the game,
+        // not even after it closes.
         m_platform->clearPressedKeys();
         m_platform->clearPressedPad();
         m_platform->clearTaps();
+        m_platform->clearClicks();
         m_previousHeld = 0;
         return {};
     }
@@ -696,6 +707,7 @@ runtime::InputFrame PlayerApp::nextInput() {
     m_platform->clearPressedKeys();
     m_platform->clearPressedPad();
     m_platform->clearTaps();
+    m_platform->clearClicks();
     runtime::InputFrame frame{held, (held & ~m_previousHeld) | tapped};
     m_previousHeld = held;
     return frame;
@@ -743,7 +755,8 @@ PlayerApp::Status PlayerApp::iterate() {
     // Deterministic runs alone advance exactly one tick per frame regardless
     // of speed; online the server's clock rules, so ticks follow real time.
     int steps = m_deterministic && !networked() ? 1 : m_clock.advance(elapsed);
-    if (m_menuOpen && !networked()) steps = 0; // playing alone, the menu pauses the game
+    // Playing alone, the menu (and a question about buying) pauses the game.
+    if ((m_menuOpen || m_storeAsk) && !networked()) steps = 0;
     if (networked()) {
         m_net->receive(now);
         if (const int status = static_cast<int>(m_net->status()); status != m_netStatus) {
@@ -758,6 +771,7 @@ PlayerApp::Status PlayerApp::iterate() {
     }
     for (int i = 0; i < steps; ++i) runTick();
     if (networked()) m_net->updateView(now);
+    collectStore(now);
     playSounds();
 
     ++m_fpsFrames;
@@ -824,6 +838,17 @@ void PlayerApp::drawFrame() {
                       touchVisible() ? std::round(m_touch.pauseButton().y + m_touch.pauseButton().h + 4) : 6.0f};
         renderer.drawDebugText({at.x + 1, at.y + 1}, fps, kHudShadow);
         renderer.drawDebugText(at, fps, colors::white);
+    }
+    if (m_storeAsk && !m_menuOpen) drawStore();
+    if (!m_storeNotice.empty() && m_platform->secondsSinceStart() < m_storeNoticeUntil) {
+        const float width = static_cast<float>(m_game.manifest.settings.display.virtualResolution.x);
+        constexpr float g = render::IRenderer2D::kDebugGlyphSize;
+        const std::string text = upper(m_storeNotice);
+        const float w = g * static_cast<float>(text.size()) + 12;
+        const Rect box{std::round((width - w) * 0.5f), 20, w, g + 8};
+        renderer.fillRect(box, Color{20, 16, 40, 220});
+        renderer.drawRect(box, kHudText);
+        renderer.drawDebugText({box.x + 6, box.y + 4}, text, colors::white);
     }
     if (m_menuOpen) drawMenu();
 
@@ -1011,6 +1036,25 @@ PlayerApp::Status PlayerApp::handleEvent(const SDL_Event& event) {
     // No sound from an app in the background.
     if (event.type == SDL_EVENT_DID_ENTER_BACKGROUND && m_audioDevice) m_audioDevice->pause(true);
     if (event.type == SDL_EVENT_WILL_ENTER_FOREGROUND && m_audioDevice) m_audioDevice->pause(false);
+    if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat && m_storeAsk && !m_menuOpen) {
+        // A question about buying takes the keyboard until it is answered.
+        switch (event.key.scancode) {
+            case SDL_SCANCODE_LEFT:
+            case SDL_SCANCODE_RIGHT:
+            case SDL_SCANCODE_UP:
+            case SDL_SCANCODE_DOWN:
+            case SDL_SCANCODE_TAB: m_storeChoice = 1 - m_storeChoice; break;
+            case SDL_SCANCODE_RETURN:
+            case SDL_SCANCODE_KP_ENTER:
+            case SDL_SCANCODE_SPACE: answerStore(m_storeChoice == 0); break;
+            case SDL_SCANCODE_Y: answerStore(true); break;
+            case SDL_SCANCODE_N:
+            case SDL_SCANCODE_ESCAPE:
+            case SDL_SCANCODE_AC_BACK: answerStore(false); break;
+            default: break;
+        }
+        return Status::Continue;
+    }
     if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
         switch (event.key.scancode) {
             case SDL_SCANCODE_ESCAPE:
@@ -1259,6 +1303,10 @@ void PlayerApp::applySettings() {
 }
 
 void PlayerApp::handleMenuInput() {
+    if (m_storeAsk && !m_menuOpen) {
+        handleStoreInput();
+        return;
+    }
     // Gamepad: Start opens and closes the menu; the D-pad, South and East use it.
     const PadStates& pad = m_platform->padPressed();
     const auto pressed = [&pad](PadButton b) { return pad[static_cast<std::size_t>(b)]; };
@@ -1409,6 +1457,141 @@ void PlayerApp::drawInviteMenu() {
         centred(label, y, selected ? kHudText : colors::white);
     }
     if (!m_inviteStatus.empty()) centred(m_inviteStatus, top + static_cast<float>(rows) * 12.0f + 6.0f, kHudText);
+}
+
+// --- The store (docs/store.md) --------------------------------------------------------------
+
+void PlayerApp::collectStore(double now) {
+    const auto add = [this](StoreAsk ask) {
+        log::info("The game asks: buy {} for {} Pixels{}?", ask.name, ask.price, ask.test ? " (a test)" : "");
+        if (m_storeQueue.size() < 8) m_storeQueue.push_back(std::move(ask));
+    };
+    const auto notice = [this, now](bool ok, const std::string& text) {
+        log::info("{}", text);
+        (void)ok;
+        m_storeNotice = text;
+        m_storeNoticeUntil = now + 4.0;
+    };
+    if (networked()) {
+        for (const auto& p : m_net->takeStorePrompts()) {
+            add({p.prompt, p.name, p.description, p.price, p.consumable, p.test});
+        }
+        for (const auto& r : m_net->takeStoreResults()) notice(r.ok, r.text);
+    } else if (m_session) {
+        for (const auto& p : m_session->takePurchasePrompts()) {
+            add({p.id, p.name, p.description, p.price, p.kind == project::ProductKind::Consumable, p.test});
+        }
+        for (const auto& n : m_session->takePurchaseNotices()) notice(n.ok, n.text);
+    }
+    if (!m_storeAsk && !m_storeQueue.empty()) {
+        m_storeAsk = std::move(m_storeQueue.front());
+        m_storeQueue.pop_front();
+        m_storeChoice = 0;
+        // A scripted run answers by itself (--answer-purchases).
+        if (m_scriptPlayer) answerStore(m_options.answerPurchasesYes);
+    }
+}
+
+void PlayerApp::answerStore(bool yes) {
+    if (!m_storeAsk) return;
+    log::info("Answered {} to buying {}", yes ? "yes" : "no", m_storeAsk->name);
+    if (networked()) {
+        m_net->answerStore(m_storeAsk->prompt, yes);
+    } else if (m_session) {
+        (void)m_session->answerPurchase(runtime::kNoPlayer, m_storeAsk->prompt, yes);
+    }
+    m_storeAsk.reset();
+    m_platform->clearPressedKeys();
+    m_platform->clearPressedPad();
+    m_platform->clearTaps();
+    m_platform->clearClicks();
+}
+
+std::pair<Rect, Rect> PlayerApp::storeButtons() const {
+    const auto& res = m_game.manifest.settings.display.virtualResolution;
+    const float width = static_cast<float>(res.x);
+    const float height = static_cast<float>(res.y);
+    const float y = std::round(height * 0.5f + 28);
+    const Rect buy{std::round(width * 0.5f - 86), y, 80, 18};
+    const Rect no{std::round(width * 0.5f + 6), y, 80, 18};
+    return {buy, no};
+}
+
+void PlayerApp::handleStoreInput() {
+    const PadStates& pad = m_platform->padPressed();
+    const auto pressed = [&pad](PadButton b) { return pad[static_cast<std::size_t>(b)]; };
+    if (pressed(PadButton::DPadLeft) || pressed(PadButton::DPadRight)) m_storeChoice = 1 - m_storeChoice;
+    if (pressed(PadButton::South)) {
+        answerStore(m_storeChoice == 0);
+        return;
+    }
+    if (pressed(PadButton::East) || pressed(PadButton::Back) || pressed(PadButton::Start)) {
+        answerStore(false);
+        return;
+    }
+    const auto [buy, no] = storeButtons();
+    std::vector<Vec2> points = m_platform->taps();
+    points.insert(points.end(), m_platform->clicks().begin(), m_platform->clicks().end());
+    for (const Vec2 p : points) {
+        if (buy.contains(p)) {
+            answerStore(true);
+            return;
+        }
+        if (no.contains(p)) {
+            answerStore(false);
+            return;
+        }
+    }
+    m_platform->clearPressedPad();
+    m_platform->clearTaps();
+    m_platform->clearClicks();
+}
+
+void PlayerApp::drawStore() {
+    auto& r = m_platform->renderer();
+    const auto& res = m_game.manifest.settings.display.virtualResolution;
+    const float width = static_cast<float>(res.x);
+    const float height = static_cast<float>(res.y);
+    constexpr float g = render::IRenderer2D::kDebugGlyphSize;
+    const StoreAsk& ask = *m_storeAsk;
+    r.fillRect({0, 0, width, height}, Color{10, 8, 24, 170});
+    const float panelW = std::min(width - 16, 260.0f);
+    const Rect panel{std::round((width - panelW) * 0.5f), std::round(height * 0.5f - 56), panelW, 108};
+    r.fillRect(panel, Color{31, 28, 48, 245});
+    r.drawRect(panel, kHudText);
+    const std::size_t columns = static_cast<std::size_t>(std::max(8.0f, (panelW - 12) / g));
+    const auto centred = [&](std::string text, float y, Color color) {
+        if (text.size() > columns) text = text.substr(0, columns - 3) + "...";
+        r.drawDebugText({std::round((width - g * static_cast<float>(text.size())) * 0.5f), y}, text, color);
+    };
+    centred(ask.consumable ? "BUY THIS?" : "BUY THIS PASS?", panel.y + 8, kHudText);
+    centred(upper(ask.name), panel.y + 22, colors::white);
+    // The description on up to two lines.
+    std::string description = upper(ask.description);
+    float y = panel.y + 36;
+    for (int line = 0; line < 2 && !description.empty(); ++line) {
+        std::string part = description.substr(0, columns);
+        if (description.size() > columns) {
+            const auto space = part.find_last_of(' ');
+            if (space != std::string::npos && space > columns / 2) part = part.substr(0, space);
+        }
+        description.erase(0, part.size());
+        while (!description.empty() && description.front() == ' ') description.erase(0, 1);
+        centred(part, y, Color{200, 196, 220, 255});
+        y += 10;
+    }
+    centred(std::format("{} PIXELS", ask.price), panel.y + 60, kHudText);
+    if (ask.test) centred("TEST: NOTHING IS CHARGED", panel.y + 72, Color{130, 220, 148, 255});
+    const auto [buy, no] = storeButtons();
+    for (int i = 0; i < 2; ++i) {
+        const Rect& b = i == 0 ? buy : no;
+        const bool chosen = i == m_storeChoice;
+        r.fillRect(b, chosen ? kHudText : Color{20, 20, 30, 200});
+        r.drawRect(b, kHudText);
+        const std::string label = i == 0 ? "BUY" : "NOT NOW";
+        r.drawDebugText({std::round(b.x + (b.w - g * static_cast<float>(label.size())) * 0.5f), std::round(b.y + (b.h - g) * 0.5f)},
+                        label, chosen ? Color{27, 22, 6, 255} : colors::white);
+    }
 }
 
 } // namespace px::player

@@ -585,6 +585,7 @@ void StudioApp::stopPlay() {
     log::info("Stopped after {:.1f} s: score {}, level complete: {}, {} script errors",
               m_play->session().elapsedSeconds(), state.score, state.levelComplete, state.scriptErrors);
     m_gameAudio.reset(); // fades out what the game played
+    m_storeAsks.clear();
     m_play.reset();
     updateTitle();
 }
@@ -610,6 +611,7 @@ void StudioApp::stepOnce() {
 void StudioApp::advancePlay(double elapsed) {
     if (!m_play) return;
     int steps = m_play->paused() ? 1 : m_playClock.advance(elapsed);
+    if (!m_storeAsks.empty()) steps = 0; // the game waits for the answer
     for (int i = 0; i < steps; ++i) {
         std::uint32_t held = 0;
         std::uint32_t tapped = 0;
@@ -631,6 +633,11 @@ void StudioApp::advancePlay(double elapsed) {
             }
         }
     }
+    for (auto& prompt : m_play->session().takePurchasePrompts()) {
+        log::info("The game asks the player to buy {} for {} Pixels", prompt.name, prompt.price);
+        m_storeAsks.push_back(std::move(prompt));
+    }
+    for (const auto& notice : m_play->session().takePurchaseNotices()) log::info("{}", notice.text);
     if (m_gameAudio) {
         const Vec2i res = m_project->manifest().settings.display.virtualResolution;
         const scene::Scene& scene = m_play->session().scene();
@@ -1562,6 +1569,38 @@ void StudioApp::drawModals() {
         }
         ImGui::SameLine();
         if (ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+    }
+
+    // The game asks the player to buy something (docs/store.md): in Studio, a test.
+    if (!m_storeAsks.empty() && m_play && !ImGui::IsPopupOpen("Test purchase")) ImGui::OpenPopup("Test purchase");
+    ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, {0.5f, 0.5f});
+    if (ImGui::BeginPopupModal("Test purchase", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+        if (m_storeAsks.empty() || !m_play) {
+            ImGui::CloseCurrentPopup();
+        } else {
+            const runtime::PurchasePrompt& ask = m_storeAsks.front();
+            ImGui::TextUnformatted("The game asks the player:");
+            ImGui::Spacing();
+            ImGui::Text("%s %s for %lld Pixels?", ask.kind == project::ProductKind::Pass ? "Buy the pass" : "Buy",
+                        ask.name.c_str(), static_cast<long long>(ask.price));
+            if (!ask.description.empty()) ImGui::TextDisabled("%s", ask.description.c_str());
+            ImGui::Spacing();
+            ImGui::PushTextWrapPos(ImGui::GetFontSize() * 28.0f);
+            ImGui::TextDisabled("In Studio purchases are tests: nothing is charged, and passes last until you stop "
+                                "playing. Players see this question drawn by the player app, with their Pixels.");
+            ImGui::PopTextWrapPos();
+            int choice = -1; // 1: buy, 0: not now
+            if (ImGui::Button("Buy (test)")) choice = 1;
+            ImGui::SameLine();
+            if (ImGui::Button("Not now") || ImGui::IsKeyPressed(ImGuiKey_Escape)) choice = 0;
+            if (choice >= 0) {
+                const runtime::PurchasePrompt answered = m_storeAsks.front();
+                m_storeAsks.pop_front();
+                (void)m_play->session().answerPurchase(answered.player, answered.id, choice == 1);
+                ImGui::CloseCurrentPopup();
+            }
+        }
         ImGui::EndPopup();
     }
 

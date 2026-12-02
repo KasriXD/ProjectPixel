@@ -792,9 +792,10 @@ TEST_CASE("Client realm: authority-only API is absent and entity state is read-o
     for (const auto& m : scripting::apiReference()) {
         if (m.availability == scripting::ApiAvailability::AuthorityOnly) ++authorityOnly;
     }
-    CHECK(authorityOnly == 23); // addScore, setObjective, completeLevel, spawn, destroy, setParent, respawn,
+    CHECK(authorityOnly == 27); // addScore, setObjective, completeLevel, spawn, destroy, setParent, respawn,
                                 // playAnimation, Data.get, Data.set, Data.increment, Leaderboard.submit,
-                                // Leaderboard.best, Leaderboard.rank, Leaderboard.top, Sound.play,
+                                // Leaderboard.best, Leaderboard.rank, Leaderboard.top, Store.prompt,
+                                // Store.owns, Store.price, the Purchased event, Sound.play,
                                 // Sound.playAt, Sound.playFor, Sound.playMusic, Sound.playMusicFor,
                                 // Sound.stopMusic, Sound.music, playSound
 }

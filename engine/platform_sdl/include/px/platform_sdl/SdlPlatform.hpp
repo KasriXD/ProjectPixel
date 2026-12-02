@@ -63,6 +63,10 @@ public:
     // Points touched since the last clearTaps(): quick taps between frames count.
     [[nodiscard]] const std::vector<Vec2>& taps() const { return m_taps; }
     void clearTaps() { m_taps.clear(); }
+    // Left mouse clicks since the last clearClicks(), in the game's virtual pixels (not
+    // the clicks SDL makes from touches: those are taps).
+    [[nodiscard]] const std::vector<Vec2>& clicks() const { return m_clicks; }
+    void clearClicks() { m_clicks.clear(); }
     [[nodiscard]] bool touchUsed() const { return m_touchUsed; }
 
     // Per-device settings that can change while playing.
@@ -102,6 +106,7 @@ private:
     PadStates m_padDown{};
     PadStates m_padPressed{};
     std::map<std::uint64_t, Vec2> m_fingers; // by SDL finger id
+    std::vector<Vec2> m_clicks;
     std::vector<Vec2> m_taps;
     bool m_touchUsed = false;
     Vec2i m_virtual{320, 180};

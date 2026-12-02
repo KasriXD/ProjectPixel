@@ -42,6 +42,8 @@ struct ServerOptions {
     std::shared_ptr<IPlayerStore> playerStore;
     // Leaderboard scores (nullptr: in memory, for this server's life).
     std::shared_ptr<runtime::ILeaderboardStore> leaderboards;
+    // Purchases (docs/store.md). nullptr: test purchases in memory (nothing is charged).
+    std::shared_ptr<runtime::IStore> store;
     double saveIntervalSeconds = 30.0;
     double loadTimeoutSeconds = 15.0;
     // The server's long-lived key for encrypted traffic (Secure.hpp): the
@@ -115,6 +117,8 @@ private:
     [[nodiscard]] Status startSession();
     void receive();
     void handleMessage(Client& client, const std::vector<std::uint8_t>& data);
+    void handleStoreAnswer(Client& client, const std::vector<std::uint8_t>& data);
+    void sendStore();
     void handleHello(Client& client, const std::vector<std::uint8_t>& data);
     void handleInput(Client& client, const std::vector<std::uint8_t>& data);
     void completeJoin(Client& client, runtime::PlayerData data);

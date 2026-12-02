@@ -19,6 +19,7 @@ Functions a behaviour table may define. The engine calls them; see the lifecycle
 | `function Behaviour:Destroy()` | event | all | The entity is about to be removed. It is still readable here. Not called when the whole session ends. |
 | `function Behaviour:PlayerJoined(player: Entity)` | event | all | A player joined; `player` is their character. Every behaviour receives it, after the character's own Start. Playing alone, it runs once for the player at the start. |
 | `function Behaviour:PlayerLeft(player: Entity)` | event | all | A player left the game. Their character is still readable here and is removed right after. |
+| `function Behaviour:Purchased(player: Entity, product: string)` | event | authority | A player bought a product of the game (docs/store.md), after Store.prompt and their yes. Every behaviour receives it; give them what they bought here. Passes stay theirs (Store.owns); consumables can be bought again. |
 
 ## Globals
 
@@ -95,6 +96,16 @@ Leaderboards declared in project.json (`leaderboards`): each player's best score
 | `Leaderboard.best(player: Entity, board: string): number?` | function, pure | authority | The player's best score on the board, or nil. |
 | `Leaderboard.rank(player: Entity, board: string): number?` | function, pure | authority | The player's place on the board (1 is best; equal scores share a place), or nil without a score. |
 | `Leaderboard.top(board: string, count: number?): { {rank: number, name: string, score: number} }` | function, pure | authority | The best `count` (default 10, at most 100) scores, best first, as tables with rank, name and score. On the platform the list is refreshed from it every few seconds. |
+
+## Store
+
+Things the game sells for Pixels, declared in project.json (`products`): passes (bought once, kept) and consumables (bought again and again). The engine asks the player; the platform charges the published price. In Studio and when playing alone, purchases are tests: nothing is charged (docs/store.md).
+
+| Member | Kind | Available in | Description |
+|---|---|---|---|
+| `Store.prompt(player: Entity, product: string): boolean` | function | authority | Asks the player whether to buy a product declared in project.json (`products`); the engine shows the question with the price, not the game. If they buy it, Purchased(player, product) runs. Returns false when nothing is asked: they own that pass already, or are being asked about something else. |
+| `Store.owns(player: Entity, product: string): boolean` | function, pure | authority | Whether the player has a pass (bought before, here or on the website). Always false for consumables. |
+| `Store.price(product: string): number` | function, pure | authority | The product's price in Pixels, as declared in project.json. |
 
 ## Sound
 

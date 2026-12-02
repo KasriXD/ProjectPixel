@@ -157,8 +157,22 @@ void GameClient::handleMessage(const std::vector<std::uint8_t>& data, double now
         case MessageType::Sounds:
             if (m_status == Status::Playing) handleSounds(data);
             break;
+        case MessageType::StorePrompt:
+            if (auto m = decodeStorePrompt(data); m && m_status == Status::Playing && m_storePrompts.size() < 8) {
+                m_storePrompts.push_back(std::move(*m));
+            }
+            break;
+        case MessageType::StoreResult:
+            if (auto m = decodeStoreResult(data); m && m_storeResults.size() < 8) m_storeResults.push_back(std::move(*m));
+            break;
         default: break;
     }
+}
+
+void GameClient::answerStore(std::uint32_t prompt, bool yes) {
+    if (m_status != Status::Playing) return;
+    (void)m_endpoint->send(m_server, Delivery::Reliable, encode(StoreAnswerMessage{prompt, yes}));
+    m_endpoint->flush();
 }
 
 void GameClient::handleSounds(const std::vector<std::uint8_t>& data) {

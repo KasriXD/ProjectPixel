@@ -477,3 +477,97 @@ TEST_CASE("Saved data: values, keys and limits") {
     CHECK(d.set("k1", std::nullopt).ok());
     CHECK(d.values.size() == 199);
 }
+
+TEST_CASE("Store: scripts sell a pass and a consumable; the player answers; Purchased gives them") {
+    auto library = std::make_shared<scripting::ScriptLibrary>();
+    const assets::AssetId id{Guid(7, 11)};
+    REQUIRE(library->add(id, "scripts/shop.luau", R"lua(
+        local Shop = {}
+        function Shop:PlayerJoined(player)
+            assert(Store.price("vip") == 100 and Store.price("coins") == 5)
+            assert(not Store.owns(player, "vip"))
+            assert(Store.prompt(player, "vip") == true)
+            assert(Store.prompt(player, "coins") == false) -- one question at a time
+            local ok, err = pcall(Store.prompt, player, "missing")
+            assert(not ok and string.find(tostring(err), "no product 'missing'"))
+            ok = pcall(Store.owns, self.entity, "vip")
+            assert(not ok) -- not a player
+        end
+        function Shop:Purchased(player, product)
+            Data.increment(player, product)
+            Game.setObjective(product .. " " .. tostring(Store.owns(player, product)) .. " " .. Data.get(player, product))
+            if product == "vip" then Store.prompt(player, "coins") end
+        end
+        return Shop
+    )lua"));
+    project::ProjectManifest project = mpProject();
+    project.products = {{"vip", "VIP", "A golden name", 100, project::ProductKind::Pass},
+                        {"coins", "50 coins", "", 5, project::ProductKind::Consumable}};
+    const auto withScript = [&] {
+        Scene scene = mpScene();
+        Scripts scripts;
+        scripts.items.push_back({id, {}});
+        scene.set(scene.createEntity("Shop"), scripts);
+        return scene;
+    };
+
+    // Alone: the question, a yes, the pass; then a consumable twice.
+    auto store = std::make_shared<MemoryStore>();
+    SessionOptions options;
+    options.store = store;
+    auto session = GameSession::create(project, withScript(), library, options);
+    REQUIRE(session.ok());
+    GameSession& s = **session;
+    s.tick();
+    CHECK(s.state().scriptErrors == 0);
+    auto prompts = s.takePurchasePrompts();
+    REQUIRE(prompts.size() == 1);
+    CHECK(prompts[0].product == "vip");
+    CHECK(prompts[0].name == "VIP");
+    CHECK(prompts[0].price == 100);
+    CHECK(prompts[0].test);
+    CHECK(prompts[0].player == kNoPlayer);
+    CHECK_FALSE(s.answerPurchase(kNoPlayer, prompts[0].id + 99, true)); // no such question
+    CHECK(s.answerPurchase(kNoPlayer, prompts[0].id, true));
+    CHECK_FALSE(s.answerPurchase(kNoPlayer, prompts[0].id, true)); // answered already
+    s.tick();
+    CHECK(s.state().objective == "vip true 1");
+    auto notices = s.takePurchaseNotices();
+    REQUIRE(notices.size() == 1);
+    CHECK(notices[0].ok);
+    CHECK(notices[0].text == "Test purchase: VIP (nothing was charged).");
+    CHECK(store->owns("local", "vip"));
+    // Purchased asked about the coins (a consumable): buy them; they are not "owned".
+    prompts = s.takePurchasePrompts();
+    REQUIRE(prompts.size() == 1);
+    CHECK(prompts[0].product == "coins");
+    CHECK(prompts[0].kind == project::ProductKind::Consumable);
+    REQUIRE(s.answerPurchase(kNoPlayer, prompts[0].id, true));
+    s.tick();
+    CHECK(s.state().objective == "coins false 1");
+    CHECK(s.takePurchaseNotices().size() == 1);
+    CHECK(store->purchases() == 2);
+
+    // Multiplayer: each player answers their own question; a "no" changes nothing.
+    auto mpStore = std::make_shared<MemoryStore>();
+    mpStore->grant("102", "vip"); // Bob has the pass already: no question for him
+    SessionOptions mp;
+    mp.multiplayer = true;
+    mp.store = mpStore;
+    auto server = GameSession::create(project, withScript(), library, mp);
+    REQUIRE(server.ok());
+    GameSession& m = **server;
+    REQUIRE(m.addPlayer(1, "Ada", {}, "101").ok());
+    REQUIRE(m.addPlayer(2, "Bob", {}, "102").ok());
+    m.tick();
+    CHECK(m.state().scriptErrors == 1); // Bob's assert(not Store.owns(...)) fails: he owns it
+    prompts = m.takePurchasePrompts();
+    REQUIRE(prompts.size() == 1);
+    CHECK(prompts[0].player == 1);
+    CHECK_FALSE(m.answerPurchase(2, prompts[0].id, true)); // not Bob's question
+    CHECK(m.answerPurchase(1, prompts[0].id, false));
+    m.tick();
+    CHECK(m.takePurchaseNotices().empty());
+    CHECK(mpStore->purchases() == 0);
+    CHECK_FALSE(mpStore->owns("101", "vip"));
+}

@@ -63,6 +63,8 @@ Status GameServer::startSession() {
     // One store for every round, so scores survive level restarts.
     if (!m_options.leaderboards) m_options.leaderboards = std::make_shared<runtime::MemoryLeaderboardStore>();
     options.leaderboards = m_options.leaderboards;
+    if (!m_options.store) m_options.store = std::make_shared<runtime::MemoryStore>();
+    options.store = m_options.store;
     auto session = runtime::GameSession::create(m_game.manifest, m_game.startScene, m_game.scripts, options);
     if (!session) return session.error();
     m_session = std::move(session.value());
@@ -151,6 +153,7 @@ void GameServer::tick() {
     }
 
     sendSounds();
+    sendStore();
     saveChangedData(false);
     if (m_session->tickCount() % static_cast<std::uint64_t>(m_options.snapshotInterval) == 0) sendSnapshots();
     m_endpoint->flush();
@@ -239,6 +242,8 @@ void GameServer::handleMessage(Client& client, const std::vector<std::uint8_t>& 
         handleHello(client, data);
     } else if (type == MessageType::Input && client.joined) {
         handleInput(client, data);
+    } else if (type == MessageType::StoreAnswer && client.joined) {
+        handleStoreAnswer(client, data);
     } else if (type == MessageType::Goodbye) {
         const PeerId peer = client.peer;
         m_endpoint->disconnect(peer, static_cast<std::uint32_t>(DisconnectReason::Left));
@@ -427,6 +432,40 @@ void GameServer::restartLevel() {
 }
 
 // Each player gets the sounds of this tick that are for everyone or for them.
+void GameServer::handleStoreAnswer(Client& client, const std::vector<std::uint8_t>& data) {
+    auto answer = decodeStoreAnswer(data);
+    if (!answer) {
+        reject(client, DisconnectReason::BadMessage, answer.error().message);
+        return;
+    }
+    // Only their own open questions count; anything else is ignored.
+    if (!m_session->answerPurchase(client.player, answer->prompt, answer->yes)) return;
+    log::info("{} answered {} to a purchase", client.name, answer->yes ? "yes" : "no");
+}
+
+// Questions scripts asked and how purchases ended go to the player concerned.
+void GameServer::sendStore() {
+    const auto send = [this](runtime::PlayerId player, const std::vector<std::uint8_t>& bytes) {
+        for (const auto& [peer, c] : m_clients) {
+            if (c.joined && c.player == player) (void)m_endpoint->send(peer, Delivery::Reliable, bytes);
+        }
+    };
+    for (const runtime::PurchasePrompt& p : m_session->takePurchasePrompts()) {
+        StorePromptMessage m;
+        m.prompt = p.id;
+        m.product = p.product;
+        m.name = p.name;
+        m.description = p.description;
+        m.price = p.price;
+        m.consumable = p.kind == project::ProductKind::Consumable;
+        m.test = p.test;
+        send(p.player, encode(m));
+    }
+    for (const runtime::PurchaseNotice& n : m_session->takePurchaseNotices()) {
+        send(n.player, encode(StoreResultMessage{n.prompt, n.ok, n.text}));
+    }
+}
+
 void GameServer::sendSounds() {
     const auto& sounds = m_session->sounds();
     if (sounds.empty()) return;

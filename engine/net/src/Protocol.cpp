@@ -1,5 +1,7 @@
 #include "px/net/Protocol.hpp"
 
+#include "px/project/Project.hpp"
+
 #include "px/net/ConnectToken.hpp"
 
 #include "px/net/Transport.hpp"
@@ -139,7 +141,10 @@ std::optional<MessageType> messageType(std::span<const std::uint8_t> data) {
         case MessageType::Welcome:
         case MessageType::Reject:
         case MessageType::Snapshot:
-        case MessageType::Sounds: return static_cast<MessageType>(data[0]);
+        case MessageType::Sounds:
+        case MessageType::StoreAnswer:
+        case MessageType::StorePrompt:
+        case MessageType::StoreResult: return static_cast<MessageType>(data[0]);
     }
     return std::nullopt;
 }
@@ -193,6 +198,79 @@ Result<WelcomeMessage> decodeWelcome(std::span<const std::uint8_t> data) {
         m.snapshotInterval < 1 || m.snapshotInterval > 60) {
         return malformed("welcome");
     }
+    return m;
+}
+
+std::vector<std::uint8_t> encode(const StorePromptMessage& m) {
+    ByteWriter w = start(MessageType::StorePrompt);
+    w.varint(m.prompt);
+    w.string(m.product);
+    w.string(m.name);
+    w.string(m.description);
+    w.varint(static_cast<std::uint64_t>(std::max<std::int64_t>(0, m.price)));
+    w.boolean(m.consumable);
+    w.boolean(m.test);
+    return std::move(w.data());
+}
+
+std::vector<std::uint8_t> encode(const StoreAnswerMessage& m) {
+    ByteWriter w = start(MessageType::StoreAnswer);
+    w.varint(m.prompt);
+    w.boolean(m.yes);
+    return std::move(w.data());
+}
+
+std::vector<std::uint8_t> encode(const StoreResultMessage& m) {
+    ByteWriter w = start(MessageType::StoreResult);
+    w.varint(m.prompt);
+    w.boolean(m.ok);
+    w.string(m.text);
+    return std::move(w.data());
+}
+
+namespace {
+std::uint32_t readPromptId(ByteReader& r) {
+    const std::uint64_t v = r.varint();
+    if (v == 0 || v > 0xFFFFFFFFULL) r.fail();
+    return static_cast<std::uint32_t>(v);
+}
+} // namespace
+
+Result<StorePromptMessage> decodeStorePrompt(std::span<const std::uint8_t> data) {
+    auto r = open(data, MessageType::StorePrompt);
+    if (!r) return malformed("store prompt");
+    StorePromptMessage m;
+    m.prompt = readPromptId(*r);
+    m.product = r->string(32);
+    m.name = r->string(project::kMaxProductName);
+    m.description = r->string(project::kMaxProductDescription);
+    const std::uint64_t price = r->varint();
+    if (price < 1 || price > static_cast<std::uint64_t>(project::kMaxProductPrice)) r->fail();
+    m.price = static_cast<std::int64_t>(price);
+    m.consumable = r->boolean();
+    m.test = r->boolean();
+    if (!r->ok() || !r->atEnd()) return malformed("store prompt");
+    return m;
+}
+
+Result<StoreAnswerMessage> decodeStoreAnswer(std::span<const std::uint8_t> data) {
+    auto r = open(data, MessageType::StoreAnswer);
+    if (!r) return malformed("store answer");
+    StoreAnswerMessage m;
+    m.prompt = readPromptId(*r);
+    m.yes = r->boolean();
+    if (!r->ok() || !r->atEnd()) return malformed("store answer");
+    return m;
+}
+
+Result<StoreResultMessage> decodeStoreResult(std::span<const std::uint8_t> data) {
+    auto r = open(data, MessageType::StoreResult);
+    if (!r) return malformed("store result");
+    StoreResultMessage m;
+    m.prompt = readPromptId(*r);
+    m.ok = r->boolean();
+    m.text = r->string(300);
+    if (!r->ok() || !r->atEnd()) return malformed("store result");
     return m;
 }
 

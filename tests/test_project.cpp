@@ -560,3 +560,39 @@ TEST_CASE("The example projects are stored exactly as Studio saves them") {
         }
     }
 }
+
+TEST_CASE("Products in project.json: passes and consumables, parsed, checked, written back") {
+    const auto withProducts = [](const std::string& products) {
+        return std::string(R"({"format": "px.project", "formatVersion": 2, "id": "aaaaaaaa-0000-4000-8000-000000000001",
+            "name": "T", "startScene": "aaaaaaaa-0000-4000-8000-000000000002",
+            "assets": [{"id": "aaaaaaaa-0000-4000-8000-000000000002", "type": "scene", "path": "s.scene.json"}],
+            "products": )") + products + "}";
+    };
+    auto ok = parseProjectManifest(withProducts(R"([{"id": "vip", "name": "VIP", "description": "A golden name", "price": 100},
+        {"id": "coins_50", "name": "50 coins", "price": 5, "kind": "consumable"}])"), "test");
+    REQUIRE_MESSAGE(ok.ok(), (ok.ok() ? "" : ok.error().message));
+    REQUIRE(ok->products.size() == 2);
+    CHECK(ok->products[0].kind == ProductKind::Pass); // the default
+    CHECK(ok->products[0].price == 100);
+    CHECK(ok->products[1].kind == ProductKind::Consumable);
+    CHECK(ok->findProduct("coins_50") != nullptr);
+    CHECK(ok->findProduct("nope") == nullptr);
+    auto again = parseProjectManifest(serializeProjectManifest(*ok), "again");
+    REQUIRE(again.ok());
+    REQUIRE(again->products.size() == 2);
+    CHECK(again->products[0].description == "A golden name");
+    CHECK(again->products[1].kind == ProductKind::Consumable);
+    CHECK(again->products[1].description.empty());
+
+    const auto error = [&](const std::string& products) {
+        auto r = parseProjectManifest(withProducts(products), "t");
+        return r.ok() ? std::string() : r.error().message;
+    };
+    CHECK(contains(error(R"([{"id": "VIP", "price": 1}])"), "a-z, 0-9"));
+    CHECK(contains(error(R"([{"id": "vip", "price": 0}])"), "1 to 1000000 Pixels"));
+    CHECK(contains(error(R"([{"id": "vip"}])"), "price"));
+    CHECK(contains(error(R"([{"id": "vip", "price": 5, "kind": "subscription"}])"), "consumable"));
+    CHECK(contains(error(R"([{"id": "vip", "price": 5}, {"id": "vip", "price": 6}])"), "used twice"));
+    CHECK(contains(error(R"([{"id": "vip", "price": 5, "name": "Two\nlines"}])"), "one line"));
+    CHECK(contains(error(R"([{"id": "vip", "price": 5, "colour": "gold"}])"), "colour"));
+}

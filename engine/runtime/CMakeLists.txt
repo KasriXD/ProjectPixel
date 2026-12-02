@@ -6,6 +6,7 @@ px_add_module(runtime
         src/GameSession.cpp
         src/Input.cpp
         src/Leaderboards.cpp
+        src/Store.cpp
         src/InputScript.cpp
         src/Movement.cpp
         src/PlayerData.cpp

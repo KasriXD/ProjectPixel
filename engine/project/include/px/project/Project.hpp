@@ -7,6 +7,7 @@
 #include "px/core/Math.hpp"
 #include "px/core/Result.hpp"
 
+#include <cstdint>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -100,6 +101,26 @@ struct LeaderboardDef {
     [[nodiscard]] bool better(double a, double b) const { return order == LeaderboardOrder::Highest ? a > b : a < b; }
 };
 
+// Things a game sells for Pixels (docs/store.md): its scripts offer them with
+// Store.prompt, the engine asks the player, the platform charges at the price
+// published here. A pass is bought once and kept (Store.owns); a consumable
+// can be bought again and again (the game decides what it gives).
+inline constexpr std::size_t kMaxProducts = 50;
+inline constexpr std::size_t kMaxProductName = 40;
+inline constexpr std::size_t kMaxProductDescription = 200;
+inline constexpr std::int64_t kMaxProductPrice = 1'000'000;
+enum class ProductKind { Pass, Consumable };
+[[nodiscard]] std::string_view productKindName(ProductKind kind) noexcept; // "pass", "consumable"
+[[nodiscard]] std::optional<ProductKind> parseProductKind(std::string_view name) noexcept;
+
+struct ProductDef {
+    std::string id;          // used by scripts: [a-z0-9_], 1-32 characters
+    std::string name;        // shown to players
+    std::string description; // optional, one or two sentences
+    std::int64_t price = 0;  // Pixels, 1 to kMaxProductPrice
+    ProductKind kind = ProductKind::Pass;
+};
+
 struct ProjectManifest {
     int formatVersion = kProjectFormatVersion;
     Guid id;
@@ -111,6 +132,14 @@ struct ProjectManifest {
     InputConfig input;
     assets::AssetRegistry assets;
     std::vector<LeaderboardDef> leaderboards;
+    std::vector<ProductDef> products;
+
+    [[nodiscard]] const ProductDef* findProduct(std::string_view productId) const {
+        for (const auto& p : products) {
+            if (p.id == productId) return &p;
+        }
+        return nullptr;
+    }
 
     [[nodiscard]] const LeaderboardDef* findLeaderboard(std::string_view boardId) const {
         for (const auto& b : leaderboards) {

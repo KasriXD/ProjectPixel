@@ -8,6 +8,7 @@
 #include "px/project/Project.hpp"
 #include "px/runtime/Input.hpp"
 #include "px/runtime/Leaderboards.hpp"
+#include "px/runtime/Store.hpp"
 #include "px/runtime/PlayerData.hpp"
 #include "px/runtime/Movement.hpp"
 #include "px/scene/Scene.hpp"
@@ -91,6 +92,8 @@ struct SessionOptions {
     std::shared_ptr<PlayerData> localData;
     // Leaderboard scores (Leaderboard.submit). nullptr: a fresh store in memory.
     std::shared_ptr<ILeaderboardStore> leaderboards;
+    // Purchases (Store.prompt, docs/store.md). nullptr: a MemoryStore (tests: nothing is charged).
+    std::shared_ptr<IStore> store;
     // Playing alone: whose scores they are.
     std::string localPlayerName = "You";
     // Playing alone: the avatar the player's character wears (docs/avatars.md);
@@ -116,6 +119,27 @@ struct PlayerSlot {
     std::string account;            // leaderboard identity: the platform account, else the name
     std::optional<MusicState> music; // their own music instead of everyone's (Sound.playMusicFor)
     std::string avatar{};           // their look (docs/avatars.md); empty: the game's
+};
+
+// A question for a player (Store.prompt): the program running the game shows
+// it, with the price, and passes the answer to answerPurchase.
+struct PurchasePrompt {
+    std::uint32_t id = 0;
+    PlayerId player = kNoPlayer; // playing alone: kNoPlayer
+    std::string product;
+    std::string name;
+    std::string description;
+    std::int64_t price = 0;
+    project::ProductKind kind = project::ProductKind::Pass;
+    bool test = false; // nothing is charged (Studio, playing alone)
+};
+
+// How a purchase ended, for the player who answered.
+struct PurchaseNotice {
+    std::uint32_t prompt = 0;
+    PlayerId player = kNoPlayer;
+    bool ok = false;
+    std::string text; // "You bought VIP." or why not
 };
 
 // The scene's Player entities, removed from it to be copied for each player.
@@ -185,6 +209,15 @@ public:
     [[nodiscard]] const std::shared_ptr<PlayerData>& localData() const { return m_localData; }
     [[nodiscard]] const std::shared_ptr<ILeaderboardStore>& leaderboards() const { return m_leaderboards; }
 
+    // --- The store (docs/store.md) ---------------------------------------------------------
+    // Questions scripts asked since the last call; show each to its player.
+    [[nodiscard]] std::vector<PurchasePrompt> takePurchasePrompts();
+    // The player's answer to a question. False when they have no such open question.
+    bool answerPurchase(PlayerId player, std::uint32_t prompt, bool yes);
+    // How purchases ended since the last call (show each to its player).
+    [[nodiscard]] std::vector<PurchaseNotice> takePurchaseNotices();
+    [[nodiscard]] const std::shared_ptr<IStore>& store() const { return m_store; }
+
     [[nodiscard]] scene::Scene& scene() { return m_scene; }
     [[nodiscard]] const scene::Scene& scene() const { return m_scene; }
     [[nodiscard]] const project::PrefabLibrary* prefabs() const { return m_prefabs.get(); }
@@ -234,6 +267,13 @@ private:
     void updateAnimations();
     void updateCameras();
     void updateAvatars();
+    void deliverPurchases();
+    struct Buyer {
+        PlayerId id = kNoPlayer;
+        std::string account;
+    };
+    [[nodiscard]] Result<Buyer> buyerOf(scene::Entity player) const;
+    [[nodiscard]] Result<const project::ProductDef*> findProduct(std::string_view product) const;
 
     // IScriptHost
     int findAction(std::string_view name) const override;
@@ -264,6 +304,9 @@ private:
                                                                       std::string_view board) const override;
     Result<std::vector<scripting::LeaderboardRow>> leaderboardTop(std::string_view board,
                                                                   std::size_t count) const override;
+    Result<bool> storeOwns(scene::Entity player, std::string_view product) const override;
+    Result<bool> storePrompt(scene::Entity player, std::string_view product) override;
+    Result<std::int64_t> storePrice(std::string_view product) const override;
     // The board and who `player` is on it, or an error for the script author.
     struct Scorer {
         const project::LeaderboardDef* board = nullptr;
@@ -308,6 +351,20 @@ private:
     std::string m_localPlayerName;
     std::uint64_t m_submitTick = 0;
     int m_submitsThisTick = 0;
+    std::vector<project::ProductDef> m_products;
+    std::shared_ptr<IStore> m_store;
+    struct OpenPurchase {
+        std::uint32_t id = 0;
+        PlayerId player = kNoPlayer;
+        std::string account;
+        std::string product;
+        bool buying = false; // answered yes; waiting for the store
+    };
+    std::vector<OpenPurchase> m_purchases;
+    std::vector<PurchasePrompt> m_newPrompts;
+    std::vector<PurchaseNotice> m_notices;
+    std::uint32_t m_nextPrompt = 1;
+    int m_promptsThisTick = 0;
     std::vector<scene::Entity> m_pendingJoins;  // characters whose PlayerJoined is due
     std::vector<scene::Entity> m_pendingLeaves; // characters whose PlayerLeft is due
     physics::CollisionWorld m_collision;

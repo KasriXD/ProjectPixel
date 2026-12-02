@@ -26,11 +26,12 @@ enum class LifecycleEvent : std::uint8_t {
     Destroy,
     PlayerJoined,
     PlayerLeft,
+    Purchased,
     Count
 };
 inline constexpr std::size_t kLifecycleEventCount = static_cast<std::size_t>(LifecycleEvent::Count);
 inline constexpr std::array<const char*, kLifecycleEventCount> kLifecycleEventNames = {
-    "Start", "Tick", "TriggerEnter", "TriggerExit", "Destroy", "PlayerJoined", "PlayerLeft"};
+    "Start", "Tick", "TriggerEnter", "TriggerExit", "Destroy", "PlayerJoined", "PlayerLeft", "Purchased"};
 
 struct ScriptSystemOptions {
     Realm realm = Realm::Authority;
@@ -98,6 +99,9 @@ public:
     // PlayerJoined(character) / PlayerLeft(character) for every started instance.
     void playerJoined(scene::Entity character);
     void playerLeft(scene::Entity character);
+    // Purchased(character, product) for every started instance: the player bought a
+    // product (docs/store.md).
+    void purchased(scene::Entity character, const std::string& product);
     // Delivers queued custom events (Events.emit). Returns true if any were delivered.
     bool deliverEvents();
 
@@ -147,7 +151,8 @@ private:
 
     Result<std::size_t> loadBehaviour(const CompiledScript& script);
     Status createInstance(scene::Entity entity, const scene::AttachedScript& attached);
-    void call(std::size_t instance, LifecycleEvent event, scene::Entity other = scene::kNullEntity, float dt = 0.0f);
+    void call(std::size_t instance, LifecycleEvent event, scene::Entity other = scene::kNullEntity, float dt = 0.0f,
+              const std::string* text = nullptr);
     void reportError(const std::string& script, const std::string& entity, const std::string& phase,
                      const ScriptVm::CallResult& result);
     void disable(std::size_t instance);

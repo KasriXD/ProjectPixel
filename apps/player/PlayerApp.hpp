@@ -22,6 +22,7 @@
 #include "px/scene/Scene.hpp"
 
 #include <filesystem>
+#include <deque>
 #include <functional>
 #include <future>
 #include <memory>
@@ -38,6 +39,9 @@ struct PlayerOptions {
     int frames = 0;                        // > 0: exit after this many frames (deterministic: 1 tick/frame)
     std::filesystem::path screenshotPath;  // saved after the last frame when frames > 0
     std::filesystem::path inputScriptPath; // play scripted input instead of the keyboard
+    // Scripted runs (an input script): how to answer the game's questions about buying
+    // (docs/store.md). Without a script, the player answers.
+    bool answerPurchasesYes = false;
     bool debugOverlay = false;
     int windowScale = 0;                   // 0: use the project's setting
     bool verbose = false;
@@ -132,6 +136,12 @@ private:
     void drawTouchControls();
     void drawMenu();
     void drawInviteMenu();
+    // The store (docs/store.md): questions about buying, drawn by the player (not the game).
+    void collectStore(double now);
+    void handleStoreInput();
+    void answerStore(bool yes);
+    void drawStore();
+    [[nodiscard]] std::pair<Rect, Rect> storeButtons() const; // BUY, NOT NOW
     void handleMenuInput();
     void menuMove(int delta);
     void menuChange(int delta); // left/right or activate (0)
@@ -216,6 +226,19 @@ private:
     std::string m_inviteStatus;
     std::future<std::function<void(PlayerApp&)>> m_inviteJob; // a platform request
     std::vector<std::string> m_pendingInvites;                 // --invite, once playing
+    struct StoreAsk {
+        std::uint32_t prompt = 0;
+        std::string name;
+        std::string description;
+        std::int64_t price = 0;
+        bool consumable = false;
+        bool test = false;
+    };
+    std::deque<StoreAsk> m_storeQueue;
+    std::optional<StoreAsk> m_storeAsk; // the question shown now
+    int m_storeChoice = 0;              // 0: BUY, 1: NOT NOW
+    std::string m_storeNotice;          // how the last purchase ended
+    double m_storeNoticeUntil = 0.0;
 };
 
 } // namespace px::player
