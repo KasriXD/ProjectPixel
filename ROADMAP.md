@@ -949,8 +949,8 @@ From the founder's review of Studio 2.0 and the website, on a 1440p screen
 Verified: on Linux (all tests, also under ASan+UBSan; Studio screenshots
 enlarged to check for hard pixels; the website's top bar at 900, 1100, 1440
 and 2560 pixels wide, logged in and out, with the menu open; the website and
-accounts browser tests on desktop and phone) and in CI (see the release notes
-of v0.19.0). Not yet looked at on the founder's 1440p Windows screen.
+accounts browser tests on desktop and phone) and in CI run 46974034700 (all
+14 jobs); CI made the release v0.19.0. Not yet looked at on the founder's 1440p Windows screen.
 
 ## Next milestones (order agreed with the founder)
 
