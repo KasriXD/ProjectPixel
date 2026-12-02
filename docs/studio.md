@@ -82,7 +82,7 @@ the right, with the Toolbox, Assets and Output below the scene.
 | **Assets** | Images, sounds, fonts, scripts and scenes of the project. Import files, create scripts and scenes (*+ New*), rename, find uses, delete; double-click a sound to listen. Drag an asset onto a field, an entity or the Scene view. |
 | **Output** | Log messages, script output and errors. Double-click an error with a file and line to open the script there. Repeated messages are folded. |
 | **Script** | A plain text editor for `.luau` files, with save and compile errors. |
-| **Project Settings** | Name, start scene, virtual resolution, background colour, input actions and keys (File > Project Settings). |
+| **Project Settings** | Name, start scene, virtual resolution, background colour, input actions and keys, and the **Store**: what the game sells for Pixels ([store.md](store.md)) (File > Project Settings). In **Play**, purchases are tests: a window asks, nothing is charged. |
 
 Panels can be dragged by their tab, docked anywhere and tabbed together.
 *View > Layout > Reset Layout* puts every panel back; *View > UI Scale*

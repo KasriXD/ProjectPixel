@@ -25,7 +25,7 @@ the programs, play a game, make your first game and play together.
   double-click `Start website` in the download ([guide](docs/website.md)).
 - **Linux and macOS:** [Building](#building) below.
 
-## Current status (version 0.15.3)
+## Current status (version 0.16.0)
 
 Milestones 0 (engineering foundation), 1 (engine prototype), 2 (Luau
 scripting), 3 (Studio foundation), 4 (multiplayer prototype), 5 (visual
@@ -52,7 +52,8 @@ and Pixels, a test currency with a daily reward) and 14 (Website 2.0: a
 home page with friends, Continue and Recommended, Charts, richer people's
 pages and community settings) and 15 (Website 3.0: a sidebar, search in
 four places, messages between friends, Pixels+, Pixel packs and an
-Inventory) are complete. See
+Inventory) and 16 (the store: paid games, passes and things sold inside
+games for Pixels, 70% to the creator, a Creations page) are complete. See
 [ROADMAP.md](ROADMAP.md) for detail.
 
 | Area | Status |
@@ -96,7 +97,8 @@ Inventory) are complete. See
 | Avatars and Pixels: everyone has a 24 x 32 avatar (10 skins, 95 items drawn in code) dressed in an Avatar editor from a Catalog; Pixels (test money: a daily reward and administrators' gifts) buy items; games show each player as their own avatar (the Avatar component, Avatar Hero in the Toolbox), alone, in the browser and in multiplayer | Implemented; unit and network tests, tested against a real platform (C++, including purchases at the same moment), driven in headless Chromium. **Buying Pixels with money and paying creators: not yet (at the launch)** ([guide](docs/avatars.md)) |
 | Website 2.0: a home page (hello, friends playing and online first, Continue, Recommended with reasons), Charts (trending, playing now, most played, most liked, new), people's pages with a banner, status, favourites, likes and friends (with privacy choices), community settings (join requests, news-only, rules, banner, its game, a pinned post) | Implemented; tested against a real platform (C++), driven in headless Chromium at computer and phone sizes ([guide](docs/website.md#home-and-charts)) |
 | Website 3.0: a sidebar (a drawer on phones), one search box for games, people, the catalog and communities, messages between friends (blocks, word list, reports), Pixels+ (three plans, monthly Pixels, a bigger daily reward, a badge), Pixel packs, an Inventory; packs and Pixels+ free in test mode | Implemented; tested against a real platform (C++), driven in headless Chromium at computer and phone sizes ([guide](docs/website.md#messages)) |
-| Paid games, in-game purchases, real payments, persistent worlds | Planned |
+| The store: paid games (a price set on the website, Buy instead of Play), passes and consumables declared in Project Settings and sold in games with `Store.prompt` (the engine asks, never the game) and on the game's page, 70% to the creator, a Creations page with sales and earnings | Implemented; tested in C++ (the script API, the question over the network, the platform's API, a purchase through a real game server charging the buyer and paying the creator) and in the website's browser test at computer and phone sizes ([guide](docs/store.md)) |
+| Real payments (buying Pixels, cashing out), persistent worlds | Planned |
 
 ## Building
 
@@ -319,6 +321,7 @@ third_party/       vendored libraries (stb, qoa, doctest, Luau subset, Dear ImGu
 - [docs/website.md](docs/website.md): the website: game pages, likes, people's pages, communities, moderation, the word list, `Start website`
 - [docs/social.md](docs/social.md): profiles, friends, presence, joining and inviting, blocking, reports
 - [docs/leaderboards.md](docs/leaderboards.md): declaring leaderboards, the script API, where scores are kept
+- [docs/store.md](docs/store.md): paid games, passes and things sold in games, the creator's share, Creations
 - [docs/project-format.md](docs/project-format.md): `project.json` and scene files
 - [docs/library-format.md](docs/library-format.md): the starter library behind the Toolbox
 - [docs/components.md](docs/components.md): generated reference of every component and field

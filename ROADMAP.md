@@ -5,15 +5,24 @@ Status key: **Done** (implemented and verified), **Partial**, **Planned**.
 
 ## Current focus
 
-Milestones 0-15 are done. Milestone 15 (Website 3.0) moved your own pages
+Milestones 0-16 are done. Milestone 16 (the store) lets creators **sell
+their games** (a price set on the game's page; people buy once and keep
+it) and **things inside them**: passes (kept) and consumables (bought
+again), declared in Studio's Project Settings and offered by scripts with
+`Store.prompt` or the Toolbox's **Shop Sign**. The engine draws the
+question, never the game. Creators get 70% of every sale and see sales and
+earnings on a new **Creations** page. Pixels are still test money; buying
+Pixels and cashing out wait for the launch. Next, in the founder's order:
+engine power, Studio 2.0.
+
+Milestone 15 (Website 3.0) moved your own pages
 into a **sidebar** like Roblox's (a drawer on phones), added a **search
 box** that looks in games, people, the catalog or communities,
 **messages** between friends (with blocks, the word list and reports),
 **Pixels+** (three plans with Pixels every month, a bigger daily reward and
 a badge), **Pixel packs**, an **Inventory**, and a Pixels page without a
 history (administrators look it up on Moderation). Packs and Pixels+ are
-free in test mode until the launch. Next, in the founder's order: paid
-games and in-game purchases, engine power, Studio 2.0.
+free in test mode until the launch.
 
 Milestone 14 (Website 2.0) gave members a
 **home page** ("Hey, name", friends with those playing and online first,
@@ -758,12 +767,44 @@ screen with wider fonts (checked at 390, 700, 1030 and 1100 px with a wide
 font on every page); the browser tests wait without eval, which the page's
 content security policy refuses when the browser player is installed.
 
+## Milestone 16: The store (**Done**)
+
+Scope chosen by the founder: "paid games and in-game purchases with
+Pixels", with real money still for the launch
+([ADR 0041](docs/adr/0041-paid-games-and-in-game-purchases.md),
+[guide](docs/store.md)).
+
+- [x] Products in `project.json` (passes and consumables, up to 50), edited
+      in Studio's Project Settings (Store); kept with each published version
+- [x] `Store.prompt`, `Store.owns`, `Store.price` and the `Purchased` event
+      (authority only); the engine draws the question in px-player, the
+      browser player and Studio (keys, gamepad, mouse, touch); one open
+      question per player; playing alone pauses; test purchases outside the
+      platform
+- [x] Network protocol 6: the question, the player's own answer, the result
+- [x] Game servers charge through the platform at the published price;
+      passes are known before `PlayerJoined`
+- [x] Paid games: a price on the game's page, Buy instead of Play on cards
+      and pages, no seat (or joining a friend) without buying
+- [x] Passes on the game's page (Store); consumables only in the game
+- [x] 70% to the creator (`--creator-share`), one ledger transaction per
+      sale; creators get their own things free
+- [x] Creations: games, prices, copies and things sold, earnings, latest
+      sales
+- [x] Pixels history kinds: Bought a game, Bought a pass, Bought in a game,
+      Sold
+- [x] The Toolbox's Shop Sign (a Shop behaviour)
+- [x] Database version 8; account deletion and the data download cover
+      purchases
+
+Not done: real payments and cashing out, refunds, gifting games, sales and
+discounts, prices changed without publishing.
+
 ## Next milestones (founder's order)
 
-1. **Paid games and in-game purchases** with Pixels.
-2. **Engine power**: particles, lighting, game UI, physics, pathfinding,
+1. **Engine power**: particles, lighting, game UI, physics, pathfinding,
    tweens, bigger worlds.
-3. **Studio 2.0**: a start page, templates, a tabbed toolbar, explanations.
+2. **Studio 2.0**: a start page, templates, a tabbed toolbar, explanations.
 
 ---
 

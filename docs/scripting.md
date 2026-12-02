@@ -314,6 +314,15 @@ declares; on the platform the best of each account is shared by everyone
 who plays the game. Authority-only. Details:
 [leaderboards.md](leaderboards.md).
 
+## The store
+
+`Store.prompt(player, product)` asks a player whether to buy something the
+project sells (`products`); the engine shows the question, never the game.
+After a yes, every behaviour hears `Purchased(player, product)`.
+`Store.owns` tells passes they have; `Store.price` the price.
+Authority-only. In Studio and playing alone purchases are tests. Details:
+[store.md](store.md).
+
 ## Sound and text
 
 `Sound.play`, `Sound.playAt`, `entity:playSound`, `Sound.playFor` and the

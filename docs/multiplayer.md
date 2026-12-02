@@ -250,6 +250,9 @@ music):
 | Reject | server -> client | reliable | reason code and text (version 2 adds "not authorized" and "saved data unavailable", version 3 "server unverified"), then the connection is closed |
 | Snapshot | server -> client | unreliable | level epoch, tick, baseline tick, newest input used, world change |
 | Sounds | server -> client | reliable | tick, up to 64 sounds: asset id, volume, pitch, entity, place (version 4) |
+| StorePrompt | server -> client | reliable | a purchase question: id, product, name, description, price, kind, test (version 6, [store.md](store.md)) |
+| StoreAnswer | client -> server | reliable | the player's yes or no to their own open question (version 6) |
+| StoreResult | server -> client | reliable | how it ended, with a text for the player (version 6) |
 
 The game hash covers the engine and protocol versions, the replication
 format, the project id, tick rate, input actions and the initial scene
@@ -293,7 +296,7 @@ makes a key and prints it ("Game traffic is encrypted; the server's key is
 encrypted, but a player cannot tell who is at the other end.
 
 Players and servers of other versions cannot play together (0.9.0 brought
-encryption, protocol 3; 0.10.0 sounds, protocol 4): an old player gets a
+encryption, protocol 3; 0.10.0 sounds, protocol 4; 0.16.0 the store, protocol 6): an old player gets a
 readable "update your player" rejection.
 
 ## Testing

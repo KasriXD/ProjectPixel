@@ -1,6 +1,6 @@
 # Architecture
 
-This describes the system **as it exists now** (v0.15.3). Planned parts are
+This describes the system **as it exists now** (v0.16.0). Planned parts are
 marked as such. Decisions and their alternatives are recorded in
 [docs/adr/](docs/adr/).
 
@@ -70,14 +70,14 @@ not link SDL.
 | `physics` | `CollisionWorld`: solid grids and boxes with shapes (solid, one-way, slopes), swept per-axis AABB movement with contact flags and ground snapping | core |
 | `project` | Project manifest and scene file formats: parsing, validation, migration, canonical serialization (generic over component descriptors); `px.entities` clipboard documents; prefabs (instantiating, copying, three-way update of copies), animation clips, tilesets and bitmap fonts (`px.font`); game packages (`*.pxpkg`); the starter library manifest (`px.library`) | core, assets, scene, nlohmann/json (private) |
 | `scripting` | `ScriptLibrary` (compiles Luau and visual scripts at load), `ScriptVm` (sandbox, memory and CPU limits), `ScriptSystem` (Script instances, lifecycle, events), gameplay API bindings and their machine-readable reference, visual scripts (`Graph`: node catalog generated from the API reference, compiler to Luau) | core, assets, scene, Luau (private), nlohmann/json (private) |
-| `runtime` | `GameSession` (one running game; implements `IScriptHost`), `loadGame`/`startSession`, input actions and frames, key bindings, input scripts, built-in systems (platformer and top-down control, movement, moving solids, triggers, respawning, animation, avatar poses and players' looks), spawning prefabs, saved player data (`PlayerData`), leaderboards (`ILeaderboardStore`, memory store), players joining and leaving (multiplayer sessions), shared movement and camera functions (`Movement.hpp`) | core, scene, physics, project, scripting, avatar |
+| `runtime` | `GameSession` (one running game; implements `IScriptHost`), `loadGame`/`startSession`, input actions and frames, key bindings, input scripts, built-in systems (platformer and top-down control, movement, moving solids, triggers, respawning, animation, avatar poses and players' looks), spawning prefabs, saved player data (`PlayerData`), leaderboards (`ILeaderboardStore`, memory store), the store (`IStore`, `MemoryStore` for test purchases; purchase questions and `Purchased`), players joining and leaving (multiplayer sessions), shared movement and camera functions (`Movement.hpp`) | core, scene, physics, project, scripting, avatar |
 | `audio` | Sound files (WAV, Ogg Vorbis, QOA: probing with limits, decoding, streaming, QOA and WAV writing), the `Mixer` (32 voices, buses, pan, pitch, fades, limiter; no device), `GameAudio` (a running game's sounds, AudioSource components and music) and `SoundLibrary` ([docs/audio.md](docs/audio.md), [ADR 0034](docs/adr/0034-audio.md)) | core, assets, scene, runtime, stb_vorbis (private), qoa.h (private) |
 | `fontbake` | TrueType/OpenType fonts to bitmap fonts (Studio and `px-headless --bake-font` only, [ADR 0035](docs/adr/0035-bitmap-fonts.md)) | core, assets, project, stb_truetype (private) |
 | `render` | `IRenderer2D` interface, `Camera2D`, `TextureCache`, `FontCache` and text layout (with the built-in font compiled in), scene-to-draw-call extraction (with avatars: `AvatarTextures`, one texture per look), collision debug overlay | core, assets, scene, project, avatar |
 | `platform_sdl` | SDL3 window, keyboard, gamepads and touch (fingers in virtual pixels), vsync and scaling changes, `SdlRenderer2D` (implements `IRenderer2D`, render targets), screenshots, `SdlAudio` (plays a `Mixer` on the audio device) | core, render, audio, SDL3 |
 | `net` | Multiplayer: connect tokens (`ConnectToken`), `INetEndpoint` transports (UDP via ENet, WebSockets via cpp-httplib or the browser, combined UDP + WebSocket listening, in-process loopback with simulated latency and loss), the encrypting layer every connection goes through (`Secure`: X25519 handshake, XChaCha20-Poly1305, the server's identity key; ADR 0030), the wire protocol, snapshot replication (`WorldState`, per-field deltas, `SceneReplica`), `GameServer` (authoritative session, players, input buffers, snapshots) and `GameClient` (interpolation, prediction, sounds held back until the view reaches them) | core, scene, project, runtime, ENet (private, optional), cpp-httplib (private, optional) |
 | `crypto` | Secure random numbers from the OS, BLAKE2b (plain and keyed), Argon2id passwords, EdDSA signatures, X25519 key exchange, XChaCha20-Poly1305, hex/base64url | core, Monocypher (private) |
-| `online` | The platform from the engine's side: package checks (load everything, re-encode images as PNG and sounds as QOA, check fonts, simulate), the platform's wire types and JSON, `PlatformClient` (HTTP and HTTPS: accounts, games, friends, leaderboards, pictures), `PlatformPlayerStore`, `PlatformLeaderboardStore`, game pictures (`Thumbnail`), package cache, saved login. Desktop and phones | core, crypto, project, runtime, net, nlohmann/json, cpp-httplib (private), stb_image_write (private) |
+| `online` | The platform from the engine's side: package checks (load everything, re-encode images as PNG and sounds as QOA, check fonts, simulate), the platform's wire types and JSON, `PlatformClient` (HTTP and HTTPS: accounts, games, friends, leaderboards, pictures), `PlatformPlayerStore`, `PlatformLeaderboardStore`, `PlatformStore` (purchases on game servers), game pictures (`Thumbnail`), package cache, saved login. Desktop and phones | core, crypto, project, runtime, net, nlohmann/json, cpp-httplib (private), stb_image_write (private) |
 | `editor` | The editor model without UI: `EditorProject` (create/open by game type, assets, scenes, scripts, graphs, prefabs, animations, tilesets, sounds, fonts made from TrueType), `SceneDocument` (operations, selection, tile painting and fills, snapshot undo), prefab workflow (create, place, apply, revert), picking, `PlayMode`, `LogBuffer`, `Library` (loads and validates the starter library; inserts its objects and files into a project) | core, assets, scene, project, scripting, runtime, audio, fontbake |
 
 Applications compose modules:
@@ -117,7 +117,10 @@ Applications compose modules:
   recommendations and charts (`Discover.cpp`;
   [ADR 0039](docs/adr/0039-website-home-and-charts.md)), messages between
   friends (`Messages.cpp`) and Pixels+ and Pixel packs (`Economy.cpp`;
-  [ADR 0040](docs/adr/0040-website-sidebar-messages-and-pixels-plus.md))
+  [ADR 0040](docs/adr/0040-website-sidebar-messages-and-pixels-plus.md)),
+  paid games, passes, purchases from game servers and Creations
+  (`Sales.cpp` with `sell()` in `Economy.cpp`;
+  [ADR 0041](docs/adr/0041-paid-games-and-in-game-purchases.md)),
   join friends, presence and invitations (`Social.cpp`,
   [ADR 0027](docs/adr/0027-friends-presence-and-blocking.md)) and
   leaderboards (`Leaderboards.cpp`, [ADR 0028](docs/adr/0028-leaderboards.md))

@@ -7,8 +7,10 @@ avatar. Outfits cost **Pixels**, the website's currency.
 > **Pixels are test money.** Nobody can buy Pixels with real money yet, and
 > they cannot be cashed out. You get them for free: the daily reward,
 > **Pixel packs** and **Pixels+**, which are free in **test mode**, and gifts
-> from the website's administrator. Paying for packs and Pixels+, and
-> paying creators, come when Project Pixel launches.
+> from the website's administrator. Pixels also buy **paid games** and
+> things inside games, and creators get 70% of those sales
+> ([store.md](store.md)). Paying for packs and Pixels+, and cashing
+> creators' Pixels out, come when Project Pixel launches.
 
 ## For players
 

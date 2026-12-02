@@ -51,7 +51,7 @@ allow it.
 At the top: **Charts**, **Games**, **Catalog**, **Pixels**, the **search
 box** and your Pixels. On the left, the **sidebar** with your pages: your
 name, Home, Profile, Messages, Friends, Avatar, Inventory, Communities,
-Pixels+, Settings (and Moderation for administrators), and **Log out** at
+Creations, Pixels+, Settings (and Moderation for administrators), and **Log out** at
 the bottom. On a phone (or a narrow window) the sidebar opens from the
 **☰** button; a number on it says how many new messages, friend requests
 and reports are waiting.
@@ -66,7 +66,7 @@ look everywhere.
 | **Home** | when you are logged in: hello, your friends (playing first), games to continue, games recommended for you ([below](#home-and-charts)) |
 | **Charts** | Trending, Playing now, Most played, Most liked and New, for all games or one kind |
 | **Games** | every published game with its picture. Pick a kind (**Platformers**, **Top-down**), search, and sort by **Popular**, **New**, **Most liked** or **Playing now** |
-| A game's page | its picture, description, who made it, plays, **likes** (the heart), leaderboards, **Play**, and **Report** if something is wrong. Its maker can **Edit** the title and description |
+| A game's page | its picture, description, who made it, plays, **likes** (the heart), leaderboards, **Play** (or **Buy** for a paid game), the passes it sells (**Store**), and **Report** if something is wrong. Its maker can **Edit** the title, description and price ([store.md](store.md)) |
 | A person's page | their avatar and portrait, bio, games and communities, with **Add friend**, **Block** and **Report** |
 | **Communities** | groups for people who like the same games (below) |
 | **Catalog** | outfits for your avatar, bought with Pixels ([avatars.md](avatars.md)) |
@@ -74,6 +74,7 @@ look everywhere.
 | **Pixels** | your balance, the daily reward, **Pixel packs** and a tip about Pixels+ ([avatars.md](avatars.md#pixels)) |
 | **Pixels+** | the membership: three plans with Pixels every month ([avatars.md](avatars.md#pixels)) |
 | **Inventory** | everything you have to wear, by kind |
+| **Creations** | your games with their prices, what they sold and what you earned ([store.md](store.md#creations)) |
 | **Messages** | conversations with your friends ([below](#messages)) |
 | **Friends** | your friends, who is playing what, friend requests, **Message** |
 | **Settings** | your status, banner, favourite games, what your page shows, who may message you, portrait, bio, who may join your games, email, password, your data, deleting your account |
@@ -102,6 +103,8 @@ Publish** on the **Publish** tab. **Open on the Website** shows its page.
 - The **picture** is `thumbnail.png` in the project folder if you put one
   there (320 x 180 pixels looks best), otherwise what the game's camera shows
   in the open scene.
+- To **sell** the game, set a price under **Edit** on its page; to sell
+  things inside it, see [store.md](store.md).
 
 ## Home and charts
 
@@ -297,6 +300,9 @@ in 0.12.0:
 | `GET /api/v1/admin/content-reports[?state=all]` | administrators: reports about posts and communities |
 | `POST /api/v1/admin/content-reports/{id}/resolve` `{action, note}` | `dismiss`, `remove` or `ban_author` |
 | `POST /api/v1/admin/communities/{id}/hide` `{hidden, note}` | hide a community or show it again |
+
+New in 0.16.0: paid games, passes and Creations, listed in
+[store.md](store.md#for-developers-the-http-api).
 
 New in 0.13.0: Pixels, the catalog and avatars, listed in
 [avatars.md](avatars.md#for-developers-the-http-api).
