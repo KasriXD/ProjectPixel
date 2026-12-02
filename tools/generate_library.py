@@ -83,6 +83,7 @@ LIBRARY_TEXTURES = {
     "rock": ("rock.png", "Rock", "Decoration", [T], {}),
     "shrub": ("shrub.png", "Shrub", "Decoration", [T], {}),
     "avatar_icon": ("avatar_icon.png", "Avatar Hero", "Characters", BOTH, {}),
+    "torch": ("torch.png", "Torch", "Effects", BOTH, {}),
 }
 LIBRARY_SCRIPTS = {
     "hazard": ("hazard.luau", "Hazard", "Sends the player back to its spawn point on touch"),
@@ -94,6 +95,7 @@ LIBRARY_SCRIPTS = {
     "lock_block": ("lock_block.luau", "Lock Block", "Disappears when its key is collected"),
     "sign": ("sign.luau", "Sign", "Shows a message while the player stands at it"),
     "shop": ("shop.luau", "Shop", "Offers something the game sells (Project Settings: Store) on touch"),
+    "chaser": ("chaser.luau", "Chaser", "Goes after the nearest player, around walls (top-down)"),
 }
 
 TEX = {k: example.gid("asset/" + k) for k in SHARED_TEXTURES}
@@ -231,6 +233,12 @@ def objects():
         entity("slime", "Slime", transform(), sprite("slime", (16, 16), (0, 0, 16, 16), layer=6),
                animation(strip(2), 3), collider((12, 9), (0, 3), trigger=True),
                scripts(("patrol", {"offset": [48, 0], "period": 3}), ("hazard", {}))))
+    add("hunter", "Hunting Beetle", "Enemies", [T],
+        "Goes after the player when they come near, finding its way around walls; touching it sends them back.",
+        ("beetle", (0, 0, 16, 16)),
+        entity("hunter", "Hunting Beetle", transform(), sprite("beetle", (16, 16), (0, 0, 16, 16), layer=6),
+               animation(strip(2), 8), collider((10, 10), trigger=True), {"KinematicBody": {}},
+               scripts(("chaser", {"speed": 40, "range": 120}), ("hazard", {}))))
     add("beetle", "Beetle", "Enemies", [T], "Patrols up and down; touching it sends the player back.",
         ("beetle", (0, 0, 16, 16)),
         entity("beetle", "Beetle", transform(), sprite("beetle", (16, 16), (0, 0, 16, 16), layer=6),
@@ -248,6 +256,16 @@ def objects():
     add("crate", "Crate", "Platforms", BOTH, "A solid block to stand on or walk around.", ("tiles", (48, 0, 16, 16)),
         entity("crate", "Crate", transform(), sprite("tiles", (16, 16), (48, 0, 16, 16), layer=2),
                collider((16, 16))))
+    add("push_crate", "Pushable Crate", "Platforms", [P],
+        "A crate that falls and can be pushed: walk into it. Stand on it to reach higher.",
+        ("tiles", (48, 0, 16, 16)),
+        entity("push_crate", "Pushable Crate", transform(), sprite("tiles", (16, 16), (48, 0, 16, 16), layer=2),
+               collider((16, 16)), {"PhysicsBody": {"gravity": 900, "friction": 900, "mass": 1.5}}))
+    add("push_block", "Pushable Block", "Platforms", [T],
+        "A heavy block the player pushes by walking into it: puzzles, blocking paths.",
+        ("topdown_tiles", (0, 16, 16, 16)),
+        entity("push_block", "Pushable Block", transform(), sprite("topdown_tiles", (16, 16), (0, 16, 16, 16), layer=2),
+               collider((15, 15)), {"PhysicsBody": {"gravity": 0, "friction": 900, "mass": 2}}))
 
     # Goals and rules.
     add("checkpoint", "Checkpoint", "Goals", BOTH, "After touching it, the player respawns here.",
@@ -274,6 +292,43 @@ def objects():
         ("scenery", (16, 16, 16, 16)),
         entity("shop_sign", "Shop Sign", transform(), sprite("scenery", (16, 16), (16, 16, 16, 16), layer=-1),
                collider((16, 16), trigger=True), scripts(("shop", {"product": "item_1", "thanks": "Thank you!"}))))
+
+    # Effects: light, darkness, particles.
+    flame = {"rate": 28, "lifetime": 0.7, "lifetimeVariance": 0.3, "speed": 20, "speedVariance": 0.4,
+             "direction": -90, "spread": 36, "area": [4, 2], "startSize": 3, "endSize": 1,
+             "startColor": "#ffd24aff", "endColor": "#ff3c1400", "maxParticles": 60, "layer": 6, "additive": True}
+    add("torch", "Torch", "Effects", BOTH,
+        "A flickering torch: a light that shows in the dark (add Darkness too) and flame particles.",
+        ("torch", None),
+        entity("torch", "Torch", transform(), sprite("torch", (16, 16), layer=1),
+               {"Light": {"color": "#ffc078", "radius": 72, "intensity": 1.3, "offset": [0, -4], "flicker": 0.5}},
+               {"ParticleEmitter": dict(flame)}))
+    add("darkness", "Darkness", "Effects", BOTH,
+        "Makes the level dark: only lights (Torch, or a Light on the player) show the way. Change its ambient "
+        "colour for dusk or night.",
+        ("torch", None),
+        entity("darkness", "Darkness", {"Lighting": {"ambient": "#26264a"}}))
+    add("sparkles", "Sparkles", "Effects", BOTH,
+        "Glittering particles rising from a spot: treasure, magic, a portal.", ("gem", (0, 0, 16, 16)),
+        entity("sparkles", "Sparkles", transform(),
+               {"ParticleEmitter": {"rate": 8, "lifetime": 1.2, "speed": 10, "spread": 360, "area": [14, 10],
+                                    "startSize": 2, "endSize": 0, "startColor": "#fff7b0ff", "endColor": "#7ad7ff00",
+                                    "layer": 7, "additive": True}}))
+
+    # Game UI on the screen.
+    add("health_bar", "Health Bar", "UI", BOTH,
+        "A bar on the screen, top left. Scripts set how full it is: "
+        "World.find(\"Health Bar\"):set(\"Bar\", \"value\", 2).",
+        ("torch", None),
+        entity("health_bar", "Health Bar", transform(8, 8),
+               {"Bar": {"value": 3, "max": 3, "size": [60, 6], "anchor": "top-left", "screen": True,
+                        "fillColor": "#e2445a", "backColor": "#1a1a2ae0", "borderColor": "#ffffffa0"}}))
+    add("button", "Button", "UI", BOTH,
+        "A button on the screen, bottom right. Clicking or tapping it presses an input action (set its action; "
+        "scripts read it with Input.wasPressed).",
+        ("torch", None),
+        entity("button", "Button", transform(-8, -8),
+               {"Button": {"label": "JUMP", "action": "jump", "size": [56, 18], "anchor": "bottom-right"}}))
 
     # Ground and walls.
     ground = [[0] * 16, [1] * 16, [6] * 16]

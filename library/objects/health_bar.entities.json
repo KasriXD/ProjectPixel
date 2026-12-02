@@ -1,0 +1,26 @@
+{
+  "format": "px.entities",
+  "formatVersion": 1,
+  "sceneFormatVersion": 3,
+  "entities": [
+    {
+      "id": "c8979618-578d-5b19-9225-12b416e74039",
+      "name": "Health Bar",
+      "components": {
+        "Transform": {
+          "position": [8, 8]
+        },
+        "Bar": {
+          "value": 3,
+          "max": 3,
+          "size": [60, 6],
+          "anchor": "top-left",
+          "screen": true,
+          "fillColor": "#e2445a",
+          "backColor": "#1a1a2ae0",
+          "borderColor": "#ffffffa0"
+        }
+      }
+    }
+  ]
+}

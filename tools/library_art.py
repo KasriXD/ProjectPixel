@@ -550,6 +550,28 @@ SPRING = [
 SPRING_PALETTE = {"o": hexrgb("#2a2d33"), "R": hexrgb("#ef5350"), "D": hexrgb("#b71c1c"),
                   "M": hexrgb("#cfd8dc"), "G": hexrgb("#78909c")}
 
+TORCH = [
+    "................",
+    "......y.........",
+    ".....yYy........",
+    ".....YOYy.......",
+    "....yOROY.......",
+    "....YORRO.......",
+    ".....ORO........",
+    "....oGGGo.......",
+    "....oGgGo.......",
+    ".....oWo........",
+    ".....oWo........",
+    ".....oWo........",
+    ".....oWo........",
+    ".....oWo........",
+    ".....oDo........",
+    ".....ooo........",
+]
+TORCH_PALETTE = {"o": hexrgb("#2a2018"), "W": hexrgb("#a0683a"), "D": hexrgb("#6e4424"),
+                 "G": hexrgb("#8a8f99"), "g": hexrgb("#c7ccd4"), "R": hexrgb("#e8452c"),
+                 "O": hexrgb("#ff9a2e"), "Y": hexrgb("#ffd54a"), "y": hexrgb("#fff3a8")}
+
 CHECKPOINT = [
     [
         "................",
@@ -713,6 +735,7 @@ def make_all():
         "spikes.png": make_spikes(),
         "spike_trap.png": make_single(SPIKE_TRAP, SPIKE_TRAP_PALETTE),
         "spring.png": make_single(SPRING, SPRING_PALETTE),
+        "torch.png": make_single(TORCH, TORCH_PALETTE),
         "checkpoint.png": make_frames(CHECKPOINT, CHECKPOINT_PALETTE),
         "goal_flag.png": make_goal_flag(),
         "stairs.png": make_stairs(),

@@ -278,6 +278,18 @@
       ]
     },
     {
+      "id": "94f1c34d-a99b-500f-85f0-58bce2784642",
+      "type": "texture",
+      "name": "Torch",
+      "path": "art/torch.png",
+      "filter": "nearest",
+      "category": "Effects",
+      "gameTypes": [
+        "platformer",
+        "topdown"
+      ]
+    },
+    {
       "id": "6e4305bc-7bc9-5d55-ac23-da6ce36fc45a",
       "type": "script",
       "name": "Coin",
@@ -512,6 +524,18 @@
         "topdown"
       ],
       "description": "Offers something the game sells (Project Settings: Store) on touch"
+    },
+    {
+      "id": "d5388983-9303-53a5-980a-f1513c3a0614",
+      "type": "script",
+      "name": "Chaser",
+      "path": "scripts/chaser.luau",
+      "category": "Behaviours",
+      "gameTypes": [
+        "platformer",
+        "topdown"
+      ],
+      "description": "Goes after the nearest player, around walls (top-down)"
     }
   ],
   "objects": [
@@ -666,6 +690,20 @@
       }
     },
     {
+      "id": "370833a2-58b7-591e-87fc-78c981540a8e",
+      "name": "Hunting Beetle",
+      "category": "Enemies",
+      "gameTypes": [
+        "topdown"
+      ],
+      "description": "Goes after the player when they come near, finding its way around walls; touching it sends them back.",
+      "path": "objects/hunter.entities.json",
+      "icon": {
+        "texture": "db6689ce-cf24-50a0-a015-d70b0f2f12f3",
+        "source": [0, 0, 16, 16]
+      }
+    },
+    {
       "id": "200a469a-e923-54fb-afbe-cf8ad18215bc",
       "name": "Beetle",
       "category": "Enemies",
@@ -718,6 +756,34 @@
       "icon": {
         "texture": "782c3432-d57a-558a-a29f-2eb189772494",
         "source": [48, 0, 16, 16]
+      }
+    },
+    {
+      "id": "d04ab540-5f29-522f-bf0c-0b8210d81dbc",
+      "name": "Pushable Crate",
+      "category": "Platforms",
+      "gameTypes": [
+        "platformer"
+      ],
+      "description": "A crate that falls and can be pushed: walk into it. Stand on it to reach higher.",
+      "path": "objects/push_crate.entities.json",
+      "icon": {
+        "texture": "782c3432-d57a-558a-a29f-2eb189772494",
+        "source": [48, 0, 16, 16]
+      }
+    },
+    {
+      "id": "68b6ca3a-4d06-5f7e-b467-67e4aabd6d65",
+      "name": "Pushable Block",
+      "category": "Platforms",
+      "gameTypes": [
+        "topdown"
+      ],
+      "description": "A heavy block the player pushes by walking into it: puzzles, blocking paths.",
+      "path": "objects/push_block.entities.json",
+      "icon": {
+        "texture": "e57017b1-776a-5b4b-a329-b8a74ea514c8",
+        "source": [0, 16, 16, 16]
       }
     },
     {
@@ -804,6 +870,77 @@
       "icon": {
         "texture": "846d84be-cd6d-5b6e-8afd-31c0648b1e5b",
         "source": [16, 16, 16, 16]
+      }
+    },
+    {
+      "id": "b58b1736-91b9-50a2-8cd9-dac8db8a027d",
+      "name": "Torch",
+      "category": "Effects",
+      "gameTypes": [
+        "platformer",
+        "topdown"
+      ],
+      "description": "A flickering torch: a light that shows in the dark (add Darkness too) and flame particles.",
+      "path": "objects/torch.entities.json",
+      "icon": {
+        "texture": "94f1c34d-a99b-500f-85f0-58bce2784642"
+      }
+    },
+    {
+      "id": "514eccd0-f2c3-53bd-bf85-758533925835",
+      "name": "Darkness",
+      "category": "Effects",
+      "gameTypes": [
+        "platformer",
+        "topdown"
+      ],
+      "description": "Makes the level dark: only lights (Torch, or a Light on the player) show the way. Change its ambient colour for dusk or night.",
+      "path": "objects/darkness.entities.json",
+      "icon": {
+        "texture": "94f1c34d-a99b-500f-85f0-58bce2784642"
+      }
+    },
+    {
+      "id": "f71ed111-d78d-50a1-b5ae-058964a3887e",
+      "name": "Sparkles",
+      "category": "Effects",
+      "gameTypes": [
+        "platformer",
+        "topdown"
+      ],
+      "description": "Glittering particles rising from a spot: treasure, magic, a portal.",
+      "path": "objects/sparkles.entities.json",
+      "icon": {
+        "texture": "6d4ead8e-1a76-5dfb-9133-4694be46d722",
+        "source": [0, 0, 16, 16]
+      }
+    },
+    {
+      "id": "833279ce-cbc5-56d9-b154-5575a3d74af7",
+      "name": "Health Bar",
+      "category": "UI",
+      "gameTypes": [
+        "platformer",
+        "topdown"
+      ],
+      "description": "A bar on the screen, top left. Scripts set how full it is: World.find(\"Health Bar\"):set(\"Bar\", \"value\", 2).",
+      "path": "objects/health_bar.entities.json",
+      "icon": {
+        "texture": "94f1c34d-a99b-500f-85f0-58bce2784642"
+      }
+    },
+    {
+      "id": "ff3eaf08-279d-588e-bdd4-86045b2e1e1f",
+      "name": "Button",
+      "category": "UI",
+      "gameTypes": [
+        "platformer",
+        "topdown"
+      ],
+      "description": "A button on the screen, bottom right. Clicking or tapping it presses an input action (set its action; scripts read it with Input.wasPressed).",
+      "path": "objects/button.entities.json",
+      "icon": {
+        "texture": "94f1c34d-a99b-500f-85f0-58bce2784642"
       }
     },
     {

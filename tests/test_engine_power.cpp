@@ -3,11 +3,14 @@
 // big worlds.
 #include <doctest.h>
 
+#include "px/net/Bytes.hpp"
+#include "px/net/Replication.hpp"
 #include "px/project/Project.hpp"
 #include "px/runtime/GameSession.hpp"
 #include "px/scene/ComponentInfo.hpp"
 #include "px/scripting/ScriptLibrary.hpp"
 
+#include <chrono>
 #include <fstream>
 #include <iterator>
 #include <stdexcept>
@@ -416,4 +419,80 @@ TEST_CASE("Paths: around walls, straightened, none into walls; the Chaser behavi
     CHECK(s.state().scriptErrors == 0);
     const Vec2 batAt = s.scene().worldPosition(s.scene().findByName("Bat"));
     CHECK(length(batAt - Vec2{400, 40}) < 20.0f);
+}
+
+namespace {
+
+// A big world: 1024 x 256 tiles of 16 (16384 x 4096 units) with ground, walls and
+// platforms, 2000 coins (triggers), 600 solid boxes, 300 crates, 40 walkers and a player.
+Scene bigWorld() {
+    Scene scene;
+    const Entity level = scene.createEntity("Level");
+    scene.set(level, Transform{});
+    Tilemap map;
+    map.width = 1024;
+    map.height = 256;
+    map.tiles.assign(static_cast<std::size_t>(map.width) * static_cast<std::size_t>(map.height), -1);
+    for (int x = 0; x < map.width; ++x) {
+        map.tiles[static_cast<std::size_t>(250 * map.width + x)] = 0;
+        if (x % 37 == 0) {
+            for (int y = 200; y < 250; ++y) map.tiles[static_cast<std::size_t>(y * map.width + x)] = 0;
+        }
+        if (x % 11 < 6) map.tiles[static_cast<std::size_t>((230 - (x % 7) * 3) * map.width + x)] = 0;
+    }
+    scene.set(level, map);
+    for (int i = 0; i < 2000; ++i) {
+        const Entity coin = scene.createEntity("Coin");
+        scene.set(coin, Transform{{static_cast<float>(40 + (i * 8) % 16000), static_cast<float>(3800 - (i % 13) * 20)}});
+        scene.set(coin, Sprite{});
+        scene.set(coin, BoxCollider{{8, 8}, {0, 0}, true});
+    }
+    for (int i = 0; i < 600; ++i) {
+        const Entity box = scene.createEntity("Block");
+        scene.set(box, Transform{{static_cast<float>(100 + i * 27), 3500.0f - static_cast<float>(i % 5) * 40.0f}});
+        scene.set(box, Sprite{});
+        scene.set(box, BoxCollider{{16, 16}, {0, 0}, false});
+    }
+    for (int i = 0; i < 300; ++i) {
+        const Entity crate = scene.createEntity("Crate");
+        scene.set(crate, Transform{{static_cast<float>(60 + i * 53), 3700.0f}});
+        scene.set(crate, Sprite{});
+        scene.set(crate, BoxCollider{{14, 14}, {0, 0}, false});
+        scene.set(crate, PhysicsBody{});
+    }
+    for (int i = 0; i < 40; ++i) {
+        const Entity walker = scene.createEntity("Walker");
+        scene.set(walker, Transform{{static_cast<float>(200 + i * 390), 3900.0f}});
+        scene.set(walker, Sprite{});
+        scene.set(walker, BoxCollider{{12, 14}, {0, 0}, false});
+        KinematicBody body;
+        body.velocity = {30.0f, 0.0f};
+        scene.set(walker, body);
+    }
+    addHero(scene, {300, 3980});
+    return scene;
+}
+
+} // namespace
+
+TEST_CASE("Big worlds: a 1024 x 256 tile world with 3000 things ticks quickly") {
+    auto session = plainSession(bigWorld());
+    GameSession& s = *session;
+    s.tick();
+    constexpr int kTicks = 120;
+    const auto begin = std::chrono::steady_clock::now();
+    const InputFrame right = holding(s, "move_right");
+    for (int i = 0; i < kTicks; ++i) s.tick(right);
+    const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begin).count() / kTicks;
+    MESSAGE("Big world: " << s.scene().entityCount() << " entities, " << ms << " ms per tick");
+    CHECK(s.scene().worldPosition(s.scene().findByName("Hero")).x > 320.0f);
+    // A tick is 16.7 ms at 60 per second; generous for sanitizer builds.
+    CHECK(ms < 16.0);
+    // What a player joining it first receives.
+    net::NetIdMap ids;
+    const net::WorldState world = net::captureWorld(s.scene(), ids, 1);
+    net::ByteWriter w;
+    net::writeWorldDelta(w, net::WorldState{}, world);
+    MESSAGE("Big world: the first snapshot is " << w.data().size() / 1024 << " KiB");
+    CHECK(w.data().size() < 2u * 1024u * 1024u);
 }

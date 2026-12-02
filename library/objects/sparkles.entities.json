@@ -1,0 +1,29 @@
+{
+  "format": "px.entities",
+  "formatVersion": 1,
+  "sceneFormatVersion": 3,
+  "entities": [
+    {
+      "id": "881e3102-03ea-5775-96e7-27800a7eb91b",
+      "name": "Sparkles",
+      "components": {
+        "Transform": {
+          "position": [0, 0]
+        },
+        "ParticleEmitter": {
+          "rate": 8,
+          "lifetime": 1.2,
+          "speed": 10,
+          "spread": 360,
+          "area": [14, 10],
+          "startSize": 2,
+          "endSize": 0,
+          "startColor": "#fff7b0ff",
+          "endColor": "#7ad7ff00",
+          "layer": 7,
+          "additive": true
+        }
+      }
+    }
+  ]
+}

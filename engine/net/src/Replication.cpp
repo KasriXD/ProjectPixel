@@ -18,6 +18,7 @@ namespace {
 constexpr std::size_t kMaxNetString = 4096;
 constexpr std::size_t kMaxNetList = 4096;
 constexpr std::size_t kMaxEntities = 1'000'000;
+constexpr std::uint64_t kMaxNetTiles = 4096ull * 4096ull; // one tile map's tiles (sent as runs)
 
 void writeField(ByteWriter& w, const FieldInfo& f, const void* component) {
     switch (f.kind) {
@@ -70,7 +71,14 @@ void writeField(ByteWriter& w, const FieldInfo& f, const void* component) {
             const auto& map = *static_cast<const Tilemap*>(component);
             w.varint(static_cast<std::uint64_t>(map.width));
             w.varint(static_cast<std::uint64_t>(map.height));
-            for (const int t : map.tiles) w.svarint(t);
+            // Runs of the same tile: big maps are mostly empty or one ground tile.
+            for (std::size_t i = 0; i < map.tiles.size();) {
+                std::size_t run = 1;
+                while (i + run < map.tiles.size() && map.tiles[i + run] == map.tiles[i]) ++run;
+                w.varint(run);
+                w.svarint(map.tiles[i]);
+                i += run;
+            }
             break;
         }
         case FieldKind::ScriptList: break; // never replicated
@@ -161,15 +169,20 @@ void readField(ByteReader& r, const FieldInfo& f, void* component) {
             const std::uint64_t width = r.varint();
             const std::uint64_t height = r.varint();
             const auto limit = static_cast<std::uint64_t>(kMaxTilemapDimension);
-            if (width > limit || height > limit || width * height > r.remaining()) {
+            if (width > limit || height > limit || width * height > kMaxNetTiles) {
                 r.fail();
                 break;
             }
-            std::vector<int> tiles(static_cast<std::size_t>(width * height));
-            for (int& t : tiles) {
+            std::vector<int> tiles;
+            tiles.reserve(static_cast<std::size_t>(width * height));
+            while (r.ok() && tiles.size() < width * height) {
+                const std::uint64_t run = r.varint();
                 const std::int64_t v = r.svarint();
-                if (v < -1 || v > std::numeric_limits<int>::max()) r.fail();
-                t = static_cast<int>(v);
+                if (run == 0 || run > width * height - tiles.size() || v < -1 || v > std::numeric_limits<int>::max()) {
+                    r.fail();
+                    break;
+                }
+                tiles.insert(tiles.end(), static_cast<std::size_t>(run), static_cast<int>(v));
             }
             if (component != nullptr && r.ok()) {
                 auto& map = *static_cast<Tilemap*>(component);
@@ -587,6 +600,7 @@ Result<WorldState> readWorldDelta(ByteReader& r, const WorldState& baseline) {
 std::uint64_t schemaHash() {
     Fnv1a64 h;
     h.addU64(kProtocolVersion);
+    h.add("tile-runs"); // tile maps are sent as runs (0.17)
     for (const ReplicatedComponent& c : replicatedComponents()) {
         h.add(c.info->name);
         h.addU64(c.interpolate ? 1 : 0);

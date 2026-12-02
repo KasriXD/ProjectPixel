@@ -1,0 +1,32 @@
+{
+  "format": "px.entities",
+  "formatVersion": 1,
+  "sceneFormatVersion": 3,
+  "entities": [
+    {
+      "id": "a1b3595f-423b-5576-9f18-4f675c591e3f",
+      "name": "Pushable Block",
+      "components": {
+        "Transform": {
+          "position": [0, 0]
+        },
+        "Sprite": {
+          "texture": "e57017b1-776a-5b4b-a329-b8a74ea514c8",
+          "size": [16, 16],
+          "layer": 2,
+          "source": [0, 16, 16, 16]
+        },
+        "BoxCollider": {
+          "size": [15, 15],
+          "offset": [0, 0],
+          "isTrigger": false
+        },
+        "PhysicsBody": {
+          "gravity": 0,
+          "friction": 900,
+          "mass": 2
+        }
+      }
+    }
+  ]
+}

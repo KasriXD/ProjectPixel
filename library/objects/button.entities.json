@@ -1,0 +1,22 @@
+{
+  "format": "px.entities",
+  "formatVersion": 1,
+  "sceneFormatVersion": 3,
+  "entities": [
+    {
+      "id": "6d6b84ca-7e1d-5374-8b16-85f7592294d3",
+      "name": "Button",
+      "components": {
+        "Transform": {
+          "position": [-8, -8]
+        },
+        "Button": {
+          "label": "JUMP",
+          "action": "jump",
+          "size": [56, 18],
+          "anchor": "bottom-right"
+        }
+      }
+    }
+  ]
+}

@@ -5,15 +5,22 @@ Status key: **Done** (implemented and verified), **Partial**, **Planned**.
 
 ## Current focus
 
-Milestones 0-16 are done. Milestone 16 (the store) lets creators **sell
+Milestones 0-17 are done. Milestone 17 (engine power) gave scripts every
+component (`entity:get/set`), **tweens**, **physics bodies** (crates that fall,
+bounce and get pushed), raycasts and area queries, **paths** around walls,
+**particles**, **darkness and lights**, and **panels, bars and buttons**
+(buttons press input actions, so they work online), plus faster big worlds;
+the Toolbox has a Torch, Darkness, Sparkles, pushable crates, a Hunting
+Beetle, a Health Bar and a Button. Next, in the founder's order: Studio 2.0.
+
+Milestone 16 (the store) lets creators **sell
 their games** (a price set on the game's page; people buy once and keep
 it) and **things inside them**: passes (kept) and consumables (bought
 again), declared in Studio's Project Settings and offered by scripts with
 `Store.prompt` or the Toolbox's **Shop Sign**. The engine draws the
 question, never the game. Creators get 70% of every sale and see sales and
 earnings on a new **Creations** page. Pixels are still test money; buying
-Pixels and cashing out wait for the launch. Next, in the founder's order:
-engine power, Studio 2.0.
+Pixels and cashing out wait for the launch.
 
 Milestone 15 (Website 3.0) moved your own pages
 into a **sidebar** like Roblox's (a drawer on phones), added a **search
@@ -806,11 +813,45 @@ passed when run again.
 Not done: real payments and cashing out, refunds, gifting games, sales and
 discounts, prices changed without publishing.
 
+## Milestone 17: Engine power (**Done**)
+
+Scope chosen by the founder: "particles, lighting, game UI, physics,
+pathfinding, tweens, bigger worlds"
+([ADR 0042](docs/adr/0042-engine-power.md); guides:
+[physics](docs/physics.md), [effects](docs/effects.md),
+[game UI](docs/game-ui.md), [scripting](docs/scripting.md#tweens)).
+
+- [x] Scripts read and change any component field by name, add and remove
+      components, and change tiles (`World.setTile`)
+- [x] Tweens: positions, rotations, scales, colours, transparency and any
+      number, vector or colour field; 15 easings, delay, loops, yoyo, done
+- [x] PhysicsBody: gravity, bounce, friction, drag, mass; characters stand on
+      and push bodies (rows of up to five); triggers see them; impulses
+- [x] Physics.raycast and Physics.overlap
+- [x] Physics.findPath (A* with clearance, straightened) and the Chaser
+      behaviour
+- [x] ParticleEmitter with bursts from scripts (`entity:emit`), drawn by each
+      screen, previewed in Studio
+- [x] Lighting and Light (flicker, intensity, offset); the HUD and world UI
+      stay lit; a Lights switch in Studio
+- [x] Panel, Bar and Button; buttons press input actions in px-player (mouse,
+      fingers, taps) and Studio's game view (mouse), per player in
+      multiplayer
+- [x] Big worlds: spatial buckets for collision and triggers, lookups
+      instead of searches, tile maps sent as runs (a 1024 x 256 tile world
+      with about 2,900 things: 19.5 to 4 ms per tick, first snapshot 611 to
+      363 KiB, debug build)
+- [x] Toolbox: Torch, Darkness, Sparkles, Pushable Crate, Pushable Block,
+      Hunting Beetle, Health Bar, Button
+
+Not done: rigid bodies that rotate and roll, shadows, a UI layout system and
+text boxes, sending each player only the part of the world near them,
+platformer pathfinding (jumps), visual-script nodes made for tweens'
+callbacks.
+
 ## Next milestones (founder's order)
 
-1. **Engine power**: particles, lighting, game UI, physics, pathfinding,
-   tweens, bigger worlds.
-2. **Studio 2.0**: a start page, templates, a tabbed toolbar, explanations.
+1. **Studio 2.0**: a start page, templates, a tabbed toolbar, explanations.
 
 ---
 

@@ -5,9 +5,50 @@
 
 namespace px::physics {
 
+namespace {
+
+std::int64_t bucketKey(int x, int y) {
+    return (static_cast<std::int64_t>(x) << 32) ^ static_cast<std::int64_t>(static_cast<std::uint32_t>(y));
+}
+
+// Boxes bigger than this many buckets on a side are checked like the rest but filed
+// once per bucket they cover; a sanity cap keeps a huge box from filling memory.
+constexpr int kMaxSpan = 256;
+
+} // namespace
+
+CollisionWorld::Span CollisionWorld::spanOf(const Rect& r) {
+    Span s;
+    s.x0 = static_cast<int>(std::floor(r.left() / kBucket));
+    s.y0 = static_cast<int>(std::floor(r.top() / kBucket));
+    s.x1 = std::min(s.x0 + kMaxSpan, static_cast<int>(std::floor(r.right() / kBucket)));
+    s.y1 = std::min(s.y0 + kMaxSpan, static_cast<int>(std::floor(r.bottom() / kBucket)));
+    return s;
+}
+
+void CollisionWorld::file(std::uint32_t index, const Span& s) {
+    for (int y = s.y0; y <= s.y1; ++y) {
+        for (int x = s.x0; x <= s.x1; ++x) m_buckets[bucketKey(x, y)].push_back(index);
+    }
+}
+
+void CollisionWorld::unfile(std::uint32_t index, const Span& s) {
+    for (int y = s.y0; y <= s.y1; ++y) {
+        for (int x = s.x0; x <= s.x1; ++x) {
+            auto it = m_buckets.find(bucketKey(x, y));
+            if (it == m_buckets.end()) continue;
+            auto& list = it->second;
+            if (const auto at = std::find(list.begin(), list.end(), index); at != list.end()) {
+                *at = list.back();
+                list.pop_back();
+            }
+        }
+    }
+}
+
 void CollisionWorld::clear() {
     m_grids.clear();
-    m_boxes.clear();
+    clearBoxes();
 }
 
 void CollisionWorld::addGrid(SolidGrid grid) {
@@ -17,10 +58,22 @@ void CollisionWorld::addGrid(SolidGrid grid) {
 }
 
 void CollisionWorld::addBox(const Rect& box, SolidOwner owner, Shape shape) {
-    if (!box.empty() && shape != Shape::Empty) m_boxes.push_back(Solid{box, owner, shape});
+    if (box.empty() || shape == Shape::Empty) return;
+    const auto index = static_cast<std::uint32_t>(m_boxes.size());
+    m_boxes.push_back(Solid{box, owner, shape});
+    m_spans.push_back(spanOf(box));
+    m_seen.push_back(0);
+    file(index, m_spans.back());
+    if (owner != kNoOwner) m_ownerBox.try_emplace(owner, index);
 }
 
-void CollisionWorld::clearBoxes() { m_boxes.clear(); }
+void CollisionWorld::clearBoxes() {
+    m_boxes.clear();
+    m_spans.clear();
+    m_seen.clear();
+    m_ownerBox.clear();
+    for (auto& [key, list] : m_buckets) list.clear(); // keep the buckets: the same ones come back
+}
 
 void CollisionWorld::querySolids(const Rect& region, std::vector<Solid>& out) const {
     for (const auto& grid : m_grids) {
@@ -47,12 +100,27 @@ void CollisionWorld::querySolids(const Rect& region, std::vector<Solid>& out) co
             }
         }
     }
-    for (const auto& solid : m_boxes) {
-        // Inclusive test so touching solids are returned as contact candidates.
-        const Rect& box = solid.rect;
-        if (box.left() <= region.right() && box.right() >= region.left() && box.top() <= region.bottom() &&
-            box.bottom() >= region.top()) {
-            out.push_back(solid);
+    if (m_boxes.empty()) return;
+    // The buckets the region touches (a hair bigger: touching counts).
+    const Span s = spanOf(Rect{region.x - kSkin, region.y - kSkin, region.w + 2.0f * kSkin, region.h + 2.0f * kSkin});
+    if (++m_query == 0) {
+        std::fill(m_seen.begin(), m_seen.end(), 0);
+        m_query = 1;
+    }
+    for (int y = s.y0; y <= s.y1; ++y) {
+        for (int x = s.x0; x <= s.x1; ++x) {
+            const auto it = m_buckets.find(bucketKey(x, y));
+            if (it == m_buckets.end()) continue;
+            for (const std::uint32_t i : it->second) {
+                if (m_seen[i] == m_query) continue;
+                m_seen[i] = m_query;
+                // Inclusive test so touching solids are returned as contact candidates.
+                const Rect& box = m_boxes[i].rect;
+                if (box.left() <= region.right() && box.right() >= region.left() && box.top() <= region.bottom() &&
+                    box.bottom() >= region.top()) {
+                    out.push_back(m_boxes[i]);
+                }
+            }
         }
     }
 }
@@ -203,8 +271,16 @@ MoveResult CollisionWorld::moveBox(const Rect& box, Vec2 delta, float snapDown, 
 }
 
 void CollisionWorld::setBox(SolidOwner owner, const Rect& rect) {
-    for (Solid& s : m_boxes) {
-        if (s.owner == owner) s.rect = rect;
+    const auto found = m_ownerBox.find(owner);
+    if (found == m_ownerBox.end()) return;
+    const std::uint32_t i = found->second; // an owner (an entity) has one box
+    m_boxes[i].rect = rect;
+    const Span now = spanOf(rect);
+    const Span& was = m_spans[i];
+    if (now.x0 != was.x0 || now.y0 != was.y0 || now.x1 != was.x1 || now.y1 != was.y1) {
+        unfile(i, was);
+        file(i, now);
+        m_spans[i] = now;
     }
 }
 

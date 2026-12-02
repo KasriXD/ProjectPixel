@@ -4,6 +4,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <unordered_map>
 #include <vector>
 
 // Collision for kinematic, axis-aligned movement: solid tile grids and solid
@@ -114,8 +115,23 @@ public:
     [[nodiscard]] const std::vector<Solid>& boxes() const { return m_boxes; }
 
 private:
+    // Boxes are also filed in square buckets of kBucket units, so a query only looks
+    // at the boxes near it (big worlds have thousands).
+    static constexpr float kBucket = 64.0f;
+    struct Span {
+        int x0 = 0, y0 = 0, x1 = -1, y1 = -1;
+    };
+    [[nodiscard]] static Span spanOf(const Rect& r);
+    void file(std::uint32_t index, const Span& span);
+    void unfile(std::uint32_t index, const Span& span);
+
     std::vector<SolidGrid> m_grids;
     std::vector<Solid> m_boxes;
+    std::vector<Span> m_spans;                                          // per box
+    std::unordered_map<std::int64_t, std::vector<std::uint32_t>> m_buckets; // bucket -> boxes
+    mutable std::vector<std::uint32_t> m_seen;                           // per box: the query that saw it
+    std::unordered_map<SolidOwner, std::uint32_t> m_ownerBox;            // owner -> its (first) box
+    mutable std::uint32_t m_query = 0;
 };
 
 } // namespace px::physics

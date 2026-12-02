@@ -52,25 +52,31 @@ which fails with a clear error if the scene's scripts are invalid. It
 advances only through `tick(InputFrame)`, one fixed step of `1 / tickRate`
 seconds. Each tick runs, in order:
 
-1. **Scripts**: `Start` for new script instances, then `Tick`
+1. **Scripts**: `Start` for new script instances, then tweens advance
+   ([scripting.md](scripting.md#tweens)), then `Tick`
    ([scripting.md](scripting.md#execution-order)).
 2. **Moving solids**: solid colliders are re-read every tick (scripts may
    move them); bodies standing on a solid that moved are carried by the same
    offset, through collision.
-3. **Character control**: `PlatformerController` reads actions, applies
+3. **Physics bodies**: `PhysicsBody` entities fall, slide (friction), lose
+   speed to drag, move through the collision world and bounce
+   ([physics.md](physics.md)).
+4. **Character control**: `PlatformerController` reads actions, applies
    acceleration, gravity, jump (with coyote time and jump buffering) and jump
    cut, and flips the sprite. Then `TopDownController` moves in eight
    directions without gravity (`move_left/right/up/down`; diagonals are
    normalised so they are not faster), with separate acceleration and
    deceleration per axis, remembers the facing direction and flips the
    sprite when walking left.
-4. **Kinematic movement**: moves each body by `velocity * dt` through the
+5. **Kinematic movement**: moves each body by `velocity * dt` through the
    collision world, X then Y; sets ground/ceiling/wall contacts, records
-   which solid entity it stands on, and zeroes velocity into walls.
-5. **Triggers**: overlaps between trigger colliders and moving bodies are
-   compared with the previous tick; `TriggerExit`/`TriggerEnter` go to the
-   scripts of both entities.
-6. **Kill plane**: respawns players below `killPlaneY` at their spawn point
+   which solid entity it stands on, and zeroes velocity into walls. A body
+   walking into a pushable `PhysicsBody` pushes it (and the ones behind it)
+   and follows.
+6. **Triggers**: overlaps between trigger colliders and moving bodies
+   (characters and physics bodies) are compared with the previous tick;
+   `TriggerExit`/`TriggerEnter` go to the scripts of both entities.
+7. **Kill plane**: respawns players below `killPlaneY` at their spawn point
    (`PlayerRespawned`); scripts respawn players the same way with
    `entity:respawn()`.
 7. **Animation**: advances `SpriteAnimation` and updates `Sprite.source`.
@@ -111,20 +117,47 @@ and boxes (solid colliders without a `KinematicBody`). `moveBox` sweeps an
 axis-aligned box along X then Y against every solid in the swept area, so
 fast objects cannot pass through thin walls. Surfaces that touch exactly
 count as contacts; boxes already overlapping a solid can always move out.
-Static geometry is gathered once when the session starts.
+Tile grids are gathered when the session starts and again after scripts
+change tiles; boxes every tick. `raycast` walks the grid cells a segment
+crosses and tests boxes; `physics::findPath` searches a grid laid over the
+world (A*) for a body of a given size ([physics.md](physics.md)).
 
-Triggers are overlap tests between colliders (currently players against
-collectibles).
+Triggers are overlap tests between trigger colliders and moving bodies.
+
+### Big worlds
+
+Boxes are filed in 64-unit buckets, so a move or a query only looks at the
+boxes near it, and triggers find nearby bodies the same way; moving
+platforms and pushes look things up by entity instead of searching lists.
+Rendering already skipped off-screen tiles and sprites. Tile maps are sent
+to players as runs of equal tiles.
+
+Measured (unoptimised debug build, Linux): a world of 1024 x 256 tiles with
+about 2,900 entities (2,000 coin triggers, 600 solid blocks, 300 physics
+crates, 40 walkers and a player) went from 19.5 to about 4 ms per tick (a
+tick has 16.7 ms); the first snapshot a joining player receives went from
+611 to 363 KiB. A test keeps it under 16 ms per tick and 2 MiB. Optimised
+builds are several times faster.
+
+Limits: tile maps up to 4096 x 4096 tiles, 100,000 entities per scene. Every
+player still receives the whole world (there is no "only what is near you"
+yet), so very large worlds take a while to join.
 
 ## Rendering
 
 - `render::IRenderer2D` is the backend interface: textures, sprites
   (with source rect, rotation, flips, tint), filled and outlined rectangles,
   debug text, frame begin/end. Coordinates are virtual-resolution pixels.
-- `render::renderScene` draws tilemaps, sprites and world texts sorted by
-  layer (stable within a layer: tilemaps, then sprites and texts in
-  hierarchy order), skipping off-screen sprites, tiles and texts, then the
-  screen texts (the HUD) by layer ([text.md](text.md)).
+- `render::renderScene` draws tilemaps, sprites, avatars, particles and world
+  texts sorted by layer (stable within a layer: tilemaps, then the rest in
+  hierarchy order), skipping off-screen sprites, tiles and texts; then the
+  darkness and lights of a Lighting component (a light map multiplied over
+  the world, [effects.md](effects.md)); then panels and bars in the world;
+  then the screen (texts, panels, bars and buttons, [game-ui.md](game-ui.md),
+  [text.md](text.md)) by layer.
+- `render::ParticleSystem` makes and moves the particles of ParticleEmitter
+  components. Each program showing a scene keeps one and updates it every
+  frame; particles are never part of the game's state.
 - `render::FontCache` loads font assets; the built-in font is compiled in.
   `render::layoutText` turns UTF-8 into placed letters.
 - `render::TextureCache` loads texture assets on first use. Failures are

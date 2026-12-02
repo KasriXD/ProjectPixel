@@ -20,6 +20,7 @@
 #include <memory>
 #include <span>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace px::runtime {
@@ -403,6 +404,7 @@ private:
     bool m_staticCollisionDirty = false;         // a tilemap was spawned or destroyed
     std::vector<TriggerPair> m_triggerPairs;    // overlapping now, in a stable order
     std::vector<SolidState> m_solids;           // solid boxes and their positions last tick
+    std::unordered_map<physics::SolidOwner, scene::Entity> m_solidOwners; // owner -> entity, for m_solids
 };
 
 } // namespace px::runtime

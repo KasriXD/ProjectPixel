@@ -675,8 +675,11 @@ TEST_CASE("Library: every object can be inserted into an empty project of its ga
             REQUIRE_FALSE(inserted.empty());
             // The object's entities are selected and in the scene; the first one is where it was put.
             CHECK(doc.selection().size() == inserted.size());
+            // (Things on the screen keep their place on it.)
+            const auto* bar = doc.scene().tryGet<Bar>(inserted.front());
+            const bool onScreen = doc.scene().tryGet<Button>(inserted.front()) != nullptr || (bar != nullptr && bar->screen);
             if (const Entity first = inserted.front(); doc.scene().tryGet<Transform>(first) &&
-                                                       !doc.scene().tryGet<Tilemap>(first)) {
+                                                       !doc.scene().tryGet<Tilemap>(first) && !onScreen) {
                 CHECK(doc.scene().worldPosition(first) == Vec2{x, 40.0f});
             }
         }

@@ -78,11 +78,16 @@ the right, with the Toolbox, Assets and Output below the scene.
 | **Explorer** | The entities of the open scene as a tree. Drag an entity onto another to make it a child (hold Shift to place it before that entity instead); drop it on the empty area below to move it to the top level. Right-click for create, rename (F2), duplicate, copy, paste as child, delete. The search box filters by name. Entities with problems are shown in red. |
 | **Scene** | The viewport. Select, move, paint tiles; shows colliders, camera bounds and the grid. While playing it shows the running game. |
 | **Properties** | The selected entity's name, components and scripts. Every field of every component can be edited; hover a field's name for its description. Numbers are kept within their allowed range. |
-| **Toolbox** | Ready-made things for every project, even an empty one: heroes (the **Avatar Hero** shows each player as their own avatar, [avatars.md](avatars.md)), ground and walls, coins, gems, keys and locked blocks, spikes, enemies, springs and moving platforms, checkpoints, exits, signs, scenery, plus images, tilesets and behaviours. Click an item to put it in the middle of the view, or drag it to a spot in the Scene view; drop a behaviour on an entity. The files it needs are copied into the project the first time. Only items for the project's kind of game are shown unless *All game types* is ticked; the search box filters by name. |
+| **Toolbox** | Ready-made things for every project, even an empty one: heroes (the **Avatar Hero** shows each player as their own avatar, [avatars.md](avatars.md)), ground and walls, coins, gems, keys and locked blocks, spikes, enemies (the **Hunting Beetle** finds its way to the player), springs, moving platforms and pushable crates, checkpoints, exits, signs, **Effects** (Torch, Darkness, Sparkles, [effects.md](effects.md)), **UI** (Health Bar, Button, [game-ui.md](game-ui.md)), scenery, plus images, tilesets and behaviours. Click an item to put it in the middle of the view, or drag it to a spot in the Scene view; drop a behaviour on an entity. The files it needs are copied into the project the first time. Only items for the project's kind of game are shown unless *All game types* is ticked; the search box filters by name. |
 | **Assets** | Images, sounds, fonts, scripts and scenes of the project. Import files, create scripts and scenes (*+ New*), rename, find uses, delete; double-click a sound to listen. Drag an asset onto a field, an entity or the Scene view. |
 | **Output** | Log messages, script output and errors. Double-click an error with a file and line to open the script there. Repeated messages are folded. |
 | **Script** | A plain text editor for `.luau` files, with save and compile errors. |
 | **Project Settings** | Name, start scene, virtual resolution, background colour, input actions and keys, and the **Store**: what the game sells for Pixels ([store.md](store.md)) (File > Project Settings). In **Play**, purchases are tests: a window asks, nothing is charged. |
+
+**Lights** (next to the grid options, or *View > Lighting*) shows or hides the
+darkness of a Lighting component while you edit; particles play in the Scene
+view so you see what you tune. While playing, the mouse clicks the game's
+buttons in the game view ([game-ui.md](game-ui.md)).
 
 Panels can be dragged by their tab, docked anywhere and tabbed together.
 *View > Layout > Reset Layout* puts every panel back; *View > UI Scale*

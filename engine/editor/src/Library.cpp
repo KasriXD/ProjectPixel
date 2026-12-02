@@ -188,7 +188,16 @@ Result<std::vector<Entity>> insertLibraryObject(EditorProject& project, SceneDoc
         const Entity p = scene.parent(e);
         if (std::find(pasted->begin(), pasted->end(), p) == pasted->end()) roots.push_back(e);
     }
-    const auto anchor = std::find_if(roots.begin(), roots.end(), [&](Entity e) { return scene.tryGet<Transform>(e); });
+    // Things on the screen (HUD texts, panels, bars, buttons) keep their place on the screen.
+    const auto onScreen = [&](Entity e) {
+        const auto* text = scene.tryGet<Text>(e);
+        const auto* panel = scene.tryGet<Panel>(e);
+        const auto* bar = scene.tryGet<Bar>(e);
+        return (text != nullptr && text->screen) || (panel != nullptr && panel->screen) || (bar != nullptr && bar->screen) ||
+               scene.tryGet<Button>(e) != nullptr;
+    };
+    const auto anchor = std::find_if(roots.begin(), roots.end(),
+                                     [&](Entity e) { return scene.tryGet<Transform>(e) && !onScreen(e); });
     if (anchor != roots.end()) {
         const Vec2 before = scene.worldPosition(*anchor);
         if (scene.tryGet<Tilemap>(*anchor) != nullptr) {
@@ -198,7 +207,7 @@ Result<std::vector<Entity>> insertLibraryObject(EditorProject& project, SceneDoc
         }
         const Vec2 delta = scene.worldPosition(*anchor) - before;
         for (const Entity e : roots) {
-            if (e != *anchor && scene.tryGet<Transform>(e) != nullptr) {
+            if (e != *anchor && scene.tryGet<Transform>(e) != nullptr && !onScreen(e)) {
                 scene.setWorldPosition(e, scene.worldPosition(e) + delta);
             }
         }

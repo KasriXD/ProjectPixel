@@ -323,6 +323,60 @@ After a yes, every behaviour hears `Purchased(player, product)`.
 Authority-only. In Studio and playing alone purchases are tests. Details:
 [store.md](store.md).
 
+## Any component
+
+Every component field in [components.md](components.md) can be read with
+`entity:get(component, field)` and, by authority scripts, changed with
+`entity:set(component, field, value)`: numbers, booleans, text, vectors,
+colours (`"#rrggbbaa"`), assets (by name), entities and lists of text.
+Values are checked like a scene file (ranges, choices, lengths), and a
+misspelt name gets a "did you mean" hint.
+
+```lua
+local lamp = World.find("Lamp")
+lamp:set("Light", "radius", 96)
+lamp:set("Sprite", "texture", "Lamp On")   -- an image, by its asset name
+print(lamp:get("Light", "color"))          -- "#ffecc8ff"
+```
+
+`entity:addComponent(name)` adds a component with its default values (and the
+ones it needs); `entity:removeComponent(name)` removes one (not Transform,
+Scripts, Player or PrefabInstance; an error if another component needs it).
+`World.setTile(position, tile)` changes a tile (-1 empties it); solid tiles
+block from the next movement on, for doors, digging and building.
+
+## Tweens
+
+`Tween.to(entity, goals, seconds, options)` changes values smoothly: positions,
+rotations, scales, colours, transparency and any number, vector or colour field
+(`"Light.radius"`, `"Bar.value"`). They advance with the simulation before
+`Tick`, so they are deterministic and their results replicate like any change.
+
+```lua
+-- A door slides up, waits, comes back down, then says so.
+Tween.to(door, { position = door.position + Vec2(0, -32) }, 0.6, {
+    easing = "outQuad", yoyo = true, loops = 1, delay = 0.2,
+    done = function() Game.setObjective("The door closed again") end,
+})
+-- A coin bobs forever.
+Tween.to(coin, { localPosition = Vec2(0, -3) }, 0.8, { easing = "inOutSine", loops = -1, yoyo = true })
+```
+
+Goals: `position` (in the world), `localPosition`, `rotation`, `scale`,
+`tint`, `alpha` (0-1, Sprite or Text), `textColor` and `"Component.field"`.
+Easings: linear, inQuad, outQuad (the default), inOutQuad, inCubic, outCubic,
+inOutCubic, inSine, outSine, inOutSine, inBack, outBack, inOutBack, outBounce
+and outElastic. A newer tween of the same value takes over from an older one;
+`Tween.cancel(id or entity)` stops tweens without calling `done`. At most 4096
+run at once.
+
+## Physics, paths, effects and game UI
+
+`Physics.raycast`, `Physics.overlap`, `Physics.findPath` and
+`entity:applyImpulse` are in [physics.md](physics.md);
+`entity:emit` (particle bursts) and lighting in [effects.md](effects.md);
+panels, bars and buttons in [game-ui.md](game-ui.md).
+
 ## Sound and text
 
 `Sound.play`, `Sound.playAt`, `entity:playSound`, `Sound.playFor` and the

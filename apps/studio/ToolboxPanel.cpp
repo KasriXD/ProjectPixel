@@ -23,8 +23,8 @@ bool containsNoCase(std::string_view haystack, std::string_view needle) {
 }
 
 // Categories in the order creators look for them.
-constexpr std::string_view kCategoryOrder[] = {"Characters", "Ground",  "Items",      "Hazards",
-                                              "Enemies",    "Platforms", "Goals", "Decoration"};
+constexpr std::string_view kCategoryOrder[] = {"Characters", "Ground", "Items",   "Hazards", "Enemies",
+                                              "Platforms",  "Goals",  "Effects", "UI",      "Decoration"};
 
 int categoryRank(std::string_view category) {
     const auto it = std::find(std::begin(kCategoryOrder), std::end(kCategoryOrder), category);

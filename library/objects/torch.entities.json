@@ -1,0 +1,45 @@
+{
+  "format": "px.entities",
+  "formatVersion": 1,
+  "sceneFormatVersion": 3,
+  "entities": [
+    {
+      "id": "384b34b7-be4d-57a3-95c0-496f6b2399cb",
+      "name": "Torch",
+      "components": {
+        "Transform": {
+          "position": [0, 0]
+        },
+        "Sprite": {
+          "texture": "94f1c34d-a99b-500f-85f0-58bce2784642",
+          "size": [16, 16],
+          "layer": 1
+        },
+        "Light": {
+          "color": "#ffc078",
+          "radius": 72,
+          "intensity": 1.3,
+          "offset": [0, -4],
+          "flicker": 0.5
+        },
+        "ParticleEmitter": {
+          "rate": 28,
+          "lifetime": 0.7,
+          "lifetimeVariance": 0.3,
+          "speed": 20,
+          "speedVariance": 0.4,
+          "direction": -90,
+          "spread": 36,
+          "area": [4, 2],
+          "startSize": 3,
+          "endSize": 1,
+          "startColor": "#ffd24aff",
+          "endColor": "#ff3c1400",
+          "maxParticles": 60,
+          "layer": 6,
+          "additive": true
+        }
+      }
+    }
+  ]
+}

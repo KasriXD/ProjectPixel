@@ -465,6 +465,7 @@ void GameSession::updateMovingSolids() {
     // rebuilt every tick because scripts may move them (moving platforms).
     std::vector<SolidState> previous = std::move(m_solids);
     m_solids.clear();
+    m_solidOwners.clear();
     m_collision.clearBoxes();
     for (const Entity e : m_scene.entities()) {
         const auto* c = m_scene.tryGet<BoxCollider>(e);
@@ -474,14 +475,17 @@ void GameSession::updateMovingSolids() {
         const Vec2 position = m_scene.worldPosition(e);
         m_collision.addBox(c->worldRect(position), ownerOf(e), colliderShape(*c));
         m_solids.push_back({e, position});
+        m_solidOwners.emplace(ownerOf(e), e);
     }
 
     // Carry bodies that stood on a solid that moved since the last tick.
+    std::unordered_map<std::uint32_t, const SolidState*> before;
+    before.reserve(previous.size());
+    for (const SolidState& s : previous) before.emplace(s.entity.index, &s);
     for (const SolidState& now : m_solids) {
-        const auto it = std::find_if(previous.begin(), previous.end(),
-                                     [&](const SolidState& s) { return s.entity == now.entity; });
-        if (it == previous.end()) continue;
-        const Vec2 delta = now.position - it->position;
+        const auto it = before.find(now.entity.index);
+        if (it == before.end() || it->second->entity != now.entity) continue;
+        const Vec2 delta = now.position - it->second->position;
         if (delta.x == 0.0f && delta.y == 0.0f) continue;
         m_scene.registry().each<KinematicBody, BoxCollider, Transform>(
             [&](Entity e, KinematicBody& body, BoxCollider& c, Transform& t) {
@@ -508,10 +512,8 @@ void GameSession::updateTopDown() {
 
 Entity GameSession::solidEntity(physics::SolidOwner owner) const {
     if (owner == physics::kNoOwner) return kNullEntity;
-    for (const SolidState& s : m_solids) {
-        if (ownerOf(s.entity) == owner) return s.entity;
-    }
-    return kNullEntity;
+    const auto it = m_solidOwners.find(owner);
+    return it == m_solidOwners.end() ? kNullEntity : it->second;
 }
 
 void GameSession::updatePhysicsBodies() {
@@ -639,14 +641,7 @@ void GameSession::moveKinematicBodies() {
             moveWorld(m_scene, e, t, r.moved);
             if ((r.hitLeft || r.hitRight) && r.wallOwner != physics::kNoOwner) pushBody(e, body, wanted, r);
             body.ground = kNullEntity;
-            if (r.hitBottom && r.groundOwner != physics::kNoOwner) {
-                for (const SolidState& s : m_solids) {
-                    if (ownerOf(s.entity) == r.groundOwner) {
-                        body.ground = s.entity;
-                        break;
-                    }
-                }
-            }
+            if (r.hitBottom && r.groundOwner != physics::kNoOwner) body.ground = solidEntity(r.groundOwner);
         });
 }
 
@@ -668,9 +663,35 @@ void GameSession::updateTriggers() {
             bodies.push_back({e, c->worldRect(m_scene.worldPosition(e))});
         }
     }
+    // Bodies filed in buckets: each trigger looks only at the bodies near it.
+    constexpr float kBucket = 64.0f;
+    std::unordered_map<std::int64_t, std::vector<std::uint32_t>> buckets;
+    const auto bucket = [](int x, int y) {
+        return (static_cast<std::int64_t>(x) << 32) ^ static_cast<std::int64_t>(static_cast<std::uint32_t>(y));
+    };
+    const auto cells = [&](const Rect& r, auto&& fn) {
+        const int x0 = static_cast<int>(std::floor(r.left() / kBucket));
+        const int y0 = static_cast<int>(std::floor(r.top() / kBucket));
+        const int x1 = std::min(x0 + 64, static_cast<int>(std::floor(r.right() / kBucket)));
+        const int y1 = std::min(y0 + 64, static_cast<int>(std::floor(r.bottom() / kBucket)));
+        for (int y = y0; y <= y1; ++y) {
+            for (int x = x0; x <= x1; ++x) fn(bucket(x, y));
+        }
+    };
+    for (std::uint32_t i = 0; i < bodies.size(); ++i) {
+        cells(bodies[i].rect, [&](std::int64_t k) { buckets[k].push_back(i); });
+    }
     std::vector<TriggerPair> current;
+    std::vector<std::uint32_t> near;
     for (const Box& trig : triggers) {
-        for (const Box& body : bodies) {
+        near.clear();
+        cells(trig.rect, [&](std::int64_t k) {
+            if (const auto it = buckets.find(k); it != buckets.end()) near.insert(near.end(), it->second.begin(), it->second.end());
+        });
+        std::sort(near.begin(), near.end());
+        near.erase(std::unique(near.begin(), near.end()), near.end());
+        for (const std::uint32_t i : near) {
+            const Box& body = bodies[i];
             if (trig.entity != body.entity && trig.rect.intersects(body.rect)) current.push_back({trig.entity, body.entity});
         }
     }

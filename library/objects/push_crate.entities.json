@@ -1,0 +1,32 @@
+{
+  "format": "px.entities",
+  "formatVersion": 1,
+  "sceneFormatVersion": 3,
+  "entities": [
+    {
+      "id": "2ed81efb-787a-5fc6-b98d-9765d428788f",
+      "name": "Pushable Crate",
+      "components": {
+        "Transform": {
+          "position": [0, 0]
+        },
+        "Sprite": {
+          "texture": "782c3432-d57a-558a-a29f-2eb189772494",
+          "size": [16, 16],
+          "layer": 2,
+          "source": [48, 0, 16, 16]
+        },
+        "BoxCollider": {
+          "size": [16, 16],
+          "offset": [0, 0],
+          "isTrigger": false
+        },
+        "PhysicsBody": {
+          "gravity": 900,
+          "friction": 900,
+          "mass": 1.5
+        }
+      }
+    }
+  ]
+}

@@ -1,0 +1,48 @@
+{
+  "format": "px.entities",
+  "formatVersion": 1,
+  "sceneFormatVersion": 3,
+  "entities": [
+    {
+      "id": "50deea73-ed60-55e8-949d-5d9926798b97",
+      "name": "Hunting Beetle",
+      "components": {
+        "Transform": {
+          "position": [0, 0]
+        },
+        "Sprite": {
+          "texture": "db6689ce-cf24-50a0-a015-d70b0f2f12f3",
+          "size": [16, 16],
+          "layer": 6,
+          "source": [0, 0, 16, 16]
+        },
+        "SpriteAnimation": {
+          "frames": [
+            [0, 0, 16, 16],
+            [16, 0, 16, 16]
+          ],
+          "framesPerSecond": 8
+        },
+        "BoxCollider": {
+          "size": [10, 10],
+          "offset": [0, 0],
+          "isTrigger": true
+        },
+        "KinematicBody": {},
+        "Scripts": [
+          {
+            "script": "d5388983-9303-53a5-980a-f1513c3a0614",
+            "properties": {
+              "speed": 40,
+              "range": 120
+            }
+          },
+          {
+            "script": "a02805ff-0282-52d8-925b-aae6f7902c4d",
+            "properties": {}
+          }
+        ]
+      }
+    }
+  ]
+}
