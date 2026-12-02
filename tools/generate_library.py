@@ -93,6 +93,7 @@ LIBRARY_SCRIPTS = {
     "key": ("key.luau", "Key", "Picked up; opens lock blocks with the same name"),
     "lock_block": ("lock_block.luau", "Lock Block", "Disappears when its key is collected"),
     "sign": ("sign.luau", "Sign", "Shows a message while the player stands at it"),
+    "shop": ("shop.luau", "Shop", "Offers something the game sells (Project Settings: Store) on touch"),
 }
 
 TEX = {k: example.gid("asset/" + k) for k in SHARED_TEXTURES}
@@ -268,6 +269,11 @@ def objects():
     add("sign", "Sign", "Goals", BOTH, "Shows a message while the player stands at it.", ("scenery", (16, 16, 16, 16)),
         entity("sign", "Sign", transform(), sprite("scenery", (16, 16), (16, 16, 16, 16), layer=-1),
                collider((16, 16), trigger=True), scripts(("sign", {"message": "Hello! Collect everything you can."}))))
+    add("shop_sign", "Shop Sign", "Goals", BOTH,
+        "Offers something the game sells when the player touches it. Add the product in Project Settings (Store) first.",
+        ("scenery", (16, 16, 16, 16)),
+        entity("shop_sign", "Shop Sign", transform(), sprite("scenery", (16, 16), (16, 16, 16, 16), layer=-1),
+               collider((16, 16), trigger=True), scripts(("shop", {"product": "item_1", "thanks": "Thank you!"}))))
 
     # Ground and walls.
     ground = [[0] * 16, [1] * 16, [6] * 16]

@@ -24,6 +24,7 @@
   <symbol id="i-games" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="7" width="19" height="11" rx="4"/><path d="M7 11v3M5.5 12.5h3"/><circle cx="16" cy="11.5" r="1"/><circle cx="18" cy="13.5" r="1"/></symbol>
   <symbol id="i-people" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4.5-6 8-6s7 2 8 6"/></symbol>
   <symbol id="i-catalog" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 7h12l-1 13H7z"/><path d="M9 7a3 3 0 0 1 6 0"/></symbol>
+  <symbol id="i-creations" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l4-1L19 8l-3-3L5 16z"/><path d="M14 7l3 3M4 20h16"/></symbol>
   <symbol id="i-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
 </svg>
 <header>
@@ -55,6 +56,7 @@
     <a href="#avatar" data-page="avatar" class="members-only"><svg class="icon" aria-hidden="true"><use href="#i-avatar"/></svg>Avatar</a>
     <a href="#inventory" data-page="inventory" class="members-only"><svg class="icon" aria-hidden="true"><use href="#i-inventory"/></svg>Inventory</a>
     <a href="#communities" data-page="communities"><svg class="icon" aria-hidden="true"><use href="#i-communities"/></svg>Communities</a>
+    <a href="#creations" data-page="creations" class="members-only"><svg class="icon" aria-hidden="true"><use href="#i-creations"/></svg>Creations</a>
     <a href="#plus" data-page="plus" class="members-only"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>Pixels+</a>
     <a href="#you" data-page="you" class="members-only"><svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg>Settings</a>
     <a href="#moderation" data-page="moderation" class="admins-only"><svg class="icon" aria-hidden="true"><use href="#i-moderation"/></svg>Moderation<span id="reports-badge" class="badge" hidden></span></a>
@@ -202,6 +204,31 @@
     <ul id="inventory-list" class="tiles shop"></ul>
   </section>
 
+  <section id="creations-page" hidden>
+    <div class="bar">
+      <h1>Creations</h1>
+      <span class="buttons"><a class="button secondary" href="#pixels">Your Pixels</a></span>
+    </div>
+    <p class="lead">Your games, what they sell and what you earned. You get <strong id="creations-share">70</strong>% of every sale, in Pixels. Cashing Pixels out for money comes at the launch.</p>
+    <div class="stats-row">
+      <div class="stat"><strong id="creations-earned">0</strong><span class="meta">Pixels earned</span></div>
+      <div class="stat"><strong id="creations-sales">0</strong><span class="meta">sales</span></div>
+      <div class="stat"><strong id="creations-games">0</strong><span class="meta">games</span></div>
+    </div>
+    <h2>Your games</h2>
+    <div class="table-box" id="creations-games-box"><table class="history">
+      <thead><tr><th>Game</th><th class="num">Price</th><th class="num">Copies sold</th><th class="num">Things sold</th><th class="num">Earned</th></tr></thead>
+      <tbody id="creations-list"></tbody>
+    </table></div>
+    <p id="creations-none" class="empty" hidden>You have no games yet. Make one in Studio and publish it here.</p>
+    <h2>Latest sales</h2>
+    <div class="table-box" id="creations-recent-box"><table class="history">
+      <thead><tr><th>When</th><th>What</th><th>Who</th><th class="num">Price</th><th class="num">You got</th></tr></thead>
+      <tbody id="creations-recent"></tbody>
+    </table></div>
+    <p id="creations-no-sales" class="empty" hidden>Nothing sold yet. Give a game a price, or sell passes and things in it (in Studio: Project Settings &rarr; Store).</p>
+  </section>
+
   <section id="plus-page" hidden>
     <div class="plus-hero">
       <h1>Pixels+</h1>
@@ -249,14 +276,18 @@
         <p id="details-hidden" class="warning" hidden></p>
         <div class="buttons">
           <button type="button" id="details-play" class="needs-player">Play</button>
+          <button type="button" id="details-buy" class="buy" hidden></button>
           <button type="button" id="details-like" class="secondary like" aria-pressed="false"><span class="heart" aria-hidden="true">&#9829;</span> <span id="details-likes">0</span></button>
           <button type="button" id="details-edit-open" class="secondary" hidden>Edit</button>
           <button type="button" id="details-report" class="quiet" hidden>Report…</button>
         </div>
+        <p id="details-owned" class="meta owned-note" hidden></p>
         <p class="meta only-app">Play this game in the Project Pixel app (<em>Play online</em>, with this website's address): this website has no browser player.</p>
         <form id="details-edit" hidden>
           <label>Title <input id="edit-title" maxlength="60" required></label>
           <label>Description <textarea id="edit-description" maxlength="1000" rows="4"></textarea></label>
+          <label>Price in Pixels <input id="edit-price" type="number" min="0" max="100000" step="1" required>
+            <span class="meta">0 is free. People buy a paid game once and keep it; you get <span id="edit-share">70</span>% of each sale.</span></label>
           <div class="buttons">
             <button type="submit">Save</button>
             <button type="button" id="details-edit-cancel" class="secondary">Cancel</button>
@@ -264,6 +295,11 @@
         </form>
         <ul id="details-friends" class="people"></ul>
       </div>
+    </div>
+    <div id="details-store" hidden>
+      <div class="row-head"><h2>Store</h2></div>
+      <p class="meta">Passes are bought once and kept. Other things are bought inside the game.</p>
+      <ul id="details-products" class="products"></ul>
     </div>
     <div class="bar">
       <h2>Leaderboards</h2>

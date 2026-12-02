@@ -500,6 +500,18 @@
         "topdown"
       ],
       "description": "Shows a message while the player stands at it"
+    },
+    {
+      "id": "e3f50ec3-e05d-5b24-8992-f0e7e85929bc",
+      "type": "script",
+      "name": "Shop",
+      "path": "scripts/shop.luau",
+      "category": "Behaviours",
+      "gameTypes": [
+        "platformer",
+        "topdown"
+      ],
+      "description": "Offers something the game sells (Project Settings: Store) on touch"
     }
   ],
   "objects": [
@@ -774,6 +786,21 @@
       ],
       "description": "Shows a message while the player stands at it.",
       "path": "objects/sign.entities.json",
+      "icon": {
+        "texture": "846d84be-cd6d-5b6e-8afd-31c0648b1e5b",
+        "source": [16, 16, 16, 16]
+      }
+    },
+    {
+      "id": "0c3dd408-0c54-5b56-8369-7277898d2f56",
+      "name": "Shop Sign",
+      "category": "Goals",
+      "gameTypes": [
+        "platformer",
+        "topdown"
+      ],
+      "description": "Offers something the game sells when the player touches it. Add the product in Project Settings (Store) first.",
+      "path": "objects/shop_sign.entities.json",
       "icon": {
         "texture": "846d84be-cd6d-5b6e-8afd-31c0648b1e5b",
         "source": [16, 16, 16, 16]

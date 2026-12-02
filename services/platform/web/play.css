@@ -590,3 +590,19 @@ a.balance { margin-left: 0; }
   .find { flex: 1.4 1 0; min-width: 12rem; max-width: 42rem; margin: 0; }
   .brand { font-size: 1.15rem; }
 }
+
+/* --- The store and Creations (docs/store.md) --- */
+.table-box { overflow-x: auto; max-width: 100%; }
+.table-box table.history { max-width: 52rem; }
+.stats-row { display: flex; flex-wrap: wrap; gap: .8rem; margin: .6rem 0 1.2rem; }
+.stat { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: .7rem 1.1rem; min-width: 8rem; display: grid; gap: .1rem; }
+.stat strong { font-size: 1.5rem; font-variant-numeric: tabular-nums; }
+.stat .meta { margin: 0; }
+.products { list-style: none; padding: 0; margin: .4rem 0 1.4rem; display: grid; grid-template-columns: repeat(auto-fill, minmax(15rem, 1fr)); gap: .8rem; }
+.product { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: .8rem 1rem; display: grid; gap: .35rem; align-content: start; }
+.product .kind { font-size: .75rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); font-weight: 700; }
+.product p { margin: 0; }
+.product button { justify-self: start; }
+.price-tag { display: inline-flex; align-items: center; gap: .25rem; color: var(--accent); font-weight: 700; }
+.owned-note { color: var(--good); }
+#details-edit .meta { display: block; font-weight: 400; }

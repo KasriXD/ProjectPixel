@@ -19,7 +19,7 @@
 (() => {
   const $ = (id) => document.getElementById(id);
   const sections = ['login', 'forgot-page', 'reset-page', 'home', 'charts', 'search-page', 'messages-page', 'inventory-page',
-    'plus-page', 'catalog', 'details', 'person', 'communities-page', 'community',
+    'plus-page', 'creations-page', 'catalog', 'details', 'person', 'communities-page', 'community',
     'moderation', 'game', 'friends', 'you', 'avatar-page', 'items-page', 'pixels-page'];
   const store = {
     get: (k) => { try { return sessionStorage.getItem(k); } catch { return null; } },
@@ -371,6 +371,8 @@
       user ? messagesPage(m[1]) : needLogin(location.hash);
     } else if (hash === 'inventory') {
       user ? inventoryPage() : needLogin('#inventory');
+    } else if (hash === 'creations') {
+      user ? creationsPage() : needLogin('#creations');
     } else if (hash === 'plus') {
       user ? plusPage() : needLogin('#plus');
     } else if (hash === 'charts') {
@@ -421,9 +423,19 @@
     const playing = g.playing ? `, ${g.playing} playing now` : '';
     const meta = el('span', { className: 'meta' }, `by ${g.owner.username} · ${plural(g.plays, 'play', 'plays')}${playing}`,
       g.likes ? el('span', { className: 'likes' + (g.liked ? ' liked' : '') }, ` · \u2665 ${g.likes}`) : null);
-    const playButton = el('button', { type: 'button', className: 'needs-player', dataset: { game: String(g.id) } }, 'Play');
-    playButton.addEventListener('click', () => go(`#play=${g.id}`));
+    if (forSale(g)) meta.append(' · ', priceTag(g.price));
+    const playButton = el('button', { type: 'button', className: forSale(g) ? 'buy' : 'needs-player', dataset: { game: String(g.id) } },
+      forSale(g) ? 'Buy' : 'Play');
+    playButton.addEventListener('click', () => go(forSale(g) ? `#game=${g.id}` : `#play=${g.id}`));
     return el('li', null, open, meta, playButton);
+  }
+
+  // A paid game the viewer does not have yet (docs/store.md).
+  const forSale = (g) => g.price > 0 && !g.owned;
+
+  function priceTag(price) {
+    return el('span', { className: 'price-tag' }, el('span', { className: 'pixel-icon', ariaHidden: 'true' }),
+      Number(price).toLocaleString('en'));
   }
 
   async function catalog() {
@@ -460,8 +472,9 @@
       el('span', { className: 'meta' }, line));
     const item = el('li', { className: 'game-tile', dataset: { game: String(g.id) } }, open);
     if (play) {
-      const b = el('button', { type: 'button', className: 'needs-player secondary small' }, 'Play');
-      b.addEventListener('click', () => go(`#play=${g.id}`));
+      const b = el('button', { type: 'button', className: (forSale(g) ? '' : 'needs-player ') + 'secondary small' },
+        forSale(g) ? `Buy · ${Number(g.price).toLocaleString('en')}` : 'Play');
+      b.addEventListener('click', () => go(forSale(g) ? `#game=${g.id}` : `#play=${g.id}`));
       item.append(b);
     }
     return item;
@@ -619,8 +632,16 @@
         await details(game.id);
         notice('Everyone sees the game again.');
       }), 'secondary')] : []));
-      $('details-play').hidden = !game.latestVersion;
+      const mineGame = user && user.id === game.owner.id;
+      $('details-play').hidden = !game.latestVersion || forSale(game);
       $('details-play').onclick = () => go(`#play=${game.id}`);
+      $('details-buy').hidden = !game.latestVersion || !forSale(game);
+      $('details-buy').replaceChildren('Buy for ', priceTag(game.price));
+      $('details-buy').onclick = () => buyGame();
+      $('details-owned').hidden = !(game.price > 0 && game.owned && user);
+      $('details-owned').textContent = mineGame ? `Your game sells for ${game.price} Pixels.` : 'You own this game.';
+      if (game.price > 0) $('details-stats').append(` · ${game.price} Pixels`);
+      drawProducts(game);
       drawLike(game);
       const mine = user && user.id === game.owner.id;
       $('details-edit-open').hidden = !(mine || isAdmin());
@@ -666,8 +687,82 @@
     });
   }
 
+  // The Store on a game's page: passes bought here, other things in the game.
+  function drawProducts(game) {
+    const products = game.products || [];
+    $('details-store').hidden = products.length === 0;
+    $('details-products').replaceChildren(...products.map((p) => {
+      const pass = p.kind === 'pass';
+      let action;
+      if (pass && p.owned) action = el('span', { className: 'price owned' }, 'Owned');
+      else if (!pass) action = el('span', { className: 'meta' }, 'Buy it in the game');
+      else action = button('Buy', () => buyPass(p), 'secondary');
+      return el('li', { className: 'product', dataset: { product: p.id } },
+        el('span', { className: 'kind' }, pass ? 'Pass' : 'In the game'),
+        el('strong', null, p.name),
+        p.description ? el('p', { className: 'meta' }, p.description) : null,
+        priceTag(p.price), action);
+    }));
+  }
+
+  async function buyGame() {
+    const game = shownGame;
+    if (!game) return;
+    if (!user) {
+      needLogin(`#game=${game.id}`);
+      return;
+    }
+    let wallet = null;
+    await act(async () => { wallet = await refreshBalance(); });
+    if (!wallet) return;
+    if (wallet.balance < game.price) {
+      message(`${game.title} costs ${game.price} Pixels; you have ${wallet.balance}. Get more on the Pixels page.`);
+      return;
+    }
+    const { ok } = await ask(`Buy ${game.title} for ${game.price} Pixels?`,
+      `You keep it and can play it any time. You will have ${wallet.balance - game.price} Pixels left.`, 'Buy', false, true);
+    if (!ok) return;
+    await act(async () => {
+      const data = await api('POST', `/api/v1/games/${game.id}/buy`);
+      setBalance(data.balance);
+      await details(game.id);
+      notice(`${game.title} is yours. Have fun!`);
+    });
+  }
+
+  async function buyPass(p) {
+    const game = shownGame;
+    if (!game) return;
+    if (!user) {
+      needLogin(`#game=${game.id}`);
+      return;
+    }
+    if (forSale(game)) {
+      message(`Buy ${game.title} first; then its passes.`);
+      return;
+    }
+    let wallet = null;
+    await act(async () => { wallet = await refreshBalance(); });
+    if (!wallet) return;
+    if (wallet.balance < p.price) {
+      message(`${p.name} costs ${p.price} Pixels; you have ${wallet.balance}. Get more on the Pixels page.`);
+      return;
+    }
+    const { ok } = await ask(`Buy ${p.name} for ${p.price} Pixels?`,
+      `A pass for ${game.title}: you keep it. You will have ${wallet.balance - p.price} Pixels left.`, 'Buy', false, true);
+    if (!ok) return;
+    await act(async () => {
+      const data = await api('POST', `/api/v1/games/${game.id}/products/${p.id}/buy`);
+      setBalance(data.balance);
+      await details(game.id);
+      notice(`${p.name} is yours.`);
+    });
+  }
+
   function editGame() {
     $('edit-title').value = shownGame.title;
+    $('edit-price').value = String(shownGame.price || 0);
+    $('edit-share').textContent = String(platform.creatorShare ?? 70);
     $('edit-description').value = shownGame.description || '';
     $('details-edit').hidden = false;
     $('edit-title').focus();
@@ -676,8 +771,14 @@
   async function saveGame() {
     await act(async () => {
       const { game } = await api('PATCH', `/api/v1/games/${shownGame.id}`,
-        { title: $('edit-title').value.trim(), description: $('edit-description').value });
+        { title: $('edit-title').value.trim(), description: $('edit-description').value,
+          price: Math.max(0, Math.floor(Number($('edit-price').value) || 0)) });
       $('details-edit').hidden = true;
+      if (game.price !== shownGame.price) {
+        await details(game.id);
+        notice(game.price ? `Saved. ${game.title} sells for ${game.price} Pixels.` : `Saved. ${game.title} is free.`);
+        return;
+      }
       $('details-title').textContent = game.title;
       $('details-description').textContent = game.description || '';
       shownGame = Object.assign(shownGame, { title: game.title, description: game.description });
@@ -1732,7 +1833,8 @@
   }
 
   const KINDS = { welcome: 'Welcome gift', daily: 'Daily reward', purchase: 'Bought', gift: 'From the administrators',
-    taken: 'Taken by the administrators', plus: 'Pixels+', pack: 'Pixel pack' };
+    taken: 'Taken by the administrators', plus: 'Pixels+', pack: 'Pixel pack', game: 'Bought a game',
+    pass: 'Bought a pass', product: 'Bought in a game', sale: 'Sold' };
 
   async function pixelsPage() {
     show('pixels-page');
@@ -1775,7 +1877,7 @@
   function drawHistory(transactions) {
     $('pixel-history').replaceChildren(...transactions.map((t) => el('tr', null,
       el('td', null, when(t.created)),
-      el('td', null, t.kind === 'purchase' ? t.detail : (KINDS[t.kind] || t.kind) +
+      el('td', null, ['purchase', 'game', 'pass', 'product', 'sale'].includes(t.kind) ? t.detail : (KINDS[t.kind] || t.kind) +
         (t.detail && !['welcome', 'daily', 'purchase'].includes(t.kind) && t.detail !== KINDS[t.kind] ? `: ${t.detail}` : '') +
         (t.by ? ` (${t.by})` : '')),
       el('td', { className: 'num ' + (t.amount > 0 ? 'plus' : 'minus') }, (t.amount > 0 ? '+' : '') + t.amount),
@@ -2037,6 +2139,40 @@
     }));
     $('inventory-list').replaceChildren(...mine.filter((i) => !inventorySlot || i.slot === inventorySlot)
       .map((item) => itemTile(item, { owned: true })));
+  }
+
+  // --- Creations (docs/store.md#creations) ------------------------------------------------------
+
+  async function creationsPage() {
+    show('creations-page');
+    message('');
+    document.title = 'Creations';
+    await act(async () => {
+      const data = await api('GET', '/api/v1/me/creations');
+      $('creations-share').textContent = String(data.share);
+      $('creations-earned').textContent = Number(data.earned).toLocaleString('en');
+      $('creations-sales').textContent = Number(data.sales).toLocaleString('en');
+      $('creations-games').textContent = String(data.games.length);
+      $('creations-none').hidden = data.games.length > 0;
+      $('creations-games-box').hidden = data.games.length === 0;
+      $('creations-list').replaceChildren(...data.games.map((g) => el('tr', { dataset: { game: String(g.id) } },
+        el('td', null, el('a', { href: `#game=${g.id}` }, g.title),
+          g.products.length ? el('span', { className: 'meta' }, ` · sells ${plural(g.products.length, 'thing', 'things')}`) : null,
+          g.published ? null : el('span', { className: 'meta' }, ' · not published')),
+        el('td', { className: 'num' }, g.price ? String(g.price) : 'Free'),
+        el('td', { className: 'num' }, String(g.copies)),
+        el('td', { className: 'num' }, String(g.items)),
+        el('td', { className: 'num plus' }, Number(g.earned).toLocaleString('en')))));
+      $('creations-no-sales').hidden = data.recent.length > 0;
+      $('creations-recent-box').hidden = data.recent.length === 0;
+      $('creations-recent').replaceChildren(...data.recent.map((s) => el('tr', null,
+        el('td', null, when(s.created)),
+        el('td', null, s.kind === 'game' ? `${s.game}` : `${s.name} in ${s.game}`,
+          el('span', { className: 'meta' }, s.kind === 'game' ? ' (the game)' : s.kind === 'pass' ? ' (pass)' : '')),
+        el('td', null, s.buyer ? personLink(s.buyer) : 'A deleted account'),
+        el('td', { className: 'num' }, String(s.price)),
+        el('td', { className: 'num plus' }, '+' + s.earned))));
+    });
   }
 
   // --- Pixels+ -----------------------------------------------------------------------------------
@@ -2555,6 +2691,12 @@
       const { game } = await api('GET', `/api/v1/games/${id}`);
       $('game-title').textContent = game.title;
       document.title = game.title;
+      if (forSale(game)) {
+        nextNotice = `Buy ${game.title} first (${game.price} Pixels).`;
+        history.replaceState(null, '', `#game=${game.id}`);
+        details(game.id);
+        return;
+      }
       const { ticket } = await api('POST', `/api/v1/games/${id}/join`);
       startPlayer(ticket);
     } catch (e) {
@@ -2790,7 +2932,8 @@
     window.addEventListener('hashchange', () => { if (!started) route(); });
     try {
       const info = await api('GET', '/api/v1/platform');
-      platform = { webPlayer: !!info.webPlayer, mail: !!info.mail, firstAccountAdmin: !!info.firstAccountAdmin, name: info.name };
+      platform = { webPlayer: !!info.webPlayer, mail: !!info.mail, firstAccountAdmin: !!info.firstAccountAdmin, name: info.name,
+        creatorShare: info.creatorShare };
       $('platform-name').textContent = info.name;
       document.title = info.name;
       document.body.classList.toggle('no-player', !info.webPlayer);

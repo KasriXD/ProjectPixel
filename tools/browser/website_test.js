@@ -435,6 +435,40 @@ async function main() {
     await waitFor('the history', async () => (await page.$$('#pixel-history tr')).length === 5);
     log('Moderation: the Owner\'s Pixels history (daily, gift, hat, pack, Pixels+)');
 
+    // The store (docs/store.md): a price on a game, buying it, Creations.
+    const topdown = examples.find((g) => g.gameType === 'topdown');
+    await page.goto(o.url + `/play#game=${topdown.id}`);
+    await visible('#details');
+    await waitFor('the game', async () => (await text('#details-title')) === topdown.title);
+    await page.click('#details-edit-open');
+    await visible('#details-edit');
+    await page.fill('#edit-price', '200');
+    await page.click('#details-edit button[type=submit]');
+    await waitFor('the price', async () => (await text('#notice')).includes('sells for 200 Pixels'));
+    await visible('#details-buy');
+    if (await page.isVisible('#details-play')) throw new Error('Play shown for a game not bought');
+    await page.goto(o.url + '/play#games');
+    await waitFor('the card', async () => (await text(`#games li:has(a[href="#game=${topdown.id}"]) button`)) === 'Buy');
+    await page.click(`#games li:has(a[href="#game=${topdown.id}"]) button`);
+    await visible('#details-buy');
+    await page.click('#details-buy');
+    await waitFor('the question', async () => (await text('#confirm-title')).includes('200 Pixels'));
+    if ((await page.getAttribute('#confirm-yes', 'class')).includes('danger')) throw new Error('a red Buy button');
+    await confirm();
+    await visible('#details-owned');
+    await waitFor('the balance', async () => (await text('#pixels-balance')) === '730');
+    if (await page.isVisible('#details-buy')) throw new Error('Buy shown after buying');
+    await fits('a paid game');
+    await shot('paid-game.png');
+    await openPage('creations');
+    await visible('#creations-page');
+    await visible('#creations-none');
+    await fits('creations');
+    await shot('creations.png');
+    const sold = await api('GET', '/me/pixels', ownerToken);
+    if (sold.transactions[0].kind !== 'game') throw new Error('history: ' + JSON.stringify(sold.transactions[0]));
+    log('Store: a price set on a game (200), bought from its card, Creations opens');
+
     // Logging out: a visitor again.
     await openSide();
     await page.click('#logout');

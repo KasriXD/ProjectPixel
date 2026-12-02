@@ -135,6 +135,57 @@ void ProjectSettingsPanel::draw(StudioApp& app, bool& open) {
     }
     ImGui::TextDisabled("Keys: A-Z, 0-9, Space, Enter, Escape, Left, Right, Up, Down, LeftShift, F1-F12, ...");
 
+    ImGui::SeparatorText("Store");
+    ImGui::PushTextWrapPos(0.0f);
+    ImGui::TextDisabled("What the game sells for Pixels. Scripts offer them with Store.prompt(player, \"id\"); the "
+                        "game hears Purchased(player, id). A pass is bought once and kept (also on the game's page); "
+                        "other things are bought again and again in the game. In Studio, purchases are tests.");
+    ImGui::PopTextWrapPos();
+    int removeProduct = -1;
+    if (!m_edit.products.empty() &&
+        ImGui::BeginTable("products", 5, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_RowBg)) {
+        ImGui::TableSetupColumn("Id", ImGuiTableColumnFlags_WidthStretch, 0.22f);
+        ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthStretch, 0.3f);
+        ImGui::TableSetupColumn("Pixels", ImGuiTableColumnFlags_WidthStretch, 0.18f);
+        ImGui::TableSetupColumn("Kind", ImGuiTableColumnFlags_WidthStretch, 0.25f);
+        ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, em * 1.6f);
+        ImGui::TableHeadersRow();
+        for (std::size_t i = 0; i < m_edit.products.size(); ++i) {
+            auto& product = m_edit.products[i];
+            ImGui::PushID(static_cast<int>(i) + 1000);
+            ImGui::TableNextRow();
+            ImGui::TableSetColumnIndex(0);
+            ImGui::SetNextItemWidth(-FLT_MIN);
+            ImGui::InputText("##id", &product.id, ImGuiInputTextFlags_CharsNoBlank);
+            ImGui::TableSetColumnIndex(1);
+            ImGui::SetNextItemWidth(-FLT_MIN);
+            ImGui::InputText("##name", &product.name);
+            ImGui::TableSetColumnIndex(2);
+            ImGui::SetNextItemWidth(-FLT_MIN);
+            ImGui::InputScalar("##price", ImGuiDataType_S64, &product.price);
+            ImGui::TableSetColumnIndex(3);
+            int kind = product.kind == project::ProductKind::Pass ? 0 : 1;
+            ImGui::SetNextItemWidth(-FLT_MIN);
+            if (ImGui::Combo("##kind", &kind, "Pass (kept)\0Consumable (again)\0")) {
+                product.kind = kind == 0 ? project::ProductKind::Pass : project::ProductKind::Consumable;
+            }
+            ImGui::TableSetColumnIndex(4);
+            if (ImGui::SmallButton("x")) removeProduct = static_cast<int>(i);
+            ImGui::TableNextRow();
+            ImGui::TableSetColumnIndex(1);
+            ImGui::SetNextItemWidth(-FLT_MIN);
+            ImGui::InputTextWithHint("##description", "What it does (shown when people are asked)", &product.description);
+            ImGui::PopID();
+        }
+        ImGui::EndTable();
+    }
+    if (removeProduct >= 0) m_edit.products.erase(m_edit.products.begin() + removeProduct);
+    if (m_edit.products.size() < project::kMaxProducts && ImGui::SmallButton("+ product")) {
+        const std::size_t n = m_edit.products.size() + 1;
+        m_edit.products.push_back({std::format("item_{}", n), std::format("Item {}", n), "", 100,
+                                   project::ProductKind::Pass});
+    }
+
     ImGui::Separator();
     if (!m_error.empty()) {
         ImGui::PushTextWrapPos(0.0f);
@@ -147,6 +198,22 @@ void ProjectSettingsPanel::draw(StudioApp& app, bool& open) {
             std::string bad;
             m_edit.input.actions[i].keys = textToKeys(m_keyTexts[i], bad);
             if (!bad.empty()) m_error = std::format("Unknown key '{}' for action '{}'", bad, m_edit.input.actions[i].name);
+        }
+        for (std::size_t i = 0; i < m_edit.products.size() && m_error.empty(); ++i) {
+            const auto& product = m_edit.products[i];
+            if (!project::isValidLeaderboardId(product.id)) {
+                m_error = std::format("Product id '{}': use 1-32 of a-z, 0-9 and '_'", product.id);
+            } else if (product.name.empty() || product.name.size() > project::kMaxProductName) {
+                m_error = std::format("Product '{}': its name is 1 to {} letters", product.id, project::kMaxProductName);
+            } else if (product.description.size() > project::kMaxProductDescription) {
+                m_error = std::format("Product '{}': its description is at most {} letters", product.id,
+                                      project::kMaxProductDescription);
+            } else if (product.price < 1 || product.price > project::kMaxProductPrice) {
+                m_error = std::format("Product '{}': the price is 1 to {} Pixels", product.id, project::kMaxProductPrice);
+            }
+            for (std::size_t j = 0; j < i && m_error.empty(); ++j) {
+                if (m_edit.products[j].id == product.id) m_error = std::format("Product id '{}' is used twice", product.id);
+            }
         }
         if (m_error.empty()) {
             project::ProjectManifest previous = project->manifest();

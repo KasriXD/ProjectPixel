@@ -1501,6 +1501,7 @@ void PlatformService::registerRoutes(httplib::Server& http) {
         online::PlatformInfo info{m_config.name, std::string(version::string), online::kPlatformApiVersion,
                                   crypto::toHex(m_key.publicKey), m_impl->hasWebPlayer(), m_mailer->enabled()};
         json out = info;
+        out["creatorShare"] = std::clamp(m_config.creatorShare, 0, 100); // docs/store.md
         if (m_config.firstAccountAdmin) {
             // A new website: the first account made becomes its administrator (the page says so).
             std::lock_guard lock(m_dbMutex);

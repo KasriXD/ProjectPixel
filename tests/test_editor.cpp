@@ -693,6 +693,51 @@ TEST_CASE("Library: every object can be inserted into an empty project of its ga
     }
 }
 
+TEST_CASE("Library: the Shop Sign offers a product on touch and thanks the buyer") {
+    const Library library = must(Library::load(kLibrary));
+    TempFolder temp;
+    auto project = must(EditorProject::create(temp.path() / "game", "Game", ofType(project::GameType::TopDown)));
+    project->manifestForEdit().products = {{"item_1", "Speed Boots", "Run faster", 40, project::ProductKind::Pass}};
+    project->markManifestDirty();
+    must(project->saveManifest());
+    SceneDocument doc(project->manifest().startScene, must(project->loadScene(project->manifest().startScene)));
+    // A hero, and the sign a little to its right.
+    const auto insert = [&](std::string_view name, Vec2 at) {
+        for (std::size_t i = 0; i < library.manifest().objects.size(); ++i) {
+            if (library.manifest().objects[i].name == name && library.manifest().objects[i].fits(project::GameType::TopDown)) {
+                must(insertLibraryObject(*project, doc, library, i, at));
+                return;
+            }
+        }
+        FAIL("no ", name);
+    };
+    insert("Top-down Hero", {40.0f, 40.0f});
+    insert("Shop Sign", {70.0f, 40.0f});
+    must(doc.save(*project));
+    DirectoryFileSystem files(temp.path() / "game");
+    auto game = must(runtime::loadGame(files));
+    runtime::SessionOptions options;
+    options.store = std::make_shared<runtime::MemoryStore>();
+    auto session = must(runtime::startSession(game, options));
+    // The player walks right into it.
+    runtime::InputFrame right;
+    right.held = 1u << session->actions().find("move_right");
+    std::vector<runtime::PurchasePrompt> prompts;
+    for (int i = 0; i < 120 && prompts.empty(); ++i) {
+        session->tick(right);
+        prompts = session->takePurchasePrompts();
+    }
+    REQUIRE(prompts.size() == 1);
+    CHECK(prompts[0].name == "Speed Boots");
+    CHECK(prompts[0].price == 40);
+    CHECK(session->answerPurchase(runtime::kNoPlayer, prompts[0].id, true));
+    session->tick({});
+    CHECK(session->state().objective == "Thank you!");
+    for (int i = 0; i < 4 * 60; ++i) session->tick({});
+    CHECK(session->state().objective != "Thank you!");
+    CHECK(session->state().scriptErrors == 0);
+}
+
 TEST_CASE("Tutorial: steps follow the scene, and what the creator does") {
     const Library library = must(Library::load(kLibrary));
     const auto insert = [&](EditorProject& project, SceneDocument& doc, std::string_view name, Vec2 at) {
