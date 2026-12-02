@@ -57,6 +57,20 @@ async function main() {
     isMobile: o.phone, hasTouch: o.phone, acceptDownloads: true,
   });
   const page = await context.newPage();
+  // The sidebar's pages (on narrow screens, a drawer behind the menu button).
+  const openSide = async () => {
+    const narrow = await page.isVisible('#menu-button');
+    const open = await page.evaluate(() => document.body.classList.contains('menu-open'));
+    if (narrow && !open) await page.click('#menu-button');
+    await page.waitForFunction(() => innerWidth > 1024 || (getComputedStyle(document.getElementById('side')).visibility === 'visible' &&
+      getComputedStyle(document.getElementById('side')).transform === 'none'));
+  };
+  const openPage = async (name) => {
+    const top = `#nav a[data-page=${name}]`;
+    if (await page.isVisible(top)) return page.click(top);
+    await openSide();
+    await page.click(`#side a[data-page=${name}]`);
+  };
   const lines = [];
   const started = Date.now();
   const log = (text) => console.log(`[${((Date.now() - started) / 1000).toFixed(1)} s] ${text}`);
@@ -123,7 +137,7 @@ async function main() {
     log('Account made; games listed without Play buttons; the game page says to use the app');
 
     // An email address, confirmed by the link in the mail.
-    await page.click('#who-link');
+    await openPage('you');
     await visible('#email-form');
     // (The account settings arrive after the page opens.) Polled from here:
     // waitForFunction would poll inside the page with eval, which the page's
@@ -164,7 +178,7 @@ async function main() {
     await messageSays('a used link', /used already/);
 
     // Changing the password: other sessions end, this page stays logged in.
-    await page.click('#who-link');
+    await openPage('you');
     await visible('#password-form');
     await page.fill('#current-password', 'first-password');
     await page.fill('#new-password', 'second-password');
@@ -173,11 +187,11 @@ async function main() {
     if (await login('ana', 'first-password') !== 401) throw new Error('the old password still works');
     if (await login('ana', 'second-password') !== 200) throw new Error('the new password does not work');
     await page.reload();
-    await visible('#who');
+    await page.waitForFunction(() => document.body.classList.contains('member')); // still logged in
     log('Password changed');
 
     // Downloading the data.
-    await page.click('#who-link');
+    await openPage('you');
     await visible('#export');
     const [download] = await Promise.all([page.waitForEvent('download'), page.click('#export')]);
     const file = path.join(o.out, prefix + 'ana-account.json');
@@ -189,6 +203,7 @@ async function main() {
     log(`Downloaded ${download.suggestedFilename()} (${fs.statSync(file).size} bytes)`);
 
     // A forgotten password: a link by email, a new password, logged out everywhere.
+    await openSide();
     await page.click('#logout');
     await visible('#catalog'); // a visitor again
     await page.click('#login-link');
@@ -225,7 +240,7 @@ async function main() {
     log('Password reset from the mail; logged in with the new one');
 
     // Deleting the account.
-    await page.click('#who-link');
+    await openPage('you');
     await visible('#delete-account');
     await page.click('#delete-account');
     await visible('#delete-dialog');
@@ -238,7 +253,7 @@ async function main() {
     await page.click('#delete-form button[type=submit]');
     await noticeSays('deleting', /account is deleted/);
     await visible('#login');
-    if (await page.isVisible('#who')) throw new Error('still logged in');
+    if (await page.evaluate(() => document.body.classList.contains('member'))) throw new Error('still logged in');
     if (await login('ana', 'third-password') !== 401) throw new Error('the deleted account can log in');
     log('Account deleted');
   } catch (e) {

@@ -42,7 +42,10 @@ async function main() {
   });
   page.on('pageerror', (e) => { lines.push('PAGE ERROR: ' + e.message); log('PAGE ERROR: ' + e.message); });
   const prefix = o.phone ? 'phone-' : '';
-  const shot = (name) => page.screenshot({ path: path.join(o.out, prefix + name), fullPage: true }).catch(() => {});
+  const shot = async (name) => {
+    await page.waitForTimeout(250); // the drawer finishes sliding away
+    await page.screenshot({ path: path.join(o.out, prefix + name), fullPage: true }).catch(() => {});
+  };
   const text = async (sel) => (await page.textContent(sel)) || '';
   const visible = (sel) => page.waitForSelector(sel, { state: 'visible', timeout: 20000 });
   const waitFor = async (what, check, seconds = 20) => {
@@ -68,6 +71,21 @@ async function main() {
     const wide = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
     if (wide > 1) throw new Error(`${where}: the page is ${wide} px wider than the screen`);
   };
+  // A page from the top bar or the sidebar (on a phone, the sidebar opens from the menu button).
+  const openPage = async (name) => {
+    const top = `#nav a[data-page=${name}]`;
+    if (await page.isVisible(top)) return page.click(top);
+    await openSide();
+    await page.click(`#side a[data-page=${name}]`);
+  };
+  // On narrow screens the sidebar is a drawer behind the menu button.
+  const openSide = async () => {
+    const narrow = await page.isVisible('#menu-button');
+    const open = await page.evaluate(() => document.body.classList.contains('menu-open'));
+    if (narrow && !open) await page.click('#menu-button');
+    await page.waitForFunction(() => getComputedStyle(document.getElementById('side')).visibility === 'visible' &&
+      getComputedStyle(document.getElementById('side')).transform === 'none' || innerWidth > 1024);
+  };
   // The answer to a dialog from ask(): its button.
   const confirm = async () => {
     await visible('#confirm-dialog[open]');
@@ -82,7 +100,7 @@ async function main() {
     await waitFor('the examples', async () => (await page.$$('#games li')).length === 2, 60);
     await waitFor('the pictures', () => page.$$eval('#games img', (imgs) => imgs.length === 2 && imgs.every((i) => i.complete && i.naturalWidth === 320)));
     if (!(await page.isVisible('#welcome'))) throw new Error('no welcome for visitors');
-    if (await page.isVisible('#nav a[data-page=friends]')) throw new Error('visitors see Friends');
+    if (await page.isVisible('#side a[data-page=friends]')) throw new Error('visitors see Friends');
     await page.click('#types .chip[data-type=platformer]');
     await waitFor('the platformers', async () => (await page.$$eval('#games .title', (t) => t.map((x) => x.textContent))).join() === 'Example Platformer');
     await fits('catalog');
@@ -106,7 +124,7 @@ async function main() {
     await visible('#details');
     await waitFor('the administrator note', async () => (await text('#notice')).includes('administrator'));
     if ((await page.evaluate(() => location.hash)) !== gameHash) throw new Error('not back on the game');
-    await visible('#nav a[data-page=moderation]');
+    await page.waitForFunction(() => document.body.classList.contains('admin'));
     await page.click('#details-like');
     await waitFor('the like', async () => (await text('#details-likes')) === '1' &&
       (await page.getAttribute('#details-like', 'aria-pressed')) === 'true');
@@ -125,7 +143,7 @@ async function main() {
     log("Pixel_Examples's page: bio, two games, Add friend");
 
     // A community: start it and post.
-    await page.click('#nav a[data-page=communities]');
+    await openPage('communities');
     await visible('#communities-page');
     await page.click('#community-new');
     await visible('#community-form');
@@ -167,7 +185,7 @@ async function main() {
 
     // Moderation: the report is there; remove the post and ban its author.
     await waitFor('the reports badge', async () => (await text('#reports-badge')) === '1', 30);
-    await page.click('#nav a[data-page=moderation]');
+    await openPage('moderation');
     await visible('#moderation');
     await waitFor('the report', async () => (await text('#content-reports')).includes('Insulting people'));
     if (!(await text('#content-reports')).includes('stupid')) throw new Error('no copy of the post');
@@ -192,7 +210,7 @@ async function main() {
     if ((await text('#pixels-balance')) !== '0') throw new Error('a new account has Pixels: ' + (await text('#pixels-balance')));
     await page.click('#claim-daily');
     await waitFor('the daily reward', async () => (await text('#pixels-balance')) === '50');
-    await page.click('#nav a[data-page=moderation]');
+    await openPage('moderation');
     await visible('#moderation');
     await page.fill('#grant-name', 'Owner');
     await page.fill('#grant-amount', '150');
@@ -201,7 +219,7 @@ async function main() {
     await waitFor('the gift', async () => (await text('#pixels-balance')) === '200');
 
     // The catalog shows everything on you; buy, wear, change the skin.
-    await page.click('#nav a[data-page=items]');
+    await openPage('items');
     await visible('#items-page');
     await waitFor('the catalog', async () => (await page.$$('#item-list canvas')).length > 60, 30);
     await page.click('[data-item=hat_cowboy]');
@@ -218,7 +236,7 @@ async function main() {
     if (!(await api('GET', '/users/Owner/avatar')).look.includes('hat_cowboy')) throw new Error('not wearing the hat');
     await fits('catalog');
     await shot('catalog.png');
-    await page.click('#nav a[data-page=avatar]');
+    await openPage('avatar');
     await visible('#avatar-page');
     await page.waitForSelector('#avatar-preview canvas');
     await page.click('#wardrobe-slots .chip[data-slot=skin]');
@@ -231,7 +249,8 @@ async function main() {
     await shot('avatar.png');
     await page.click('#pixels-link');
     await visible('#pixels-page');
-    await waitFor('the history', async () => (await page.$$('#pixel-history tr')).length === 3);
+    if (await page.isVisible('#pixel-history')) throw new Error('the Pixels page shows a history');
+    await visible('#plus-tip');
     await fits('pixels');
     await shot('pixels.png');
     log(`Pixels from the daily reward and a gift, buying and wearing a hat, a new skin saved: ${look}`);
@@ -244,7 +263,7 @@ async function main() {
     await api('POST', '/friends/requests', kind.token, { username: 'Owner' });
     await api('POST', '/friends/requests/Kind/accept', ownerToken);
     await api('PATCH', '/me', kind.token, { status: 'Collecting every coin' });
-    await page.click('#nav a[data-page=home]');
+    await openPage('home');
     await visible('#home');
     await waitFor('the hello', async () => (await text('#home-hello')) === 'Hey, Owner!');
     await waitFor('the friend', async () => (await page.$$('#home-friends li')).length === 1);
@@ -259,7 +278,7 @@ async function main() {
     log('Home: hello, a friend with their avatar, Continue and Recommended');
 
     // Charts: rows, then one chart ranked.
-    await page.click('#nav a[data-page=charts]');
+    await openPage('charts');
     await visible('#charts');
     await waitFor('the charts', async () => (await page.$$('#chart-list .game-row')).length >= 3);
     if ((await page.$$('[data-chart=trending] li')).length !== 1) throw new Error('trending: one game was played');
@@ -274,7 +293,7 @@ async function main() {
     log('Charts: trending, most played and the rest; one chart ranked, one kind');
 
     // Your page: a status, a banner, a favourite game, friends hidden.
-    await page.click('#who-link');
+    await openPage('you');
     await visible('#you');
     await page.fill('#status', 'Testing everything');
     await page.click('#banner-picker .swatch:nth-child(5)');
@@ -334,10 +353,82 @@ async function main() {
     if (games.communities.length !== 1) throw new Error('the game does not list its community');
     log('Community: ask to join, a request accepted, rules, a banner, the game, a pinned post');
 
+    // Search: one box, four places to look.
+    await page.fill('#find', 'Example');
+    await waitFor('the search menu', async () => (await page.$$('#find-menu li')).length === 4);
+    if (!(await text('#find-menu')).includes('Example in Games')) throw new Error('menu: ' + (await text('#find-menu')));
+    await page.press('#find', 'Enter');
+    await visible('#search-page');
+    await waitFor('the games found', async () => (await page.$$('#search-results li')).length === 2);
+    await page.fill('#find', 'cap');
+    await visible('#find-menu');
+    await page.press('#find', 'ArrowDown');
+    await page.press('#find', 'ArrowDown');
+    await page.press('#find', 'Enter');
+    await waitFor('the caps', async () => (await page.$$('#search-results li')).length >= 3);
+    if (!(await page.evaluate(() => location.hash)).startsWith('#search=catalog/')) throw new Error('not the catalog');
+    await page.click('#search-tabs button[data-in=people]');
+    await page.fill('#find', '');
+    await page.goto(o.url + '/play#search=people/Pix');
+    await waitFor('the person found', async () => (await text('#search-results')).includes('Pixel_Examples'));
+    await fits('search');
+    await shot('search.png');
+    log('Search: games, the catalog and people from the box at the top');
+
+    // Messages: Kind writes, Owner sees the badge, reads and answers.
+    await api('POST', '/messages/Owner', kind.token, { body: 'Hi Owner! Want to collect coins together?' });
+    await page.reload();
+    await waitFor('the messages badge', async () => (await text('#messages-badge')) === '1', 30);
+    await openPage('messages');
+    await visible('#messages-page');
+    await waitFor('the conversation', async () => (await text('#conversation-list')).includes('Kind'));
+    await page.click('#conversation-list a');
+    await waitFor('the message', async () => (await text('#thread')).includes('collect coins'));
+    await page.fill('#message-body', 'Yes! See you in the platformer.');
+    await page.press('#message-body', 'Enter');
+    await waitFor('the answer', async () => (await page.$$('#thread li')).length === 2);
+    await waitFor('read', async () => (await page.isHidden('#messages-badge')));
+    const theirs = await api('GET', '/messages/Owner', kind.token);
+    if (theirs.messages[0].body !== 'Yes! See you in the platformer.') throw new Error('Kind did not get the answer');
+    await fits('messages');
+    await shot('messages.png');
+    log('Messages: a badge, a conversation read and answered');
+
+    // Inventory, Pixel packs, Pixels+.
+    await openPage('inventory');
+    await visible('#inventory-page');
+    await waitFor('the inventory', async () => (await page.$$('#inventory-list li')).length === 7);
+    await openPage('pixels');
+    await visible('#pixels-page');
+    await waitFor('the packs', async () => (await page.$$('#packs li')).length === 5);
+    await page.click('#packs li[data-pack=p400] button');
+    await waitFor('the pack', async () => (await text('#pixels-balance')) === '480');
+    await fits('pixels');
+    await shot('pixels.png');
+    await page.click('#plus-tip');
+    await visible('#plus-page');
+    await waitFor('the plans', async () => (await page.$$('#plus-tiers li.plan')).length === 3);
+    await page.click('#plus-tiers li[data-tier="1"] button');
+    await waitFor('Pixels+', async () => (await text('#pixels-balance')) === '930');
+    await waitFor('yours', async () => (await text('#plus-tiers li[data-tier="1"]')).includes('Yours'));
+    if ((await api('GET', '/users/Owner')).profile.plus !== 1) throw new Error('no badge');
+    await fits('plus');
+    await shot('plus.png');
+    log('Inventory of 7 things; a free test pack (+400); Pixels+ Basic (+450) with its badge');
+
+    // Administrators look up someone's Pixels on the Moderation page.
+    await openPage('moderation');
+    await visible('#moderation');
+    await page.fill('#lookup-name', 'Owner');
+    await page.click('#lookup-form button[type=submit]');
+    await waitFor('the history', async () => (await page.$$('#pixel-history tr')).length === 5);
+    log('Moderation: the Owner\'s Pixels history (daily, gift, hat, pack, Pixels+)');
+
     // Logging out: a visitor again.
+    await openSide();
     await page.click('#logout');
     await visible('#catalog');
-    if (await page.isVisible('#who')) throw new Error('still logged in');
+    if (await page.evaluate(() => document.body.classList.contains('member'))) throw new Error('still logged in');
   } catch (e) {
     failure = e.message.split('\n')[0];
     console.log(e.message.split('\n').slice(0, 12).join('\n'));

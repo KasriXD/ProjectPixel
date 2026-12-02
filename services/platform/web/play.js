@@ -6,7 +6,8 @@
 // All text from the platform goes in with textContent.
 //
 // Pages (the address's #): home (members: hello, friends, Continue,
-// Recommended), charts, chart=ID, games, game=ID (a game's page), user=NAME,
+// Recommended), charts, chart=ID, search=KIND/WORDS, messages[=NAME],
+// inventory, plus (Pixels+), pixels, games, game=ID (a game's page), user=NAME,
 // communities, community=ID, friends, you, moderation, login, play=ID,
 // join=NAME (a friend's game). play= and join= start the player only after a
 // click on this page (see route()). Links in the platform's email:
@@ -17,7 +18,8 @@
 
 (() => {
   const $ = (id) => document.getElementById(id);
-  const sections = ['login', 'forgot-page', 'reset-page', 'home', 'charts', 'catalog', 'details', 'person', 'communities-page', 'community',
+  const sections = ['login', 'forgot-page', 'reset-page', 'home', 'charts', 'search-page', 'messages-page', 'inventory-page',
+    'plus-page', 'catalog', 'details', 'person', 'communities-page', 'community',
     'moderation', 'game', 'friends', 'you', 'avatar-page', 'items-page', 'pixels-page'];
   const store = {
     get: (k) => { try { return sessionStorage.getItem(k); } catch { return null; } },
@@ -71,6 +73,40 @@
     return el('span', { className: `avatar av${i}${big ? ' big' : ''}`, ariaHidden: 'true' });
   }
 
+  // An icon from the page's sprite (<symbol id="i-NAME">).
+  function icon(iconName) {
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('class', 'icon');
+    svg.setAttribute('aria-hidden', 'true');
+    const use = document.createElementNS(ns, 'use');
+    use.setAttribute('href', `#i-${iconName}`);
+    svg.append(use);
+    return svg;
+  }
+
+  // The Pixels+ badge next to a name (tier 1-3).
+  function plusBadge(tier) {
+    if (!tier) return ''; // (replaceChildren would write null out)
+    return el('span', { className: 'plus-badge', title: ['', 'Pixels+ Basic', 'Pixels+', 'Pixels+ Premium'][tier] || 'Pixels+' }, '+');
+  }
+
+  // The sidebar: always there on wide screens; a drawer from the menu button on narrow ones.
+  // On narrow screens the sidebar's counts are out of sight: their sum shows on the menu button.
+  function drawMenuBadge() {
+    const n = ['friends-badge', 'messages-badge', 'reports-badge']
+      .reduce((sum, id) => sum + ($(id).hidden ? 0 : Number($(id).textContent) || 0), 0);
+    $('menu-badge').textContent = String(n);
+    $('menu-badge').hidden = n === 0;
+    $('menu-button').setAttribute('aria-label', n ? `Menu (${n} new)` : 'Menu');
+  }
+
+  function openMenu(open) {
+    document.body.classList.toggle('menu-open', !!open);
+    $('menu-button').setAttribute('aria-expanded', String(!!open));
+    $('side-shade').hidden = !open;
+  }
+
   let shown = '';
   let nextNotice = ''; // for the next page (after logging in)
   function show(name) {
@@ -80,8 +116,15 @@
     for (const s of sections) $(s).hidden = s !== name;
     const page = name === 'details' || name === 'catalog' ? 'games'
       : name === 'community' || name === 'communities-page' ? 'communities'
-        : name === 'items-page' ? 'items' : name === 'avatar-page' ? 'avatar' : name;
-    for (const a of document.querySelectorAll('#nav a')) a.classList.toggle('current', a.dataset.page === page);
+        : name === 'person' && user && location.hash === `#user=${encodeURIComponent(user.username)}` ? 'profile'
+          : name.endsWith('-page') ? name.slice(0, -5) : name;
+    for (const a of document.querySelectorAll('#nav a, #side-nav a')) {
+      const here = a.dataset.page === page;
+      a.classList.toggle('current', here);
+      if (here) a.setAttribute('aria-current', 'page');
+      else a.removeAttribute('aria-current');
+    }
+    openMenu(false);
     $('invitations').hidden = !(name === 'home' || name === 'catalog' || name === 'friends') || social.invitations.length === 0;
   }
 
@@ -231,6 +274,8 @@
     }
     $('who-name').textContent = u.username;
     $('who').hidden = false;
+    $('who').href = `#user=${name(u.username)}`;
+    $('profile-link').href = `#user=${name(u.username)}`;
     $('visitor').hidden = true;
     document.body.classList.add('member');
     document.body.classList.toggle('admin', isAdmin());
@@ -318,6 +363,16 @@
     } else if (hash === 'home' || hash === '') {
       if (user) homePage();
       else catalog();
+    } else if ((m = /^search=(games|people|catalog|communities)\/(.{1,100})$/s.exec(hash))) {
+      searchPage(m[1], m[2]);
+    } else if (hash === 'messages') {
+      user ? messagesPage('') : needLogin('#messages');
+    } else if ((m = /^messages=([A-Za-z0-9_]{1,32})$/.exec(hash))) {
+      user ? messagesPage(m[1]) : needLogin(location.hash);
+    } else if (hash === 'inventory') {
+      user ? inventoryPage() : needLogin('#inventory');
+    } else if (hash === 'plus') {
+      user ? plusPage() : needLogin('#plus');
     } else if (hash === 'charts') {
       chartsPage('');
     } else if ((m = /^chart=([a-z]{1,20})$/.exec(hash))) {
@@ -448,6 +503,7 @@
       const home = await api('GET', '/api/v1/home');
       if (shown !== 'home') return;
       figure(home.user.look, { scale: 3 }).then((c) => $('home-figure').replaceChildren(c)).catch(() => {});
+      $('home-hello').replaceChildren(`Hey, ${user.username}!`, plusBadge(home.user.plus));
       $('home-status').textContent = home.user.status || '';
       $('home-status').hidden = !home.user.status;
       setBalance(home.pixels.balance);
@@ -668,6 +724,11 @@
     const alerts = social.incoming.length + social.invitations.length;
     $('friends-badge').textContent = String(alerts);
     $('friends-badge').hidden = alerts === 0;
+    const unread = social.unreadMessages || 0;
+    $('messages-badge').textContent = String(unread);
+    $('messages-badge').hidden = unread === 0;
+    if (shown === 'messages-page' && unread) refreshMessages().catch(() => {});
+    drawMenuBadge();
     drawInvitations();
     if (!$('friends').hidden) drawFriends();
     if (joined) drawInvitePanel();
@@ -739,7 +800,9 @@
         action = button('See the game', () => go(`#game=${f.presence.gameId}`), 'secondary');
       }
       list.append(el('li', null, avatar(f.avatar, true),
-        el('span', { className: 'grow stack' }, personLink(f.username), state), action, personMenu(f.username, true)));
+        el('span', { className: 'grow stack' }, personLink(f.username), state), action,
+        el('a', { href: `#messages=${name(f.username)}`, className: 'button secondary small' }, 'Message'),
+        personMenu(f.username, true)));
     }
     $('friends-heading').textContent = social.friends.length ? `Friends (${social.friends.length})` : 'Friends';
     $('no-friends').hidden = social.friends.length > 0;
@@ -803,7 +866,7 @@
       ]);
       document.title = p.user.username;
       $('person-avatar').className = `avatar av${p.avatar}`;
-      $('person-name-text').textContent = p.user.username;
+      $('person-name-text').replaceChildren(p.user.username, plusBadge(p.plus));
       $('person-banner').className = `banner b${p.banner || 0}`;
       figure(p.look || '', { scale: 4 }).then((f) => $('person-figure').replaceChildren(f)).catch(() => {});
       $('person-status').textContent = p.status || '';
@@ -852,6 +915,7 @@
         return;
       case 'friend':
         box.append(el('span', { className: 'tag good' }, 'Friends'));
+        if (p.canMessage) box.append(el('a', { href: `#messages=${name(them)}`, className: 'button secondary' }, 'Message'));
         if (p.presence && p.presence.joinable && platform.webPlayer) box.append(button('Join', () => go(`#join=${name(them)}`)));
         break;
       case 'requested':
@@ -1149,7 +1213,7 @@
       ? el('span', { className: 'tag' }, roleText[p.author.role]) : null;
     return el('li', { dataset: { post: String(p.id) } }, avatar(p.author.avatar, true),
       el('div', { className: 'grow' },
-        el('div', { className: 'post-head' }, personLink(p.author.username), badge,
+        el('div', { className: 'post-head' }, personLink(p.author.username), plusBadge(p.author.plus), badge,
           p.pinned ? el('span', { className: 'tag good' }, 'Pinned') : null,
           el('span', { className: 'meta', title: new Date(p.created * 1000).toLocaleString() }, when(p.created))),
         el('p', { className: 'post-body' }, p.body)),
@@ -1574,19 +1638,7 @@
     else if (order === 'dear') items = [...items].sort((a, b) => b.price - a.price);
     else if (order === 'name') items = [...items].sort((a, b) => a.name.localeCompare(b.name));
     const list = $('item-list');
-    list.replaceChildren(...items.map((item) => {
-      const owned = user && ownedItems.has(item.id);
-      const card = el('a', { href: `#item=${item.id}`, className: 'tile item', dataset: { item: item.id } });
-      figure(myLookFor(item), { scale: 3 }).then((f) => card.prepend(f)).catch(() => {});
-      card.append(el('span', { className: 'tile-name' }, item.name),
-        el('span', { className: 'price' + (owned ? ' owned' : '') },
-          ...(owned ? ['Yours'] : item.price === 0 ? ['Free'] : [el('span', { className: 'pixel-icon', ariaHidden: 'true' }), ' ' + item.price])));
-      card.addEventListener('click', (e) => {
-        e.preventDefault();
-        openItemDialog(item.id);
-      });
-      return el('li', null, card);
-    }));
+    list.replaceChildren(...items.map((item) => itemTile(item)));
     $('no-items').hidden = items.length > 0;
   }
 
@@ -1680,15 +1732,31 @@
   }
 
   const KINDS = { welcome: 'Welcome gift', daily: 'Daily reward', purchase: 'Bought', gift: 'From the administrators',
-    taken: 'Taken by the administrators' };
+    taken: 'Taken by the administrators', plus: 'Pixels+', pack: 'Pixel pack' };
 
   async function pixelsPage() {
     show('pixels-page');
     message('');
     document.title = 'Pixels';
     await act(async () => {
-      const wallet = await refreshBalance();
+      const [wallet, { packs, store: shopState }] = await Promise.all([refreshBalance(), api('GET', '/api/v1/pixel-packs')]);
       drawWallet(wallet);
+      $('store-test').hidden = shopState !== 'test';
+      $('store-closed').hidden = shopState === 'test';
+      $('packs').replaceChildren(...packs.map((pk) => {
+        const b = button(shopState === 'test' ? 'Get it free' : 'At the launch', () => act(async () => {
+          const summary = await api('POST', `/api/v1/pixel-packs/${pk.id}/buy`);
+          setBalance(summary.balance);
+          drawWallet(summary);
+          notice(`+${Number(pk.pixels).toLocaleString('en')} Pixels. You have ${Number(summary.balance).toLocaleString('en')} now.`);
+        }), shopState === 'test' ? '' : 'secondary');
+        b.disabled = shopState !== 'test';
+        return el('li', { className: 'pack', dataset: { pack: pk.id } },
+          el('span', { className: 'pack-coins', ariaHidden: 'true' }, ...Array.from({ length: Math.min(5, packs.indexOf(pk) + 1) },
+            () => el('span', { className: 'pixel-icon big' }))),
+          el('strong', { className: 'pack-amount' }, Number(pk.pixels).toLocaleString('en')),
+          el('span', { className: 'meta' }, pk.name), b);
+      }));
     });
   }
 
@@ -1697,13 +1765,33 @@
     $('claim-daily').hidden = !wallet.canClaimDaily;
     $('claim-daily').textContent = `Get today's ${wallet.daily} Pixels`;
     $('daily-state').textContent = wallet.daily <= 0 ? '' : wallet.canClaimDaily ? '' :
-      `You have had today's ${wallet.daily} Pixels. More from ${new Date(wallet.nextDaily * 1000).toLocaleString()}.`;
-    $('pixel-history').replaceChildren(...wallet.transactions.map((t) => el('tr', null,
+      `You have had today's ${wallet.daily} Pixels. Come back tomorrow for more.`;
+    const tier = wallet.plus ? wallet.plus.tier : 0;
+    drawMembership(tier);
+    $('plus-tip').hidden = !!tier;
+  }
+
+  // An account's Pixels history, for administrators (Moderation).
+  function drawHistory(transactions) {
+    $('pixel-history').replaceChildren(...transactions.map((t) => el('tr', null,
       el('td', null, when(t.created)),
       el('td', null, t.kind === 'purchase' ? t.detail : (KINDS[t.kind] || t.kind) +
-        (t.detail && !['welcome', 'daily', 'purchase'].includes(t.kind) && t.detail !== KINDS[t.kind] ? `: ${t.detail}` : '')),
+        (t.detail && !['welcome', 'daily', 'purchase'].includes(t.kind) && t.detail !== KINDS[t.kind] ? `: ${t.detail}` : '') +
+        (t.by ? ` (${t.by})` : '')),
       el('td', { className: 'num ' + (t.amount > 0 ? 'plus' : 'minus') }, (t.amount > 0 ? '+' : '') + t.amount),
       el('td', { className: 'num' }, String(t.balance)))));
+  }
+
+  async function lookUpPixels() {
+    const who = $('lookup-name').value.trim();
+    if (!who) return;
+    await act(async () => {
+      const w = await api('GET', `/api/v1/admin/users/${name(who)}/pixels`);
+      $('lookup-result').hidden = false;
+      $('lookup-summary').replaceChildren(personLink(w.username), ` has ${Number(w.balance).toLocaleString('en')} Pixels` +
+        (w.plus && w.plus.tier ? ` and ${w.plus.name}` : '') + '. The last 50 changes:');
+      drawHistory(w.transactions);
+    });
   }
 
   async function claimDaily() {
@@ -1711,8 +1799,297 @@
       const wallet = await api('POST', '/api/v1/me/pixels/daily');
       setBalance(wallet.balance);
       drawWallet(wallet);
+      $('home-daily').hidden = true;
       notice(`+${wallet.daily} Pixels. See you tomorrow!`);
     });
+  }
+
+
+  // --- Search (the box at the top: one word, four places to look) ------------------------------
+
+  const FIND_PLACES = [['games', 'Games', 'games'], ['people', 'People', 'people'], ['catalog', 'Catalog', 'catalog'],
+    ['communities', 'Communities', 'communities']];
+  let findChoice = 0;
+
+  function drawFindMenu() {
+    const words = $('find').value.trim();
+    const menu = $('find-menu');
+    menu.hidden = !words;
+    $('find').setAttribute('aria-expanded', String(!!words));
+    if (!words) return;
+    menu.replaceChildren(...FIND_PLACES.map(([kind, label, iconName], i) => {
+      const item = el('li', { role: 'option', className: i === findChoice ? 'active' : '', id: `find-${kind}` },
+        icon(iconName), el('strong', null, words), el('span', { className: 'meta' }, ` in ${label}`));
+      item.setAttribute('aria-selected', String(i === findChoice));
+      item.addEventListener('mousedown', (e) => {
+        e.preventDefault(); // before the box loses focus
+        find(kind);
+      });
+      return item;
+    }));
+    $('find').setAttribute('aria-activedescendant', `find-${FIND_PLACES[findChoice][0]}`);
+  }
+
+  function find(kind) {
+    const words = $('find').value.trim();
+    if (!words) return;
+    $('find-menu').hidden = true;
+    $('find').blur();
+    go(`#search=${kind}/${encodeURIComponent(words)}`);
+  }
+
+  function findKey(e) {
+    if ($('find-menu').hidden && e.key !== 'Enter') return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+      e.preventDefault();
+      findChoice = (findChoice + (e.key === 'ArrowDown' ? 1 : FIND_PLACES.length - 1)) % FIND_PLACES.length;
+      drawFindMenu();
+    } else if (e.key === 'Enter') {
+      e.preventDefault();
+      find(FIND_PLACES[findChoice][0]);
+    } else if (e.key === 'Escape') {
+      $('find-menu').hidden = true;
+    }
+  }
+
+  async function searchPage(kind, words) {
+    show('search-page');
+    message('');
+    document.title = `${words} · Search`;
+    $('find').value = words;
+    $('search-title').textContent = `Results for “${words}”`;
+    for (const tab of document.querySelectorAll('#search-tabs button')) {
+      tab.setAttribute('aria-selected', String(tab.dataset.in === kind));
+      tab.onclick = () => go(`#search=${tab.dataset.in}/${encodeURIComponent(words)}`);
+    }
+    const list = $('search-results');
+    list.replaceChildren();
+    list.className = kind === 'games' ? 'cards' : kind === 'catalog' ? 'tiles shop' : 'people wide';
+    $('no-results').hidden = true;
+    const q = encodeURIComponent(words);
+    try {
+      let items = [];
+      if (kind === 'games') {
+        const { games } = await api('GET', `/api/v1/games?search=${q}&limit=50`);
+        items = games.filter((g) => g.latestVersion).map(gameCard);
+      } else if (kind === 'people') {
+        if (words.length >= 2) {
+          const { users } = await api('GET', `/api/v1/users?search=${q}`);
+          items = users.map((u) => el('li', null, avatar(u.avatar, true), el('span', { className: 'grow' }, personLink(u.username))));
+        }
+      } else if (kind === 'catalog') {
+        await loadShop();
+        const lower = words.toLowerCase();
+        items = shop.items.filter((i) => i.name.toLowerCase().includes(lower) || SLOT_ONE[i.slot].toLowerCase() === lower)
+          .map((item) => itemTile(item));
+      } else {
+        const { communities } = await api('GET', `/api/v1/communities?search=${q}&limit=50`);
+        items = communities.map((c) => communityItem(c));
+      }
+      if (shown !== 'search-page') return;
+      list.replaceChildren(...items);
+      $('no-results').hidden = items.length > 0;
+      $('no-results').textContent = kind === 'people' && words.length < 2 ? 'Type at least two letters of a name.'
+        : `Nothing found in ${FIND_PLACES.find((f) => f[0] === kind)[1]}. Try another word or another tab.`;
+    } catch (e) {
+      message(e.message);
+    }
+  }
+
+  // An item as a tile that opens its window (the catalog, search, the inventory).
+  function itemTile(item, { owned: showOwned } = {}) {
+    const owned = user && ownedItems.has(item.id);
+    const card = el('a', { href: `#item=${item.id}`, className: 'tile item', dataset: { item: item.id } });
+    figure(myLookFor(item), { scale: 3 }).then((f) => card.prepend(f)).catch(() => {});
+    card.append(el('span', { className: 'tile-name' }, item.name),
+      showOwned ? el('span', { className: 'meta' }, SLOT_ONE[item.slot])
+        : el('span', { className: 'price' + (owned ? ' owned' : '') },
+          ...(owned ? ['Yours'] : item.price === 0 ? ['Free'] : [el('span', { className: 'pixel-icon', ariaHidden: 'true' }), ' ' + item.price])));
+    card.addEventListener('click', (e) => {
+      e.preventDefault();
+      openItemDialog(item.id);
+    });
+    return el('li', null, card);
+  }
+
+  // --- Messages (between friends) ----------------------------------------------------------------
+
+  let messagesWith = '';
+  let oldestMessage = 0;
+
+  async function messagesPage(who) {
+    show('messages-page');
+    message('');
+    document.title = who ? `${who} · Messages` : 'Messages';
+    messagesWith = who;
+    oldestMessage = 0;
+    $('inbox').classList.toggle('reading', !!who);
+    $('thread').replaceChildren();
+    $('message-body').value = '';
+    await act(async () => {
+      await refreshMessages(true);
+      if (who) $('message-body').focus();
+    });
+  }
+
+  // The list of conversations and, when one is open, its newest messages.
+  async function refreshMessages(fresh) {
+    const { conversations } = await api('GET', '/api/v1/messages');
+    if (shown !== 'messages-page') return;
+    $('conversation-list').replaceChildren(...conversations.map((c) => {
+      const link = el('a', { href: `#messages=${name(c.username)}`, className: 'open' + (c.username === messagesWith ? ' current' : '') },
+        el('span', { className: 'figure-box small' }),
+        el('span', { className: 'grow stack' },
+          el('span', { className: 'name' }, c.username, plusBadge(c.plus)),
+          el('span', { className: 'meta excerpt' }, (c.last.mine ? 'You: ' : '') + c.last.body)),
+        el('span', { className: 'stack end' }, el('span', { className: 'meta' }, when(c.last.created)),
+          c.unread ? el('span', { className: 'badge' }, String(c.unread)) : null));
+      figure(c.look, { scale: 1 }).then((f) => link.firstChild.replaceChildren(f)).catch(() => {});
+      return el('li', { dataset: { user: c.username } }, link);
+    }));
+    $('no-conversations').hidden = conversations.length > 0;
+    const talking = new Set(conversations.map((c) => c.username));
+    const friends = social.friends.filter((f) => !talking.has(f.username));
+    $('message-friends').replaceChildren(...friends.map((f) => el('li', null,
+      el('a', { href: `#messages=${name(f.username)}`, className: 'chip' }, avatar(f.avatar), ' ', f.username))));
+    $('no-message-friends').hidden = social.friends.length > 0;
+    $('message-friends').previousElementSibling.hidden = friends.length === 0;
+    $('thread-none').hidden = !!messagesWith;
+    $('message-form').hidden = !messagesWith;
+    if (!messagesWith) {
+      $('thread-with').replaceChildren();
+      $('older-messages').hidden = true;
+      $('thread-empty').hidden = true;
+      $('message-cannot').hidden = true;
+      return;
+    }
+    await loadThread(fresh !== false);
+    if (fresh !== false) refreshSocial().catch(() => {}); // read now: the badge goes down
+  }
+
+  async function loadThread(fresh) {
+    const q = new URLSearchParams({ limit: '30' });
+    if (!fresh && oldestMessage) q.set('before', String(oldestMessage));
+    const data = await api('GET', `/api/v1/messages/${name(messagesWith)}?` + q.toString());
+    const w = data.with;
+    $('thread-with').href = `#user=${name(w.username)}`;
+    $('thread-with').replaceChildren(avatar(w.avatar), ' ', w.username, plusBadge(w.plus));
+    const list = $('thread');
+    const items = data.messages.slice().reverse().map(messageItem);
+    if (fresh) list.replaceChildren(...items);
+    else list.prepend(...items);
+    if (data.messages.length) oldestMessage = data.messages[data.messages.length - 1].id;
+    $('older-messages').hidden = !data.more;
+    $('thread-empty').hidden = list.children.length > 0;
+    $('message-form').hidden = !w.canMessage;
+    $('message-cannot').hidden = !!w.canMessage;
+    $('message-cannot').textContent = w.why ? `${w.why}.` : '';
+    if (fresh) list.lastElementChild && list.lastElementChild.scrollIntoView({ block: 'nearest' });
+  }
+
+  function messageItem(m) {
+    const item = el('li', { className: m.mine ? 'mine' : 'theirs', dataset: { message: String(m.id) } },
+      el('p', { className: 'bubble' }, m.body),
+      el('span', { className: 'meta', title: new Date(m.created * 1000).toLocaleString() }, when(m.created)));
+    if (!m.mine) {
+      item.append(button('Report…', () => openReport('Report a message', `/api/v1/messages/${m.id}/reports`,
+        `What is wrong with ${messagesWith}'s message? A moderator of the website reads every report.`), 'quiet small'));
+    }
+    return item;
+  }
+
+  async function sendMessage() {
+    const body = $('message-body').value.trim();
+    if (!body || !messagesWith) return;
+    await act(async () => {
+      await api('POST', `/api/v1/messages/${name(messagesWith)}`, { body });
+      $('message-body').value = '';
+      await refreshMessages(true);
+    });
+  }
+
+  // --- Inventory ---------------------------------------------------------------------------------
+
+  let inventorySlot = '';
+  async function inventoryPage() {
+    show('inventory-page');
+    message('');
+    document.title = 'Inventory';
+    await act(async () => {
+      await loadShop();
+      drawInventory();
+    });
+  }
+
+  function drawInventory() {
+    const mine = shop.items.filter((i) => ownedItems.has(i.id));
+    $('inventory-count').textContent = `You have ${plural(mine.length, 'thing', 'things')} to wear` +
+      ` (${mine.filter((i) => !i.starter).length} bought, ${mine.filter((i) => i.starter).length} everyone has).`;
+    $('inventory-slots').replaceChildren(...['', ...art.catalog.slots].map((slot) => {
+      const n = mine.filter((i) => !slot || i.slot === slot).length;
+      const b = el('button', { type: 'button', className: 'chip' }, `${slot ? SLOT_NAMES[slot] : 'All'} ${n}`);
+      b.setAttribute('aria-pressed', String(slot === inventorySlot));
+      b.disabled = n === 0;
+      b.addEventListener('click', () => { inventorySlot = slot; drawInventory(); });
+      return b;
+    }));
+    $('inventory-list').replaceChildren(...mine.filter((i) => !inventorySlot || i.slot === inventorySlot)
+      .map((item) => itemTile(item, { owned: true })));
+  }
+
+  // --- Pixels+ -----------------------------------------------------------------------------------
+
+  async function plusPage() {
+    show('plus-page');
+    message('');
+    document.title = 'Pixels+';
+    await act(async () => {
+      const data = await api('GET', '/api/v1/me/plus');
+      drawPlus(data);
+    });
+  }
+
+  function drawPlus(data) {
+    const mine = data.plus;
+    $('plus-current').hidden = !mine.tier;
+    if (mine.tier) {
+      $('plus-current').replaceChildren(plusBadge(mine.tier), ` You have ${mine.name}. Next month's Pixels: ${day(mine.until)}.`);
+    }
+    $('plus-test').hidden = data.store !== 'test';
+    $('plus-closed').hidden = data.store === 'test';
+    drawMembership(mine.tier);
+    $('plus-tiers').replaceChildren(...data.tiers.map((t) => {
+      const current = t.id === mine.tier;
+      const action = current
+        ? button('Leave Pixels+', async () => {
+          const { ok } = await ask(`Leave ${t.name}?`, 'You keep the Pixels you got. Your daily reward goes back to normal.', 'Leave');
+          if (!ok) return;
+          await act(async () => {
+            const summary = await api('DELETE', '/api/v1/me/plus');
+            setBalance(summary.balance);
+            notice(`You left ${t.name}.`);
+            drawPlus(await api('GET', '/api/v1/me/plus'));
+          });
+        }, 'secondary')
+        : button(mine.tier ? `Switch to ${t.name}` : `Get ${t.name}`, () => act(async () => {
+          const before = Number($('pixels-balance').textContent.replace(/,/g, ''));
+          const summary = await api('POST', '/api/v1/me/plus', { tier: t.id });
+          setBalance(summary.balance);
+          const got = summary.balance - before;
+          notice(`You have ${t.name} now${got > 0 ? `: +${got} Pixels` : ''}. Thank you!`);
+          drawPlus(await api('GET', '/api/v1/me/plus'));
+        }));
+      action.disabled = data.store !== 'test' && !current;
+      return el('li', { className: 'plan' + (current ? ' current' : ''), dataset: { tier: String(t.id) } },
+        el('h2', null, t.name, current ? el('span', { className: 'tag good' }, 'Yours') : null),
+        el('p', { className: 'plan-pixels' }, el('span', { className: 'pixel-icon big', ariaHidden: 'true' }),
+          Number(t.monthly).toLocaleString('en'), el('span', { className: 'meta' }, ' Pixels a month')),
+        el('ul', { className: 'perks' },
+          el('li', null, `A daily reward of ${t.daily} Pixels (instead of ${t.daily - t.dailyBonus})`),
+          el('li', null, 'The ', el('span', { className: 'plus-badge' }, '+'), ' badge next to your name'),
+          el('li', null, data.store === 'test' ? 'Free while testing' : 'Comes at the launch')),
+        action);
+    }));
   }
 
   // --- Moderation (administrators) -----------------------------------------------------------------
@@ -1724,6 +2101,7 @@
     const n = a.reports.length + b.reports.length + c.reports.length;
     $('reports-badge').textContent = String(n);
     $('reports-badge').hidden = n === 0;
+    drawMenuBadge();
     return { content: a.reports, games: b.reports, people: c.reports };
   }
 
@@ -1756,13 +2134,15 @@
       const content = $('content-reports');
       content.replaceChildren(...r.content.map((x) => {
         const where = x.community ? el('a', { href: `#community=${x.communityId}` }, x.community) : 'a deleted community';
-        const what = x.kind === 'post' ? ['A post by ', personLink(x.author), ' in ', where] : ['The community ', where, ' (owner ', personLink(x.author), ')'];
+        const what = x.kind === 'post' ? ['A post by ', personLink(x.author), ' in ', where]
+          : x.kind === 'message' ? ['A message from ', personLink(x.author), ' to ', personLink(x.reporter)]
+            : ['The community ', where, ' (owner ', personLink(x.author), ')'];
         const path = `/api/v1/admin/content-reports/${x.id}/resolve`;
         return reportItem([...what, el('span', { className: 'meta' }, ` · reported by ${x.reporter} ${when(x.created)}`)], x.reason, x.excerpt, [
           resolveButton('Dismiss', 'Dismiss the report?', 'Nothing changes.', path, 'dismiss'),
-          x.present ? resolveButton(x.kind === 'post' ? 'Remove the post' : 'Hide the community',
-            x.kind === 'post' ? 'Remove the post?' : 'Hide the community?',
-            x.kind === 'post' ? 'It goes for good.' : 'Only administrators see it until you show it again.', path, 'remove') : null,
+          x.present ? resolveButton(x.kind === 'post' ? 'Remove the post' : x.kind === 'message' ? 'Remove the message' : 'Hide the community',
+            x.kind === 'community' ? 'Hide the community?' : `Remove the ${x.kind}?`,
+            x.kind === 'community' ? 'Only administrators see it until you show it again.' : 'It goes for good.', path, 'remove') : null,
           resolveButton(`Ban ${x.author}`, `Ban ${x.author}?`, 'They are logged out, cannot log in, and their games disappear. You can unban them below.',
             path, 'ban_author', 'danger'),
         ].filter(Boolean));
@@ -1831,6 +2211,12 @@
   async function loadProfile() {
     ({ profile } = await api('GET', `/api/v1/users/${name(user.username)}`));
     $('who-avatar').className = `avatar av${profile.avatar}`;
+    drawMembership(profile.plus || 0);
+  }
+
+  function drawMembership(tier) {
+    $('who-plus').hidden = !tier;
+    $('side-plus').hidden = !!tier;
   }
 
   let chosenAvatar = 0;
@@ -1867,6 +2253,7 @@
       drawSwatches($('banner-picker'), chosenBanner, (i) => { chosenBanner = i; });
       favorites = (profile.favorites || []).map((g) => ({ id: g.id, title: g.title }));
       $('show-likes').checked = profile.showLikes !== false;
+      for (const r of document.querySelectorAll('input[name=message-policy]')) r.checked = r.value === (profile.messagePolicy || 'friends');
       $('show-friends').checked = profile.showFriends !== false;
       drawFavorites();
       loadFavoriteChoices().catch(() => {});
@@ -1946,6 +2333,7 @@
         bio: $('bio').value, avatar: chosenAvatar, joinPolicy: policy ? policy.value : 'friends',
         status: $('status').value.trim(), banner: chosenBanner, favorites: favorites.map((f) => f.id),
         showLikes: $('show-likes').checked, showFriends: $('show-friends').checked,
+        messagePolicy: (document.querySelector('input[name=message-policy]:checked') || { value: 'friends' }).value,
       }));
       $('who-avatar').className = `avatar av${profile.avatar}`;
       notice('Saved.');
@@ -2264,7 +2652,7 @@
     });
     $('sort').addEventListener('change', catalog);
     for (const r of document.querySelectorAll('input[name=board-scope]')) r.addEventListener('change', drawBoards);
-    for (const a of document.querySelectorAll('#nav a, a.back, #who-link')) {
+    for (const a of document.querySelectorAll('#nav a, #side a, a.back')) {
       a.addEventListener('click', (e) => {
         if (!started) return;
         e.preventDefault();
@@ -2338,6 +2726,23 @@
     $('tab-posts').addEventListener('click', () => showTab('posts'));
     $('tab-members').addEventListener('click', () => showTab('members'));
     $('tab-requests').addEventListener('click', () => showTab('requests'));
+    $('menu-button').addEventListener('click', () => openMenu(!document.body.classList.contains('menu-open')));
+    $('side-shade').addEventListener('click', () => openMenu(false));
+    $('side').addEventListener('click', (e) => { if (e.target.closest('a')) openMenu(false); });
+    document.addEventListener('keydown', (e) => { if (e.key === 'Escape') openMenu(false); });
+    $('find').addEventListener('input', () => { findChoice = 0; drawFindMenu(); });
+    $('find').addEventListener('focus', drawFindMenu);
+    $('find').addEventListener('blur', () => setTimeout(() => { $('find-menu').hidden = true; }, 150));
+    $('find').addEventListener('keydown', findKey);
+    $('message-form').addEventListener('submit', (e) => { e.preventDefault(); sendMessage(); });
+    $('message-body').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !e.shiftKey) {
+        e.preventDefault();
+        sendMessage();
+      }
+    });
+    $('older-messages').addEventListener('click', () => act(() => loadThread(false)));
+    $('lookup-form').addEventListener('submit', (e) => { e.preventDefault(); lookUpPixels(); });
     $('home-daily').addEventListener('click', claimFromHome);
     $('favorite-add').addEventListener('change', addFavorite);
     for (const chip of document.querySelectorAll('#chart-types .chip')) {

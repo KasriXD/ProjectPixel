@@ -48,6 +48,20 @@ async function main() {
     isMobile: o.phone, hasTouch: o.phone, ignoreHTTPSErrors: o.ignoreHttps,
   });
   const page = await context.newPage();
+  // The sidebar's pages (on narrow screens, a drawer behind the menu button).
+  const openSide = async () => {
+    const narrow = await page.isVisible('#menu-button');
+    const open = await page.evaluate(() => document.body.classList.contains('menu-open'));
+    if (narrow && !open) await page.click('#menu-button');
+    await page.waitForFunction(() => innerWidth > 1024 || (getComputedStyle(document.getElementById('side')).visibility === 'visible' &&
+      getComputedStyle(document.getElementById('side')).transform === 'none'));
+  };
+  const openPage = async (name) => {
+    const top = `#nav a[data-page=${name}]`;
+    if (await page.isVisible(top)) return page.click(top);
+    await openSide();
+    await page.click(`#side a[data-page=${name}]`);
+  };
   const lines = [];
   const started = Date.now();
   const log = (text) => console.log(`[${((Date.now() - started) / 1000).toFixed(1)} s] ${text}`);
@@ -100,7 +114,10 @@ async function main() {
     await waitFor('the picture', () => page.$eval(img, (e) => e.complete && e.naturalWidth > 0));
     const size = await page.$eval(img, (e) => `${e.naturalWidth}x${e.naturalHeight}`);
     if (size !== '320x180') throw new Error('the picture is ' + size);
-    await waitFor('the friends badge', async () => (await text('#friends-badge')) === '1' && page.isVisible('#friends-badge'));
+    await waitFor('the friends badge', async () => (await text('#friends-badge')) === '1' &&
+      (await page.getAttribute('#friends-badge', 'hidden')) === null);
+    // On a phone the sidebar is a drawer: its counts show on the menu button.
+    if (o.phone && (await text('#menu-badge')) !== '1') throw new Error('no count on the menu button');
     log(`Catalog: picture ${size}, friends badge 1`);
     await fits('catalog');
     await shot('catalog.png');
@@ -132,7 +149,7 @@ async function main() {
     await shot('details.png');
 
     // Friends: accept the request, send one (the suggestions find the name).
-    await page.click('#nav a[data-page=friends]');
+    await openPage('friends');
     await page.waitForSelector('#friends:not([hidden])');
     await waitFor('the request', async () => (await text('#incoming')).includes(o.requester));
     await page.click(`#incoming li:has-text("${o.requester}") button:has-text("Accept")`);
@@ -150,7 +167,7 @@ async function main() {
     await shot('friends.png');
 
     // You: a portrait, a bio and who may join; the header follows.
-    await page.click('#who-link');
+    await openPage('you');
     await page.waitForSelector('#avatar-picker .pick');
     await page.click('#avatar-picker .pick:nth-child(4)');
     await page.fill('#bio', 'Gem hunter.');
@@ -164,7 +181,7 @@ async function main() {
     await shot('you.png');
 
     // Join the friend from the friends page, then invite the other friend.
-    await page.click('#nav a[data-page=friends]');
+    await openPage('friends');
     await page.waitForSelector(`#friend-list li:has-text("${o.friend}") button:has-text("Join")`);
     await page.click(`#friend-list li:has-text("${o.friend}") button:has-text("Join")`);
     await waitFor('joining the friend', async () => lines.some((l) => l.includes('Joined')), o.timeout);
