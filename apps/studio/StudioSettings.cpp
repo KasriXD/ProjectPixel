@@ -74,6 +74,12 @@ StudioSettings StudioSettings::load(const std::filesystem::path& file) {
             s.showLighting = value == "1";
         } else if (key == "clearConsoleOnPlay") {
             s.clearConsoleOnPlay = value == "1";
+        } else if (key == "compactRibbon") {
+            s.compactRibbon = value == "1";
+        } else if (key == "showHelp") {
+            s.showHelp = value == "1";
+        } else if (key == "fieldDescriptions") {
+            s.fieldDescriptions = value == "1";
         } else if (key == "newProjectFolder") {
             s.newProjectFolder = fromUtf8(value);
         } else if (key == "layout") {
@@ -99,6 +105,9 @@ bool StudioSettings::save(const std::filesystem::path& file) const {
     out << "showColliders=" << (showColliders ? 1 : 0) << '\n';
     out << "showLighting=" << (showLighting ? 1 : 0) << '\n';
     out << "clearConsoleOnPlay=" << (clearConsoleOnPlay ? 1 : 0) << '\n';
+    out << "compactRibbon=" << (compactRibbon ? 1 : 0) << '\n';
+    out << "showHelp=" << (showHelp ? 1 : 0) << '\n';
+    out << "fieldDescriptions=" << (fieldDescriptions ? 1 : 0) << '\n';
     if (!newProjectFolder.empty()) out << "newProjectFolder=" << toUtf8(newProjectFolder) << '\n';
     out << "layout=" << layout << '\n';
     out << "layoutVersion=" << layoutVersion << '\n';

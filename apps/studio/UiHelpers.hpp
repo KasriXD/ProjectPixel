@@ -84,7 +84,22 @@ void helpMarker(std::string_view text);
 void drawTileMarker(ImDrawList* dl, ImVec2 a, ImVec2 b, const project::TileInfo& info, bool showSolid = false);
 // `text`, shortened with ".." (by whole UTF-8 characters) to fit `width`.
 [[nodiscard]] std::string fitText(std::string text, float width);
+// The tooltip of the last item (shown after a short pause). Every tooltip and
+// explanation is also what the Help panel and the help line show while the mouse
+// is over the item.
 void tooltip(std::string_view text);
+// A tooltip with a title and a shortcut: "Play (F5)" and what it does.
+void explain(std::string_view title, std::string_view text, std::string_view shortcut = {});
+struct Explanation {
+    std::string title;
+    std::string text;
+    std::string shortcut;
+};
+// What the mouse was over last (empty before anything was explained).
+[[nodiscard]] const Explanation& hoveredExplanation();
+// True while the mouse is still over that item.
+[[nodiscard]] bool explanationIsFresh();
+void clearExplanation();
 bool iconButton(const char* label, const char* tooltipText, bool enabled = true);
 ImVec4 toImVec4(Color c);
 Color fromImVec4(const ImVec4& v);

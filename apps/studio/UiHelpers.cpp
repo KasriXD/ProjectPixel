@@ -7,13 +7,57 @@
 
 namespace px::studio::ui {
 
+namespace {
+
+Explanation g_hovered;   // what the mouse was over last (kept until it is over another)
+int g_hoveredFrame = -1;
+
+void remember(std::string_view title, std::string_view text, std::string_view shortcut) {
+    if (g_hoveredFrame == ImGui::GetFrameCount() && !g_hovered.title.empty() && title.empty()) return;
+    g_hovered.title.assign(title);
+    g_hovered.text.assign(text);
+    g_hovered.shortcut.assign(shortcut);
+    g_hoveredFrame = ImGui::GetFrameCount();
+}
+
+} // namespace
+
 void tooltip(std::string_view text) {
-    if (text.empty() || !ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort)) return;
+    if (text.empty() || !ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) return;
+    remember({}, text, {});
+    if (!ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort | ImGuiHoveredFlags_AllowWhenDisabled)) return;
     ImGui::BeginTooltip();
     ImGui::PushTextWrapPos(ImGui::GetFontSize() * 28.0f);
     ImGui::TextUnformatted(text.data(), text.data() + text.size());
     ImGui::PopTextWrapPos();
     ImGui::EndTooltip();
+}
+
+void explain(std::string_view title, std::string_view text, std::string_view shortcut) {
+    if (!ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) return;
+    remember(title, text, shortcut);
+    if (!ImGui::IsItemHovered(ImGuiHoveredFlags_DelayShort | ImGuiHoveredFlags_AllowWhenDisabled)) return;
+    ImGui::BeginTooltip();
+    ImGui::PushTextWrapPos(ImGui::GetFontSize() * 24.0f);
+    if (!title.empty()) {
+        ImGui::TextColored(kAccentColor, "%.*s", static_cast<int>(title.size()), title.data());
+        if (!shortcut.empty()) {
+            ImGui::SameLine();
+            ImGui::TextColored(kDimColor, "(%.*s)", static_cast<int>(shortcut.size()), shortcut.data());
+        }
+    }
+    if (!text.empty()) ImGui::TextUnformatted(text.data(), text.data() + text.size());
+    ImGui::PopTextWrapPos();
+    ImGui::EndTooltip();
+}
+
+const Explanation& hoveredExplanation() { return g_hovered; }
+
+bool explanationIsFresh() { return g_hoveredFrame >= ImGui::GetFrameCount() - 1; }
+
+void clearExplanation() {
+    g_hovered = {};
+    g_hoveredFrame = -1;
 }
 
 std::string fitText(std::string text, float width) {
@@ -40,9 +84,7 @@ bool iconButton(const char* label, const char* tooltipText, bool enabled) {
     ImGui::BeginDisabled(!enabled);
     const bool pressed = ImGui::Button(label);
     ImGui::EndDisabled();
-    if (tooltipText != nullptr && ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled | ImGuiHoveredFlags_DelayShort)) {
-        ImGui::SetTooltip("%s", tooltipText);
-    }
+    if (tooltipText != nullptr) tooltip(tooltipText);
     return pressed;
 }
 

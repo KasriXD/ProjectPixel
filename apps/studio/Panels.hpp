@@ -43,6 +43,7 @@ inline constexpr const char* kSceneWindow = "Scene";
 inline constexpr const char* kAssetsWindow = "Assets";
 inline constexpr const char* kOutputWindow = "Output";
 inline constexpr const char* kToolboxWindow = "Toolbox";
+inline constexpr const char* kHelpWindow = "Help";
 
 class HierarchyPanel {
 public:
@@ -132,9 +133,12 @@ private:
 class ToolboxPanel {
 public:
     void draw(StudioApp& app);
+    // Shows only one category of objects ("Enemies"); empty: all of them.
+    void showCategory(std::string category) { m_category = std::move(category); m_filter.clear(); }
 
 private:
     std::string m_filter;
+    std::string m_category;
     bool m_allTypes = false;
 };
 

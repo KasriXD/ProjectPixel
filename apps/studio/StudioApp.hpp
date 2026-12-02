@@ -1,7 +1,10 @@
 #pragma once
 
 #include "FileDialogs.hpp"
+#include "Icons.hpp"
 #include "MultiplayerTest.hpp"
+#include "Ribbon.hpp"
+#include "StartPage.hpp"
 #include "StudioSettings.hpp"
 
 #include "px/core/Keys.hpp"
@@ -122,6 +125,10 @@ public:
     [[nodiscard]] StudioSettings& settings() { return m_settings; }
     [[nodiscard]] FileDialogs& dialogs() { return m_dialogs; }
     [[nodiscard]] ImFont* monoFont() const { return m_monoFont; }
+    [[nodiscard]] const Icons& icons() const { return m_icons; }
+    // Studio's preference folder (empty in automated tests: nothing is kept there).
+    [[nodiscard]] const std::filesystem::path& prefDir() const { return m_prefDir; }
+    void saveSettings();
     [[nodiscard]] float uiScale() const { return m_uiScale; }
 
     // Selected entities of the active scene. While playing, the editor
@@ -151,6 +158,16 @@ public:
     // Creates a project of `type`: a copy of that type's example level, or an empty scene.
     void requestNewProject(const std::filesystem::path& folder, const std::string& name, project::GameType type,
                            bool fromExample);
+    // Makes a project from a template (the start page's Create button) and opens it.
+    void requestNewProjectFromTemplate(const std::filesystem::path& folder, const std::string& name,
+                                       const editor::TemplateInfo& info);
+    // Where new projects go (the start page's folder box).
+    [[nodiscard]] std::string& newProjectParent() { return m_newParent; }
+    // The kind of game the tutorial makes.
+    [[nodiscard]] project::GameType& tutorialGameType() { return m_newGameType; }
+    // Starts the tutorial in the open project, or makes "My First Game" for it first.
+    void startTutorial();
+    void startTutorialProject();
     void requestCloseProject();
     void requestOpenScene(assets::AssetId scene);
     void requestQuit();
@@ -183,6 +200,14 @@ public:
     void assetsChanged(); // textures and script info must be refreshed
     void notify(std::string text, bool error = false);
     void openPath(const std::filesystem::path& path); // in the system's file manager or editor
+    // A guide from docs/ ("studio", "components"), in the browser or editor.
+    void openGuide(std::string_view name);
+    // "standard" or "classic"; the panels are put back where that layout has them.
+    void chooseLayout(const std::string& name);
+    void openPlatformPanel();
+    void showToolboxCategory(std::string category);
+    [[nodiscard]] bool multiplayerActive() const { return m_multiplayer.active(); }
+    void stopMultiplayerTest() { m_multiplayer.stop(); }
 
     // Keyboard state for the game, fed only while the viewport has focus.
     void setGameInputFocus(bool focused) { m_gameHasFocus = focused; }
@@ -227,12 +252,9 @@ private:
     void drawUi();
     void drawMenuBar();
     void drawToolbar();
-    void drawWelcome();
     // The first-level tutorial (Help > Tutorial, or the welcome screen).
     void drawTutorial();
     void runTutorialSmokeTest();
-    void startTutorial();
-    void startTutorialProject();
     void drawStatusToasts();
     void drawModals();
     void buildDefaultLayout(unsigned int dockspace);
@@ -261,6 +283,10 @@ private:
     std::unique_ptr<platform::SdlRenderer2D> m_renderer2d;
     bool m_imguiReady = false;
     ImFont* m_monoFont = nullptr;
+    Icons m_icons;
+    StartPage m_startPage;
+    Ribbon m_ribbon;
+    HelpPanel m_help;
     float m_uiScale = 1.0f;
     std::filesystem::path m_prefDir;
     std::filesystem::path m_settingsFile;
@@ -342,14 +368,11 @@ private:
     std::string m_errorModal;
 
     // Welcome screen inputs.
-    std::string m_newName = "My Game";
     std::string m_newParent;
-    bool m_newFromTemplate = true;
     project::GameType m_newGameType = project::GameType::Platformer;
     editor::Tutorial m_tutorial;
     int m_tutorialChangesSeen = 0;
     bool m_tutorialAfterOpen = false; // start it once the new project is open
-    std::string m_openPath;
 
     bool m_layoutBuilt = false;
     bool m_quit = false;

@@ -162,7 +162,9 @@ Result<std::unique_ptr<EditorProject>> createFromTemplate(const std::filesystem:
     options.gameType = info.manifest.gameType;
     if (!info.copyFrom.empty()) {
         options.templateFolder = info.copyFrom;
-        return EditorProject::create(folder, std::move(name), options);
+        auto copied = EditorProject::create(folder, std::move(name), options);
+        if (copied) log::info("Made '{}' from the template '{}'", copied.value()->manifest().name, info.manifest.name);
+        return copied;
     }
     auto created = EditorProject::create(folder, std::move(name), options);
     if (!created) return created.error();

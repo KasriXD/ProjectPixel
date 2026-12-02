@@ -153,6 +153,11 @@ void ToolboxPanel::draw(StudioApp& app) {
     ImGui::SetNextItemWidth(-FLT_MIN);
     ImGui::InputTextWithHint("##search", "Search the toolbox", &m_filter);
     ImGui::Checkbox("All game types", &m_allTypes);
+    if (!m_category.empty()) {
+        ImGui::SameLine();
+        if (ImGui::SmallButton(std::format("{}  x", m_category).c_str())) m_category.clear();
+        ui::tooltip("Only this category is shown. Click to show everything.");
+    }
     ui::tooltip(std::format("Off: only what suits a {} game.",
                             type == project::GameType::TopDown ? "top-down" : "platformer"));
     ImGui::Separator();
@@ -178,6 +183,7 @@ void ToolboxPanel::draw(StudioApp& app) {
         for (std::size_t i = 0; i < manifest.objects.size(); ++i) {
             const auto& o = manifest.objects[i];
             if (o.category != category || !matches(o.name, o.description, o.fits(type))) continue;
+            if (!m_category.empty() && o.category != m_category) continue;
             Tile tile{o.name, o.description, o.iconTexture, o.iconSource, {}};
             tile.payload.kind = ui::LibraryPayload::Kind::Object;
             tile.payload.object = static_cast<int>(i);
@@ -208,6 +214,10 @@ void ToolboxPanel::draw(StudioApp& app) {
             tile.payload.kind = ui::LibraryPayload::Kind::Behaviour;
             behaviours.push_back(std::move(tile));
         }
+    }
+    if (!m_category.empty()) {
+        images.clear();
+        behaviours.clear();
     }
     if (!images.empty()) {
         anything = true;

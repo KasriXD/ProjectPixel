@@ -1,6 +1,6 @@
 # Architecture
 
-This describes the system **as it exists now** (v0.17.0). Planned parts are
+This describes the system **as it exists now** (v0.18.0). Planned parts are
 marked as such. Decisions and their alternatives are recorded in
 [docs/adr/](docs/adr/).
 
@@ -137,7 +137,11 @@ Applications compose modules:
   and call `px_editor`; they hold only UI state, so the UI toolkit can be
   replaced without touching editing logic ([ADR 0013](docs/adr/0013-studio-ui-dear-imgui.md),
   [ADR 0015](docs/adr/0015-studio-architecture.md)). Desktop only; games never
-  use ImGui (px-player links it only for the launcher).
+  use ImGui (px-player links it only for the launcher). The start page, the
+  tabbed toolbar and the Help panel are UI only too: templates are data read
+  and built by `editor/Templates`, the icons are a picture compiled in, and
+  explanations come from the tooltips and component descriptors
+  ([ADR 0043](docs/adr/0043-studio-2.md)).
 
 ## Key boundaries
 
@@ -178,6 +182,9 @@ starter library behind Studio's Toolbox is content too (`library/`, generated
 by `tools/`): inserting an item copies its files into the project with the
 library's GUIDs, so a project never depends on the library at run time and
 repeated inserts reuse the same assets ([library-format.md](docs/library-format.md)).
+Templates (`templates/`) are content as well: a level template names library
+objects and draws tile maps as text, so it is built from the library into a
+new project and stays in step with it ([templates.md](docs/templates.md)).
 
 **Editor vs engine.** `editor` may use any engine module but no UI or SDL;
 engine modules never depend on `editor`. Studio plays games with the same

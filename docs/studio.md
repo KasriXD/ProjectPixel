@@ -6,16 +6,17 @@ the game inside the editor. Everything Studio saves is the normal project
 format ([project-format.md](project-format.md)), so `px-player` and
 `px-headless` run it unchanged.
 
-![Studio with the top-down example open: Toolbox on the left, Explorer and Properties on the right](images/studio.png)
+![Studio with the Dark Dungeon template open: the toolbar on top, the Toolbox on the left, Explorer and Properties on the right, Output and Help below the scene](images/studio.png)
 
-Status: **foundation (Milestone 3)**. Verified on Linux (X11, OpenGL and
+Status: **Studio 2.0 (Milestone 18)**: start page, templates, tabbed toolbar,
+explanations. Verified on Linux (X11, OpenGL and
 software renderer) and on a Windows 11 PC (Direct3D 11, built with Visual
 Studio Build Tools 2026). Builds and passes its smoke test in CI on Windows
 (MSVC) and macOS; not yet used on a real Mac. See [Limitations](#limitations).
 
 ## Starting Studio
 
-New to Studio? Click **Start the Tutorial** on the welcome screen (or
+New to Studio? Click **Start the Tutorial** on the start page (or
 **Help > Tutorial: Your First Level** at any time): it makes a project and
 a small window says what to do next (a hero, ground, coins, a way to win,
 play until *LEVEL COMPLETE*, save) and ticks each step off when the scene
@@ -27,7 +28,7 @@ From the download, double-click `px-studio`; from the repository on
 Windows, `Studio.cmd`. From a terminal:
 
 ```sh
-./build/dev/apps/studio/px-studio                    # welcome screen
+./build/dev/apps/studio/px-studio                    # the start page
 ./build/dev/apps/studio/px-studio path/to/project    # open a project directly
 ```
 
@@ -38,33 +39,83 @@ Windows, `Studio.cmd`. From a terminal:
 | `--smoke-test` | Scripted run used by the automated tests (see [Testing Studio](#testing-studio)) |
 | `--screenshot FILE` | With `--smoke-test`: save the final frame as a PNG |
 | `--picture FILE` | With `--smoke-test`: save the picture *Publish* would send of the open scene |
-| `--smoke-test --projects-folder DIR` | Scripted run from the welcome screen through the whole tutorial, making and saving *My First Game* in DIR (`--welcome-screenshot FILE` saves the welcome screen) |
+| `--smoke-test --projects-folder DIR` | Scripted run from the start page through the whole tutorial, making and saving *My First Game* in DIR, then a project from the *Dark Dungeon* template (`--welcome-screenshot FILE` saves the start page) |
+| `--new-project DIR --template ID [--name NAME]` | Make a project from a template and exit, without a window ([templates.md](templates.md)) |
 
-The welcome screen creates a new project, opens a project folder, or reopens
-a recent one. For a new project you give:
+### The start page
 
-- a **name**, which is also the name of the project's folder;
-- the **folder to create it in**. Studio remembers the folder you used last,
-  so after the first project you only type a name. The first default is
-  `Documents/Project Pixel Games` (created when needed);
-- **what kind of game**: *Platformer* (side view with gravity: run and jump)
-  or *Top-down* (seen from above: walk in every direction). This picks the
-  player, the input actions (arrows and WASD, plus Space for jumping) and
-  which Toolbox items are shown. It is stored in the project as
-  `settings.gameType`;
-- **what to start with**: a small example level of that kind (art, player,
-  scripts, a finished level to play and change) or an empty scene with just
-  a camera, ready for the Toolbox.
+When no project is open Studio shows its start page, with a sidebar:
 
-A project must go into a new or empty folder; Studio says so when a folder
-with that name already exists and has files in it.
+- **Home**: the tutorial, the first templates, your recent projects and the
+  first guides.
+- **Templates**: every template ([templates.md](templates.md)), with
+  *Platformers* and *Top-down* filters. Click one: a small dialog shows what
+  it has and asks for a **name** (also the name of the project's folder)
+  and the **folder to make it in**. Studio remembers the folder you used
+  last; the first default is `Documents/Project Pixel Games` (created when
+  needed). **Create** makes the project and opens it. *Empty Platformer* and
+  *Empty Top-down* are the blank starts; *Sunny Hills* and *Garden Quest*
+  are the two examples.
+- **My Projects**: the projects you opened lately, each with a picture.
+  The picture is the project's `thumbnail.png` when it has one (the picture
+  its game page uses), otherwise what its camera showed when you last saved
+  or closed it, which Studio keeps in its settings folder. Right-click a
+  project to show it in its folder or remove it from the list. A project that
+  is no longer there says *Not found*. You can also open any project folder
+  here (or with **Open Project...** at the bottom of the sidebar).
+- **Learn**: the tutorial and the guides.
+
+The kind of game a template makes (*Platformer*: side view with gravity;
+*Top-down*: seen from above) is shown on its card. It picks the player, the
+input actions and which Toolbox items are shown, and is stored in the
+project as `settings.gameType`. A project must go into a new or empty folder;
+the dialog says so when a folder with that name already has files in it.
+**File > New Project** closes the open project and shows the Templates page.
 
 Settings (recent projects, the new-project folder, grid, snapping, UI scale,
-layout) and the panel layout are stored per user: `~/.local/share/px/studio/` on Linux,
+layout, the toolbar and the Help panel) and the panel layout are stored per user: `~/.local/share/px/studio/` on Linux,
 `%APPDATA%\px\studio\` on Windows, `~/Library/Application Support/px/studio/`
 on macOS.
 
 ## The window
+
+### The toolbar
+
+Under the menu bar, a toolbar with tabs holds the commands as labelled
+buttons in groups:
+
+| Tab | Groups |
+|---|---|
+| **Home** | *Edit* (Undo, Redo, Duplicate, Delete, Frame), *Tools* (Select, Move View, and the tile tools Paint, Erase, Rectangle, Fill), *Test* (Play or Stop, Pause, Step), *Project* (Save, Settings), *Learn* (Tutorial, Help) |
+| **Insert** | *Objects* (Player, Sprite, Tilemap, Block, Trigger, Camera, Text, Sound, Empty, Group), *Effects* (Light, Particles, Physics, Darkness), *Game UI* (Panel, Bar, Button), *Toolbox* (opens it, or only one of its categories), *Assets* (Import) |
+| **Test** | *Play* (Play or Stop, Pause, Step), *Multiplayer* (a server and 1 to 4 player windows, Stop Test), *While playing* (Game Camera, Clear Output), *Messages* (Output) |
+| **View** | *Panels* (bring Explorer, Properties, Toolbox, Assets or Output forward; show or hide Help), *Scene view* (Grid, Snap, Colliders, Lighting, Frame), *Layout* (Standard, Classic, Reset, Explain Properties, Compact Toolbar) |
+| **Publish** | *Platform* (Publish, Log In), *Project* (Settings, Folder, Save), *Learn* (the publishing guide) |
+
+Buttons that switch something on (Grid, Snap, Help...) are blue while it is
+on; buttons that cannot be used now are grey. Insert's *Light*, *Particles*,
+*Physics* and the *Game UI* buttons add that component to the selected
+entity, or make a new entity with it when nothing is selected (or the
+selected one already has it). *Hide* (at the end of the tabs) leaves only
+the tabs, for more room; clicking a tab shows the toolbar again. The menus
+have the same commands.
+
+### Explanations
+
+Hold the mouse over any button, tab, panel field or component: after a
+moment a tooltip says what it is and does, with its shortcut. The same
+explanation appears in the **help line** at the bottom of the window as soon
+as the mouse is over it, and at length in the **Help** panel (F1, *View >
+Help Panel*; beside Output in the standard layout). The Help panel keeps the
+last explanation while you move the mouse to it, and lists what the selected
+entity is made of, each component with a sentence on what it does. With
+nothing selected it shows the first steps.
+
+*View > Explain Every Property* (or the toolbar's *Explain Properties*) shows
+each property's explanation under its name in Properties, and each
+component's under its title: handy while learning, off by default.
+
+### Panels
 
 The standard layout puts the **Scene** view in the middle, **Explorer** above
 **Properties** on the right, the **Toolbox** and **Assets** on the left (drag
@@ -99,13 +150,15 @@ About five minutes, without importing or writing anything. (This sequence
 was carried out in Studio to verify the Toolbox, and the game it makes was
 played to the end.)
 
-1. **New project.** On the welcome screen type a name, choose **Top-down**
-   and **An empty scene**, then *Create Project*. You get a scene with a
-   camera.
-2. **Ground.** In the Toolbox, under *Ground*, click **Meadow** (a 20 x 12
-   field of grass), then **Wall Ring** (solid walls around the same area).
-3. **Hero.** Under *Characters*, click **Top-down Hero**. It appears in the
-   middle and the camera follows it.
+1. **New project.** On the start page, under *Templates*, click **Empty
+   Top-down**, give it a name and click *Create*. You get a field of grass
+   (a **Meadow**) with a hedge around it (a **Wall Ring**) and a **Top-down
+   Hero** in the middle, which the camera follows. (These are Toolbox
+   objects too: under *Ground* and *Characters*.)
+2. **Walls.** Select the hedge in the Explorer and paint stone walls into it
+   with the Paint tool (Home > Paint), picking the tile in Properties.
+3. **Try it.** Press F5 and walk around with the arrow keys or WASD; F5
+   again stops.
 4. **Things to find.** Drag a **Gem** and a **Key** to two corners of the
    field, a **Lock Block** somewhere in between and a **Beetle** (it walks up
    and down and sends the hero back to the start) near the middle.
@@ -118,8 +171,9 @@ Everything placed is ordinary entities, components and scripts: select one
 and change it in Properties (the beetle's *offset* and *period*, the
 stairs' *message*), paint more walls with the Paint tool, or open a
 behaviour in the Script panel to see how it works. The same steps make a
-platformer: choose *Platformer*, then use *Ground*, *Platformer Hero*,
-*Coin*, *Spikes*, *Spring* and *Goal Flag*.
+platformer: start from *Empty Platformer*, then use *Coin*, *Spikes*,
+*Spring* and *Goal Flag*. The other templates ([templates.md](templates.md))
+are finished levels built the same way.
 
 ## Tutorial: your own art and behaviour
 
@@ -369,6 +423,8 @@ exist in the target scene.
 | Ctrl+A | Select all top-level entities (moving them moves everything) |
 | F2 | Rename (Explorer) |
 | F5, F6, F7 | Play/Stop, Pause, Step |
+| F1 | Show or hide the Help panel |
+| Q, H, B, E, U, G | Select, Move View, Paint, Erase, Rectangle, Fill (Scene view) |
 
 ## Testing Studio
 
@@ -382,11 +438,18 @@ saved), plays for two seconds holding *right* (the player must collect a
 coin without script errors) and stops (the scene must be unchanged). It
 writes nothing to the project. `--screenshot` saves the final frame.
 
-`studio_tutorial_headless_display` starts at the welcome screen, clicks
+The run also goes through every toolbar tab, inserts a Light, Particles,
+Darkness and a Panel the way the Insert tab does, and draws Properties with
+*Explain Every Property* on.
+
+`studio_tutorial_headless_display` starts at the start page, clicks
 *Start the Tutorial* (through the same function as the button), then puts a
 hero, ground, three coins and Collect-All Rules in the scene the way the
 Toolbox does, plays holding *right* until the level is complete, and saves;
-the tutorial must be at the right step after each one.
+the tutorial must be at the right step after each one. Then it closes the
+project, opens the Templates page, chooses *Dark Dungeon* (the card's click),
+creates it (the dialog's button), and plays it for a second without script
+errors.
 
 The editor model (`engine/editor`) has its own unit tests
 (`tests/test_editor.cpp`): project creation, assets, saving and reloading,

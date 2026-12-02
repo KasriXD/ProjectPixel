@@ -30,6 +30,9 @@ bool beginFields(const char* id) {
     return true;
 }
 
+// Settings > "Explain Every Property": each field's description under its name.
+bool g_fieldDescriptions = false;
+
 void fieldLabel(const std::string& label, std::string_view description, bool overridden = false) {
     ImGui::TableNextRow();
     ImGui::TableSetColumnIndex(0);
@@ -39,7 +42,14 @@ void fieldLabel(const std::string& label, std::string_view description, bool ove
     } else {
         ImGui::TextUnformatted(label.c_str());
     }
-    ui::tooltip(description);
+    ui::explain(label, description);
+    if (g_fieldDescriptions && !description.empty()) {
+        ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 0.85f);
+        ImGui::PushTextWrapPos(0.0f);
+        ImGui::TextColored(ui::kDimColor, "%.*s", static_cast<int>(description.size()), description.data());
+        ImGui::PopTextWrapPos();
+        ImGui::PopFont();
+    }
     ImGui::TableSetColumnIndex(1);
     ImGui::SetNextItemWidth(-FLT_MIN);
 }
@@ -116,6 +126,7 @@ void InspectorPanel::draw(StudioApp& app) {
     }
     Scene* scene = app.activeScene();
     m_edit.setDocument(app.playing() ? nullptr : app.document());
+    g_fieldDescriptions = app.settings().fieldDescriptions;
     if (scene == nullptr) {
         ImGui::TextDisabled("Nothing to inspect.");
         ImGui::End();
@@ -281,8 +292,13 @@ void InspectorPanel::drawEntity(StudioApp& app, Scene& scene, Entity entity) {
         bool keep = true;
         const ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_AllowOverlap;
         const bool open = ImGui::CollapsingHeader(std::string(c.name).c_str(), playing ? nullptr : &keep, flags);
-        ui::tooltip(c.description);
+        ui::explain(c.name, c.description);
         if (!keep) toRemove = &c;
+        if (open && g_fieldDescriptions && !c.description.empty()) {
+            ImGui::PushTextWrapPos(0.0f);
+            ImGui::TextColored(ui::kDimColor, "%.*s", static_cast<int>(c.description.size()), c.description.data());
+            ImGui::PopTextWrapPos();
+        }
         if (open) drawComponent(app, scene, entity, c);
         ImGui::PopID();
     }

@@ -1,5 +1,11 @@
 # px-studio: the desktop editor (Dear ImGui on SDL3). The editor model lives
 # in engine/editor (px::editor) and is tested without UI; this folder is the UI.
+# The icons (tools/studio_icons.py) are compiled in.
+include("${PROJECT_SOURCE_DIR}/cmake/EmbedFiles.cmake")
+px_embed_files(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/StudioFiles.generated.cpp"
+    NAMESPACE px::studio::embedded FUNCTION findStudioFile HEADER StudioFiles.hpp
+    FILES "icons.png=${CMAKE_CURRENT_SOURCE_DIR}/icons.png=image/png"
+          "icons.txt=${CMAKE_CURRENT_SOURCE_DIR}/icons.txt=text/plain")
 add_executable(px_studio
     main.cpp
     StudioApp.cpp
@@ -18,7 +24,12 @@ add_executable(px_studio
     ProjectSettingsPanel.cpp
     ToolboxPanel.cpp
     MultiplayerTest.cpp
-    PlatformPanel.cpp)
+    PlatformPanel.cpp
+    Icons.cpp
+    StartPage.cpp
+    Ribbon.cpp
+    "${CMAKE_CURRENT_BINARY_DIR}/StudioFiles.generated.cpp")
+target_include_directories(px_studio PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 set_target_properties(px_studio PROPERTIES OUTPUT_NAME px-studio)
 target_link_libraries(px_studio PRIVATE px::editor px::render px::platform_sdl px::online px_imgui)
 px_target_defaults(px_studio)

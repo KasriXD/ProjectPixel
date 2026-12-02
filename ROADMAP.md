@@ -5,13 +5,23 @@ Status key: **Done** (implemented and verified), **Partial**, **Planned**.
 
 ## Current focus
 
-Milestones 0-17 are done. Milestone 17 (engine power) gave scripts every
+Milestones 0-18 are done. Milestone 18 (Studio 2.0) gave Studio a **start
+page** (Home, Templates, My Projects with pictures, Learn), eight
+**templates** (two empty levels, an obby, a coin rush, a dark dungeon, a
+physics playground and the two examples) made into a project in one dialog,
+a **tabbed toolbar** (Home, Insert, Test, View, Publish) with pixel icons,
+and **explanations**: every tooltip has a title and shortcut, the help line
+and the **Help** panel show what the mouse is over, and Properties can
+explain every field. The founder's list is finished; the next milestone is
+the founder's choice (see [Recommended adjustments](#recommended-adjustments)).
+
+Milestone 17 (engine power) gave scripts every
 component (`entity:get/set`), **tweens**, **physics bodies** (crates that fall,
 bounce and get pushed), raycasts and area queries, **paths** around walls,
 **particles**, **darkness and lights**, and **panels, bars and buttons**
 (buttons press input actions, so they work online), plus faster big worlds;
 the Toolbox has a Torch, Darkness, Sparkles, pushable crates, a Hunting
-Beetle, a Health Bar and a Button. Next, in the founder's order: Studio 2.0.
+Beetle, a Health Bar and a Button.
 
 Milestone 16 (the store) lets creators **sell
 their games** (a price set on the game's page; people buy once and keep
@@ -856,9 +866,48 @@ text boxes, sending each player only the part of the world near them,
 platformer pathfinding (jumps), visual-script nodes made for tweens'
 callbacks.
 
+## Milestone 18: Studio 2.0 (**Done**)
+
+Scope chosen by the founder: "a start page, templates, a tabbed toolbar,
+explanations", in the spirit of Roblox Studio
+([ADR 0043](docs/adr/0043-studio-2.md); guides: [templates](docs/templates.md),
+[Studio](docs/studio.md#the-start-page)).
+
+- [x] Templates as data: level templates built from Toolbox objects with tile
+      maps drawn as text, and copy templates (the examples); checked when
+      loaded; `px-studio --new-project DIR --template ID`
+- [x] Eight templates with pictures: Empty Platformer, Empty Top-down, Obby,
+      Coin Rush, Dark Dungeon, Crate Climb, Sunny Hills, Garden Quest
+- [x] Start page: a sidebar (Home, Templates, My Projects, Learn), template
+      cards with a Create dialog (name, folder), recent projects with
+      pictures (the project's thumbnail, or what its camera showed when last
+      saved or closed), right-click to show or forget, the guides
+- [x] Tabbed toolbar: Home, Insert (objects, light, particles, physics,
+      darkness, game UI, Toolbox categories, import), Test (play, pause,
+      step, multiplayer), View (panels, grid, snap, colliders, lighting,
+      layout), Publish; 45 pixel icons compiled in; can be hidden to its tabs
+- [x] Explanations: tooltips with a title and shortcut, a help line at the
+      bottom, a Help panel (F1) with the last explanation and what the
+      selected entity is made of, *Explain Every Property* in Properties
+- [x] Tests: every template made, reloaded and played; the format's errors; a
+      bot finishes Crate Climb; Studio's smoke tests go through every toolbar
+      tab, Insert, the Templates page, the Create dialog and a template's game
+
+Verified: on Linux (all tests, also under ASan+UBSan; screenshots of the
+start page, the Create dialog, every toolbar tab and the editor with the
+Dark Dungeon template, under a virtual display) and in CI (see the release
+notes of v0.18.0). The toolbar and Help panel have not been used with a real
+mouse yet; hover explanations were checked through the code paths only.
+
+Not done: saving your own project as a template from Studio, templates with
+their own art and scripts that are not whole-folder copies, a toolbar that
+folds groups into menus on narrow windows, rotate and scale handles in the
+Scene view.
+
 ## Next milestones (founder's order)
 
-1. **Studio 2.0**: a start page, templates, a tabbed toolbar, explanations.
+The founder's list is done. The founder chooses the next milestone; the
+recommendations below are the suggested order.
 
 ---
 

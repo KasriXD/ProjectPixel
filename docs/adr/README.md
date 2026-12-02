@@ -44,5 +44,6 @@
 | [0040](0040-website-sidebar-messages-and-pixels-plus.md) | Website 3.0: a sidebar, search in four places, messages between friends, and Pixels+ in test mode | Accepted |
 | [0041](0041-paid-games-and-in-game-purchases.md) | Paid games and things sold in games, for Pixels, with the engine asking | Accepted |
 | [0042](0042-engine-power.md) | Engine power: effects drawn per screen, physics on the kinematic world, UI as input | Accepted |
+| [0043](0043-studio-2.md) | Studio 2.0: templates as data built from the Toolbox, UI-only start page, toolbar and explanations | Accepted |
 
 New ADRs: copy [0000-template.md](0000-template.md).

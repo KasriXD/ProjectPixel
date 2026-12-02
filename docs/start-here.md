@@ -16,7 +16,7 @@ together. Nothing here needs programming.
 1. Open the download page:
    **<https://github.com/KasriXD/ProjectPixel/releases/latest>**
 2. Under **Assets**, click the file named like
-   `ProjectPixel-0.17.0-windows-x64.zip`.
+   `ProjectPixel-0.18.0-windows-x64.zip`.
 3. Open your **Downloads** folder, **right-click** the zip file and choose
    **Extract All...**, then **Extract**. Put it wherever you like (for
    example your Documents folder).
@@ -70,9 +70,9 @@ in Studio.
 ## 3. Make your first game
 
 1. Double-click **px-studio**.
-2. On the welcome screen, click **Start the Tutorial**.
+2. On the start page, click **Start the Tutorial**.
 
-   ![Studio's welcome screen with the Start the Tutorial button](images/start-welcome.png)
+   ![Studio's start page with the Start the Tutorial button and the templates](images/start-welcome.png)
 
 3. Studio makes a new game called *My First Game* and opens it. A small
    **Tutorial** window on the right says what to do next, and ticks each step
@@ -93,7 +93,7 @@ in Studio.
 
 That's a game. It is saved in your **Documents** folder, in
 **Project Pixel Games\My First Game**. Next time, open Studio and click it
-under **Recent** on the welcome screen (or **File > Open Recent**).
+under **Recent projects** on the start page (or **File > Open Recent**).
 
 ### Getting around in Studio
 
@@ -120,11 +120,17 @@ remove, **Ctrl+D** make a copy.
 - Change how things behave by editing their scripts: double-click a script
   in **Assets** ([scripting guide](scripting.md)).
 
-To start another game: **File > New Project**, or the welcome screen. Give
-it a name, choose **Platformer** (side view, jumping) or **Top-down** (seen
-from above), and start from *a small example level* (to change) or *an
-empty scene* (to build yourself). **Help > Tutorial** runs the tutorial again
-at any time.
+To start another game: **File > New Project**, or **Templates** on the start
+page. Pick a template: an empty level (*Empty Platformer*: side view,
+jumping; *Empty Top-down*: seen from above) to build yourself, or a ready
+game to change: an obby with checkpoints, a coin rush, a dark dungeon, a
+physics playground or one of the two examples ([templates](templates.md)).
+Give it a name and click **Create**. **Help > Tutorial** runs the tutorial
+again at any time.
+
+Not sure what a button does? Hold the mouse over it: a tooltip explains it,
+and the line at the bottom of the window too. **F1** shows the **Help**
+panel, which explains things at length.
 
 ## 4. Play together
 

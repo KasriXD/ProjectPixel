@@ -34,7 +34,7 @@ namespace {
 constexpr const char* kDockSpace = "StudioDockSpace";
 // Bump when the default layouts or panel names change, so saved layouts
 // are rebuilt instead of leaving new panels floating.
-constexpr int kLayoutVersion = 3;
+constexpr int kLayoutVersion = 4;
 
 void applyStyle(float scale) {
     ImGui::StyleColorsDark();
@@ -143,8 +143,8 @@ const char* studioUsage() {
            "  --screenshot F  with --smoke-test: save a PNG of the window at the end\n"
            "  --picture F     with --smoke-test: save the catalog picture Publish sends\n"
            "  --projects-folder DIR\n"
-           "                  --smoke-test without a project: from the welcome screen through\n"
-           "                  the tutorial, making and saving a first game in DIR\n"
+           "                  --smoke-test without a project: from the start page through\n"
+           "                  the tutorial (a first game in DIR), then a template's project\n"
            "  --new-project DIR --template ID [--name NAME]\n"
            "                  make a project from a template (see docs/templates.md) and exit\n";
 }
@@ -243,7 +243,6 @@ int makeProjectFromTemplate(const StudioOptions& options) {
         log::error("{}", project.error().message);
         return 1;
     }
-    log::info("Made '{}' from the template '{}' in {}", name, info->manifest.name, toUtf8(options.newProjectDir));
     return 0;
 }
 
@@ -295,6 +294,7 @@ StudioApp::Status StudioApp::initWindowAndUi() {
         log::warn("The starter library is not available: {}", m_libraryError);
     }
     m_newParent = toUtf8(defaultNewProjectFolder(m_settings));
+    m_startPage.load(findContentFolder("templates", "empty-platformer.template.json", PX_TEMPLATES_DIR));
 
     float displayScale = SDL_GetDisplayContentScale(SDL_GetPrimaryDisplay());
     if (displayScale <= 0.0f) displayScale = 1.0f;
@@ -313,6 +313,7 @@ StudioApp::Status StudioApp::initWindowAndUi() {
     if (m_sdlRenderer == nullptr) return Status::Failure;
     SDL_SetRenderVSync(m_sdlRenderer, m_options.smokeTest ? 0 : 1);
     m_renderer2d = std::make_unique<platform::SdlRenderer2D>(m_sdlRenderer);
+    if (!m_icons.load(*m_renderer2d)) log::warn("Studio's icons are missing; buttons show names only");
     m_mixer = std::make_unique<audio::Mixer>();
     m_audioDevice = platform::SdlAudio::open(*m_mixer);
     if (m_libraryFiles) {
@@ -351,6 +352,7 @@ StudioApp::Status StudioApp::initWindowAndUi() {
 }
 
 StudioApp::~StudioApp() {
+    if (m_project && m_renderer2d) m_startPage.rememberPicture(*this);
     m_gameAudio.reset();
     m_play.reset();
     m_libraryTextures.reset();
@@ -360,6 +362,10 @@ StudioApp::~StudioApp() {
     m_fonts.reset();
     m_avatars.reset();
     m_textures.reset(); // GPU textures before the renderer
+    if (m_renderer2d) {
+        m_startPage.release(*this);
+        m_icons.release(*m_renderer2d);
+    }
     m_renderer2d.reset();
     if (m_imguiReady) {
         ImGui_ImplSDLRenderer3_Shutdown();
@@ -472,11 +478,31 @@ void StudioApp::requestNewProject(const std::filesystem::path& folder, const std
     });
 }
 
+void StudioApp::requestNewProjectFromTemplate(const std::filesystem::path& folder, const std::string& name,
+                                              const editor::TemplateInfo& info) {
+    runAfterSaveCheck("create a project", [this, folder, name, info] {
+        if (!m_library) {
+            m_errorModal = "Templates need the starter library (the Toolbox), which was not found: " + m_libraryError;
+            return;
+        }
+        auto project = editor::createFromTemplate(folder, name, info, *m_library);
+        if (!project) {
+            m_errorModal = project.error().message;
+            log::error("{}", project.error().message);
+            return;
+        }
+        m_settings.newProjectFolder = folder.parent_path();
+        project.value().reset();
+        openProjectNow(folder);
+    });
+}
+
 void StudioApp::requestCloseProject() {
     runAfterSaveCheck("close the project", [this] { closeProjectNow(); });
 }
 
 void StudioApp::closeProjectNow() {
+    if (m_project) m_startPage.rememberPicture(*this); // for its card on the start page
     m_multiplayer.stop();
     m_gameAudio.reset();
     m_play.reset();
@@ -572,6 +598,8 @@ bool StudioApp::saveAll() {
     if (ok) {
         notify("Saved");
         m_tutorial.notify(editor::TutorialEvent::Saved);
+        // A fresh picture for the project's card on the start page (between frames).
+        if (!m_prefDir.empty()) defer([this] { m_startPage.rememberPicture(*this); });
     }
     updateTitle();
     return ok;
@@ -1053,6 +1081,28 @@ void StudioApp::openPath(const std::filesystem::path& path) {
     if (!SDL_OpenURL(url.c_str())) notify(std::format("Could not open {}: {}", toUtf8(path), SDL_GetError()), true);
 }
 
+void StudioApp::openGuide(std::string_view name) {
+    static const std::filesystem::path docs = findDocsFolder();
+    openPath(docFile(docs, name));
+}
+
+void StudioApp::chooseLayout(const std::string& name) {
+    m_settings.layout = name;
+    m_options.resetLayout = true;
+    m_layoutBuilt = false;
+}
+
+void StudioApp::openPlatformPanel() { m_platformPanel->open(); }
+
+void StudioApp::showToolboxCategory(std::string category) {
+    m_toolbox->showCategory(std::move(category));
+    ImGui::SetWindowFocus(kToolboxWindow);
+}
+
+void StudioApp::saveSettings() {
+    if (!m_settingsFile.empty() && !m_options.smokeTest) (void)m_settings.save(m_settingsFile);
+}
+
 void StudioApp::updateTitle() {
     std::string title = std::format("{} Studio", version::productName);
     if (m_project) {
@@ -1185,10 +1235,12 @@ void StudioApp::handleDialogResults() {
 void StudioApp::drawUi() {
     entityShortcuts = false; // set by the hierarchy and scene view when they have focus
     drawMenuBar();
+    drawHelpLine(*this);
     if (!m_project) {
-        drawWelcome();
+        m_startPage.draw(*this);
         m_platformPanel->draw(*this);
     } else {
+        m_ribbon.draw(*this);
         const ImGuiID dockspace = ImGui::GetID(kDockSpace);
         if (!m_layoutBuilt) {
             // Rebuild when asked, when nothing is saved, or when the saved
@@ -1214,6 +1266,7 @@ void StudioApp::drawUi() {
         m_tilesetEditor->draw(*this);
         m_graphEditor->draw(*this);
         m_platformPanel->draw(*this);
+        m_help.draw(*this);
         drawTutorial();
         if (showProjectSettings) m_projectSettings->draw(*this, showProjectSettings);
         if (showDemoWindow) ImGui::ShowDemoWindow(&showDemoWindow);
@@ -1239,6 +1292,7 @@ void StudioApp::buildDefaultLayout(unsigned int dockspace) {
         ImGui::DockBuilderDockWindow(kToolboxWindow, bottom);
         ImGui::DockBuilderDockWindow(kAssetsWindow, bottom);
         ImGui::DockBuilderDockWindow(kOutputWindow, bottom);
+        ImGui::DockBuilderDockWindow(kHelpWindow, bottom);
     } else {
         // Standard: Explorer above Properties on the right, Toolbox and
         // Assets on the left (to drag things from), Output below the scene.
@@ -1251,7 +1305,11 @@ void StudioApp::buildDefaultLayout(unsigned int dockspace) {
         ImGui::DockBuilderDockWindow(kPropertiesWindow, rightBottom);
         ImGui::DockBuilderDockWindow(kToolboxWindow, left);
         ImGui::DockBuilderDockWindow(kAssetsWindow, left);
-        ImGui::DockBuilderDockWindow(kOutputWindow, bottom);
+        // Help beside Output, so what the mouse is over is explained at length below the scene.
+        ImGuiID bottomLeft = 0;
+        const ImGuiID bottomRight = ImGui::DockBuilderSplitNode(bottom, ImGuiDir_Right, 0.38f, nullptr, &bottomLeft);
+        ImGui::DockBuilderDockWindow(kOutputWindow, bottomLeft);
+        ImGui::DockBuilderDockWindow(kHelpWindow, bottomRight);
     }
     ImGui::DockBuilderDockWindow(kSceneWindow, center);
     for (const std::string& script : m_scripts->windowIds()) ImGui::DockBuilderDockWindow(script.c_str(), center);
@@ -1267,7 +1325,11 @@ void StudioApp::drawMenuBar() {
     const bool haveDoc = m_document != nullptr;
     const bool editable = haveDoc && !m_play;
     if (ImGui::BeginMenu("File")) {
-        if (ImGui::MenuItem("New Project...")) requestCloseProject();
+        if (ImGui::MenuItem("New Project...")) {
+            m_startPage.show(StartPage::Page::Templates);
+            requestCloseProject();
+        }
+        ui::tooltip("Close this project and pick a template for a new one on the start page");
         if (ImGui::MenuItem("Open Project...", "Ctrl+O")) {
             m_dialogs.pickFolder(m_window, FileDialogs::Purpose::OpenProjectFolder);
         }
@@ -1364,12 +1426,15 @@ void StudioApp::drawMenuBar() {
         ImGui::MenuItem("Snap To Grid", nullptr, &m_settings.snapToGrid);
         if (ImGui::MenuItem("Frame Selection", "F", false, haveDoc)) m_viewport->frameSelection(*this);
         ImGui::Separator();
+        if (ImGui::MenuItem("Help Panel", "F1", &m_settings.showHelp)) saveSettings();
+        ui::tooltip("Explains whatever the mouse is over, at length");
+        if (ImGui::MenuItem("Explain Every Property", nullptr, &m_settings.fieldDescriptions)) saveSettings();
+        ui::tooltip("Properties shows what each property does under its name");
+        if (ImGui::MenuItem("Compact Toolbar", nullptr, &m_settings.compactRibbon)) saveSettings();
+        ui::tooltip("The toolbar shows only its tabs");
+        ImGui::Separator();
         if (ImGui::BeginMenu("Layout")) {
-            const auto choose = [this](const char* name) {
-                m_settings.layout = name;
-                m_options.resetLayout = true;
-                m_layoutBuilt = false;
-            };
+            const auto choose = [this](const char* name) { chooseLayout(name); };
             if (ImGui::MenuItem("Standard", nullptr, m_settings.layout != "classic")) choose("standard");
             ui::tooltip("Explorer and Properties on the right, Assets on the left, Output below the scene");
             if (ImGui::MenuItem("Classic", nullptr, m_settings.layout == "classic")) choose("classic");
@@ -1410,6 +1475,7 @@ void StudioApp::drawMenuBar() {
         }
         ui::tooltip("Step by step: a hero, ground, coins and a goal, then play and win");
         if (ImGui::MenuItem("Start Here (the simple guide)")) openPath(docFile(docs, "start-here"));
+        if (ImGui::MenuItem("Templates")) openPath(docFile(docs, "templates"));
         ImGui::Separator();
         if (ImGui::MenuItem("Studio Guide")) openPath(docFile(docs, "studio"));
         if (ImGui::MenuItem("Scripting Guide")) openPath(docFile(docs, "scripting"));
@@ -1489,6 +1555,10 @@ void StudioApp::handleShortcuts() {
     }
     if (ImGui::IsKeyPressed(ImGuiKey_F6, false)) togglePause();
     if (ImGui::IsKeyPressed(ImGuiKey_F7, false)) stepOnce();
+    if (ImGui::IsKeyPressed(ImGuiKey_F1, false) && m_project) {
+        m_settings.showHelp = !m_settings.showHelp;
+        saveSettings();
+    }
     if (!m_document || m_play || io.WantTextInput) return;
     if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Z, ImGuiInputFlags_RouteGlobal)) m_document->undo();
     if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_Y, ImGuiInputFlags_RouteGlobal) ||
@@ -1799,174 +1869,12 @@ void StudioApp::drawTutorial() {
     }
 }
 
-void StudioApp::drawWelcome() {
-    const ImGuiViewport* viewport = ImGui::GetMainViewport();
-    ImGui::SetNextWindowPos(viewport->WorkPos);
-    ImGui::SetNextWindowSize(viewport->WorkSize);
-    const ImGuiWindowFlags flags = ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_NoMove |
-                                   ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDocking |
-                                   ImGuiWindowFlags_NoBringToFrontOnFocus;
-    if (!ImGui::Begin("Welcome", nullptr, flags)) {
-        ImGui::End();
-        return;
-    }
-    const float em = ImGui::GetFontSize();
-    const float columnWidth = std::min(em * 34.0f, ImGui::GetContentRegionAvail().x * 0.48f);
-    ImGui::SetCursorPos({std::max(em, (ImGui::GetWindowWidth() - columnWidth * 2.0f - em * 2.0f) * 0.5f), em * 3.0f});
-    ImGui::BeginGroup();
-    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.8f);
-    ImGui::TextUnformatted(std::format("{} Studio", version::productName).c_str());
-    ImGui::PopFont();
-    ImGui::TextColored(ui::kDimColor, "Build 2D games, then play them right here. Version %s", version::string);
-    ImGui::Dummy({0, em * 0.5f});
-
-    // New here: one button makes a project and walks through a first level.
-    ImGui::BeginChild("tutorial", {columnWidth * 2.0f + em * 2.0f, 0.0f},
-                      ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY);
-    ImGui::TextColored(ui::kAccentColor, "New here?");
-    ImGui::TextWrapped("Make your first level step by step: a hero, ground to stand on, coins and a way to win, "
-                       "then play it. About five minutes. It makes a new project called \"My First Game\" (a %s) "
-                       "in %s.",
-                       m_newGameType == project::GameType::TopDown ? "top-down game" : "platformer",
-                       m_newParent.empty() ? "your Documents folder" : m_newParent.c_str());
-    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4{0.20f, 0.45f, 0.80f, 1.0f});
-    if (ImGui::Button("Start the Tutorial", {em * 12.0f, em * 2.0f})) startTutorialProject();
-    ImGui::PopStyleColor();
-    ImGui::SameLine();
-    ImGui::TextColored(ui::kDimColor, "(Choose platformer or top-down below first if you like.)");
-    ImGui::EndChild();
-    ImGui::Dummy({0, em * 0.5f});
-
-    // New project.
-    // The new-project box grows to fit (a long folder path wraps); the open box matches it.
-    ImGui::BeginChild("new", {columnWidth, 0.0f}, ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY);
-    ImGui::TextColored(ui::kAccentColor, "New project");
-    ImGui::Separator();
-    ImGui::SetNextItemWidth(-1);
-    ImGui::InputTextWithHint("##name", "Project name", &m_newName);
-    ImGui::TextUnformatted("Create it in this folder:");
-    ImGui::SetNextItemWidth(-em * 6.0f);
-    ImGui::InputTextWithHint("##parent", "e.g. C:/Users/me/Games", &m_newParent);
-    ImGui::SameLine();
-    if (ImGui::Button("Browse...##parent")) {
-        m_dialogs.pickFolder(m_window, FileDialogs::Purpose::NewProjectParent, fromUtf8(m_newParent));
-    }
-    ImGui::Spacing();
-
-    // What kind of game: one card per game type.
-    ImGui::TextUnformatted("What kind of game?");
-    struct GameTypeCard {
-        project::GameType type;
-        const char* title;
-        const char* description;
-    };
-    constexpr GameTypeCard kCards[] = {
-        {project::GameType::Platformer, "Platformer", "Side view with gravity: run, jump, collect coins, dodge spikes."},
-        {project::GameType::TopDown, "Top-down", "Seen from above: walk anywhere, find keys, open gates, explore."},
-    };
-    const float spacing = ImGui::GetStyle().ItemSpacing.x;
-    const float cardWidth = (ImGui::GetContentRegionAvail().x - spacing) * 0.5f;
-    const float cardHeight = em * 7.0f;
-    for (std::size_t i = 0; i < std::size(kCards); ++i) {
-        const GameTypeCard& card = kCards[i];
-        if (i > 0) ImGui::SameLine();
-        ImGui::PushID(static_cast<int>(i));
-        const ImVec2 p = ImGui::GetCursorScreenPos();
-        if (ImGui::Selectable("##card", m_newGameType == card.type, ImGuiSelectableFlags_None, {cardWidth, cardHeight})) {
-            m_newGameType = card.type;
-        }
-        ImDrawList* dl = ImGui::GetWindowDrawList();
-        dl->AddRect(p, {p.x + cardWidth, p.y + cardHeight},
-                    m_newGameType == card.type ? IM_COL32(110, 170, 255, 255) : IM_COL32(70, 76, 86, 255), 6.0f,
-                    m_newGameType == card.type ? 2.0f : 1.0f);
-        // The player character of that kind of game, from the starter library.
-        if (m_library && m_libraryTextures) {
-            for (const auto& object : m_library->manifest().objects) {
-                if (object.category != "Characters" || !object.fits(card.type)) continue;
-                const render::TextureHandle handle = m_libraryTextures->get(object.iconTexture);
-                if (handle != render::kNoTexture) {
-                    const float icon = em * 2.5f;
-                    dl->AddImage(ImTextureRef(ui::textureId(*this, handle)), {p.x + em * 0.6f, p.y + em * 0.6f},
-                                 {p.x + em * 0.6f + icon, p.y + em * 0.6f + icon});
-                }
-                break;
-            }
-        }
-        dl->AddText({p.x + em * 3.6f, p.y + em * 0.8f}, IM_COL32(235, 240, 248, 255), card.title);
-        dl->AddText(nullptr, 0.0f, {p.x + em * 0.6f, p.y + em * 3.5f}, IM_COL32(170, 176, 186, 255), card.description,
-                    nullptr, cardWidth - em * 1.2f);
-        ImGui::PopID();
-    }
-    ImGui::Spacing();
-    const bool haveExample = !exampleFolder(m_newGameType).empty();
-    if (!haveExample) m_newFromTemplate = false;
-    ImGui::TextUnformatted("Start with:");
-    ImGui::BeginDisabled(!haveExample);
-    if (ImGui::RadioButton("A small example level (art, player, scripts)", m_newFromTemplate)) m_newFromTemplate = true;
-    ImGui::EndDisabled();
-    if (ImGui::RadioButton("An empty scene (add things from the Toolbox)", !m_newFromTemplate)) {
-        m_newFromTemplate = false;
-    }
-    ImGui::Spacing();
-    const std::string stem = editor::toFileStem(m_newName);
-    const std::filesystem::path target = m_newParent.empty() || stem.empty()
-                                             ? std::filesystem::path()
-                                             : fromUtf8(m_newParent) / fromUtf8(m_newName);
-    std::error_code ec;
-    const bool taken = !target.empty() && std::filesystem::exists(target, ec) && !std::filesystem::is_empty(target, ec);
-    ImGui::PushTextWrapPos(0.0f);
-    if (taken) {
-        ImGui::TextColored(ui::kWarningColor, "A folder named \"%s\" already exists there; choose another name.",
-                           m_newName.c_str());
-    } else if (!target.empty()) {
-        ImGui::TextColored(ui::kDimColor, "Creates %s", toUtf8(target).c_str());
-    }
-    ImGui::PopTextWrapPos();
-    ImGui::BeginDisabled(target.empty() || taken);
-    if (ImGui::Button("Create Project", {-1, 0})) {
-        requestNewProject(target, m_newName, m_newGameType, m_newFromTemplate);
-    }
-    ImGui::EndDisabled();
-    ImGui::EndChild();
-    const float boxHeight = std::max(ImGui::GetItemRectSize().y, em * 20.0f);
-
-    ImGui::SameLine(0, em * 2.0f);
-
-    // Open project.
-    ImGui::BeginChild("open", {columnWidth, boxHeight}, ImGuiChildFlags_Borders);
-    ImGui::TextColored(ui::kAccentColor, "Open a project");
-    ImGui::Separator();
-    if (ImGui::Button("Open Project Folder...", {-1, 0})) {
-        m_dialogs.pickFolder(m_window, FileDialogs::Purpose::OpenProjectFolder);
-    }
-    ImGui::SetNextItemWidth(-em * 4.0f);
-    ImGui::InputTextWithHint("##openpath", "or type the folder path", &m_openPath);
-    ImGui::SameLine();
-    ImGui::BeginDisabled(m_openPath.empty());
-    if (ImGui::Button("Open")) requestOpenProject(fromUtf8(m_openPath));
-    ImGui::EndDisabled();
-    ImGui::Spacing();
-    ImGui::TextUnformatted("Recent");
-    ImGui::Separator();
-    if (m_settings.recentProjects.empty()) ImGui::TextColored(ui::kDimColor, "No recent projects yet.");
-    std::optional<std::filesystem::path> chosen;
-    for (const auto& recent : m_settings.recentProjects) {
-        const std::string label = toUtf8(recent.filename().empty() ? recent : recent.filename());
-        if (ImGui::Selectable((label + "##" + toUtf8(recent)).c_str())) chosen = recent;
-        ui::tooltip(toUtf8(recent));
-    }
-    if (chosen) requestOpenProject(*chosen);
-    ImGui::EndChild();
-    ImGui::EndGroup();
-    ImGui::End();
-}
-
 // --- Smoke test -------------------------------------------------------------------------------------------
 // A scripted run through the real UI code for the automated tests: every
 // panel is drawn with real content, edits are made and undone, the game is
 // played for two seconds. Nothing is written to the project.
 
-// From the welcome screen through the whole tutorial, as a new creator
+// From the start page through the whole tutorial, as a new creator
 // would: a project is made, Toolbox objects are put in the scene (the same
 // call as dragging them), the game is played with the keyboard until the
 // level is complete, and saved.
@@ -1993,11 +1901,11 @@ void StudioApp::runTutorialSmokeTest() {
     };
     switch (m_frame) {
         case 2:
-            if (m_project) return fail("a project is open on the welcome screen");
+            if (m_project) return fail("a project is open on the start page");
             if (!m_library) return fail("the starter library (the Toolbox) was not found");
             if (exampleFolder(project::GameType::Platformer).empty()) return fail("the examples were not found");
             break;
-        case 4: startTutorialProject(); break; // the welcome screen's button
+        case 4: startTutorialProject(); break; // the start page's button
         case 8:
             if (!m_project || !m_document) return fail("the tutorial's project did not open");
             if (!expect(editor::TutorialStepId::Hero)) return;
@@ -2049,12 +1957,46 @@ void StudioApp::runTutorialSmokeTest() {
         }
         return;
     }
-    if (m_frame > 21 && m_tutorial.finished()) {
+    if (m_frame > 21 && m_smokeStep == 0 && m_tutorial.finished()) {
         std::error_code ec;
         if (!std::filesystem::is_regular_file(m_project->root() / "project.json", ec)) {
             return fail("the project was not saved");
         }
         log::info("Smoke test (tutorial): finished at frame {} in {}", m_frame, toUtf8(m_project->root()));
+        // Then back to the start page, and a new project from a template.
+        m_tutorial.stop();
+        requestCloseProject();
+        m_smokeStep = m_frame;
+        return;
+    }
+    if (m_smokeStep <= 0) return;
+    const int at = m_frame - m_smokeStep;
+    if (at == 2) {
+        if (m_project) return fail("the project did not close");
+        m_startPage.show(StartPage::Page::Templates);
+    } else if (at == 4) {
+        const auto& templates = m_startPage.templates();
+        const auto it = std::find_if(templates.begin(), templates.end(), [](const auto& t) { return t.id == "dungeon"; });
+        if (it == templates.end()) return fail("the start page has no 'dungeon' template");
+        m_startPage.chooseTemplate(*this, static_cast<std::size_t>(it - templates.begin())); // clicking its card
+    } else if (at == 6) {
+        const editor::TemplateInfo* dungeon = m_startPage.findTemplate("dungeon");
+        requestNewProjectFromTemplate(m_options.projectsFolder / "Dark Dungeon", "Dark Dungeon", *dungeon); // Create
+    } else if (at == 8) {
+        if (!m_project || !m_document) return fail("the template's project did not open");
+        const scene::Scene& level = m_document->scene();
+        const scene::ComponentInfo* player = scene::findComponentType("Player");
+        if (player == nullptr || std::none_of(level.entities().begin(), level.entities().end(),
+                                              [&](scene::Entity e) { return player->has(level, e); })) {
+            return fail("the template's level has no player");
+        }
+        requestStartPlay();
+    } else if (at == 70) {
+        if (!m_play) return fail("the template's game did not play");
+        if (m_play->session().state().scriptErrors > 0) return fail("script errors in the template's game");
+        requestStopPlay();
+    } else if (at == 72) {
+        log::info("Smoke test (tutorial): made and played '{}' from a template", m_project->displayName());
         m_smokeStep = -1;
     }
 }
@@ -2089,6 +2031,8 @@ void StudioApp::runSmokeTest() {
                 }
             }
             showProjectSettings = true;
+            m_ribbon.show(Ribbon::Tab::Insert);
+            m_settings.fieldDescriptions = true; // Properties explains every field
             // Listen to a sound (the same path as double-clicking it in Assets).
             for (const auto& entry : m_project->assets().entries()) {
                 if (entry.type == assets::AssetType::Sound) {
@@ -2131,6 +2075,12 @@ void StudioApp::runSmokeTest() {
                 ++inserted;
             }
             if (inserted < 3) return fail("expected several Toolbox objects to fit the example project");
+            // Insert > Light, Particles and Darkness (on the selected Player, then new entities).
+            for (const char* component : {"Light", "ParticleEmitter", "Lighting", "Light", "Panel"}) {
+                insertComponent(*this, component);
+                created.push_back(primarySelection());
+            }
+            m_ribbon.show(Ribbon::Tab::Test);
             m_document->setSelection(created);
             break;
         }
@@ -2140,6 +2090,7 @@ void StudioApp::runSmokeTest() {
             if (auto pasted = m_document->paste(clip, &m_project->assets()); !pasted) return fail(pasted.error().message);
             m_document->select(m_document->scene().findByName("Level"));
             tool = Tool::Paint;
+            m_ribbon.show(Ribbon::Tab::View);
             break;
         }
         case 10:
@@ -2147,6 +2098,8 @@ void StudioApp::runSmokeTest() {
             if (m_document->isDirty()) return fail("undoing every step did not restore the saved scene");
             tool = Tool::Select;
             showProjectSettings = false;
+            m_settings.fieldDescriptions = false;
+            m_ribbon.show(Ribbon::Tab::Publish);
             m_document->select(m_document->scene().findByName("Player"));
             break;
         case 12:
@@ -2154,6 +2107,7 @@ void StudioApp::runSmokeTest() {
                 return fail(std::format("the tutorial is at '{}', not 'Try it'", m_tutorial.step().title));
             }
             requestStartPlay(); // the same path as the Play button and F5
+            m_ribbon.show(Ribbon::Tab::Home);
             break;
         case 13:
             if (!m_play) return fail("play mode did not start");

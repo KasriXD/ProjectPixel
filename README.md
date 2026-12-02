@@ -8,7 +8,7 @@ A 2D user-generated game platform: an engine, a creator studio and an online
 platform where anyone can make, publish and play 2D games. The long-term
 vision is in [PROJECT_VISION.md](PROJECT_VISION.md).
 
-![Studio editing the top-down example, with the Toolbox on the left](docs/images/studio.png)
+![Studio editing a game made from the Dark Dungeon template: the tabbed toolbar, the Toolbox, Explorer, Properties and the Help panel](docs/images/studio.png)
 
 ## New here? Start here
 
@@ -18,14 +18,14 @@ the programs, play a game, make your first game and play together.
 - **Windows, no building:** download the zip from the
   [Releases page](https://github.com/KasriXD/ProjectPixel/releases/latest),
   extract it, double-click `px-player` to play or `px-studio` to make games
-  (Studio's welcome screen has a five-minute tutorial).
+  (Studio's start page has a five-minute tutorial and ready games to start from).
 - **Windows, from this repository:** double-click `Build.cmd`, then
   `Studio.cmd`, `Play.cmd` or `Website.cmd` ([what to install first](docs/start-here.md#7-build-it-yourself)).
 - **Your own website** with the games, communities and moderation:
   double-click `Start website` in the download ([guide](docs/website.md)).
 - **Linux and macOS:** [Building](#building) below.
 
-## Current status (version 0.17.0)
+## Current status (version 0.18.0)
 
 Milestones 0 (engineering foundation), 1 (engine prototype), 2 (Luau
 scripting), 3 (Studio foundation), 4 (multiplayer prototype), 5 (visual
@@ -55,7 +55,9 @@ four places, messages between friends, Pixels+, Pixel packs and an
 Inventory) and 16 (the store: paid games, passes and things sold inside
 games for Pixels, 70% to the creator, a Creations page) and 17 (engine
 power: tweens, physics bodies and paths, particles, lighting, game UI,
-faster big worlds) are complete. See
+faster big worlds) and 18 (Studio 2.0: a start page with templates and
+project pictures, a tabbed toolbar, explanations of everything under the
+mouse and a Help panel) are complete. See
 [ROADMAP.md](ROADMAP.md) for detail.
 
 | Area | Status |
@@ -173,22 +175,24 @@ cmake --build build/mingw
 ```
 
 The resulting `px-player.exe`, `px-server.exe` and `px-studio.exe` need no extra DLLs. Copy
-`examples/` and `library/` next to them: `px-player.exe` then starts the
-example with no arguments, and Studio uses the examples for new projects and
-the library for its Toolbox.
+`examples/`, `library/` and `templates/` next to them: `px-player.exe` then
+starts the example with no arguments, and Studio uses the templates (and the
+examples they copy) for new projects and the library for its Toolbox.
 
 ### Make a game in Studio
 
 ```sh
-./build/dev/apps/studio/px-studio                      # welcome screen: new or open project
+./build/dev/apps/studio/px-studio                      # start page: templates, recent projects
 ./build/dev/apps/studio/px-studio path/to/project      # open a project directly
 ```
 
-Create a project: give it a name (Studio remembers the folder you used last),
-choose the kind of game (platformer or top-down) and start from that kind's
-example level or an empty scene. Click or drag ready-made things from the
-**Toolbox** (heroes, ground, coins, keys, enemies, exits and more), paint
-tiles, attach Luau behaviours, press F5 to play and Ctrl+S to save. The
+Pick a template on the start page (an empty platformer or top-down level, an
+obby, a coin rush, a dark dungeon, a physics playground or one of the two
+examples, [templates](docs/templates.md)), name it and click **Create**.
+Click or drag ready-made things from the **Toolbox** (heroes, ground, coins,
+keys, enemies, exits and more) or the toolbar's **Insert** tab, paint tiles,
+attach Luau behaviours, press F5 to play and Ctrl+S to save. Hold the mouse
+over anything to see what it does (F1: the Help panel). The
 [Studio guide](docs/studio.md) has a five-minute Toolbox tutorial, a
 tutorial with your own art and script, and every panel, shortcut and
 limitation.
