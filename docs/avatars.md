@@ -5,9 +5,10 @@ you dress from the **Catalog**. Games can show each player as their own
 avatar. Outfits cost **Pixels**, the website's currency.
 
 > **Pixels are test money.** Nobody can buy Pixels with real money yet, and
-> they cannot be cashed out. You get them for free (a daily reward), and
-> the website's administrator can give them out. Buying
-> Pixels and paying creators come later, when Project Pixel launches.
+> they cannot be cashed out. You get them for free: the daily reward,
+> **Pixel packs** and **Pixels+**, which are free in **test mode**, and gifts
+> from the website's administrator. Paying for packs and Pixels+, and
+> paying creators, come when Project Pixel launches.
 
 ## For players
 
@@ -15,11 +16,24 @@ avatar. Outfits cost **Pixels**, the website's currency.
 
 - A new account starts with **0 Pixels** (a website can choose to give new
   accounts some, below).
-- Click the Pixels number at the top of the website to open your
-  **wallet**. **Claim** your **daily reward** there (50 Pixels, once a day;
-  a new day starts at midnight UTC).
-- The wallet lists every change: gifts, rewards and purchases, with the
-  balance after each one.
+- Click **Pixels** (or your Pixels number) at the top: your balance,
+  your **daily reward** (50 Pixels, once a day; a new day starts at
+  midnight UTC) and the **Pixel packs**: 400, 800, 1,700, 4,500 or 10,000
+  Pixels. In test mode they are free (**Get it free**); at the launch they
+  will cost money.
+- **Pixels+** (in the sidebar) is a membership with three plans:
+
+  | Plan | Pixels every 30 days | Daily reward |
+  |---|---|---|
+  | Pixels+ Basic | 450 | 60 |
+  | Pixels+ | 1,000 | 75 |
+  | Pixels+ Premium | 2,200 | 100 |
+
+  Every plan puts a **+** badge next to your name. You get the month's
+  Pixels when you join and every 30 days after. Leaving keeps what you got;
+  joining again in the same month gives nothing more; moving up to a
+  bigger plan gives the difference. In test mode Pixels+ is free.
+- Your **Inventory** (in the sidebar) shows everything you have to wear.
 
 ### The Catalog
 
@@ -102,6 +116,11 @@ level restarts.
   Pixels**, type a name, an amount (a negative number takes them away, but
   never below 0) and why, and click **Give**. It appears in their wallet
   and in what moderators did.
+- **See someone's Pixels**: **Moderation > See an account's Pixels** shows
+  their balance, Pixels+ and last 50 changes.
+- **Test mode**: Pixel packs and Pixels+ are free unless px-platform runs
+  with `--no-test-store`; then the website says they come at the launch.
+  Turn test mode off on a website open to strangers.
 - **Change the gifts**: `px-platform --welcome-pixels 0 --daily-pixels 50`
   are the defaults; `--welcome-pixels 500` gives every new account 500, and
   `--daily-pixels 0` turns the daily reward off.
@@ -112,13 +131,17 @@ level restarts.
 
 | Request | Does |
 |---|---|
-| `GET /api/v1/me/pixels` | `balance`, `daily`, `canClaimDaily`, `nextDaily` and the last `transactions` |
+| `GET /api/v1/me/pixels` | `balance`, `daily` (with the Pixels+ bonus), `canClaimDaily`, `nextDaily`, `plus`, `store` and the last `transactions` (the website does not show them) |
 | `POST /api/v1/me/pixels/daily` | claim the daily reward (`409` if already claimed today) |
 | `GET /api/v1/catalog` | `items` (with `owned` when logged in), `skins`, `slots`, the `default` look, `currency` and your `balance` |
 | `POST /api/v1/catalog/{id}/buy` | buy an item: `409` if you own it, `402` if you do not have enough Pixels |
 | `GET` / `PUT /api/v1/me/avatar` `{look}` | your look and items; `PUT` refuses unknown items (`400`) and items you do not own (`403`) |
 | `GET /api/v1/users/{name}/avatar` | someone's look |
 | `POST /api/v1/admin/users/{name}/pixels` `{amount, note}` | administrators: give or take Pixels |
+| `GET /api/v1/admin/users/{name}/pixels` | administrators: someone's balance, Pixels+ and last 50 changes |
+| `GET /api/v1/me/plus` | your Pixels+ (`tier`, `name`, `until`), the `tiers` and the `store` (`test` or `closed`) |
+| `POST /api/v1/me/plus` `{tier}`, `DELETE /api/v1/me/plus` | join or change plan (1-3), leave; answers like `/me/pixels` without the history |
+| `GET /api/v1/pixel-packs`, `POST /api/v1/pixel-packs/{id}/buy` | the packs; get one (test mode only, else `403 store_closed`) |
 | `GET /play/avatar/atlas.png`, `/play/avatar/catalog.json` | the art and the catalog the website draws with |
 
 Every change of Pixels is a row in a ledger (`pixel_transactions`) with the
@@ -136,8 +159,9 @@ way: the items in a fixed order, then a dark 1-pixel outline.
 
 ## Limitations
 
-- Pixels are test money: no buying them, no cashing out, no paying
-  creators, no paid games or in-game purchases yet (a later milestone).
+- Pixels are test money: packs and Pixels+ are free in test mode; no
+  real payments, cashing out, paying creators, paid games or in-game
+  purchases yet (a later milestone).
 - Items come only from the built-in catalog; creators cannot upload their
   own yet.
 - Scripts cannot read or change an avatar yet.

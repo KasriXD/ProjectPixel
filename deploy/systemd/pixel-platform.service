@@ -12,7 +12,7 @@
 #     --public-url https://play.example.com --https-port 443 --https-bind 0.0.0.0
 #     --tls-cert /etc/pixel/certs/fullchain.pem --tls-key /etc/pixel/certs/privkey.pem
 #     --server-ports 27960:20 --smtp smtps://smtp.example.com:465 --smtp-user pixel@example.com
-#     --mail-from "Pixel <noreply@play.example.com>"
+#     --mail-from "Pixel <noreply@play.example.com>" --no-test-store
 #   PX_SMTP_PASSWORD=...
 #   PX_METRICS_TOKEN=...
 # (PIXEL_OPTIONS on one line.) The plain HTTP port stays on 127.0.0.1 (game

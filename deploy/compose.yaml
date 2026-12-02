@@ -87,6 +87,8 @@ services:
       - "27960:20"
       - --max-servers
       - "20"
+      # On the internet, Pixel packs and Pixels+ must not be free (docs/avatars.md).
+      - --no-test-store
       # Email: written into the data volume until a mail server is set up.
       # For real email, replace these two lines with
       #   - --smtp

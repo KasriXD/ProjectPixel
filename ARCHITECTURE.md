@@ -1,6 +1,6 @@
 # Architecture
 
-This describes the system **as it exists now** (v0.14.0). Planned parts are
+This describes the system **as it exists now** (v0.15.0). Planned parts are
 marked as such. Decisions and their alternatives are recorded in
 [docs/adr/](docs/adr/).
 
@@ -115,7 +115,9 @@ Applications compose modules:
   and Pixels, the catalog and avatars (`Economy.cpp`, a ledger;
   [ADR 0038](docs/adr/0038-avatars-and-pixels.md)), the home page's rows,
   recommendations and charts (`Discover.cpp`;
-  [ADR 0039](docs/adr/0039-website-home-and-charts.md))
+  [ADR 0039](docs/adr/0039-website-home-and-charts.md)), messages between
+  friends (`Messages.cpp`) and Pixels+ and Pixel packs (`Economy.cpp`;
+  [ADR 0040](docs/adr/0040-website-sidebar-messages-and-pixels-plus.md))
   join friends, presence and invitations (`Social.cpp`,
   [ADR 0027](docs/adr/0027-friends-presence-and-blocking.md)) and
   leaderboards (`Leaderboards.cpp`, [ADR 0028](docs/adr/0028-leaderboards.md))

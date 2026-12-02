@@ -25,7 +25,7 @@ the programs, play a game, make your first game and play together.
   double-click `Start website` in the download ([guide](docs/website.md)).
 - **Linux and macOS:** [Building](#building) below.
 
-## Current status (version 0.14.0)
+## Current status (version 0.15.0)
 
 Milestones 0 (engineering foundation), 1 (engine prototype), 2 (Luau
 scripting), 3 (Studio foundation), 4 (multiplayer prototype), 5 (visual
@@ -50,7 +50,9 @@ Moderation page, a word list, and a website on your own computer in one
 double-click) and 13 (2D avatars dressed from a Catalog, shown in games,
 and Pixels, a test currency with a daily reward) and 14 (Website 2.0: a
 home page with friends, Continue and Recommended, Charts, richer people's
-pages and community settings) are complete. See
+pages and community settings) and 15 (Website 3.0: a sidebar, search in
+four places, messages between friends, Pixels+, Pixel packs and an
+Inventory) are complete. See
 [ROADMAP.md](ROADMAP.md) for detail.
 
 | Area | Status |
@@ -93,7 +95,8 @@ pages and community settings) are complete. See
 | The website: anyone looks at the games, game pages with likes, people's pages, communities (posts, owners, moderators, bans), reports and a Moderation page, a word list; `Start website` in the download runs it on your computer with the examples and makes the first account its administrator | Implemented; tested against a real platform (C++), driven in headless Chromium at computer and phone sizes, started from the unzipped Windows download in CI with a bot playing through a game server. **Not yet used by several people** ([guide](docs/website.md)) |
 | Avatars and Pixels: everyone has a 24 x 32 avatar (10 skins, 95 items drawn in code) dressed in an Avatar editor from a Catalog; Pixels (test money: a daily reward and administrators' gifts) buy items; games show each player as their own avatar (the Avatar component, Avatar Hero in the Toolbox), alone, in the browser and in multiplayer | Implemented; unit and network tests, tested against a real platform (C++, including purchases at the same moment), driven in headless Chromium. **Buying Pixels with money and paying creators: not yet (at the launch)** ([guide](docs/avatars.md)) |
 | Website 2.0: a home page (hello, friends playing and online first, Continue, Recommended with reasons), Charts (trending, playing now, most played, most liked, new), people's pages with a banner, status, favourites, likes and friends (with privacy choices), community settings (join requests, news-only, rules, banner, its game, a pinned post) | Implemented; tested against a real platform (C++), driven in headless Chromium at computer and phone sizes ([guide](docs/website.md#home-and-charts)) |
-| Paid games, in-game purchases, chat, persistent worlds | Planned |
+| Website 3.0: a sidebar (a drawer on phones), one search box for games, people, the catalog and communities, messages between friends (blocks, word list, reports), Pixels+ (three plans, monthly Pixels, a bigger daily reward, a badge), Pixel packs, an Inventory; packs and Pixels+ free in test mode | Implemented; tested against a real platform (C++), driven in headless Chromium at computer and phone sizes ([guide](docs/website.md#messages)) |
+| Paid games, in-game purchases, real payments, persistent worlds | Planned |
 
 ## Building
 

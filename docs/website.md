@@ -48,6 +48,19 @@ allow it.
 
 ## What is on it
 
+At the top: **Charts**, **Games**, **Catalog**, **Pixels**, the **search
+box** and your Pixels. On the left, the **sidebar** with your pages: your
+name, Home, Profile, Messages, Friends, Avatar, Inventory, Communities,
+Pixels+, Settings (and Moderation for administrators), and **Log out** at
+the bottom. On a phone (or a narrow window) the sidebar opens from the
+**☰** button; a number on it says how many new messages, friend requests
+and reports are waiting.
+
+**Search**: type in the box at the top and pick where to look: **Games**,
+**People**, the **Catalog** or **Communities** (Enter looks in Games; the
+arrow keys choose). The results page has a tab for each, so one search can
+look everywhere.
+
 | Page | What you find |
 |---|---|
 | **Home** | when you are logged in: hello, your friends (playing first), games to continue, games recommended for you ([below](#home-and-charts)) |
@@ -58,9 +71,12 @@ allow it.
 | **Communities** | groups for people who like the same games (below) |
 | **Catalog** | outfits for your avatar, bought with Pixels ([avatars.md](avatars.md)) |
 | **Avatar** | dress your 2D avatar with what you own |
-| Pixels (top right) | your wallet: balance, the daily reward, every change |
-| **Friends** | your friends, who is playing what, friend requests |
-| **You** (your name, top right) | your status, banner, favourite games, what your page shows, portrait, bio, who may join your games, email, password, your data, deleting your account |
+| **Pixels** | your balance, the daily reward, **Pixel packs** and a tip about Pixels+ ([avatars.md](avatars.md#pixels)) |
+| **Pixels+** | the membership: three plans with Pixels every month ([avatars.md](avatars.md#pixels)) |
+| **Inventory** | everything you have to wear, by kind |
+| **Messages** | conversations with your friends ([below](#messages)) |
+| **Friends** | your friends, who is playing what, friend requests, **Message** |
+| **Settings** | your status, banner, favourite games, what your page shows, who may message you, portrait, bio, who may join your games, email, password, your data, deleting your account |
 | **Moderation** | for administrators: reports, banning, and what moderators did |
 
 Anyone can look around without an account. Playing, liking, posting,
@@ -128,7 +144,7 @@ speedrun game*), how many friends, games, plays of their games, likes and
 communities they have, their **favourite games**, their games, the games
 they **like**, their **friends** and their communities.
 
-Change yours on **You** (click your name at the top right):
+Change yours on **Settings** (in the sidebar):
 
 - **Status**: up to 60 characters.
 - **Banner**: one of 8 colours.
@@ -136,6 +152,20 @@ Change yours on **You** (click your name at the top right):
   you played; the arrow moves one up.
 - **On your page**: whether others see the games you like and your friends
   (you always see them on your own page).
+
+## Messages
+
+You can send messages to your **friends**: **Messages** in the sidebar, or
+**Message** on a friend's page or in your friends list.
+
+- The left side lists your conversations, newest first, with how many you
+  have not read; the sidebar's **Messages** shows the total.
+- Enter sends; Shift+Enter starts a new line. Up to 1000 characters.
+- **Report…** next to a message sends it to the website's administrators.
+- In **Settings**, **Who can send you messages** is **Friends** (the
+  default) or **Nobody**.
+- People who blocked each other cannot message each other, and their
+  conversation disappears. Words on the word list are refused.
 
 ## Communities
 
@@ -180,7 +210,7 @@ many are waiting):
 
 | Report about | What you can do |
 |---|---|
-| A post or a community | **Dismiss** it, **Remove the post** / **Hide the community**, or **Ban** its author |
+| A post, a message or a community | **Dismiss** it, **Remove the post** / **Remove the message** / **Hide the community**, or **Ban** its author |
 | A game | **Dismiss** it, **Hide the game**, or **Ban the owner** |
 | A person | **Dismiss** it, **Clear their page** (bio and portrait), or **Ban** them |
 
@@ -188,8 +218,13 @@ You can add a note each time; it goes into the list of **what moderators
 did** at the bottom of the page. **Ban or unban an account** there by name.
 Banned people are logged out, cannot log in, and their games disappear.
 
-Removing a post cannot be undone; hiding a game or a community can: open
-its page (administrators still see it) and click **Show again**.
+Removing a post or a message cannot be undone; hiding a game or a
+community can: open its page (administrators still see it) and click
+**Show again**.
+
+**See an account's Pixels**: type a name to see their balance, Pixels+ and
+their last 50 changes (people do not see a history on their own Pixels
+page; this is for questions like "where did my Pixels go?").
 
 ## The word list
 
@@ -266,6 +301,18 @@ in 0.12.0:
 New in 0.13.0: Pixels, the catalog and avatars, listed in
 [avatars.md](avatars.md#for-developers-the-http-api).
 
+New in 0.15.0:
+
+| Request | Does |
+|---|---|
+| `GET /api/v1/messages` | your conversations: the other person (`username`, `look`, `plus`), the `last` message and `unread`; and the total `unread` |
+| `GET /api/v1/messages/{name}?before=ID&limit=` | a conversation, newest first, with `more`; marks theirs read; `with.canMessage` (and `why` not) |
+| `POST /api/v1/messages/{name}` `{body}` | send (friends only; `403 cannot_message` with the reason) |
+| `POST /api/v1/messages/{id}/reports` `{reason}` | the receiver reports a message |
+| `GET /api/v1/me/social`, `GET /api/v1/home` | also `unreadMessages` |
+| `PATCH /api/v1/me` | also `messagePolicy` (`friends` or `nobody`); profiles carry `plus` and, for others, `canMessage` |
+| Pixels+, Pixel packs, an account's Pixels | see [avatars.md](avatars.md#for-developers-the-http-api) |
+
 New in 0.14.0:
 
 | Request | Does |
@@ -297,6 +344,9 @@ account would become the administrator.
   open. Posts are plain text.
 - The word list knows English only and matches words, not meaning.
 - Pixels are test money: they cannot be bought or cashed out yet.
+- Messages are between friends only, text only, and arrive when the page
+  checks (every 15 seconds), not instantly. No group conversations.
+- Search finds people by the start of their name only.
 - Recommendations only know likes, plays and friends on this website; with
   few people they are mostly *popular here*.
 - Plays are counted when someone joins a game (from the website or the

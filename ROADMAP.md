@@ -5,14 +5,23 @@ Status key: **Done** (implemented and verified), **Partial**, **Planned**.
 
 ## Current focus
 
-Milestones 0-14 are done. Milestone 14 (Website 2.0) gave members a
+Milestones 0-15 are done. Milestone 15 (Website 3.0) moved your own pages
+into a **sidebar** like Roblox's (a drawer on phones), added a **search
+box** that looks in games, people, the catalog or communities,
+**messages** between friends (with blocks, the word list and reports),
+**Pixels+** (three plans with Pixels every month, a bigger daily reward and
+a badge), **Pixel packs**, an **Inventory**, and a Pixels page without a
+history (administrators look it up on Moderation). Packs and Pixels+ are
+free in test mode until the launch. Next, in the founder's order: paid
+games and in-game purchases, engine power, Studio 2.0.
+
+Milestone 14 (Website 2.0) gave members a
 **home page** ("Hey, name", friends with those playing and online first,
 Continue, Recommended), **Charts** (trending, playing now, most played, most
 liked, new), richer **people's pages** (status, banner, favourite games,
 numbers, likes and friends, with privacy choices) and **community
 settings** (join requests, news-only posting, rules, a banner, the game it
-is about, a pinned post). Next, in the founder's order: paid games and
-in-game purchases, engine power, Studio 2.0.
+is about, a pinned post).
 
 Milestone 13 gave everyone a **2D avatar**
 (24 x 32 pixels, 10 skin colours, 95 items drawn in code) dressed from a
@@ -700,6 +709,47 @@ made the releases v0.13.1 and v0.14.0 by itself.
 
 Not done: chat, notifications, groups' own pages for games (beyond linking),
 time played, reviews.
+
+## Milestone 15: Website 3.0 (**Done**)
+
+Scope chosen by the founder: "the list of things on the left like Roblox
+does", "a search bar where you can click what category you want to search
+in", messages, "our own version of Roblox Plus with 3 tiers that give
+different amounts of Pixels", and a Pixels page with only ways to get
+Pixels, the daily reward and a Pixels+ tip, no history
+([ADR 0040](docs/adr/0040-website-sidebar-messages-and-pixels-plus.md),
+[guide](docs/website.md#what-is-on-it)).
+
+- [x] The sidebar (your name, Home, Profile, Messages, Friends, Avatar,
+      Inventory, Communities, Pixels+, Settings, Moderation, Log out) with
+      counts; a drawer behind a menu button on narrow screens, with the
+      counts on the button; a slimmer top bar
+- [x] Search in four places from one box (keyboard and mouse), a results
+      page with tabs
+- [x] Messages between friends: conversations, unread counts, Enter to
+      send, older messages, Report; who may message you; blocks hide
+      conversations; the word list; administrators remove reported ones
+- [x] Pixels+: three plans, Pixels every 30 days given once per period
+      (moving up gives the difference), a bigger daily reward, a badge on
+      names, posts and the sidebar
+- [x] Pixel packs; a test store (free) that `--no-test-store` closes
+- [x] The Pixels page without a history; administrators look up anyone's
+      Pixels on Moderation
+- [x] Inventory by kind
+- [x] Database version 7 (migrated on start); account deletion and the data
+      download cover messages and Pixels+
+- [x] Tests: messages (friends only, policy, unread, blocks, word list,
+      reports), Pixels+ (periods, upgrades, daily bonus, badge), packs, the
+      closed store, the admin lookup (C++ against a real platform); the
+      sidebar, drawer, search, messages, inventory, packs and Pixels+ in
+      headless Chromium at computer and phone sizes
+
+Verified: on Linux (all tests, also under ASan+UBSan; the website,
+accounts and (up to playing) social browser tests at computer and phone
+sizes).
+
+Not done: real payments, messages to people who are not friends, group
+conversations, messages pushed instantly, Trade, gift cards.
 
 ## Next milestones (founder's order)
 

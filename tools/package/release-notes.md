@@ -9,7 +9,12 @@ games with their pages and likes, people's pages, communities and a
 Moderation page open in your web browser. The first account you make there
 is its administrator.
 
-**New in 0.14: Website 2.0.** A **Home** page with your friends (playing
+**New in 0.15: Website 3.0.** A sidebar for your pages, one search box for
+games, people, the catalog and communities, **messages** with your
+friends, **Pixels+** (three plans with Pixels every month) and **Pixel
+packs** (both free while testing), and an **Inventory**.
+
+**Since 0.14: Website 2.0.** A **Home** page with your friends (playing
 first), games to continue and games recommended for you; **Charts**; your
 own page with a banner, a status and favourite games; communities with
 join requests, rules and a pinned post.

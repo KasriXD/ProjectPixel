@@ -55,7 +55,9 @@ To change options, edit the `command:` list in the compose file (any
 [platform option](platform.md#running-a-platform) works; `--data`, `--bind`
 and `--port` are set by the image). Email: replace `--mail-dir` with the
 `--smtp` lines shown there and put `PX_SMTP_PASSWORD` in `deploy/.env`
-([accounts.md](accounts.md#email)).
+([accounts.md](accounts.md#email)). The compose file runs with `--no-test-store`:
+Pixel packs and Pixels+ are not free on the internet
+([avatars.md](avatars.md#for-website-owners)).
 
 ### The image by itself
 

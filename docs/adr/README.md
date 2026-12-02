@@ -41,5 +41,6 @@
 | [0037](0037-website-communities-and-moderation.md) | The website: communities, likes, a word list and a website on your own computer | Accepted |
 | [0038](0038-avatars-and-pixels.md) | Avatars drawn in code, looks as text, and Pixels as a ledger of test money | Accepted |
 | [0039](0039-website-home-and-charts.md) | Website 2.0: a home page, recommendations from likes and plays, charts and community settings | Accepted |
+| [0040](0040-website-sidebar-messages-and-pixels-plus.md) | Website 3.0: a sidebar, search in four places, messages between friends, and Pixels+ in test mode | Accepted |
 
 New ADRs: copy [0000-template.md](0000-template.md).

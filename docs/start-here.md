@@ -16,7 +16,7 @@ together. Nothing here needs programming.
 1. Open the download page:
    **<https://github.com/KasriXD/ProjectPixel/releases/latest>**
 2. Under **Assets**, click the file named like
-   `ProjectPixel-0.14.0-windows-x64.zip`.
+   `ProjectPixel-0.15.0-windows-x64.zip`.
 3. Open your **Downloads** folder, **right-click** the zip file and choose
    **Extract All...**, then **Extract**. Put it wherever you like (for
    example your Documents folder).
@@ -159,7 +159,10 @@ scores, people's pages, **communities** where people talk, and a
 2. Click **Log in**, then **Create account**. **The first account is the
    administrator**: you.
 3. Look around: **Home** shows your friends, games to continue and games
-   for you; **Charts** shows what is popular. Open a game, give it a
+   for you; **Charts** shows what is popular; the **sidebar** on the left
+   has your pages (on a phone, tap **☰**), including **Messages** for
+   your friends and **Pixels+**; the search box at the top looks
+   everywhere. Open a game, give it a
    heart, start a community and post in it.
 4. Dress your **avatar**: click the **Pixels** number at the top and claim
    your daily 50 **Pixels** (pretend money; as the administrator you can
