@@ -34,6 +34,11 @@ public:
     // The player said yes: buy it. The outcome comes from takeOutcomes(), now or later.
     virtual void buy(std::uint32_t prompt, const std::string& account, const project::ProductDef& product) = 0;
     [[nodiscard]] virtual std::vector<PurchaseOutcome> takeOutcomes() = 0;
+    // A player is about to join (a game server calls this while their saved data loads):
+    // a store that asks elsewhere fetches their passes, so Store.owns is right from
+    // PlayerJoined on. ready() says when it has them (or gave up).
+    virtual void prepare(const std::string& /*account*/) {}
+    [[nodiscard]] virtual bool ready(const std::string& /*account*/) const { return true; }
     // Players arriving and leaving (a store that asks elsewhere fetches their passes).
     virtual void playerJoined(const std::string& /*account*/) {}
     virtual void playerLeft(const std::string& /*account*/) {}

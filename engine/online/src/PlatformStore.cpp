@@ -38,16 +38,26 @@ std::vector<runtime::PurchaseOutcome> PlatformStore::takeOutcomes() {
     return std::exchange(m_outcomes, {});
 }
 
-void PlatformStore::playerJoined(const std::string& account) {
+void PlatformStore::prepare(const std::string& account) {
     std::lock_guard lock(m_mutex);
-    m_players.insert(account);
+    if (!m_players.insert(account).second) return; // asked already
     m_jobs.push_back(Job{Job::Kind::Passes, 0, account, {}});
     m_wake.notify_one();
+}
+
+bool PlatformStore::ready(const std::string& account) const {
+    std::lock_guard lock(m_mutex);
+    return m_ready.contains(account);
+}
+
+void PlatformStore::playerJoined(const std::string& account) {
+    prepare(account); // nothing to do when the server prepared them
 }
 
 void PlatformStore::playerLeft(const std::string& account) {
     std::lock_guard lock(m_mutex);
     m_players.erase(account);
+    m_ready.erase(account);
     std::erase_if(m_passes, [&](const auto& p) { return p.first == account; });
 }
 
@@ -75,6 +85,8 @@ void PlatformStore::run() {
             } else if (m_players.contains(job.account)) {
                 for (const std::string& p : passes.value()) m_passes.insert({job.account, p});
             }
+            // Without an answer they play anyway; their passes count again next time.
+            if (m_players.contains(job.account)) m_ready.insert(job.account);
         } else {
             auto paid = m_client.serverBuy(job.account, job.product.id);
             runtime::PurchaseOutcome out;

@@ -73,6 +73,8 @@ std::vector<std::uint8_t> shopGamePackage() {
     std::ofstream(dir / "scripts" / "shop.luau") << R"lua(
 local Shop = {}
 function Shop:PlayerJoined(player)
+    -- The platform's passes are known before PlayerJoined.
+    Game.setObjective(string.format("%s joined; vip %s", player.playerName, tostring(Store.owns(player, "vip"))))
     Store.prompt(player, "gems")
 end
 function Shop:Purchased(player, product)
@@ -154,7 +156,6 @@ TEST_CASE("Store: a paid game, passes on the website, the creator's share and th
     CHECK(call(p, "GET", g, bob.token()).body["game"]["owned"] == true);
     bool listed = false;
     const auto list = call(p, "GET", "/games", bob.token());
-    INFO(list.body.dump());
     for (const auto& it : list.body["games"]) {
         if (it["id"] == game->id) listed = it.value("owned", false);
     }
@@ -186,6 +187,7 @@ TEST_CASE("Store: a paid game, passes on the website, the creator's share and th
             return !prompts.empty();
         },
         {&plays}));
+    CHECK(eventually([&] { return plays.client->game().objective == "Bob joined; vip true"; }, {&plays}, 5.0));
     CHECK(prompts[0].name == "Gems");
     CHECK(prompts[0].price == 25);
     CHECK_FALSE(prompts[0].test); // a real purchase
@@ -252,6 +254,8 @@ TEST_CASE("Store: game servers ask only about their own players, and only for th
             return !prompts.empty();
         },
         {&plays}));
+    // Creators have their passes.
+    CHECK(eventually([&] { return plays.client->game().objective == "Ada joined; vip true"; }, {&plays}, 5.0));
     plays.client->answerStore(prompts[0].prompt, true);
     std::vector<net::StoreResultMessage> results;
     REQUIRE(eventually(

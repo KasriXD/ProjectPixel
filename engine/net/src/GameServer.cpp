@@ -168,7 +168,8 @@ void GameServer::pollLoads() {
     }
     for (const PeerId peer : peers) {
         Client& c = m_clients.at(peer);
-        auto loaded = m_options.playerStore->takeLoaded(c.userId);
+        const bool storeReady = !m_options.store || m_options.store->ready(c.userId);
+        auto loaded = storeReady ? m_options.playerStore->takeLoaded(c.userId) : std::nullopt;
         if (!loaded) {
             if (m_ticksRun - c.loadStarted > timeoutTicks) {
                 m_options.playerStore->release(c.userId);
@@ -309,6 +310,7 @@ void GameServer::handleHello(Client& client, const std::vector<std::uint8_t>& da
         client.loading = true;
         client.loadStarted = m_ticksRun;
         m_options.playerStore->beginLoad(client.userId);
+        if (m_options.store) m_options.store->prepare(client.userId); // their passes, meanwhile
         log::info("{} is joining; loading their saved data", client.name);
         return;
     }
@@ -547,6 +549,8 @@ void GameServer::reject(Client& client, DisconnectReason reason, const std::stri
 void GameServer::dropClient(PeerId peer, const char* why) {
     const auto it = m_clients.find(peer);
     if (it == m_clients.end()) return;
+    // Never joined: the store forgets what it fetched for them (joined players leave through the session).
+    if (m_options.store && !it->second.joined && !it->second.userId.empty()) m_options.store->playerLeft(it->second.userId);
     if (m_options.playerStore && !it->second.userId.empty()) {
         // Their data is saved one last time; then the platform may send them elsewhere.
         if (it->second.joined) {

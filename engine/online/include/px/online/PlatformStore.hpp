@@ -27,6 +27,8 @@ public:
     [[nodiscard]] bool owns(const std::string& account, const std::string& product) const override;
     void buy(std::uint32_t prompt, const std::string& account, const project::ProductDef& product) override;
     [[nodiscard]] std::vector<runtime::PurchaseOutcome> takeOutcomes() override;
+    void prepare(const std::string& account) override;
+    [[nodiscard]] bool ready(const std::string& account) const override;
     void playerJoined(const std::string& account) override;
     void playerLeft(const std::string& account) override;
 
@@ -48,7 +50,8 @@ private:
     std::condition_variable m_idle;
     std::deque<Job> m_jobs;
     std::set<std::pair<std::string, std::string>> m_passes; // (account, product)
-    std::set<std::string> m_players;
+    std::set<std::string> m_players; // joined or about to
+    std::set<std::string> m_ready;   // their passes are known (or could not be read)
     std::vector<runtime::PurchaseOutcome> m_outcomes;
     bool m_busy = false;
     bool m_stop = false;
