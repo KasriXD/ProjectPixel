@@ -1,10 +1,13 @@
 #include "Icons.hpp"
 
 #include "StudioFiles.hpp"
+#include "UiHelpers.hpp"
 
 #include "px/assets/Image.hpp"
 #include "px/core/Log.hpp"
 
+#include <algorithm>
+#include <cmath>
 #include <span>
 #include <sstream>
 
@@ -49,8 +52,13 @@ void Icons::draw(ImDrawList* dl, ImTextureID texture, std::string_view name, ImV
     if (it == m_index.end() || m_texture == render::kNoTexture || m_columns <= 0) return;
     const float x = static_cast<float>((it->second % m_columns) * 16);
     const float y = static_cast<float>((it->second / m_columns) * 16);
-    dl->AddImage(ImTextureRef(texture), a, b, {x / m_sheetSize.x, y / m_sheetSize.y},
-                 {(x + 16.0f) / m_sheetSize.x, (y + 16.0f) / m_sheetSize.y}, tint);
+    // Whole screen pixels per icon pixel, centred in [a, b].
+    const float fb = std::max(1.0f, ImGui::GetIO().DisplayFramebufferScale.x);
+    const float want = std::min(b.x - a.x, b.y - a.y) * fb / 16.0f;
+    const float size = (want >= 1.0f ? std::max(1.0f, std::round(want)) : want) * 16.0f / fb;
+    const ImVec2 p{(a.x + b.x - size) * 0.5f, (a.y + b.y - size) * 0.5f};
+    ui::addPixelImage(dl, texture, p, {p.x + size, p.y + size}, {x / m_sheetSize.x, y / m_sheetSize.y},
+                      {(x + 16.0f) / m_sheetSize.x, (y + 16.0f) / m_sheetSize.y}, tint);
 }
 
 } // namespace px::studio

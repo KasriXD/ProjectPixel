@@ -48,9 +48,10 @@ inline constexpr const char* kHelpWindow = "Help";
 class HierarchyPanel {
 public:
     void draw(StudioApp& app);
+    // The menu of an entity (right-click in the Explorer or the Scene view).
+    void drawEntityMenu(StudioApp& app, scene::Entity entity);
 
 private:
-    void drawEntityMenu(StudioApp& app, scene::Entity entity);
     std::string m_filter;
     Guid m_renaming;
     std::string m_renameText;
@@ -114,6 +115,12 @@ private:
 
     enum class Drag { None, Move, Pan, Marquee, Paint, TileRect };
     Drag m_drag = Drag::None;
+    bool m_rightClick = false; // the pan started with the right button
+    // The right-click menu: what was under the mouse, and where.
+    void openContextMenu(StudioApp& app, scene::Scene& scene, Vec2 world);
+    void drawContextMenu(StudioApp& app);
+    Guid m_menuEntity;
+    Vec2 m_menuWorld{};
     Vec2 m_dragStartWorld{};
     Vec2 m_dragApplied{};       // offset already applied during a move
     ImVec2 m_dragStartScreen{};
@@ -323,6 +330,16 @@ public:
         m_focus = true;
     }
     [[nodiscard]] bool isOpen() const { return m_open; }
+    // Opens on the Account tab (the profile button), or the login when logged out.
+    void openAccount() {
+        open();
+        m_showAccount = true;
+    }
+    // For Studio's profile button: the account's name (empty when logged out;
+    // the saved name until the website confirms it), and a count that changes
+    // whenever the account or its avatar does.
+    [[nodiscard]] std::string accountName() const { return m_me ? m_me->username : (m_token.empty() ? "" : m_user); }
+    [[nodiscard]] int accountChanges() const { return m_accountChanges; }
 
 private:
     // Work runs on a worker thread and returns what to change in the panel
@@ -349,6 +366,8 @@ private:
 
     bool m_open = false;
     bool m_focus = false;
+    bool m_showAccount = false;
+    int m_accountChanges = 0;
     std::string m_url = "http://127.0.0.1:8730";
     std::string m_user;
     std::string m_password;

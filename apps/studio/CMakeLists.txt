@@ -1,11 +1,14 @@
 # px-studio: the desktop editor (Dear ImGui on SDL3). The editor model lives
 # in engine/editor (px::editor) and is tested without UI; this folder is the UI.
-# The icons (tools/studio_icons.py) are compiled in.
+# The icons (tools/studio_icons.py) and the interface fonts are compiled in.
 include("${PROJECT_SOURCE_DIR}/cmake/EmbedFiles.cmake")
 px_embed_files(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/StudioFiles.generated.cpp"
     NAMESPACE px::studio::embedded FUNCTION findStudioFile HEADER StudioFiles.hpp
     FILES "icons.png=${CMAKE_CURRENT_SOURCE_DIR}/icons.png=image/png"
-          "icons.txt=${CMAKE_CURRENT_SOURCE_DIR}/icons.txt=text/plain")
+          "icons.txt=${CMAKE_CURRENT_SOURCE_DIR}/icons.txt=text/plain"
+          "Inter-Regular.ttf=${PROJECT_SOURCE_DIR}/third_party/fonts/inter/Inter-Regular.ttf=font/ttf"
+          "Inter-SemiBold.ttf=${PROJECT_SOURCE_DIR}/third_party/fonts/inter/Inter-SemiBold.ttf=font/ttf"
+          "JetBrainsMono-Regular.ttf=${PROJECT_SOURCE_DIR}/third_party/fonts/jetbrains-mono/JetBrainsMono-Regular.ttf=font/ttf")
 add_executable(px_studio
     main.cpp
     StudioApp.cpp

@@ -5,15 +5,24 @@ Status key: **Done** (implemented and verified), **Partial**, **Planned**.
 
 ## Current focus
 
-Milestones 0-18 are done. Milestone 18 (Studio 2.0) gave Studio a **start
+Milestones 0-19 are done. Milestone 19 (polish pass) made Studio **sharp**
+(pixel art drawn with hard pixels everywhere, Inter and JetBrains Mono drawn
+at their exact size), gave it a **profile button** (avatar and name, or Log
+In), **closable panels** reopened from View, **Output across the bottom**,
+**?** cards on Toolbox items and components, a **right-click menu in the
+Scene view** (the Explorer's, with **Group**), **WASD** to move the view and
+tools on **1 to 6**; the website's top bar is compact, with search in the
+middle and an **account menu** (portrait and name) at the right. Next, in the
+order agreed with the founder: Milestone 20 (look and feel).
+
+Milestone 18 (Studio 2.0) gave Studio a **start
 page** (Home, Templates, My Projects with pictures, Learn), eight
 **templates** (two empty levels, an obby, a coin rush, a dark dungeon, a
 physics playground and the two examples) made into a project in one dialog,
 a **tabbed toolbar** (Home, Insert, Test, View, Publish) with pixel icons,
 and **explanations**: every tooltip has a title and shortcut, the help line
 and the **Help** panel show what the mouse is over, and Properties can
-explain every field. The founder's list is finished; the next milestone is
-the founder's choice (see [Recommended adjustments](#recommended-adjustments)).
+explain every field.
 
 Milestone 17 (engine power) gave scripts every
 component (`entity:get/set`), **tweens**, **physics bodies** (crates that fall,
@@ -904,10 +913,66 @@ their own art and scripts that are not whole-folder copies, a toolbar that
 folds groups into menus on narrow windows, rotate and scale handles in the
 Scene view.
 
-## Next milestones (founder's order)
+## Milestone 19: Polish pass (**Done**)
 
-The founder's list is done. The founder chooses the next milestone; the
-recommendations below are the suggested order.
+From the founder's review of Studio 2.0 and the website, on a 1440p screen
+([ADR 0044](docs/adr/0044-sharp-studio.md); guides: [Studio](docs/studio.md),
+[website](docs/website.md)).
+
+- [x] Sharp Studio: Dear ImGui's renderer smoothed every picture it drew,
+      and changed shared textures to smooth for the Scene view too; pixel art
+      is now drawn with hard pixels on whole screen pixels (Scene view, game
+      view, Toolbox, tile palette, animation and tileset editors, icons, the
+      launcher's portraits), the 2D renderer sets each texture's own
+      filtering before drawing it, and enlarged pictures use whole-number
+      scales
+- [x] Inter (interface) and JetBrains Mono (scripts, Output), subset and
+      compiled in, drawn at their exact size instead of Dear ImGui's built-in
+      font
+- [x] Studio's profile button at the right of the menu bar: your avatar and
+      name, or Log In; opens the account
+- [x] Every panel but the Scene view can be closed and opened again from
+      View or the toolbar; Studio remembers which are open; one close button
+      per panel
+- [x] Output across the whole bottom; the Help panel only when asked for (F1)
+- [x] **?** cards: on Toolbox items and on component titles in Properties
+- [x] The Scene view's right-click menu is the Explorer's (with Group and
+      Ungroup); right-click on empty space creates something there or pastes;
+      `SceneDocument::groupSelection` and `ungroup`, one undo step each
+- [x] WASD moves the Scene view (Shift: faster); tools moved to 1 to 6
+- [x] Website: name and links on the left, search in the middle, Pixels and
+      an account menu (portrait and name: Profile, Avatar, Settings, Log out)
+      on the right; the portrait only on narrow screens
+- [x] A search box race fixed (typing straight after a search kept its menu
+      hidden; it made the website browser test fail now and then)
+
+Verified: on Linux (all tests, also under ASan+UBSan; Studio screenshots
+enlarged to check for hard pixels; the website's top bar at 900, 1100, 1440
+and 2560 pixels wide, logged in and out, with the menu open; the website and
+accounts browser tests on desktop and phone) and in CI (see the release notes
+of v0.19.0). Not yet looked at on the founder's 1440p Windows screen.
+
+## Next milestones (order agreed with the founder)
+
+20. **Look and feel**: a more colourful theme chosen from mockups, and a
+    theme choice; coloured icons for each kind of thing in Explorer and
+    Assets; a guide reader inside Studio (Learn and Help open the guides
+    there instead of in a browser).
+21. **Script editor 2.0**: syntax colours, autocomplete (the API, component
+    fields, script properties), errors at the line, find and replace,
+    auto-indent, brackets, an API panel beside it.
+22. **Game structure**: a tree of services under our own names (World,
+    Shared, Server Scripts, Server Vault, Audio, Atmosphere, Teams, Chat and
+    more); module scripts and `require`; old projects, the examples and the
+    templates converted.
+23. **Client scripts and players**: scripts that run on each player's
+    computer with a clear safety boundary; Player Screen, Player Setup
+    (character and player scripts), Loads First; teams.
+24. **Text chat**: in games, with the word filter, mute, report and the
+    creator's settings.
+
+Voice chat is held back to be discussed later (the audience is everyone,
+mostly early teens and adults; children play only family-friendly games).
 
 ---
 

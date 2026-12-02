@@ -274,6 +274,9 @@
     }
     $('who-name').textContent = u.username;
     $('who').hidden = false;
+    $('me-name').textContent = u.username;
+    $('me-profile').href = `#user=${name(u.username)}`;
+    $('me').hidden = false;
     $('who').href = `#user=${name(u.username)}`;
     $('profile-link').href = `#user=${name(u.username)}`;
     $('visitor').hidden = true;
@@ -331,6 +334,8 @@
     store.del('px.token');
     clearInterval(pollTimer);
     $('who').hidden = true;
+    $('me').hidden = true;
+    closeMeMenu();
     $('pixels-link').hidden = true;
     $('visitor').hidden = false;
     document.body.classList.remove('member', 'admin');
@@ -2346,9 +2351,28 @@
 
   // --- You ---------------------------------------------------------------------------------------
 
+  // Your portrait in the sidebar and in the top bar's account button.
+  function setOwnAvatar(avatar) {
+    $('who-avatar').className = `avatar av${avatar}`;
+    $('me-avatar').className = `avatar av${avatar}`;
+  }
+
+  // The account menu in the top bar (avatar and name): Profile, Avatar, Settings, Log out.
+  function closeMeMenu() {
+    $('me-menu').hidden = true;
+    $('me-button').setAttribute('aria-expanded', 'false');
+  }
+
+  function toggleMeMenu() {
+    const open = $('me-menu').hidden;
+    $('me-menu').hidden = !open;
+    $('me-button').setAttribute('aria-expanded', open ? 'true' : 'false');
+    if (open) $('me-menu').querySelector('a, button').focus();
+  }
+
   async function loadProfile() {
     ({ profile } = await api('GET', `/api/v1/users/${name(user.username)}`));
-    $('who-avatar').className = `avatar av${profile.avatar}`;
+    setOwnAvatar(profile.avatar);
     drawMembership(profile.plus || 0);
   }
 
@@ -2473,7 +2497,7 @@
         showLikes: $('show-likes').checked, showFriends: $('show-friends').checked,
         messagePolicy: (document.querySelector('input[name=message-policy]:checked') || { value: 'friends' }).value,
       }));
-      $('who-avatar').className = `avatar av${profile.avatar}`;
+      setOwnAvatar(profile.avatar);
       notice('Saved.');
     });
   }
@@ -2788,6 +2812,28 @@
     $('login-form').addEventListener('submit', (e) => { e.preventDefault(); logIn(false); });
     $('register').addEventListener('click', () => logIn(true));
     $('logout').addEventListener('click', logOut);
+    $('me-logout').addEventListener('click', logOut);
+    $('me-button').addEventListener('click', (e) => {
+      e.stopPropagation();
+      toggleMeMenu();
+    });
+    $('me-menu').addEventListener('click', (e) => {
+      if (e.target.closest('a')) closeMeMenu();
+    });
+    $('me-menu').addEventListener('keydown', (e) => {
+      const items = [...$('me-menu').querySelectorAll('a, button')];
+      const at = items.indexOf(document.activeElement);
+      if (e.key === 'Escape') {
+        closeMeMenu();
+        $('me-button').focus();
+      } else if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        items[(at + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length].focus();
+      }
+    });
+    document.addEventListener('click', (e) => {
+      if (!$('me-menu').hidden && !e.target.closest('#me')) closeMeMenu();
+    });
     $('back').addEventListener('click', () => { location.href = '/play' + location.search; });
     $('fullscreen').addEventListener('click', fullscreen);
     $('search').addEventListener('input', () => {
@@ -2876,7 +2922,11 @@
     document.addEventListener('keydown', (e) => { if (e.key === 'Escape') openMenu(false); });
     $('find').addEventListener('input', () => { findChoice = 0; drawFindMenu(); });
     $('find').addEventListener('focus', drawFindMenu);
-    $('find').addEventListener('blur', () => setTimeout(() => { $('find-menu').hidden = true; }, 150));
+    // Hidden a moment after the box loses focus (a click on the menu comes first), unless it has
+    // the focus again by then: typing straight after a search kept its menu hidden.
+    $('find').addEventListener('blur', () => setTimeout(() => {
+      if (document.activeElement !== $('find')) $('find-menu').hidden = true;
+    }, 150));
     $('find').addEventListener('keydown', findKey);
     $('message-form').addEventListener('submit', (e) => { e.preventDefault(); sendMessage(); });
     $('message-body').addEventListener('keydown', (e) => {

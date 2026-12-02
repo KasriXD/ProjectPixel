@@ -48,7 +48,7 @@ private:
     void templateGrid(StudioApp& app, const std::vector<std::size_t>& which, bool oneRow);
     void projectGrid(StudioApp& app, bool oneRow);
     void guideGrid(StudioApp& app, bool oneRow);
-    bool sectionHeader(const char* title, const char* linkLabel);
+    bool sectionHeader(StudioApp& app, const char* title, const char* linkLabel);
 
     // A picture file as a texture (kNoTexture if it cannot be read), loaded once.
     render::TextureHandle picture(StudioApp& app, const std::filesystem::path& file);

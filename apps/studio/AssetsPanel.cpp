@@ -97,7 +97,8 @@ void AssetsPanel::drawAssetMenu(StudioApp& app, const assets::AssetEntry& entry)
 }
 
 void AssetsPanel::draw(StudioApp& app) {
-    if (!ImGui::Begin(kAssetsWindow)) {
+    if (!app.settings().showAssets) return;
+    if (!ImGui::Begin(kAssetsWindow, &app.settings().showAssets)) {
         ImGui::End();
         return;
     }

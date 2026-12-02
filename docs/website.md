@@ -48,8 +48,12 @@ allow it.
 
 ## What is on it
 
-At the top: **Charts**, **Games**, **Catalog**, **Pixels**, the **search
-box** and your Pixels. On the left, the **sidebar** with your pages: your
+At the top: the website's name and **Charts**, **Games**, **Catalog** and
+**Pixels** on the left, the **search box** in the middle, and on the right
+your Pixels and your **account**: your portrait and name, which open a small
+menu with **Profile**, **Avatar**, **Settings** and **Log out** (Log in when
+you are not). On a narrow window the account shows only your portrait. On
+the left, the **sidebar** with your pages: your
 name, Home, Profile, Messages, Friends, Avatar, Inventory, Communities,
 Creations, Pixels+, Settings (and Moderation for administrators), and **Log out** at
 the bottom. On a phone (or a narrow window) the sidebar opens from the

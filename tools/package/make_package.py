@@ -45,6 +45,8 @@ NOTICES = [
     ("stb libraries (images, Ogg Vorbis, fonts)", "third_party/stb/LICENSE"),
     ("qoa.h (sound)", "third_party/qoa/LICENSE"),
     ("Press Start 2P (the built-in font, as \"Pixel Default\")", "third_party/fonts/press-start-2p/OFL.txt"),
+    ("Inter (Studio's interface font)", "third_party/fonts/inter/OFL.txt"),
+    ("JetBrains Mono (Studio's script font)", "third_party/fonts/jetbrains-mono/OFL.txt"),
 ]
 
 STYLE = """

@@ -97,12 +97,25 @@ struct Explanation {
 };
 // What the mouse was over last (empty before anything was explained).
 [[nodiscard]] const Explanation& hoveredExplanation();
+// A small round "?" button at the cursor (`diameter` 0: the frame height). True when clicked.
+bool helpButton(const char* id, float diameter = 0.0f);
+// Draws the "?" mark into [a, b] (for a "?" inside another widget).
+void drawHelpMark(ImDrawList* dl, ImVec2 a, ImVec2 b, bool hovered);
+// The card a "?" opens, by the mouse: open it with ImGui::OpenPopup(id) in the same
+// ID scope. Returns true while it is open.
+bool helpCard(const char* id, std::string_view title, std::string_view text);
 // True while the mouse is still over that item.
 [[nodiscard]] bool explanationIsFresh();
 void clearExplanation();
 bool iconButton(const char* label, const char* tooltipText, bool enabled = true);
 ImVec4 toImVec4(Color c);
 Color fromImVec4(const ImVec4& v);
+// Pixel art in the UI with hard pixels, placed on whole screen pixels (Dear
+// ImGui's renderer smooths every picture unless asked not to).
+void addPixelImage(ImDrawList* dl, ImTextureID texture, ImVec2 a, ImVec2 b, ImVec2 uv0 = {0, 0}, ImVec2 uv1 = {1, 1},
+                   ImU32 tint = IM_COL32_WHITE);
+// A screen position rounded to a whole pixel of the window.
+[[nodiscard]] ImVec2 snapToPixel(ImVec2 p);
 // ImGui texture id for an SDL texture handle of the app's renderer.
 ImTextureID textureId(StudioApp& app, unsigned int handle);
 // Draws a texture asset (or part of it) fitted into `size`, keeping its aspect ratio.

@@ -143,6 +143,11 @@ void insertComponent(StudioApp& app, std::string_view name) {
     editor::SceneDocument* doc = app.document();
     const scene::ComponentInfo* info = scene::findComponentType(name);
     if (doc == nullptr || app.playing() || info == nullptr) return;
+    doc->beginEdit(std::format("Insert {}", name)); // one undo step
+    struct EndEdit {
+        editor::SceneDocument* doc;
+        ~EndEdit() { doc->endEdit(); }
+    } end{doc};
     scene::Entity entity = app.primarySelection();
     if (entity == scene::kNullEntity || info->has(doc->scene(), entity)) {
         entity = app.createEntity(editor::EntityPreset::Empty);
@@ -240,7 +245,7 @@ void Ribbon::drawHome(StudioApp& app) {
         const std::string redoHelp = canEdit && doc->canRedo() ? "Redo: " + doc->redoLabel() : "Nothing to redo";
         if (bigButton(app, "redo", "Redo", redoHelp, "Ctrl+Y", canEdit && doc->canRedo())) doc->redo();
         Column c;
-        const float w = columnWidth({"Duplicate", "Delete", "Frame"}, false);
+        const float w = columnWidth({"Duplicate", "Delete", "Group"}, false);
         if (smallButton(app, nullptr, "Duplicate", "Copy the selected entities, next to them", w, "Ctrl+D",
                         hasSelection)) {
             doc->duplicateSelection();
@@ -249,9 +254,10 @@ void Ribbon::drawHome(StudioApp& app) {
                         hasSelection)) {
             doc->deleteSelection();
         }
-        if (smallButton(app, nullptr, "Frame", "Move the Scene view to show the selected entities", w, "F",
-                        doc != nullptr)) {
-            app.frameSelection();
+        if (smallButton(app, nullptr, "Group", "Put the selected entities into a new group (a folder in the "
+                                               "Explorer); they stay where they are",
+                        w, "Ctrl+G", hasSelection)) {
+            doc->groupSelection();
         }
     }
     {
@@ -259,12 +265,12 @@ void Ribbon::drawHome(StudioApp& app) {
         const bool tools = doc != nullptr && !(app.playing() && app.gameCameraInPlay);
         if (bigButton(app, "select", "Select", "Click entities to select them, drag to move them. Drag empty space to "
                                                "select an area.",
-                      "Q", tools, app.tool == Tool::Select)) {
+                      "1", tools, app.tool == Tool::Select)) {
             app.tool = Tool::Select;
         }
-        if (bigButton(app, "pan", "Move View", "Drag to move the view. The middle mouse button always does this, and "
-                                               "the mouse wheel zooms.",
-                      "H", tools, app.tool == Tool::Pan)) {
+        if (bigButton(app, "pan", "Move View", "Drag to move the view. WASD (Shift: faster), the right and middle mouse "
+                                               "buttons move it too; the mouse wheel zooms.",
+                      "2", tools, app.tool == Tool::Pan)) {
             app.tool = Tool::Pan;
         }
         const float w = columnWidth({"Paint", "Erase", "Rectangle", "Fill"}, true);
@@ -272,10 +278,10 @@ void Ribbon::drawHome(StudioApp& app) {
             Column c;
             if (smallButton(app, "tilemap", "Paint", "Paint tiles into the selected tilemap. Pick the tile in its "
                                                      "Properties.",
-                            w, "B", tools, app.tool == Tool::Paint)) {
+                            w, "3", tools, app.tool == Tool::Paint)) {
                 app.tool = Tool::Paint;
             }
-            if (smallButton(app, "block", "Erase", "Erase tiles of the selected tilemap", w, "E", tools,
+            if (smallButton(app, "block", "Erase", "Erase tiles of the selected tilemap", w, "4", tools,
                             app.tool == Tool::Erase)) {
                 app.tool = Tool::Erase;
             }
@@ -283,12 +289,12 @@ void Ribbon::drawHome(StudioApp& app) {
         {
             Column c;
             if (smallButton(app, "frame", "Rectangle", "Fill a rectangle of tiles: drag over it. Right-drag erases.", w,
-                            "U", tools, app.tool == Tool::Rectangle)) {
+                            "5", tools, app.tool == Tool::Rectangle)) {
                 app.tool = Tool::Rectangle;
             }
             if (smallButton(app, "grid", "Fill", "Bucket fill: replace a tile and the same tiles touching it. "
                                                  "Right-click erases them.",
-                            w, "G", tools, app.tool == Tool::Fill)) {
+                            w, "6", tools, app.tool == Tool::Fill)) {
                 app.tool = Tool::Fill;
             }
         }
@@ -521,6 +527,7 @@ void Ribbon::drawTest(StudioApp& app) {
     {
         Group g("Messages");
         if (bigButton(app, "output", "Output", "What scripts print, and warnings and errors")) {
+            app.settings().showOutput = true;
             ImGui::SetWindowFocus(kOutputWindow);
         }
     }
@@ -533,18 +540,21 @@ void Ribbon::drawView(StudioApp& app) {
         struct PanelButton {
             const char* icon;
             const char* label;
-            const char* window;
+            bool* shown;
             const char* help;
         };
-        constexpr PanelButton kPanels[] = {
-            {"explorer", "Explorer", kExplorerWindow, "Everything in the scene, as a list. Drag to put one under another."},
-            {"properties", "Properties", kPropertiesWindow, "What the selected entity is made of, and its settings"},
-            {"toolbox", "Toolbox", kToolboxWindow, "Ready-made things to drag into the scene"},
-            {"assets", "Assets", kAssetsWindow, "The project's pictures, sounds, scripts and scenes"},
-            {"output", "Output", kOutputWindow, "Messages from scripts, warnings and errors"},
+        const PanelButton panels[] = {
+            {"explorer", "Explorer", &s.showExplorer, "Everything in the scene, as a list. Drag to put one under another."},
+            {"properties", "Properties", &s.showProperties, "What the selected entity is made of, and its settings"},
+            {"toolbox", "Toolbox", &s.showToolbox, "Ready-made things to drag into the scene"},
+            {"assets", "Assets", &s.showAssets, "The project's pictures, sounds, scripts and scenes"},
+            {"output", "Output", &s.showOutput, "Messages from scripts, warnings and errors"},
         };
-        for (const PanelButton& p : kPanels) {
-            if (bigButton(app, p.icon, p.label, p.help)) ImGui::SetWindowFocus(p.window);
+        for (const PanelButton& p : panels) {
+            if (bigButton(app, p.icon, p.label, std::format("{} Click to show or hide it.", p.help), {}, true,
+                          *p.shown)) {
+                *p.shown = !*p.shown;
+            }
         }
         if (bigButton(app, "help", "Help", "Explains whatever the mouse is over", "F1", true, s.showHelp)) {
             s.showHelp = !s.showHelp;
@@ -680,6 +690,10 @@ void drawHelpLine(StudioApp& app) {
 void HelpPanel::draw(StudioApp& app) {
     bool& open = app.settings().showHelp;
     if (!open) return;
+    const ImGuiViewport* viewport = ImGui::GetMainViewport();
+    ImGui::SetNextWindowSize({em() * 24.0f, em() * 20.0f}, ImGuiCond_FirstUseEver);
+    ImGui::SetNextWindowPos({viewport->WorkPos.x + viewport->WorkSize.x - em(), viewport->WorkPos.y +
+                             viewport->WorkSize.y - em()}, ImGuiCond_FirstUseEver, {1.0f, 1.0f});
     if (!ImGui::Begin(kHelpWindow, &open)) {
         ImGui::End();
         return;

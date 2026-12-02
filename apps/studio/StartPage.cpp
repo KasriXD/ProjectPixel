@@ -225,7 +225,7 @@ void StartPage::drawSidebar(StudioApp& app, float width) {
     ImGui::PushStyleColor(ImGuiCol_ChildBg, ImGui::ColorConvertU32ToFloat4(kSidebarColor));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {em, em * 1.5f});
     ImGui::BeginChild("sidebar", {width, 0}, ImGuiChildFlags_AlwaysUseWindowPadding);
-    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.5f);
+    ImGui::PushFont(app.boldFont(), ImGui::GetStyle().FontSizeBase * 1.5f);
     ImGui::TextUnformatted(version::productName);
     ImGui::PopFont();
     ImGui::TextColored(ui::kDimColor, "Studio %s", version::string);
@@ -279,8 +279,8 @@ void StartPage::drawSidebar(StudioApp& app, float width) {
     ImGui::PopStyleColor();
 }
 
-bool StartPage::sectionHeader(const char* title, const char* linkLabel) {
-    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.25f);
+bool StartPage::sectionHeader(StudioApp& app, const char* title, const char* linkLabel) {
+    ImGui::PushFont(app.boldFont(), ImGui::GetStyle().FontSizeBase * 1.25f);
     ImGui::TextUnformatted(title);
     ImGui::PopFont();
     bool clicked = false;
@@ -298,7 +298,7 @@ bool StartPage::sectionHeader(const char* title, const char* linkLabel) {
 
 void StartPage::drawHome(StudioApp& app) {
     const float em = ImGui::GetFontSize();
-    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.8f);
+    ImGui::PushFont(app.boldFont(), ImGui::GetStyle().FontSizeBase * 1.8f);
     ImGui::TextUnformatted("Start creating");
     ImGui::PopFont();
     ImGui::TextColored(ui::kDimColor, "Build 2D games, then play them right here.");
@@ -315,7 +315,7 @@ void StartPage::drawHome(StudioApp& app) {
                      {p.x + icon, p.y + icon});
     ImGui::SetCursorPosX(ImGui::GetCursorPosX() + icon + em);
     ImGui::BeginGroup();
-    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.2f);
+    ImGui::PushFont(app.boldFont(), ImGui::GetStyle().FontSizeBase * 1.2f);
     ImGui::TextUnformatted("New here? Make your first level");
     ImGui::PopFont();
     ImGui::PushTextWrapPos(0.0f);
@@ -344,23 +344,23 @@ void StartPage::drawHome(StudioApp& app) {
     ImGui::PopStyleColor();
     ImGui::Dummy({0, em * 0.5f});
 
-    if (sectionHeader("Start from a template", "See all templates")) m_page = Page::Templates;
+    if (sectionHeader(app, "Start from a template", "See all templates")) m_page = Page::Templates;
     std::vector<std::size_t> all(m_templates.size());
     for (std::size_t i = 0; i < all.size(); ++i) all[i] = i;
     templateGrid(app, all, true);
     ImGui::Dummy({0, em * 0.5f});
 
-    if (sectionHeader("Recent projects", "See all projects")) m_page = Page::Projects;
+    if (sectionHeader(app, "Recent projects", "See all projects")) m_page = Page::Projects;
     projectGrid(app, true);
     ImGui::Dummy({0, em * 0.5f});
 
-    if (sectionHeader("Learn", "See all guides")) m_page = Page::Learn;
+    if (sectionHeader(app, "Learn", "See all guides")) m_page = Page::Learn;
     guideGrid(app, true);
 }
 
 void StartPage::drawTemplates(StudioApp& app) {
     const float em = ImGui::GetFontSize();
-    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.8f);
+    ImGui::PushFont(app.boldFont(), ImGui::GetStyle().FontSizeBase * 1.8f);
     ImGui::TextUnformatted("Templates");
     ImGui::PopFont();
     ImGui::PushTextWrapPos(0.0f);
@@ -430,7 +430,7 @@ void StartPage::templateGrid(StudioApp& app, const std::vector<std::size_t>& whi
         }
         badge(dl, {a.x + em * 0.5f, a.y + em * 0.5f}, gameTypeLabel(info.manifest.gameType),
               gameTypeColor(info.manifest.gameType));
-        ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.15f);
+        ImGui::PushFont(app.boldFont(), ImGui::GetStyle().FontSizeBase * 1.15f);
         dl->AddText({a.x + em * 0.7f, pb.y + em * 0.5f}, kTextColor, info.manifest.name.c_str());
         ImGui::PopFont();
         std::string features;
@@ -514,7 +514,7 @@ void StartPage::projectGrid(StudioApp& app, bool oneRow) {
 
 void StartPage::drawProjects(StudioApp& app) {
     const float em = ImGui::GetFontSize();
-    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.8f);
+    ImGui::PushFont(app.boldFont(), ImGui::GetStyle().FontSizeBase * 1.8f);
     ImGui::TextUnformatted("My Projects");
     ImGui::PopFont();
     ImGui::TextColored(ui::kDimColor, "The projects you opened lately. Studio keeps a picture of each when you save.");
@@ -535,7 +535,7 @@ void StartPage::drawProjects(StudioApp& app) {
 
 void StartPage::drawLearn(StudioApp& app) {
     const float em = ImGui::GetFontSize();
-    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.8f);
+    ImGui::PushFont(app.boldFont(), ImGui::GetStyle().FontSizeBase * 1.8f);
     ImGui::TextUnformatted("Learn");
     ImGui::PopFont();
     ImGui::PushTextWrapPos(0.0f);
@@ -636,7 +636,7 @@ void StartPage::drawCreateDialog(StudioApp& app) {
     }
     ImGui::SameLine(0, em);
     ImGui::BeginGroup();
-    ImGui::PushFont(nullptr, ImGui::GetStyle().FontSizeBase * 1.3f);
+    ImGui::PushFont(app.boldFont(), ImGui::GetStyle().FontSizeBase * 1.3f);
     ImGui::TextUnformatted(info.manifest.name.c_str());
     ImGui::PopFont();
     const ImVec2 bp = ImGui::GetCursorScreenPos();

@@ -35,19 +35,21 @@ render::TextureHandle SdlRenderer2D::createTexture(const assets::Image& image, a
         return render::kNoTexture;
     }
     SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
-    SDL_SetTextureScaleMode(texture,
-                            filter == assets::TextureFilter::Nearest ? SDL_SCALEMODE_NEAREST : SDL_SCALEMODE_LINEAR);
-    return store(texture);
+    const bool nearest = filter == assets::TextureFilter::Nearest;
+    SDL_SetTextureScaleMode(texture, nearest ? SDL_SCALEMODE_NEAREST : SDL_SCALEMODE_LINEAR);
+    return store(texture, nearest);
 }
 
-render::TextureHandle SdlRenderer2D::store(SDL_Texture* texture) {
+render::TextureHandle SdlRenderer2D::store(SDL_Texture* texture, bool nearest) {
     for (std::size_t i = 0; i < m_textures.size(); ++i) {
         if (m_textures[i] == nullptr) {
             m_textures[i] = texture;
+            m_nearest[i] = nearest;
             return static_cast<render::TextureHandle>(i + 1);
         }
     }
     m_textures.push_back(texture);
+    m_nearest.push_back(nearest);
     return static_cast<render::TextureHandle>(m_textures.size());
 }
 
@@ -59,7 +61,7 @@ render::TextureHandle SdlRenderer2D::createRenderTarget(Vec2i size) {
         return render::kNoTexture;
     }
     SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_NEAREST);
-    return store(texture);
+    return store(texture, true);
 }
 
 bool SdlRenderer2D::setRenderTarget(render::TextureHandle target) {
@@ -114,6 +116,7 @@ void SdlRenderer2D::beginFrame(Color c) {
 void SdlRenderer2D::drawSprite(const render::SpriteDraw& draw) {
     SDL_Texture* texture = lookup(draw.texture);
     if (texture == nullptr) return;
+    SDL_SetTextureScaleMode(texture, m_nearest[draw.texture - 1] ? SDL_SCALEMODE_NEAREST : SDL_SCALEMODE_LINEAR);
     SDL_SetTextureColorMod(texture, draw.tint.r, draw.tint.g, draw.tint.b);
     SDL_SetTextureAlphaMod(texture, draw.tint.a);
 

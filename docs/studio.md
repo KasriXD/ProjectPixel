@@ -6,7 +6,7 @@ the game inside the editor. Everything Studio saves is the normal project
 format ([project-format.md](project-format.md)), so `px-player` and
 `px-headless` run it unchanged.
 
-![Studio with the Dark Dungeon template open: the toolbar on top, the Toolbox on the left, Explorer and Properties on the right, Output and Help below the scene](images/studio.png)
+![Studio with the Dark Dungeon template open: the toolbar on top, the Toolbox on the left, Explorer and Properties on the right, Output across the bottom](images/studio.png)
 
 Status: **Studio 2.0 (Milestone 18)**: start page, templates, tabbed toolbar,
 explanations. Verified on Linux (X11, OpenGL and
@@ -105,11 +105,16 @@ have the same commands.
 Hold the mouse over any button, tab, panel field or component: after a
 moment a tooltip says what it is and does, with its shortcut. The same
 explanation appears in the **help line** at the bottom of the window as soon
-as the mouse is over it, and at length in the **Help** panel (F1, *View >
-Help Panel*; beside Output in the standard layout). The Help panel keeps the
-last explanation while you move the mouse to it, and lists what the selected
-entity is made of, each component with a sentence on what it does. With
-nothing selected it shows the first steps.
+as the mouse is over it.
+
+A round **?** explains things on a click, in a small card where you clicked:
+on each Toolbox item (in the corner of its picture, when the mouse is over
+it) and on each component's title in Properties.
+
+For more, the **Help** panel (F1, *View > Help Panel*; closed unless you open
+it) explains at length whatever the mouse was over last, and lists what the
+selected entity is made of, each component with a sentence on what it does.
+With nothing selected it shows the first steps.
 
 *View > Explain Every Property* (or the toolbar's *Explain Properties*) shows
 each property's explanation under its name in Properties, and each
@@ -119,15 +124,20 @@ component's under its title: handy while learning, off by default.
 
 The standard layout puts the **Scene** view in the middle, **Explorer** above
 **Properties** on the right, the **Toolbox** and **Assets** on the left (drag
-things from there into the scene) and **Output** below the scene: the
-arrangement many creators already know from other game-making tools.
-*View > Layout > Classic* switches to Explorer on the left and Properties on
-the right, with the Toolbox, Assets and Output below the scene.
+things from there into the scene) and **Output** across the whole bottom:
+the arrangement many creators already know from other game-making tools.
+*View > Layout > Classic* switches to Explorer on the left (above the Toolbox
+and Assets) and Properties on the right, with Output across the bottom.
+
+Every panel except the Scene view closes with the x on its tab. Open it again
+from *View* (Explorer, Properties, Toolbox, Assets, Output, Help Panel) or
+the toolbar's *View* tab, where each is a switch. Studio remembers which are
+open.
 
 | Panel | What it does |
 |---|---|
-| **Explorer** | The entities of the open scene as a tree. Drag an entity onto another to make it a child (hold Shift to place it before that entity instead); drop it on the empty area below to move it to the top level. Right-click for create, rename (F2), duplicate, copy, paste as child, delete. The search box filters by name. Entities with problems are shown in red. |
-| **Scene** | The viewport. Select, move, paint tiles; shows colliders, camera bounds and the grid. While playing it shows the running game. |
+| **Explorer** | The entities of the open scene as a tree. Drag an entity onto another to make it a child (hold Shift to place it before that entity instead); drop it on the empty area below to move it to the top level. Right-click for create, rename (F2), duplicate, group, copy, paste as child, delete. The search box filters by name. Entities with problems are shown in red. |
+| **Scene** | The viewport. Select, move, paint tiles; shows colliders, camera bounds and the grid. Right-click a thing for the same menu as in the Explorer; right-click empty space to create something there or paste. While playing it shows the running game. |
 | **Properties** | The selected entity's name, components and scripts. Every field of every component can be edited; hover a field's name for its description. Numbers are kept within their allowed range. |
 | **Toolbox** | Ready-made things for every project, even an empty one: heroes (the **Avatar Hero** shows each player as their own avatar, [avatars.md](avatars.md)), ground and walls, coins, gems, keys and locked blocks, spikes, enemies (the **Hunting Beetle** finds its way to the player), springs, moving platforms and pushable crates, checkpoints, exits, signs, **Effects** (Torch, Darkness, Sparkles, [effects.md](effects.md)), **UI** (Health Bar, Button, [game-ui.md](game-ui.md)), scenery, plus images, tilesets and behaviours. Click an item to put it in the middle of the view, or drag it to a spot in the Scene view; drop a behaviour on an entity. The files it needs are copied into the project the first time. Only items for the project's kind of game are shown unless *All game types* is ticked; the search box filters by name. |
 | **Assets** | Images, sounds, fonts, scripts and scenes of the project. Import files, create scripts and scenes (*+ New*), rename, find uses, delete; double-click a sound to listen. Drag an asset onto a field, an entity or the Scene view. |
@@ -139,6 +149,10 @@ the right, with the Toolbox, Assets and Output below the scene.
 darkness of a Lighting component while you edit; particles play in the Scene
 view so you see what you tune. While playing, the mouse clicks the game's
 buttons in the game view ([game-ui.md](game-ui.md)).
+
+Studio's text is Inter (and JetBrains Mono in scripts and Output), drawn at
+its exact size; pixel art (the Scene view, the Toolbox, icons) is drawn with
+hard pixels, enlarged by whole numbers where it can be.
 
 Panels can be dragged by their tab, docked anywhere and tabbed together.
 *View > Layout > Reset Layout* puts every panel back; *View > UI Scale*
@@ -187,7 +201,7 @@ in `px-player` and `px-headless`.)
    quick start, import `tiles.png`, `player.png` and `coin.png` from
    `examples/platformer/assets`.
 3. **Ground.** In Explorer, *+ Create > Tilemap*. It appears centred in the view with the
-   imported tileset. Choose the Paint tool (B), pick a tile in the
+   imported tileset. Choose the Paint tool (3), pick a tile in the
    palette in Properties and drag along the bottom of the map; paint a short
    platform higher up. *Solid* is on, so the tiles block movement.
 4. **Player.** *+ Create > Player*. It comes with a sprite, collider and
@@ -239,12 +253,15 @@ in `px-player` and `px-headless`.)
    Shift+arrow moves one grid cell). With *Snap* on, drags move in whole grid
    steps; hold Alt to move freely. Escape cancels a drag. Exact values go in
    Properties (*Transform*).
-4. **Organise** with Group entities: drag entities onto a group in
-   Explorer. Children keep their place on screen when they are re-parented
-   and move with their parent afterwards.
+4. **Organise** with Group entities: select some and press Ctrl+G (or
+   *Group* in the right-click menu, the Edit menu or the Home tab) to put them
+   into a new group, or drag entities onto a group in Explorer. Children keep
+   their place on screen when they are re-parented and move with their parent
+   afterwards. *Ungroup* (Ctrl+Shift+G) takes them out again and removes the
+   group.
 5. **Paint tiles**: select a Tilemap, pick a tile in its palette in Properties,
-   choose the Paint tool (B) and drag in the Scene view. Right-drag or the
-   Erase tool (E) erases; Rect (U) fills a rectangle, Fill (G) bucket-fills;
+   choose the Paint tool (3) and drag in the Scene view. Right-drag or the
+   Erase tool (4) erases; Rectangle (5) fills a rectangle, Fill (6) bucket-fills;
    Alt+click picks the tile under the mouse. Resize the map in Properties
    (tiles are kept at the top left). Turn on *Solid* to make painted tiles
    block movement, and *Edit Tile Properties* to make tiles one-way
@@ -278,9 +295,11 @@ in `px-player` and `px-headless`.)
 | Input | Action |
 |---|---|
 | Mouse wheel | Zoom around the mouse |
-| Middle drag, right drag, Space + left drag, Pan tool (H) | Pan |
+| W, A, S, D (Shift: faster) | Move the view |
+| Middle drag, right drag, Space + left drag, Move View tool (2) | Pan |
+| Right click (without dragging) | The menu of what is under the mouse |
 | F | Frame the selection (or the whole scene) |
-| Q / H / B / E / U / G | Select / Pan / Paint / Erase / Rect / Fill tool |
+| 1 / 2 / 3 / 4 / 5 / 6 | Select / Move View / Paint / Erase / Rectangle / Fill tool |
 | Arrows, Shift+arrows | Nudge the selection |
 
 The toolbar above the view has the tools, grid and snapping options, grid
@@ -424,7 +443,9 @@ exist in the target scene.
 | F2 | Rename (Explorer) |
 | F5, F6, F7 | Play/Stop, Pause, Step |
 | F1 | Show or hide the Help panel |
-| Q, H, B, E, U, G | Select, Move View, Paint, Erase, Rectangle, Fill (Scene view) |
+| Ctrl+G, Ctrl+Shift+G | Group the selection, ungroup |
+| 1 to 6 | Select, Move View, Paint, Erase, Rectangle, Fill (Scene view) |
+| W, A, S, D | Move the Scene view (Shift: faster) |
 
 ## Testing Studio
 
@@ -439,8 +460,9 @@ coin without script errors) and stops (the scene must be unchanged). It
 writes nothing to the project. `--screenshot` saves the final frame.
 
 The run also goes through every toolbar tab, inserts a Light, Particles,
-Darkness and a Panel the way the Insert tab does, and draws Properties with
-*Explain Every Property* on.
+Darkness and a Panel the way the Insert tab does, draws Properties with
+*Explain Every Property* on, closes and reopens the Toolbox, and groups and
+ungroups the selection.
 
 `studio_tutorial_headless_display` starts at the start page, clicks
 *Start the Tutorial* (through the same function as the button), then puts a

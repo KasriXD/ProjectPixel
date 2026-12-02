@@ -33,7 +33,8 @@ bool findScriptLocation(const std::string& text, std::string& path, int& line) {
 } // namespace
 
 void ConsolePanel::draw(StudioApp& app) {
-    if (!ImGui::Begin(kOutputWindow)) {
+    if (!app.settings().showOutput) return;
+    if (!ImGui::Begin(kOutputWindow, &app.settings().showOutput)) {
         ImGui::End();
         return;
     }

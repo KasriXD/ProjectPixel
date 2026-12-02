@@ -162,13 +162,13 @@ void ViewportPanel::drawToolbar(StudioApp& app) {
     };
     const bool playing = app.playing();
     if (!(playing && app.gameCameraInPlay)) {
-        toolButton("Select", Tool::Select, "Select and move entities (Q). Drag empty space to select an area.");
-        toolButton("Paint", Tool::Paint, "Paint tiles into the selected tilemap (B)");
-        toolButton("Erase", Tool::Erase, "Erase tiles of the selected tilemap (E)");
-        toolButton("Rect", Tool::Rectangle, "Fill a rectangle of tiles: drag over it (U). Right-drag erases.");
-        toolButton("Fill", Tool::Fill, "Bucket fill: click to replace a tile and the same tiles touching it (G). "
+        toolButton("Select", Tool::Select, "Select and move entities (1). Drag empty space to select an area. Right-click one for more.");
+        toolButton("Paint", Tool::Paint, "Paint tiles into the selected tilemap (3)");
+        toolButton("Erase", Tool::Erase, "Erase tiles of the selected tilemap (4)");
+        toolButton("Rect", Tool::Rectangle, "Fill a rectangle of tiles: drag over it (5). Right-drag erases.");
+        toolButton("Fill", Tool::Fill, "Bucket fill: click to replace a tile and the same tiles touching it (6). "
                                        "Right-click erases them.");
-        toolButton("Pan", Tool::Pan, "Drag to move the view (H). The middle mouse button always pans.");
+        toolButton("Pan", Tool::Pan, "Drag to move the view (2). WASD, the right or middle mouse button also move it.");
         ImGui::TextDisabled("|");
         ImGui::SameLine();
         auto& s = app.settings();
@@ -276,17 +276,18 @@ void ViewportPanel::drawSceneView(StudioApp& app, ImVec2 size) {
         render::renderScene(scene, m_camera, renderer, *app.textures(), drawing);
         renderer.setRenderTarget(render::kNoTexture);
     }
-    const ImVec2 origin = ImGui::GetCursorScreenPos();
+    const ImVec2 origin = ui::snapToPixel(ImGui::GetCursorScreenPos());
     ImGui::InvisibleButton("canvas", size,
                            ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight |
                                ImGuiButtonFlags_MouseButtonMiddle);
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    dl->AddImage(ImTextureRef(ui::textureId(app, m_sceneTarget)), origin,
-                 {origin.x + static_cast<float>(m_sceneTargetSize.x) / m_dpi,
-                  origin.y + static_cast<float>(m_sceneTargetSize.y) / m_dpi});
+    ui::addPixelImage(dl, ui::textureId(app, m_sceneTarget), origin,
+                      {origin.x + static_cast<float>(m_sceneTargetSize.x) / m_dpi,
+                       origin.y + static_cast<float>(m_sceneTargetSize.y) / m_dpi});
     m_hovered = ImGui::IsItemHovered();
     handleDrop(app, origin);
     handleInput(app, scene, origin, size);
+    drawContextMenu(app);
     dl->PushClipRect(origin, {origin.x + size.x, origin.y + size.y}, true);
     drawOverlays(app, scene, origin, size);
     dl->PopClipRect();
@@ -346,7 +347,7 @@ void ViewportPanel::drawGameView(StudioApp& app, ImVec2 size) {
     const ImVec2 p0{cursor.x + (size.x - shown.x) * 0.5f, cursor.y + (size.y - shown.y) * 0.5f};
     ImDrawList* dl = ImGui::GetWindowDrawList();
     dl->AddRectFilled(cursor, {cursor.x + size.x, cursor.y + size.y}, color(12, 12, 16));
-    dl->AddImage(ImTextureRef(ui::textureId(app, m_gameTarget)), p0, {p0.x + shown.x, p0.y + shown.y});
+    ui::addPixelImage(dl, ui::textureId(app, m_gameTarget), p0, {p0.x + shown.x, p0.y + shown.y});
     if (ImGui::IsItemClicked()) ImGui::SetWindowFocus();
     // The game's own buttons, under the mouse.
     m_gamePointer.reset();
@@ -469,6 +470,62 @@ void ViewportPanel::handleDrop(StudioApp& app, ImVec2 origin) {
     ImGui::EndDragDropTarget();
 }
 
+void ViewportPanel::openContextMenu(StudioApp& app, Scene& scene, Vec2 world) {
+    const float handle = 8.0f * m_dpi / m_camera.zoom;
+    const Entity target = editor::pick(scene, world, handle);
+    m_menuWorld = world;
+    m_menuEntity = target.isNull() ? Guid{} : scene.get<EntityInfo>(target).id;
+    // Like the Explorer: right-clicking something outside the selection selects it.
+    if (!target.isNull() && !app.document()->isSelected(target)) app.select(target);
+    ImGui::OpenPopup("sceneMenu");
+}
+
+void ViewportPanel::drawContextMenu(StudioApp& app) {
+    if (!ImGui::BeginPopup("sceneMenu")) return;
+    editor::SceneDocument* doc = app.document();
+    if (doc == nullptr || app.playing()) {
+        ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+        return;
+    }
+    const Entity entity = m_menuEntity.isNil() ? kNullEntity : doc->scene().findById(m_menuEntity);
+    if (!entity.isNull()) {
+        app.drawEntityMenu(entity); // the same menu as in the Explorer
+    } else {
+        // Empty space: make something here.
+        if (ImGui::BeginMenu("Create Here")) {
+            for (const auto preset : {editor::EntityPreset::Sprite, editor::EntityPreset::Tilemap,
+                                      editor::EntityPreset::SolidBlock, editor::EntityPreset::Trigger,
+                                      editor::EntityPreset::Camera, editor::EntityPreset::Text,
+                                      editor::EntityPreset::SoundSource, editor::EntityPreset::Empty}) {
+                if (ImGui::MenuItem(std::string(editor::presetName(preset)).c_str())) {
+                    const Entity created = app.createEntity(preset);
+                    if (!created.isNull() && doc->scene().tryGet<Transform>(created) != nullptr) {
+                        doc->beginEdit("Place");
+                        doc->sceneForEdit().setWorldPosition(created, app.placeOnGrid(m_menuWorld));
+                        doc->markChanged();
+                        doc->endEdit();
+                    }
+                }
+            }
+            ImGui::EndMenu();
+        }
+        if (ImGui::MenuItem("Paste", "Ctrl+V", false, ImGui::GetClipboardText() != nullptr)) {
+            if (const char* text = ImGui::GetClipboardText()) {
+                auto pasted = doc->paste(text, &app.project()->assets());
+                if (!pasted) app.notify(pasted.error().message, true);
+            }
+        }
+        ImGui::Separator();
+        if (ImGui::MenuItem("Select All", "Ctrl+A")) doc->setSelection(doc->scene().children(kNullEntity));
+        if (ImGui::MenuItem("Frame Everything", "F")) {
+            doc->clearSelection();
+            frameSelection(app);
+        }
+    }
+    ImGui::EndPopup();
+}
+
 void ViewportPanel::handleInput(StudioApp& app, Scene& scene, ImVec2 origin, ImVec2 size) {
     const ImGuiIO& io = ImGui::GetIO();
     const ImVec2 mouse = io.MousePos;
@@ -487,12 +544,25 @@ void ViewportPanel::handleInput(StudioApp& app, Scene& scene, ImVec2 origin, ImV
     // Keyboard (when the scene view has focus and nobody is typing).
     const bool keyboard = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !io.WantTextInput;
     if (keyboard && !playing) {
-        if (ImGui::IsKeyPressed(ImGuiKey_Q, false)) app.tool = Tool::Select;
-        if (ImGui::IsKeyPressed(ImGuiKey_B, false)) app.tool = Tool::Paint;
-        if (ImGui::IsKeyPressed(ImGuiKey_E, false)) app.tool = Tool::Erase;
-        if (ImGui::IsKeyPressed(ImGuiKey_U, false)) app.tool = Tool::Rectangle;
-        if (ImGui::IsKeyPressed(ImGuiKey_G, false)) app.tool = Tool::Fill;
-        if (ImGui::IsKeyPressed(ImGuiKey_H, false)) app.tool = Tool::Pan;
+        // Tools on the number keys (WASD moves the view).
+        if (!io.KeyCtrl && !io.KeyAlt) {
+            if (ImGui::IsKeyPressed(ImGuiKey_1, false)) app.tool = Tool::Select;
+            if (ImGui::IsKeyPressed(ImGuiKey_2, false)) app.tool = Tool::Pan;
+            if (ImGui::IsKeyPressed(ImGuiKey_3, false)) app.tool = Tool::Paint;
+            if (ImGui::IsKeyPressed(ImGuiKey_4, false)) app.tool = Tool::Erase;
+            if (ImGui::IsKeyPressed(ImGuiKey_5, false)) app.tool = Tool::Rectangle;
+            if (ImGui::IsKeyPressed(ImGuiKey_6, false)) app.tool = Tool::Fill;
+            // WASD moves the view; Shift moves it faster.
+            Vec2 move{};
+            if (ImGui::IsKeyDown(ImGuiKey_A)) move.x -= 1.0f;
+            if (ImGui::IsKeyDown(ImGuiKey_D)) move.x += 1.0f;
+            if (ImGui::IsKeyDown(ImGuiKey_W)) move.y -= 1.0f;
+            if (ImGui::IsKeyDown(ImGuiKey_S)) move.y += 1.0f;
+            if (move.x != 0.0f || move.y != 0.0f) {
+                const float speed = (io.KeyShift ? 1800.0f : 600.0f) * m_dpi / m_camera.zoom; // screen pixels per second
+                m_camera.center += move * (speed * io.DeltaTime);
+            }
+        }
         const float step = io.KeyShift ? app.settings().gridSize : 1.0f;
         Vec2 nudge{};
         if (ImGui::IsKeyPressed(ImGuiKey_LeftArrow)) nudge.x -= step;
@@ -513,6 +583,7 @@ void ViewportPanel::handleInput(StudioApp& app, Scene& scene, ImVec2 origin, ImV
                       (ImGui::IsMouseClicked(ImGuiMouseButton_Right) && !isTileTool(app.tool)) ||
                       (ImGui::IsMouseClicked(ImGuiMouseButton_Left) && (app.tool == Tool::Pan || spaceHeld)))) {
         m_drag = Drag::Pan;
+        m_rightClick = ImGui::IsMouseClicked(ImGuiMouseButton_Right);
     }
     if (m_drag == Drag::Pan) {
         if (ImGui::IsMouseDown(ImGuiMouseButton_Middle) || ImGui::IsMouseDown(ImGuiMouseButton_Right) ||
@@ -520,7 +591,13 @@ void ViewportPanel::handleInput(StudioApp& app, Scene& scene, ImVec2 origin, ImV
             m_camera.center -= Vec2{io.MouseDelta.x, io.MouseDelta.y} * (m_dpi / m_camera.zoom);
         } else {
             m_drag = Drag::None;
+            // A right click that did not drag: the menu of what is under the mouse.
+            const float moved = io.MouseDragMaxDistanceSqr[ImGuiMouseButton_Right];
+            if (m_rightClick && moved < io.MouseDragThreshold * io.MouseDragThreshold && doc != nullptr && !playing) {
+                openContextMenu(app, scene, world);
+            }
         }
+        m_rightClick = m_drag == Drag::Pan && m_rightClick;
         return;
     }
 

@@ -1,6 +1,6 @@
 # Architecture
 
-This describes the system **as it exists now** (v0.18.0). Planned parts are
+This describes the system **as it exists now** (v0.19.0). Planned parts are
 marked as such. Decisions and their alternatives are recorded in
 [docs/adr/](docs/adr/).
 
@@ -141,7 +141,8 @@ Applications compose modules:
   tabbed toolbar and the Help panel are UI only too: templates are data read
   and built by `editor/Templates`, the icons are a picture compiled in, and
   explanations come from the tooltips and component descriptors
-  ([ADR 0043](docs/adr/0043-studio-2.md)).
+  ([ADR 0043](docs/adr/0043-studio-2.md)). Pixel art in the UI is drawn with
+  hard pixels and the interface fonts are compiled in ([ADR 0044](docs/adr/0044-sharp-studio.md)).
 
 ## Key boundaries
 

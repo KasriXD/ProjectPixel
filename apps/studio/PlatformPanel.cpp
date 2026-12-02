@@ -89,6 +89,7 @@ void PlatformPanel::loggedIn(const online::AuthResult& auth) {
     }
     m_refreshMine = true;
     m_refreshBrowse = true;
+    ++m_accountChanges;
     fetchAvatar();
 }
 
@@ -96,8 +97,9 @@ void PlatformPanel::loggedIn(const online::AuthResult& auth) {
 void PlatformPanel::fetchAvatar() {
     run("Getting your avatar...", [](PlatformClient& c) -> Apply {
         auto look = c.avatar();
-        return [look](PlatformPanel&, StudioApp&) {
+        return [look](PlatformPanel& p, StudioApp&) {
             if (look && !look->empty()) online::saveAvatar(online::userPlatformDir(), *look);
+            ++p.m_accountChanges;
         };
     });
 }
@@ -127,6 +129,7 @@ void PlatformPanel::draw(StudioApp& app) {
                 } else {
                     p.m_token.clear();
                 }
+                ++p.m_accountChanges;
             };
         });
     }
@@ -142,6 +145,7 @@ void PlatformPanel::draw(StudioApp& app) {
     }
     ImGui::Separator();
     if (!m_me) {
+        m_showAccount = false;
         drawLogin();
     } else if (ImGui::BeginTabBar("platform-tabs")) {
         if (ImGui::BeginTabItem("Publish")) {
@@ -160,7 +164,9 @@ void PlatformPanel::draw(StudioApp& app) {
             drawModeration();
             ImGui::EndTabItem();
         }
-        if (ImGui::BeginTabItem("Account")) {
+        const ImGuiTabItemFlags accountFlags = m_showAccount ? ImGuiTabItemFlags_SetSelected : ImGuiTabItemFlags_None;
+        m_showAccount = false;
+        if (ImGui::BeginTabItem("Account", nullptr, accountFlags)) {
             ImGui::Text("%s on %s%s", m_me->username.c_str(), m_url.c_str(),
                         m_me->role == online::Role::Admin ? " (administrator)" : "");
             if (ImGui::Button("Log Out")) {
@@ -170,6 +176,7 @@ void PlatformPanel::draw(StudioApp& app) {
                         p.m_me.reset();
                         p.m_token.clear();
                         online::forgetLogin(online::userPlatformDir());
+                        ++p.m_accountChanges;
                     };
                 });
             }

@@ -227,6 +227,43 @@ TEST_CASE("Editor: delete, duplicate, copy and paste keep references sensible") 
     CHECK(doc.problems(nullptr).empty());
 }
 
+TEST_CASE("Editor: grouping and ungrouping keep places on screen and are one undo step each") {
+    SceneDocument doc(assets::AssetId{Guid(1, 1)}, Scene{});
+    const Entity first = doc.createEntity(EntityPreset::Sprite, "First", kNullEntity, {10, 20});
+    const Entity holder = doc.createEntity(EntityPreset::Empty, "Holder", kNullEntity, {100, 100});
+    const Entity inner = doc.createEntity(EntityPreset::Sprite, "Inner", holder, {130, 140});
+    const Entity last = doc.createEntity(EntityPreset::Sprite, "Last", kNullEntity, {-5, 7});
+    const std::size_t undoBefore = doc.undoSteps();
+
+    // The inner one is under a selected entity, so only the top-most move.
+    doc.setSelection({last, inner, first, holder});
+    const Entity group = doc.groupSelection();
+    REQUIRE_FALSE(group.isNull());
+    CHECK(doc.undoSteps() == undoBefore + 1);
+    CHECK(doc.primarySelection() == group);
+    CHECK(doc.scene().parent(group).isNull());
+    CHECK(names(doc.scene(), doc.scene().children(kNullEntity)) == std::vector<std::string>{"Group"});
+    CHECK(doc.scene().children(group).size() == 3);
+    CHECK(doc.scene().parent(inner) == holder);
+    CHECK(doc.scene().worldPosition(first) == Vec2{10, 20});
+    CHECK(doc.scene().worldPosition(inner) == Vec2{130, 140});
+    CHECK(doc.scene().worldPosition(last) == Vec2{-5, 7});
+
+    // Ungrouping puts them back at the top level, still in place.
+    REQUIRE(doc.ungroup(group).ok());
+    CHECK(doc.undoSteps() == undoBefore + 2);
+    CHECK(doc.scene().children(kNullEntity).size() == 3);
+    CHECK(doc.scene().worldPosition(last) == Vec2{-5, 7});
+    CHECK_FALSE(doc.ungroup(holder).ok()); // it has a Transform: not a group
+
+    doc.undo();
+    doc.undo();
+    CHECK(names(doc.scene(), doc.scene().children(kNullEntity)) ==
+          std::vector<std::string>{"First", "Holder", "Last"});
+    doc.clearSelection();
+    CHECK(doc.groupSelection().isNull());
+}
+
 TEST_CASE("Editor: components bring their requirements; removing a needed one is refused") {
     SceneDocument doc(assets::AssetId{Guid(1, 1)}, Scene{});
     const Entity e = doc.createEntity(EntityPreset::Group, "Hero");

@@ -99,6 +99,13 @@ public:
     // Copies of the selected entities placed after their originals; the
     // copies become the selection.
     std::vector<scene::Entity> duplicateSelection();
+    // Puts the selected entities (the top-most of them) into a new group where the
+    // first of them was, keeping where they are on screen; one undo step. The group
+    // is selected and returned (null when nothing is selected).
+    scene::Entity groupSelection(std::string name = "Group");
+    // Moves a group's children to where the group is and removes the group (an
+    // entity without components); one undo step.
+    [[nodiscard]] Status ungroup(scene::Entity group);
     // Clipboard text ("px.entities" document) of the selected entities.
     [[nodiscard]] std::string copySelection() const;
     // Pastes clipboard text under `parent`; the pasted entities become the selection.

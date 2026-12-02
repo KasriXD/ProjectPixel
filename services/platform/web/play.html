@@ -25,25 +25,40 @@
   <symbol id="i-people" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1-4 4.5-6 8-6s7 2 8 6"/></symbol>
   <symbol id="i-catalog" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 7h12l-1 13H7z"/><path d="M9 7a3 3 0 0 1 6 0"/></symbol>
   <symbol id="i-creations" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l4-1L19 8l-3-3L5 16z"/><path d="M14 7l3 3M4 20h16"/></symbol>
+  <symbol id="i-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></symbol>
+  <symbol id="i-logout" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h5a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-5M10 16l-4-4 4-4M6 12h10"/></symbol>
   <symbol id="i-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
 </svg>
 <header>
   <button type="button" id="menu-button" class="menu-button" aria-label="Menu" aria-expanded="false" aria-controls="side"><svg class="icon" aria-hidden="true"><use href="#i-menu"/></svg><span id="menu-badge" class="badge" hidden></span></button>
-  <a class="brand" href="/play" id="platform-name">Project Pixel</a>
-  <nav id="nav" aria-label="Main">
-    <a href="#charts" data-page="charts">Charts</a>
-    <a href="#games" data-page="games">Games</a>
-    <a href="#items" data-page="items">Catalog</a>
-    <a href="#pixels" data-page="pixels">Pixels</a>
-  </nav>
+  <div class="header-start">
+    <a class="brand" href="/play" id="platform-name">Project Pixel</a>
+    <nav id="nav" aria-label="Main">
+      <a href="#charts" data-page="charts">Charts</a>
+      <a href="#games" data-page="games">Games</a>
+      <a href="#items" data-page="items">Catalog</a>
+      <a href="#pixels" data-page="pixels">Pixels</a>
+    </nav>
+  </div>
   <div class="find" role="search">
     <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
     <input id="find" type="search" placeholder="Search" maxlength="100" autocomplete="off" spellcheck="false"
       aria-label="Search games, people, the catalog and communities" aria-controls="find-menu" aria-expanded="false" aria-autocomplete="list">
     <ul id="find-menu" class="find-menu" role="listbox" hidden></ul>
   </div>
-  <a id="pixels-link" href="#pixels" class="balance" hidden title="Your Pixels"><span class="pixel-icon" aria-hidden="true"></span><span id="pixels-balance">0</span><span class="sr-only"> Pixels</span></a>
-  <span id="visitor"><a href="#login" id="login-link" class="button">Log in</a></span>
+  <div class="header-end">
+    <a id="pixels-link" href="#pixels" class="balance" hidden title="Your Pixels"><span class="pixel-icon" aria-hidden="true"></span><span id="pixels-balance">0</span><span class="sr-only"> Pixels</span></a>
+    <div id="me" class="me" hidden>
+      <button type="button" id="me-button" class="me-button" aria-haspopup="menu" aria-expanded="false" aria-controls="me-menu"><span id="me-avatar" class="avatar"></span><span id="me-name"></span><svg class="icon chevron" aria-hidden="true"><use href="#i-chevron"/></svg></button>
+      <div id="me-menu" class="me-menu" role="menu" aria-labelledby="me-button" hidden>
+        <a role="menuitem" id="me-profile" href="#home"><svg class="icon" aria-hidden="true"><use href="#i-profile"/></svg>Profile</a>
+        <a role="menuitem" href="#avatar"><svg class="icon" aria-hidden="true"><use href="#i-avatar"/></svg>Avatar</a>
+        <a role="menuitem" href="#you"><svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg>Settings</a>
+        <button role="menuitem" type="button" id="me-logout"><svg class="icon" aria-hidden="true"><use href="#i-logout"/></svg>Log out</button>
+      </div>
+    </div>
+    <span id="visitor"><a href="#login" id="login-link" class="button">Log in</a></span>
+  </div>
 </header>
 <div class="layout">
 <aside id="side" aria-label="Your pages">

@@ -78,6 +78,16 @@ StudioSettings StudioSettings::load(const std::filesystem::path& file) {
             s.compactRibbon = value == "1";
         } else if (key == "showHelp") {
             s.showHelp = value == "1";
+        } else if (key == "showExplorer") {
+            s.showExplorer = value == "1";
+        } else if (key == "showProperties") {
+            s.showProperties = value == "1";
+        } else if (key == "showToolbox") {
+            s.showToolbox = value == "1";
+        } else if (key == "showAssets") {
+            s.showAssets = value == "1";
+        } else if (key == "showOutput") {
+            s.showOutput = value == "1";
         } else if (key == "fieldDescriptions") {
             s.fieldDescriptions = value == "1";
         } else if (key == "newProjectFolder") {
@@ -107,6 +117,11 @@ bool StudioSettings::save(const std::filesystem::path& file) const {
     out << "clearConsoleOnPlay=" << (clearConsoleOnPlay ? 1 : 0) << '\n';
     out << "compactRibbon=" << (compactRibbon ? 1 : 0) << '\n';
     out << "showHelp=" << (showHelp ? 1 : 0) << '\n';
+    out << "showExplorer=" << (showExplorer ? 1 : 0) << '\n';
+    out << "showProperties=" << (showProperties ? 1 : 0) << '\n';
+    out << "showToolbox=" << (showToolbox ? 1 : 0) << '\n';
+    out << "showAssets=" << (showAssets ? 1 : 0) << '\n';
+    out << "showOutput=" << (showOutput ? 1 : 0) << '\n';
     out << "fieldDescriptions=" << (fieldDescriptions ? 1 : 0) << '\n';
     if (!newProjectFolder.empty()) out << "newProjectFolder=" << toUtf8(newProjectFolder) << '\n';
     out << "layout=" << layout << '\n';

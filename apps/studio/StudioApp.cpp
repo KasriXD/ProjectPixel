@@ -3,8 +3,10 @@
 #include "px/online/PlatformClient.hpp"
 
 #include "Panels.hpp"
+#include "StudioFiles.hpp"
 #include "Utf8.hpp"
 
+#include "px/avatar/Avatar.hpp"
 #include "px/core/Log.hpp"
 #include "px/editor/Picking.hpp"
 #include "px/editor/Prefabs.hpp"
@@ -34,7 +36,7 @@ namespace {
 constexpr const char* kDockSpace = "StudioDockSpace";
 // Bump when the default layouts or panel names change, so saved layouts
 // are rebuilt instead of leaving new panels floating.
-constexpr int kLayoutVersion = 4;
+constexpr int kLayoutVersion = 5;
 
 void applyStyle(float scale) {
     ImGui::StyleColorsDark();
@@ -314,6 +316,7 @@ StudioApp::Status StudioApp::initWindowAndUi() {
     SDL_SetRenderVSync(m_sdlRenderer, m_options.smokeTest ? 0 : 1);
     m_renderer2d = std::make_unique<platform::SdlRenderer2D>(m_sdlRenderer);
     if (!m_icons.load(*m_renderer2d)) log::warn("Studio's icons are missing; buttons show names only");
+    m_accountAvatars = std::make_unique<render::AvatarTextures>(*m_renderer2d, 2);
     m_mixer = std::make_unique<audio::Mixer>();
     m_audioDevice = platform::SdlAudio::open(*m_mixer);
     if (m_libraryFiles) {
@@ -328,9 +331,28 @@ StudioApp::Status StudioApp::initWindowAndUi() {
     io.IniFilename = m_iniPath.empty() ? nullptr : m_iniPath.c_str();
     applyStyle(m_uiScale);
     ImGui::GetStyle().FontScaleDpi = m_uiScale;
-    ImFontConfig font;
-    font.SizePixels = 15.0f;
-    m_monoFont = io.Fonts->AddFontDefaultVector(&font);
+    // Inter for the interface (the first font is the default), JetBrains Mono for
+    // scripts and Output; Dear ImGui draws each at the exact pixel size needed.
+    const auto addFont = [&io](const char* file, float size) -> ImFont* {
+        const auto data = embedded::findStudioFile(file);
+        if (!data) return nullptr;
+        ImFontConfig config;
+        config.FontDataOwnedByAtlas = false; // compiled in
+        config.OversampleH = 1;
+        config.PixelSnapH = true;
+        return io.Fonts->AddFontFromMemoryTTF(const_cast<char*>(data->content.data()),
+                                              static_cast<int>(data->content.size()), size, &config);
+    };
+    ImFont* uiFont = addFont("Inter-Regular.ttf", 16.0f);
+    if (uiFont == nullptr) {
+        ImFontConfig font;
+        font.SizePixels = 15.0f;
+        uiFont = io.Fonts->AddFontDefaultVector(&font);
+    }
+    m_boldFont = addFont("Inter-SemiBold.ttf", 16.0f);
+    m_monoFont = addFont("JetBrainsMono-Regular.ttf", 15.0f);
+    if (m_boldFont == nullptr) m_boldFont = uiFont;
+    if (m_monoFont == nullptr) m_monoFont = uiFont;
     if (!ImGui_ImplSDL3_InitForSDLRenderer(m_window, m_sdlRenderer)) return Status::Failure;
     if (!ImGui_ImplSDLRenderer3_Init(m_sdlRenderer)) return Status::Failure;
     m_imguiReady = true;
@@ -362,6 +384,7 @@ StudioApp::~StudioApp() {
     m_fonts.reset();
     m_avatars.reset();
     m_textures.reset(); // GPU textures before the renderer
+    m_accountAvatars.reset();
     if (m_renderer2d) {
         m_startPage.release(*this);
         m_icons.release(*m_renderer2d);
@@ -928,6 +951,8 @@ Vec2 StudioApp::newEntityPosition() const { return placeOnGrid(m_viewport->viewC
 
 void StudioApp::frameSelection() { m_viewport->frameSelection(*this); }
 
+void StudioApp::drawEntityMenu(scene::Entity entity) { m_hierarchy->drawEntityMenu(*this, entity); }
+
 void StudioApp::importFiles(const std::vector<std::filesystem::path>& files) {
     if (!m_project) {
         notify("Open a project before importing files", true);
@@ -1095,6 +1120,7 @@ void StudioApp::chooseLayout(const std::string& name) {
 void StudioApp::openPlatformPanel() { m_platformPanel->open(); }
 
 void StudioApp::showToolboxCategory(std::string category) {
+    m_settings.showToolbox = true;
     m_toolbox->showCategory(std::move(category));
     ImGui::SetWindowFocus(kToolboxWindow);
 }
@@ -1247,6 +1273,12 @@ void StudioApp::drawUi() {
             // layout predates the current defaults (panels were renamed).
             if (m_options.resetLayout || ImGui::DockBuilderGetNode(dockspace) == nullptr ||
                 m_settings.layoutVersion != kLayoutVersion) {
+                // 0.18 showed the Help panel beside Output; it now opens only when asked for.
+                if (m_settings.layoutVersion == 4) m_settings.showHelp = false;
+                for (bool* shown : {&m_settings.showExplorer, &m_settings.showProperties, &m_settings.showToolbox,
+                                    &m_settings.showAssets, &m_settings.showOutput}) {
+                    *shown = true; // a new layout has every panel
+                }
                 buildDefaultLayout(dockspace);
                 m_settings.layoutVersion = kLayoutVersion;
                 m_options.resetLayout = false;
@@ -1254,7 +1286,9 @@ void StudioApp::drawUi() {
             }
             m_layoutBuilt = true;
         }
-        ImGui::DockSpaceOverViewport(dockspace, ImGui::GetMainViewport());
+        // Each panel closes with the x on its tab (not a second x at the end of the tab row).
+        ImGui::DockSpaceOverViewport(dockspace, ImGui::GetMainViewport(),
+                                     static_cast<ImGuiDockNodeFlags>(ImGuiDockNodeFlags_NoCloseButton));
         m_hierarchy->draw(*this);
         m_inspector->draw(*this);
         m_viewport->draw(*this);
@@ -1282,34 +1316,30 @@ void StudioApp::buildDefaultLayout(unsigned int dockspace) {
     ImGui::DockBuilderAddNode(dockspace, ImGuiDockNodeFlags_DockSpace);
     ImGui::DockBuilderSetNodeSize(dockspace, viewport->WorkSize);
     ImGuiID center = dockspace;
+    // Output across the whole bottom in both layouts.
+    const ImGuiID bottom = ImGui::DockBuilderSplitNode(center, ImGuiDir_Down, 0.22f, nullptr, &center);
+    ImGui::DockBuilderDockWindow(kOutputWindow, bottom);
     if (m_settings.layout == "classic") {
-        // Explorer left, Properties right, Assets and Output tabbed below the scene.
+        // Explorer left, Properties right, Toolbox and Assets tabbed with Explorer.
         const ImGuiID left = ImGui::DockBuilderSplitNode(center, ImGuiDir_Left, 0.17f, nullptr, &center);
         const ImGuiID right = ImGui::DockBuilderSplitNode(center, ImGuiDir_Right, 0.27f, nullptr, &center);
-        const ImGuiID bottom = ImGui::DockBuilderSplitNode(center, ImGuiDir_Down, 0.28f, nullptr, &center);
-        ImGui::DockBuilderDockWindow(kExplorerWindow, left);
+        ImGuiID leftTop = 0;
+        const ImGuiID leftBottom = ImGui::DockBuilderSplitNode(left, ImGuiDir_Down, 0.5f, nullptr, &leftTop);
+        ImGui::DockBuilderDockWindow(kExplorerWindow, leftTop);
+        ImGui::DockBuilderDockWindow(kToolboxWindow, leftBottom);
+        ImGui::DockBuilderDockWindow(kAssetsWindow, leftBottom);
         ImGui::DockBuilderDockWindow(kPropertiesWindow, right);
-        ImGui::DockBuilderDockWindow(kToolboxWindow, bottom);
-        ImGui::DockBuilderDockWindow(kAssetsWindow, bottom);
-        ImGui::DockBuilderDockWindow(kOutputWindow, bottom);
-        ImGui::DockBuilderDockWindow(kHelpWindow, bottom);
     } else {
         // Standard: Explorer above Properties on the right, Toolbox and
-        // Assets on the left (to drag things from), Output below the scene.
+        // Assets on the left (to drag things from).
         const ImGuiID right = ImGui::DockBuilderSplitNode(center, ImGuiDir_Right, 0.24f, nullptr, &center);
         ImGuiID rightTop = 0;
         const ImGuiID rightBottom = ImGui::DockBuilderSplitNode(right, ImGuiDir_Down, 0.58f, nullptr, &rightTop);
-        const ImGuiID left = ImGui::DockBuilderSplitNode(center, ImGuiDir_Left, 0.22f, nullptr, &center);
-        const ImGuiID bottom = ImGui::DockBuilderSplitNode(center, ImGuiDir_Down, 0.24f, nullptr, &center);
+        const ImGuiID left = ImGui::DockBuilderSplitNode(center, ImGuiDir_Left, 0.2f, nullptr, &center);
         ImGui::DockBuilderDockWindow(kExplorerWindow, rightTop);
         ImGui::DockBuilderDockWindow(kPropertiesWindow, rightBottom);
         ImGui::DockBuilderDockWindow(kToolboxWindow, left);
         ImGui::DockBuilderDockWindow(kAssetsWindow, left);
-        // Help beside Output, so what the mouse is over is explained at length below the scene.
-        ImGuiID bottomLeft = 0;
-        const ImGuiID bottomRight = ImGui::DockBuilderSplitNode(bottom, ImGuiDir_Right, 0.38f, nullptr, &bottomLeft);
-        ImGui::DockBuilderDockWindow(kOutputWindow, bottomLeft);
-        ImGui::DockBuilderDockWindow(kHelpWindow, bottomRight);
     }
     ImGui::DockBuilderDockWindow(kSceneWindow, center);
     for (const std::string& script : m_scripts->windowIds()) ImGui::DockBuilderDockWindow(script.c_str(), center);
@@ -1366,6 +1396,7 @@ void StudioApp::drawMenuBar() {
             }
         }
         if (ImGui::MenuItem("Duplicate", "Ctrl+D", false, editable && hasSelection)) m_document->duplicateSelection();
+        if (ImGui::MenuItem("Group", "Ctrl+G", false, editable && hasSelection)) m_document->groupSelection();
         if (ImGui::MenuItem("Delete", "Del", false, editable && hasSelection)) m_document->deleteSelection();
         ImGui::Separator();
         if (ImGui::MenuItem("Select All", "Ctrl+A", false, haveDoc)) {
@@ -1420,19 +1451,25 @@ void StudioApp::drawMenuBar() {
         ImGui::EndMenu();
     }
     if (ImGui::BeginMenu("View")) {
+        ImGui::SeparatorText("Scene view");
         ImGui::MenuItem("Grid", nullptr, &m_settings.showGrid);
         ImGui::MenuItem("Colliders", nullptr, &m_settings.showColliders);
         ImGui::MenuItem("Lighting", nullptr, &m_settings.showLighting);
         ImGui::MenuItem("Snap To Grid", nullptr, &m_settings.snapToGrid);
         if (ImGui::MenuItem("Frame Selection", "F", false, haveDoc)) m_viewport->frameSelection(*this);
-        ImGui::Separator();
+        ImGui::SeparatorText("Panels");
+        ImGui::MenuItem("Explorer", nullptr, &m_settings.showExplorer);
+        ImGui::MenuItem("Properties", nullptr, &m_settings.showProperties);
+        ImGui::MenuItem("Toolbox", nullptr, &m_settings.showToolbox);
+        ImGui::MenuItem("Assets", nullptr, &m_settings.showAssets);
+        ImGui::MenuItem("Output", nullptr, &m_settings.showOutput);
         if (ImGui::MenuItem("Help Panel", "F1", &m_settings.showHelp)) saveSettings();
         ui::tooltip("Explains whatever the mouse is over, at length");
+        ImGui::SeparatorText("Window");
         if (ImGui::MenuItem("Explain Every Property", nullptr, &m_settings.fieldDescriptions)) saveSettings();
         ui::tooltip("Properties shows what each property does under its name");
         if (ImGui::MenuItem("Compact Toolbar", nullptr, &m_settings.compactRibbon)) saveSettings();
         ui::tooltip("The toolbar shows only its tabs");
-        ImGui::Separator();
         if (ImGui::BeginMenu("Layout")) {
             const auto choose = [this](const char* name) { chooseLayout(name); };
             if (ImGui::MenuItem("Standard", nullptr, m_settings.layout != "classic")) choose("standard");
@@ -1486,7 +1523,55 @@ void StudioApp::drawMenuBar() {
         ImGui::EndMenu();
     }
     drawToolbar();
+    drawProfileButton();
     ImGui::EndMainMenuBar();
+}
+
+void StudioApp::drawProfileButton() {
+    if (m_platformPanel->accountChanges() != m_accountSeen) {
+        m_accountSeen = m_platformPanel->accountChanges();
+        m_accountLook = m_options.smokeTest ? std::string() : online::loadSavedAvatar(online::userPlatformDir());
+    }
+    const std::string name = m_options.smokeTest ? std::string() : m_platformPanel->accountName();
+    const bool loggedIn = !name.empty();
+    const std::string label = loggedIn ? name : "Log In";
+    const float em = ImGui::GetFontSize();
+    const float pic = em * 1.3f;
+    const float width = pic + em * 0.5f + ImGui::CalcTextSize(label.c_str()).x + em * 1.0f;
+    const float x = ImGui::GetWindowWidth() - width - em * 0.4f;
+    if (x < ImGui::GetCursorPosX()) return; // no room
+    ImGui::SetCursorPosX(x);
+    const ImVec2 p = ImGui::GetCursorScreenPos();
+    const float h = ImGui::GetFrameHeight();
+    if (ImGui::InvisibleButton("##profile", {width, h})) m_platformPanel->openAccount();
+    const bool hovered = ImGui::IsItemHovered();
+    ui::explain(loggedIn ? name : "Log In",
+                loggedIn ? "Your account on the website: publish games, see yours, play others'. Click for the "
+                           "account."
+                         : "Log in to a website to publish your game and play other people's, wearing your avatar.");
+    ImDrawList* dl = ImGui::GetWindowDrawList();
+    if (hovered) dl->AddRectFilled(p, {p.x + width, p.y + h}, IM_COL32(60, 68, 84, 255), em * 0.3f);
+    const ImVec2 a{p.x + em * 0.5f, p.y + (h - pic) * 0.5f};
+    if (loggedIn && m_accountAvatars) {
+        // The head and shoulders of the front-facing frame, in a round frame.
+        const render::TextureHandle sheet = m_accountAvatars->get(m_accountLook);
+        if (sheet != render::kNoTexture) {
+            const Rect cell = avatar::frameRect(avatar::Pose::Idle, avatar::Direction::Down, 0);
+            const Vec2i size = m_renderer2d->textureSize(sheet);
+            const float sw = static_cast<float>(std::max(1, size.x));
+            const float sh = static_cast<float>(std::max(1, size.y));
+            const float side = cell.w * 0.75f;
+            const float sx = cell.x + (cell.w - side) * 0.5f;
+            const float sy = cell.y + cell.h * 0.06f;
+            dl->AddCircleFilled({a.x + pic * 0.5f, a.y + pic * 0.5f}, pic * 0.5f, IM_COL32(70, 110, 170, 255));
+            ui::addPixelImage(dl, ui::textureId(*this, sheet), a, {a.x + pic, a.y + pic}, {sx / sw, sy / sh},
+                              {(sx + side) / sw, (sy + side) / sh});
+        }
+    } else {
+        m_icons.draw(dl, ui::textureId(*this, m_icons.texture()), "login", a, {a.x + pic, a.y + pic});
+    }
+    dl->AddText({a.x + pic + em * 0.5f, p.y + (h - em) * 0.5f},
+                loggedIn ? IM_COL32(235, 240, 248, 255) : IM_COL32(150, 200, 255, 255), label.c_str());
 }
 
 void StudioApp::drawToolbar() {
@@ -1568,6 +1653,10 @@ void StudioApp::handleShortcuts() {
     // Entity shortcuts only while the hierarchy or the scene view has focus.
     if (!entityShortcuts) return;
     if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_D, ImGuiInputFlags_RouteGlobal)) m_document->duplicateSelection();
+    if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_G, ImGuiInputFlags_RouteGlobal)) m_document->groupSelection();
+    if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_G, ImGuiInputFlags_RouteGlobal)) {
+        if (auto done = m_document->ungroup(m_document->primarySelection()); !done) notify(done.error().message, true);
+    }
     if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_C, ImGuiInputFlags_RouteGlobal)) {
         const std::string text = m_document->copySelection();
         if (!text.empty()) SDL_SetClipboardText(text.c_str());
@@ -1794,7 +1883,10 @@ void StudioApp::drawTutorial() {
     if (m_tutorial.changes() != m_tutorialChangesSeen) {
         // A step that uses the Toolbox brings it forward.
         m_tutorialChangesSeen = m_tutorial.changes();
-        if (m_tutorial.step().toolbox && !m_play) ImGui::SetWindowFocus(kToolboxWindow);
+        if (m_tutorial.step().toolbox && !m_play) {
+            m_settings.showToolbox = true;
+            ImGui::SetWindowFocus(kToolboxWindow);
+        }
     }
     const auto steps = editor::tutorialSteps();
     const editor::TutorialStep& step = m_tutorial.step();
@@ -2033,6 +2125,7 @@ void StudioApp::runSmokeTest() {
             showProjectSettings = true;
             m_ribbon.show(Ribbon::Tab::Insert);
             m_settings.fieldDescriptions = true; // Properties explains every field
+            m_settings.showToolbox = false;      // a panel closed (View opens it again)
             // Listen to a sound (the same path as double-clicking it in Assets).
             for (const auto& entry : m_project->assets().entries()) {
                 if (entry.type == assets::AssetType::Sound) {
@@ -2086,6 +2179,11 @@ void StudioApp::runSmokeTest() {
         }
         case 8: {
             m_document->duplicateSelection();
+            if (m_document->groupSelection().isNull()) return fail("grouping the selection did nothing");
+            if (auto ungrouped = m_document->ungroup(m_document->primarySelection()); !ungrouped) {
+                return fail(ungrouped.error().message);
+            }
+            m_settings.showToolbox = true;
             const std::string clip = m_document->copySelection();
             if (auto pasted = m_document->paste(clip, &m_project->assets()); !pasted) return fail(pasted.error().message);
             m_document->select(m_document->scene().findByName("Level"));

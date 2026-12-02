@@ -3,6 +3,8 @@
 #include "StudioApp.hpp"
 
 #include <algorithm>
+#include <cfloat>
+#include <cmath>
 #include <string>
 
 namespace px::studio::ui {
@@ -53,6 +55,39 @@ void explain(std::string_view title, std::string_view text, std::string_view sho
 
 const Explanation& hoveredExplanation() { return g_hovered; }
 
+void drawHelpMark(ImDrawList* dl, ImVec2 a, ImVec2 b, bool hovered) {
+    const ImVec2 c{(a.x + b.x) * 0.5f, (a.y + b.y) * 0.5f};
+    const float r = std::min(b.x - a.x, b.y - a.y) * 0.5f;
+    dl->AddCircleFilled(c, r, hovered ? IM_COL32(90, 160, 255, 255) : IM_COL32(60, 100, 170, 230));
+    const float size = r * 1.5f;
+    const ImVec2 ts = ImGui::GetFont()->CalcTextSizeA(size, FLT_MAX, 0.0f, "?");
+    dl->AddText(ImGui::GetFont(), size, {c.x - ts.x * 0.5f, c.y - ts.y * 0.5f}, IM_COL32_WHITE, "?");
+}
+
+bool helpButton(const char* id, float diameter) {
+    const float d = diameter > 0.0f ? diameter : ImGui::GetFrameHeight();
+    const ImVec2 a = ImGui::GetCursorScreenPos();
+    const bool clicked = ImGui::InvisibleButton(id, {d, d});
+    const bool hovered = ImGui::IsItemHovered();
+    if (hovered) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    const float inset = d * 0.12f;
+    drawHelpMark(ImGui::GetWindowDrawList(), {a.x + inset, a.y + inset}, {a.x + d - inset, a.y + d - inset}, hovered);
+    tooltip("What is this? Click for an explanation.");
+    return clicked;
+}
+
+bool helpCard(const char* id, std::string_view title, std::string_view text) {
+    ImGui::SetNextWindowSizeConstraints({ImGui::GetFontSize() * 14.0f, 0.0f}, {ImGui::GetFontSize() * 24.0f, FLT_MAX});
+    if (!ImGui::BeginPopup(id)) return false;
+    ImGui::PushTextWrapPos(ImGui::GetFontSize() * 23.0f);
+    ImGui::TextColored(kAccentColor, "%.*s", static_cast<int>(title.size()), title.data());
+    ImGui::Separator();
+    ImGui::TextUnformatted(text.data(), text.data() + text.size());
+    ImGui::PopTextWrapPos();
+    ImGui::EndPopup();
+    return true;
+}
+
 bool explanationIsFresh() { return g_hoveredFrame >= ImGui::GetFrameCount() - 1; }
 
 void clearExplanation() {
@@ -98,6 +133,23 @@ Color fromImVec4(const ImVec4& v) {
         return static_cast<std::uint8_t>(std::clamp(f, 0.0f, 1.0f) * 255.0f + 0.5f);
     };
     return {channel(v.x), channel(v.y), channel(v.z), channel(v.w)};
+}
+
+ImVec2 snapToPixel(ImVec2 p) {
+    const ImVec2 fb = ImGui::GetIO().DisplayFramebufferScale;
+    const float sx = fb.x > 0.0f ? fb.x : 1.0f;
+    const float sy = fb.y > 0.0f ? fb.y : 1.0f;
+    return {std::round(p.x * sx) / sx, std::round(p.y * sy) / sy};
+}
+
+void addPixelImage(ImDrawList* dl, ImTextureID texture, ImVec2 a, ImVec2 b, ImVec2 uv0, ImVec2 uv1, ImU32 tint) {
+    const ImGuiPlatformIO& io = ImGui::GetPlatformIO();
+    const ImVec2 size{b.x - a.x, b.y - a.y};
+    a = snapToPixel(a);
+    b = snapToPixel({a.x + size.x, a.y + size.y});
+    if (io.DrawCallback_SetSamplerNearest != nullptr) dl->AddCallback(io.DrawCallback_SetSamplerNearest, nullptr);
+    dl->AddImage(ImTextureRef(texture), a, b, uv0, uv1, tint);
+    if (io.DrawCallback_SetSamplerLinear != nullptr) dl->AddCallback(io.DrawCallback_SetSamplerLinear, nullptr);
 }
 
 ImTextureID textureId(StudioApp& app, unsigned int handle) {
@@ -156,15 +208,17 @@ bool textureImage(StudioApp& app, render::TextureCache* cache, assets::AssetId t
     const Vec2i texSize = app.renderer().textureSize(handle);
     if (texSize.x <= 0 || texSize.y <= 0) return reserve();
     const Rect src = source.empty() ? Rect{0, 0, static_cast<float>(texSize.x), static_cast<float>(texSize.y)} : source;
-    const float scale = std::min(size.x / src.w, size.y / src.h);
+    // Whole screen pixels per image pixel when it is enlarged, so pixel art stays even.
+    const float fb = std::max(1.0f, ImGui::GetIO().DisplayFramebufferScale.x);
+    float scale = std::min(size.x / src.w, size.y / src.h);
+    if (scale * fb >= 1.0f) scale = std::floor(scale * fb) / fb;
     const ImVec2 drawn{src.w * scale, src.h * scale};
     const ImVec2 origin = ImGui::GetCursorScreenPos();
     const bool pressed = reserve(); // reserves the space and is the hover/drag target
     const ImVec2 p0{origin.x + (size.x - drawn.x) * 0.5f, origin.y + (size.y - drawn.y) * 0.5f};
     const ImVec2 uv0{src.x / static_cast<float>(texSize.x), src.y / static_cast<float>(texSize.y)};
     const ImVec2 uv1{(src.x + src.w) / static_cast<float>(texSize.x), (src.y + src.h) / static_cast<float>(texSize.y)};
-    ImGui::GetWindowDrawList()->AddImage(ImTextureRef(textureId(app, handle)), p0, {p0.x + drawn.x, p0.y + drawn.y},
-                                         uv0, uv1);
+    addPixelImage(ImGui::GetWindowDrawList(), textureId(app, handle), p0, {p0.x + drawn.x, p0.y + drawn.y}, uv0, uv1);
     return pressed;
 }
 

@@ -121,7 +121,7 @@ void TilesetEditorPanel::drawContents(StudioApp& app) {
     ImGui::InvisibleButton("##sheet", shown);
     ImDrawList* dl = ImGui::GetWindowDrawList();
     dl->AddRectFilled(origin, {origin.x + shown.x, origin.y + shown.y}, rgba(70, 72, 80));
-    dl->AddImage(ImTextureRef(ui::textureId(app, handle)), origin, {origin.x + shown.x, origin.y + shown.y});
+    ui::addPixelImage(dl, ui::textureId(app, handle), origin, {origin.x + shown.x, origin.y + shown.y});
     const float cw = m_tileset.tileSize.x * zoom;
     const float ch = m_tileset.tileSize.y * zoom;
     for (int r = 0; r < rows; ++r) {

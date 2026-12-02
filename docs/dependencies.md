@@ -23,6 +23,8 @@ mechanism: [ADR 0002](adr/0002-dependency-management.md)).
 | stb_truetype | 1.26, commit `a7d4c217` | MIT / public domain | Vendored in `third_party/stb`, compiled in one C file | `fontbake` (private): Studio and `--bake-font` only |
 | qoa.h | commit `bc058971` | MIT (`third_party/qoa/LICENSE`) | Vendored in `third_party/qoa`; only its encoder is used (decoding is our own) | `audio` (private): QOA sounds as the platform stores them |
 | Press Start 2P | google/fonts commit `86aced91` | SIL Open Font License 1.1 (`third_party/fonts/press-start-2p/OFL.txt`) | The TrueType file vendored; baked at 8 px into the built-in font (renamed "Pixel Default", as the licence requires) in `engine/render/fonts` | `render`: the built-in font |
+| Inter | 4.0 | SIL Open Font License 1.1 (`third_party/fonts/inter/OFL.txt`) | Subset TrueType files vendored and compiled into Studio | Studio's interface font |
+| JetBrains Mono | 2.211 | SIL Open Font License 1.1 (`third_party/fonts/jetbrains-mono/OFL.txt`) | Subset TrueType file vendored and compiled into Studio | Studio's script editor and Output |
 | doctest | 2.5.3 | MIT | Vendored in `third_party/doctest` | tests only |
 
 ### SDL3

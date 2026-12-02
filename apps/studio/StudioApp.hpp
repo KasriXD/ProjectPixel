@@ -125,6 +125,7 @@ public:
     [[nodiscard]] StudioSettings& settings() { return m_settings; }
     [[nodiscard]] FileDialogs& dialogs() { return m_dialogs; }
     [[nodiscard]] ImFont* monoFont() const { return m_monoFont; }
+    [[nodiscard]] ImFont* boldFont() const { return m_boldFont; }
     [[nodiscard]] const Icons& icons() const { return m_icons; }
     // Studio's preference folder (empty in automated tests: nothing is kept there).
     [[nodiscard]] const std::filesystem::path& prefDir() const { return m_prefDir; }
@@ -152,6 +153,8 @@ public:
     scene::Entity createEntity(editor::EntityPreset preset, scene::Entity parent = scene::kNullEntity);
     [[nodiscard]] assets::AssetId defaultTexture(editor::EntityPreset preset) const;
     void frameSelection();
+    // The right-click menu of an entity, the same in the Explorer and the Scene view.
+    void drawEntityMenu(scene::Entity entity);
 
     // --- Commands ------------------------------------------------------------------------
     void requestOpenProject(const std::filesystem::path& folder);
@@ -252,6 +255,8 @@ private:
     void drawUi();
     void drawMenuBar();
     void drawToolbar();
+    // The account at the right of the menu bar: avatar and name, or Log In.
+    void drawProfileButton();
     // The first-level tutorial (Help > Tutorial, or the welcome screen).
     void drawTutorial();
     void runTutorialSmokeTest();
@@ -283,7 +288,11 @@ private:
     std::unique_ptr<platform::SdlRenderer2D> m_renderer2d;
     bool m_imguiReady = false;
     ImFont* m_monoFont = nullptr;
+    ImFont* m_boldFont = nullptr;
     Icons m_icons;
+    std::unique_ptr<render::AvatarTextures> m_accountAvatars; // the profile button's
+    std::string m_accountLook;
+    int m_accountSeen = -1;
     StartPage m_startPage;
     Ribbon m_ribbon;
     HelpPanel m_help;

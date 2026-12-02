@@ -49,10 +49,13 @@ public:
 
 private:
     [[nodiscard]] SDL_Texture* lookup(render::TextureHandle texture) const;
-    [[nodiscard]] render::TextureHandle store(SDL_Texture* texture);
+    [[nodiscard]] render::TextureHandle store(SDL_Texture* texture, bool nearest);
 
     SDL_Renderer* m_renderer;
     std::vector<SDL_Texture*> m_textures; // index = handle - 1; nullptr = free slot
+    // Each texture's own filtering, set again before it is drawn: a UI library
+    // drawing the same texture (Studio's previews) may have changed it.
+    std::vector<bool> m_nearest;
     // Lighting: the light map, a soft round light, and where drawing went before.
     SDL_Texture* m_lightMap = nullptr;
     Vec2i m_lightMapSize{};

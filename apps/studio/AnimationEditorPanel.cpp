@@ -150,7 +150,7 @@ void AnimationEditorPanel::drawContents(StudioApp& app) {
                               dark ? rgba(70, 70, 78) : rgba(92, 92, 100));
         }
     }
-    dl->AddImage(ImTextureRef(ui::textureId(app, handle)), origin, {origin.x + shown.x, origin.y + shown.y});
+    ui::addPixelImage(dl, ui::textureId(app, handle), origin, {origin.x + shown.x, origin.y + shown.y});
     const std::vector<Rect> cells = project::gridCells(size, m_clip.cellSize);
     for (const Rect& c : cells) {
         dl->AddRect({origin.x + c.x * zoom, origin.y + c.y * zoom},

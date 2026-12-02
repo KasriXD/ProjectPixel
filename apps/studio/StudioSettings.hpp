@@ -18,7 +18,13 @@ struct StudioSettings {
     bool showLighting = true; // darkness and lights (Lighting) in the editor's view too
     bool clearConsoleOnPlay = true;
     bool compactRibbon = false;    // the toolbar shows only its tabs until one is clicked
-    bool showHelp = true;          // the Help panel (explains what the mouse is over)
+    bool showHelp = false;         // the Help panel (explains what the mouse is over)
+    // Panels shown (each can be closed, and opened again from View).
+    bool showExplorer = true;
+    bool showProperties = true;
+    bool showToolbox = true;
+    bool showAssets = true;
+    bool showOutput = true;
     bool fieldDescriptions = false; // Properties shows each field's explanation under it
     float uiScale = 1.0f; // multiplied with the monitor's scale
     // Panel arrangement: "standard" (Explorer and Properties on the right)

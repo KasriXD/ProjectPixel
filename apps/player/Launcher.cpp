@@ -1112,6 +1112,15 @@ void Launcher::drawMessages() {
     }
 }
 
+namespace {
+// Hard pixels for the pixel-art portraits (Dear ImGui's renderer smooths pictures otherwise).
+void pixelSampling(bool on) {
+    const ImGuiPlatformIO& io = ImGui::GetPlatformIO();
+    const ImDrawCallback callback = on ? io.DrawCallback_SetSamplerNearest : io.DrawCallback_SetSamplerLinear;
+    if (callback != nullptr) ImGui::GetWindowDrawList()->AddCallback(callback, nullptr);
+}
+} // namespace
+
 void Launcher::avatar(int index, float size) {
     if (m_avatars == 0 || !m_window) {
         ImGui::Dummy({size, size});
@@ -1120,7 +1129,9 @@ void Launcher::avatar(int index, float size) {
     const int i = std::clamp(index, 0, online::kAvatarCount - 1);
     const float u = static_cast<float>(i % 4) / 4.0f;
     const float v = static_cast<float>(i / 4) / 4.0f;
+    pixelSampling(true);
     ImGui::Image(textureRef(*m_window, m_avatars), {size, size}, {u, v}, {u + 0.25f, v + 0.25f});
+    pixelSampling(false);
 }
 
 void Launcher::picture(std::int64_t gameId, const std::string& hash, const std::string& label, float width) {
@@ -1646,9 +1657,11 @@ void Launcher::drawYou() {
         if (selected) ImGui::PushStyleColor(ImGuiCol_Button, kAccent);
         const float u = static_cast<float>(i % 4) / 4.0f;
         const float v = static_cast<float>(i / 4) / 4.0f;
-        if (m_avatars != 0 &&
-            ImGui::ImageButton("##a", textureRef(*m_window, m_avatars), {cell, cell}, {u, v}, {u + 0.25f, v + 0.25f}) &&
-            tapped()) {
+        pixelSampling(true);
+        const bool pressed = m_avatars != 0 && ImGui::ImageButton("##a", textureRef(*m_window, m_avatars), {cell, cell},
+                                                                  {u, v}, {u + 0.25f, v + 0.25f});
+        pixelSampling(false);
+        if (pressed && tapped()) {
             m_avatar = i;
         }
         if (selected) ImGui::PopStyleColor();

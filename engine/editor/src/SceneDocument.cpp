@@ -435,6 +435,38 @@ std::vector<Entity> SceneDocument::duplicateSelection() {
     return copies;
 }
 
+Entity SceneDocument::groupSelection(std::string name) {
+    const auto roots = topLevel(m_scene, selection());
+    if (roots.empty()) return kNullEntity;
+    AutoEdit edit(*this, "Group");
+    const Entity first = roots.front();
+    const Entity parent = m_scene.parent(first);
+    const Entity group = m_scene.createEntity(uniqueName(name.empty() ? std::string("Group") : name), parent);
+    if (group.isNull()) return group;
+    (void)m_scene.setParent(group, parent, first);
+    for (const Entity root : roots) (void)m_scene.setParent(root, group, kNullEntity, true);
+    select(group);
+    markChanged();
+    return group;
+}
+
+Status SceneDocument::ungroup(Entity group) {
+    if (!m_scene.isAlive(group)) return makeError(ErrorCode::NotFound, "The entity does not exist");
+    bool hasComponents = false;
+    scene::forEachComponent(m_scene, group, [&](const ComponentInfo&, const void*) { hasComponents = true; });
+    if (hasComponents) {
+        return makeError(ErrorCode::InvalidArgument, "Only a group (an entity without components) can be ungrouped");
+    }
+    AutoEdit edit(*this, "Ungroup");
+    const Entity parent = m_scene.parent(group);
+    const auto children = m_scene.children(group);
+    for (const Entity child : children) (void)m_scene.setParent(child, parent, group, true);
+    m_scene.destroyEntity(group);
+    setSelection(children);
+    markChanged();
+    return {};
+}
+
 std::string SceneDocument::copySelection() const {
     const auto roots = topLevel(m_scene, selection());
     return roots.empty() ? std::string() : project::serializeEntities(m_scene, roots);

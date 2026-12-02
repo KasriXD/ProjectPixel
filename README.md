@@ -8,7 +8,7 @@ A 2D user-generated game platform: an engine, a creator studio and an online
 platform where anyone can make, publish and play 2D games. The long-term
 vision is in [PROJECT_VISION.md](PROJECT_VISION.md).
 
-![Studio editing a game made from the Dark Dungeon template: the tabbed toolbar, the Toolbox, Explorer, Properties and the Help panel](docs/images/studio.png)
+![Studio editing a game made from the Dark Dungeon template: the tabbed toolbar, the Toolbox, Explorer, Properties and Output](docs/images/studio.png)
 
 ## New here? Start here
 
@@ -25,7 +25,7 @@ the programs, play a game, make your first game and play together.
   double-click `Start website` in the download ([guide](docs/website.md)).
 - **Linux and macOS:** [Building](#building) below.
 
-## Current status (version 0.18.0)
+## Current status (version 0.19.0)
 
 Milestones 0 (engineering foundation), 1 (engine prototype), 2 (Luau
 scripting), 3 (Studio foundation), 4 (multiplayer prototype), 5 (visual
@@ -57,7 +57,9 @@ games for Pixels, 70% to the creator, a Creations page) and 17 (engine
 power: tweens, physics bodies and paths, particles, lighting, game UI,
 faster big worlds) and 18 (Studio 2.0: a start page with templates and
 project pictures, a tabbed toolbar, explanations of everything under the
-mouse and a Help panel) are complete. See
+mouse and a Help panel) and 19 (a polish pass: sharp text and pixel art in
+Studio, a profile button, closable panels, a right-click menu and WASD in
+the Scene view, the website's top bar with an account menu) are complete. See
 [ROADMAP.md](ROADMAP.md) for detail.
 
 | Area | Status |

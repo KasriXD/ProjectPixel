@@ -65,9 +65,20 @@ bool drawTile(StudioApp& app, const Tile& tile, float size, bool enabled) {
     const ImGuiIO& io = ImGui::GetIO();
     const bool dragged = io.MouseDragMaxDistanceSqr[ImGuiMouseButton_Left] >= io.MouseDragThreshold * io.MouseDragThreshold;
     bool clicked = enabled && released && !dragged;
+    // A "?" in the icon's corner: a click there explains the item instead of adding it.
+    const float q = std::max(ImGui::GetFontSize() * 1.1f, size * 0.2f);
+    const ImVec2 qa{cursor.x + size - q - 3.0f, cursor.y + 3.0f};
+    const ImVec2 qb{qa.x + q, qa.y + q};
+    const ImVec2 mouse = ImGui::GetIO().MousePos;
+    const bool overQuestion = hovered && mouse.x >= qa.x && mouse.x < qb.x && mouse.y >= qa.y && mouse.y < qb.y;
+    if (released && !dragged && overQuestion) {
+        clicked = false;
+        ImGui::OpenPopup("what");
+    }
     if (hovered) {
         ImGui::GetWindowDrawList()->AddRect(cursor, {cursor.x + size, cursor.y + size * 0.8f},
                                             IM_COL32(110, 170, 255, 255), 4.0f, 2.0f);
+        ui::drawHelpMark(ImGui::GetWindowDrawList(), qa, qb, overQuestion);
     }
     if (enabled && ImGui::BeginDragDropSource()) {
         ImGui::SetDragDropPayload(ui::kLibraryPayload, &tile.payload, sizeof(tile.payload));
@@ -97,6 +108,12 @@ bool drawTile(StudioApp& app, const Tile& tile, float size, bool enabled) {
                                         tile.name.c_str(), nullptr, size);
     ImGui::PopClipRect();
     ImGui::EndGroup();
+    ui::helpCard("what", tile.name,
+                 std::format("{}\n\n{}", tile.description,
+                             tile.payload.kind == ui::LibraryPayload::Kind::Behaviour
+                                 ? "A behaviour: click it to add it to the selected entity, or drag it onto one."
+                                 : "Click it to add it in the middle of the view, or drag it into the Scene view. "
+                                   "Select it there to change it in Properties."));
     if (hovered) {
         const char* how = tile.payload.kind == ui::LibraryPayload::Kind::Behaviour
                               ? "Click to add it to the selected entity, or drag it onto one."
@@ -130,7 +147,8 @@ void drawTiles(StudioApp& app, const std::vector<Tile>& tiles, bool enabled) {
 } // namespace
 
 void ToolboxPanel::draw(StudioApp& app) {
-    if (!ImGui::Begin(kToolboxWindow)) {
+    if (!app.settings().showToolbox) return;
+    if (!ImGui::Begin(kToolboxWindow, &app.settings().showToolbox)) {
         ImGui::End();
         return;
     }

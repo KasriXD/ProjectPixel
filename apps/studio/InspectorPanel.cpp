@@ -120,7 +120,8 @@ bool scriptValueWidget(ScriptValue& value) {
 } // namespace
 
 void InspectorPanel::draw(StudioApp& app) {
-    if (!ImGui::Begin(kPropertiesWindow)) {
+    if (!app.settings().showProperties) return;
+    if (!ImGui::Begin(kPropertiesWindow, &app.settings().showProperties)) {
         ImGui::End();
         return;
     }
@@ -293,6 +294,18 @@ void InspectorPanel::drawEntity(StudioApp& app, Scene& scene, Entity entity) {
         const ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_AllowOverlap;
         const bool open = ImGui::CollapsingHeader(std::string(c.name).c_str(), playing ? nullptr : &keep, flags);
         ui::explain(c.name, c.description);
+        {
+            // A "?" before the header's close button: what the component does.
+            const ImVec2 headerMin = ImGui::GetItemRectMin();
+            const ImVec2 headerMax = ImGui::GetItemRectMax();
+            const float d = ImGui::GetFrameHeight() * 0.8f;
+            const ImVec2 back = ImGui::GetCursorScreenPos();
+            ImGui::SetCursorScreenPos({headerMax.x - (playing ? 0.2f : 1.25f) * ImGui::GetFrameHeight() - d,
+                                       headerMin.y + (headerMax.y - headerMin.y - d) * 0.5f});
+            if (ui::helpButton("##what", d)) ImGui::OpenPopup("what");
+            ImGui::SetCursorScreenPos(back);
+            ui::helpCard("what", c.name, c.description);
+        }
         if (!keep) toRemove = &c;
         if (open && g_fieldDescriptions && !c.description.empty()) {
             ImGui::PushTextWrapPos(0.0f);
@@ -764,7 +777,7 @@ void InspectorPanel::drawTilemapTools(StudioApp& app, Scene& scene, Entity entit
         const bool clicked = ImGui::IsItemClicked(ImGuiMouseButton_Left);
         ImDrawList* dl = ImGui::GetWindowDrawList();
         dl->AddRectFilled(origin, {origin.x + area.x, origin.y + area.y}, IM_COL32(40, 40, 48, 255));
-        const ImTextureRef texRef(ui::textureId(app, handle));
+        const ImTextureID texRef = ui::textureId(app, handle);
         const float tw = static_cast<float>(std::max(1, tex.x));
         const float th = static_cast<float>(std::max(1, tex.y));
         for (int r = 0; r < rows; ++r) {
@@ -774,7 +787,7 @@ void InspectorPanel::drawTilemapTools(StudioApp& app, Scene& scene, Entity entit
                 const ImVec2 uv0{static_cast<float>(c) * map->tileSize.x / tw, static_cast<float>(r) * map->tileSize.y / th};
                 const ImVec2 uv1{(static_cast<float>(c) + 1.0f) * map->tileSize.x / tw,
                                  (static_cast<float>(r) + 1.0f) * map->tileSize.y / th};
-                dl->AddImage(texRef, p0, p1, uv0, uv1);
+                ui::addPixelImage(dl, texRef, p0, p1, uv0, uv1);
                 const int index = r * columns + c;
                 if (tileset != nullptr) ui::drawTileMarker(dl, p0, p1, tileset->info(index));
                 if (index == app.paintTile) dl->AddRect(p0, p1, IM_COL32(255, 220, 60, 255), 0.0f, 2.0f);

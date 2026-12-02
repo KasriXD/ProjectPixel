@@ -56,11 +56,21 @@ void HierarchyPanel::drawEntityMenu(StudioApp& app, Entity entity) {
         ImGui::EndMenu();
     }
     if (ImGui::MenuItem("Rename", "F2", false, editable)) {
+        app.settings().showExplorer = true; // the name is typed there
         m_renaming = scene.get<EntityInfo>(entity).id;
         m_renameText = scene.get<EntityInfo>(entity).name;
         m_focusRename = true;
     }
     if (ImGui::MenuItem("Duplicate", "Ctrl+D", false, editable)) doc->duplicateSelection();
+    const std::size_t selected = doc->selection().size();
+    if (ImGui::MenuItem(selected > 1 ? "Group Selected" : "Group", "Ctrl+G", false, editable)) doc->groupSelection();
+    ui::tooltip("Put the selected entities into a new group (a folder in the Explorer); they stay where they are");
+    if (isGroup(scene, entity) && !scene.children(entity).empty()) {
+        if (ImGui::MenuItem("Ungroup", "Ctrl+Shift+G", false, editable)) {
+            if (auto done = doc->ungroup(entity); !done) app.notify(done.error().message, true);
+        }
+        ui::tooltip("Take the entities out of this group and remove it");
+    }
     if (ImGui::MenuItem("Copy", "Ctrl+C", false, editable)) {
         const std::string text = doc->copySelection();
         if (!text.empty()) ImGui::SetClipboardText(text.c_str());
@@ -100,7 +110,8 @@ void HierarchyPanel::drawEntityMenu(StudioApp& app, Entity entity) {
 }
 
 void HierarchyPanel::draw(StudioApp& app) {
-    const bool visible = ImGui::Begin(kExplorerWindow);
+    if (!app.settings().showExplorer) return;
+    const bool visible = ImGui::Begin(kExplorerWindow, &app.settings().showExplorer);
     if (!visible) {
         ImGui::End();
         return;

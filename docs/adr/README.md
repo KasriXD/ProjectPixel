@@ -45,5 +45,6 @@
 | [0041](0041-paid-games-and-in-game-purchases.md) | Paid games and things sold in games, for Pixels, with the engine asking | Accepted |
 | [0042](0042-engine-power.md) | Engine power: effects drawn per screen, physics on the kinematic world, UI as input | Accepted |
 | [0043](0043-studio-2.md) | Studio 2.0: templates as data built from the Toolbox, UI-only start page, toolbar and explanations | Accepted |
+| [0044](0044-sharp-studio.md) | A sharp Studio: hard pixels for pixel art, real interface fonts compiled in | Accepted |
 
 New ADRs: copy [0000-template.md](0000-template.md).
