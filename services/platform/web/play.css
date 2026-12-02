@@ -580,3 +580,13 @@ a.balance { margin-left: 0; }
 .tabs { overflow-x: auto; scrollbar-width: none; }
 .tabs button { flex: none; }
 .layout > main { min-width: 0; width: 100%; }
+
+/* The top bar on wide screens: the links spread out across the space before the search
+   box, like Roblox's, instead of sitting next to each other. */
+@media (min-width: 64.01rem) {
+  header { gap: 1.5rem; padding-top: .6rem; padding-bottom: .6rem; }
+  #nav { flex: 1 0 auto; justify-content: space-evenly; gap: 1rem; }
+  #nav a { font-weight: 600; padding: .4rem .9rem; }
+  .find { flex: 1.4 1 0; min-width: 12rem; max-width: 42rem; margin: 0; }
+  .brand { font-size: 1.15rem; }
+}
