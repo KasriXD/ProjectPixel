@@ -251,11 +251,10 @@ TEST_CASE("Code editor: API panel snippets and error lines") {
     CHECK(behaviourName(CodeText("print(1)\n")) == "Behaviour");
 
     const auto member = [](std::string_view group, std::string_view name) -> const px::scripting::ApiMember& {
-        for (const auto& m : px::scripting::apiReference()) {
-            if (m.group == group && m.name == name) return m;
-        }
-        FAIL("no member " << group << "." << name);
-        return px::scripting::apiReference()[0];
+        const auto api = px::scripting::apiReference();
+        const auto it = std::find_if(api.begin(), api.end(), [&](const auto& m) { return m.group == group && m.name == name; });
+        REQUIRE(it != api.end());
+        return *it;
     };
     const Completion add = apiSnippet(member("Game", "addScore"), "Coin");
     CHECK(add.insert == "Game.addScore()");
