@@ -29,6 +29,19 @@ namespace px::player {
 
 namespace {
 
+// How the game's picture fills the window when the player keeps the game's choice.
+// In a browser the page sets the game's box, so the picture fills it (whole-number
+// scaling there left wide borders); elsewhere the game's own setting.
+platform::Presentation gamePresentation(project::ScalingMode scaling) {
+#if defined(__EMSCRIPTEN__)
+    (void)scaling;
+    return platform::Presentation::Letterbox;
+#else
+    return scaling == project::ScalingMode::Integer ? platform::Presentation::IntegerScale
+                                                    : platform::Presentation::Letterbox;
+#endif
+}
+
 bool parseInt(const char* text, int& out) {
     const std::string_view s(text);
     const auto [ptr, ec] = std::from_chars(s.data(), s.data() + s.size(), out);
@@ -384,8 +397,7 @@ Result<std::unique_ptr<PlayerApp>> PlayerApp::create(PlayerOptions options, std:
     }
     window.position = app->m_options.windowPosition;
     window.virtualResolution = display.virtualResolution;
-    window.presentation = display.scaling == project::ScalingMode::Integer ? platform::Presentation::IntegerScale
-                                                                           : platform::Presentation::Letterbox;
+    window.presentation = gamePresentation(display.scaling);
     window.windowScale = app->m_options.windowScale > 0 ? app->m_options.windowScale : display.windowScale;
     app->m_deterministic = app->m_options.frames > 0;
     // Saved settings; runs with --frames (tests, screenshots) use the defaults.
@@ -1337,8 +1349,7 @@ void PlayerApp::updateInvites() {
 void PlayerApp::applySettings() {
     m_platform->setVsync(m_settings.vsync && !m_deterministic);
     const auto& display = m_game.manifest.settings.display;
-    platform::Presentation p = display.scaling == project::ScalingMode::Integer ? platform::Presentation::IntegerScale
-                                                                                : platform::Presentation::Letterbox;
+    platform::Presentation p = gamePresentation(display.scaling);
     if (m_settings.scaling == Scaling::PixelPerfect) p = platform::Presentation::IntegerScale;
     if (m_settings.scaling == Scaling::Fit) p = platform::Presentation::Letterbox;
     m_platform->setPresentation(p);

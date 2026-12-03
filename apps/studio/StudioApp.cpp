@@ -37,7 +37,7 @@ namespace {
 constexpr const char* kDockSpace = "StudioDockSpace";
 // Bump when the default layouts or panel names change, so saved layouts
 // are rebuilt instead of leaving new panels floating.
-constexpr int kLayoutVersion = 5;
+constexpr int kLayoutVersion = 6;
 
 bool parseInt(const char* text, int& out) {
     char* end = nullptr;
@@ -1245,6 +1245,7 @@ void StudioApp::drawUi() {
                 m_settings.layoutVersion != kLayoutVersion) {
                 // 0.18 showed the Help panel beside Output; it now opens only when asked for.
                 if (m_settings.layoutVersion == 4) m_settings.showHelp = false;
+                // (6: Output under the Scene view again, between the side columns.)
                 for (bool* shown : {&m_settings.showExplorer, &m_settings.showProperties, &m_settings.showToolbox,
                                     &m_settings.showAssets, &m_settings.showOutput}) {
                     *shown = true; // a new layout has every panel
@@ -1287,9 +1288,7 @@ void StudioApp::buildDefaultLayout(unsigned int dockspace) {
     ImGui::DockBuilderAddNode(dockspace, ImGuiDockNodeFlags_DockSpace);
     ImGui::DockBuilderSetNodeSize(dockspace, viewport->WorkSize);
     ImGuiID center = dockspace;
-    // Output across the whole bottom in both layouts.
-    const ImGuiID bottom = ImGui::DockBuilderSplitNode(center, ImGuiDir_Down, 0.22f, nullptr, &center);
-    ImGui::DockBuilderDockWindow(kOutputWindow, bottom);
+    // The side columns run the full height; Output sits under the Scene view between them.
     if (m_settings.layout == "classic") {
         // Explorer left, Properties right, Toolbox and Assets tabbed with Explorer.
         const ImGuiID left = ImGui::DockBuilderSplitNode(center, ImGuiDir_Left, 0.17f, nullptr, &center);
@@ -1312,6 +1311,8 @@ void StudioApp::buildDefaultLayout(unsigned int dockspace) {
         ImGui::DockBuilderDockWindow(kToolboxWindow, left);
         ImGui::DockBuilderDockWindow(kAssetsWindow, left);
     }
+    const ImGuiID bottom = ImGui::DockBuilderSplitNode(center, ImGuiDir_Down, 0.26f, nullptr, &center);
+    ImGui::DockBuilderDockWindow(kOutputWindow, bottom);
     ImGui::DockBuilderDockWindow(kSceneWindow, center);
     for (const std::string& script : m_scripts->windowIds()) ImGui::DockBuilderDockWindow(script.c_str(), center);
     ImGui::DockBuilderDockWindow(AnimationEditorPanel::windowId(), center);

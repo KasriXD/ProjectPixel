@@ -5,6 +5,12 @@ Status key: **Done** (implemented and verified), **Partial**, **Planned**.
 
 ## Current focus
 
+Milestones 0-20 are done, with fixes from the founder's review of them
+(0.20.1): the website's pages fill the width beside the sidebar, the search
+box is in the very middle of the top bar, the browser game fills a 16:9 box
+with black bars (not the game's colour) and keeps its size after full screen,
+and Studio's Output sits under the Scene view between the side columns.
+
 Milestones 0-20 are done. Milestone 20 (look and feel) gave Studio
 **themes** (Pixel, the colourful default; Dark; Light) with a colour for each
 section in the Toolbox and Properties, **icons for each kind of thing** in
@@ -987,6 +993,29 @@ editor and the start page in all three themes and of the guide reader at a
 section; a package made and checked from the Linux build) and in CI run
 47000491115 (all 14 jobs); CI made the release v0.20.0. The themes have not been seen on the founder's
 screen yet; the founder can switch in View > Theme.
+
+## Fixes after Milestone 20 (0.20.1) (**Done**)
+
+From the founder's review on a 2560-pixel-wide screen.
+
+- [x] Website: pages use the whole width beside the sidebar (no 64rem
+      column), game rows grow with the screen, empty-state boxes and people
+      lists fill the width
+- [x] Website: the search box in the exact middle of the top bar (both sides
+      as wide as the wider one, when the bar has room)
+- [x] Browser game: a 16:9 box sized by the page, the canvas filling it; the
+      game fills the box (fit, not whole-number scaling, in the browser);
+      the borders are black in every player instead of the game's
+      background colour; the box is the same after full screen
+- [x] Studio: Output under the Scene view, between Toolbox/Assets and
+      Explorer/Properties (layout version 6)
+
+Verified: on Linux (all tests, also under ASan+UBSan; the website at 1100,
+1280, 1440, 1920 and 2538 pixels wide with the search box measured; the
+website and accounts browser tests on desktop and phone; Studio screenshot of
+the layout). The browser player cannot be built here; CI's browser game test
+now checks the 16:9 box, that the canvas fills it, and the full-screen round
+trip (see the release notes of v0.20.1).
 
 ## Next milestones (order agreed with the founder)
 

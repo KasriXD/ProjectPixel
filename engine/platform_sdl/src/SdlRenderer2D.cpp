@@ -109,6 +109,20 @@ Vec2i SdlRenderer2D::textureSize(render::TextureHandle texture) const {
 }
 
 void SdlRenderer2D::beginFrame(Color c) {
+    // In a window that shows the game at its own size, the borders around the game are
+    // black and only the game's area gets its background colour.
+    int w = 0;
+    int h = 0;
+    SDL_RendererLogicalPresentation mode = SDL_LOGICAL_PRESENTATION_DISABLED;
+    if (SDL_GetRenderTarget(m_renderer) == nullptr && SDL_GetRenderLogicalPresentation(m_renderer, &w, &h, &mode) &&
+        mode != SDL_LOGICAL_PRESENTATION_DISABLED && w > 0 && h > 0) {
+        SDL_SetRenderDrawColor(m_renderer, 0, 0, 0, 255);
+        SDL_RenderClear(m_renderer);
+        SDL_SetRenderDrawColor(m_renderer, c.r, c.g, c.b, c.a);
+        const SDL_FRect area{0.0f, 0.0f, static_cast<float>(w), static_cast<float>(h)};
+        SDL_RenderFillRect(m_renderer, &area);
+        return;
+    }
     SDL_SetRenderDrawColor(m_renderer, c.r, c.g, c.b, c.a);
     SDL_RenderClear(m_renderer);
 }

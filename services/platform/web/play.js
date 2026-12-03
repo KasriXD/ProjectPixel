@@ -2357,6 +2357,32 @@
     $('me-avatar').className = `avatar av${avatar}`;
   }
 
+  // The search box in the very middle of the top bar: both side columns as wide as the
+  // wider side, when the bar has room for that (play.css reads --side).
+  function centreSearch() {
+    const header = document.querySelector('header');
+    const start = document.querySelector('.header-start');
+    const end = document.querySelector('.header-end');
+    const fit = () => {
+      if (getComputedStyle(start).display !== 'flex') {
+        header.style.removeProperty('--side');
+        return;
+      }
+      const side = Math.ceil(Math.max(start.getBoundingClientRect().width, end.getBoundingClientRect().width));
+      const style = getComputedStyle(header);
+      const gap = parseFloat(style.columnGap) || 0;
+      const room = header.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight) - 2 * gap - 2 * side;
+      if (room >= 14 * parseFloat(getComputedStyle(document.documentElement).fontSize)) {
+        header.style.setProperty('--side', side + 'px');
+      } else {
+        header.style.removeProperty('--side');
+      }
+    };
+    const observer = new ResizeObserver(fit);
+    for (const el of [header, start, end]) observer.observe(el);
+    fit();
+  }
+
   // The account menu in the top bar (avatar and name): Profile, Avatar, Settings, Log out.
   function closeMeMenu() {
     $('me-menu').hidden = true;
@@ -2813,6 +2839,7 @@
     $('register').addEventListener('click', () => logIn(true));
     $('logout').addEventListener('click', logOut);
     $('me-logout').addEventListener('click', logOut);
+    centreSearch();
     $('me-button').addEventListener('click', (e) => {
       e.stopPropagation();
       toggleMeMenu();

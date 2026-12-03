@@ -33,7 +33,9 @@ nav a.current { background: var(--panel-2); color: var(--accent); }
   background: var(--accent); color: var(--accent-text); border-radius: 999px; font-size: .75rem; font-weight: 700;
   padding: 0 .45rem; line-height: 1.4;
 }
-main { max-width: 64rem; margin: 0 auto; padding: 1rem; }
+/* Pages use the whole width beside the sidebar, like Roblox; text and forms keep a
+   readable width of their own. */
+main { margin: 0; padding: 1rem 2rem 2rem; min-width: 0; }
 h1 { font-size: 1.4rem; margin: .5rem 0 1rem; }
 h2 { font-size: 1.1rem; margin: 1.5rem 0 .6rem; }
 .lead { color: var(--muted); max-width: 36rem; }
@@ -132,8 +134,8 @@ button:disabled { opacity: .5; cursor: default; }
 .boards .avatar { width: 22px; height: 22px; }
 
 .people {
-  list-style: none; padding: 0; margin: .5rem 0; display: grid; gap: .4rem; max-width: 40rem;
-  grid-template-columns: minmax(0, 1fr);
+  list-style: none; padding: 0; margin: .5rem 0; display: grid; gap: .4rem;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 20rem), 1fr));
 }
 .people li {
   display: flex; align-items: center; gap: .7rem; padding: .45rem .6rem; border-radius: 8px; background: var(--panel);
@@ -174,14 +176,20 @@ dialog h2 { margin-top: 0; }
 .playing:has(#invite-panel[hidden]) { grid-template-columns: minmax(0, 1fr); }
 #invite-panel h2 { margin-top: 0; }
 #invite-panel .people li { padding: .35rem .5rem; gap: .5rem; }
-#stage { background: #000; border-radius: 8px; overflow: hidden; display: flex; justify-content: center; }
-#stage:fullscreen { border-radius: 0; align-items: center; }
+/* The game's box: 16:9 like most games, as wide as the column but no taller than the
+   window; the canvas fills it exactly (the player draws the game into it with black bars
+   only if the game is shaped differently). A size set here, not by the canvas, so the
+   box is the same before and after full screen. */
+#stage {
+  position: relative; background: #000; border-radius: 8px; overflow: hidden; margin: 0 auto;
+  width: min(100%, calc((100vh - 10rem) * 16 / 9)); aspect-ratio: 16 / 9;
+}
+#stage:fullscreen { width: 100vw; height: 100vh; aspect-ratio: auto; border-radius: 0; }
 #canvas {
-  display: block; width: 100% !important; height: auto !important; max-height: 78vh; object-fit: contain;
+  position: absolute; inset: 0; display: block; width: 100% !important; height: 100% !important;
   image-rendering: pixelated; touch-action: none; user-select: none; -webkit-user-select: none;
   -webkit-touch-callout: none;
 }
-#stage:fullscreen #canvas { max-height: 100vh; }
 #game-status { color: var(--muted); min-height: 1.5em; }
 .hint { color: var(--muted); font-size: .85rem; }
 @media (max-width: 48rem) {
@@ -254,7 +262,7 @@ a.person:hover { color: var(--accent); text-decoration: underline; }
 .tabs button[aria-selected=true] { color: var(--accent); border-bottom-color: var(--accent); }
 .post-form { max-width: 40rem; margin-bottom: 1rem; }
 .post-form textarea { min-height: 4.5rem; }
-.posts { list-style: none; padding: 0; margin: 0; display: grid; gap: .6rem; max-width: 46rem; }
+.posts { list-style: none; padding: 0; margin: 0; display: grid; gap: .6rem; max-width: 60rem; }
 .posts li {
   display: flex; gap: .75rem; align-items: flex-start; background: var(--panel); border: 1px solid var(--line);
   border-radius: 8px; padding: .65rem .75rem;
@@ -263,7 +271,7 @@ a.person:hover { color: var(--accent); text-decoration: underline; }
 .post-body { margin: .3rem 0 0; white-space: pre-line; overflow-wrap: anywhere; }
 .post-actions { display: flex; flex-direction: column; gap: .3rem; }
 .reports:empty { display: none; }
-.reports { list-style: none; padding: 0; margin: .4rem 0 1rem; display: grid; gap: .7rem; max-width: 50rem; }
+.reports { list-style: none; padding: 0; margin: .4rem 0 1rem; display: grid; gap: .7rem; }
 .reports li { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: .7rem .9rem; }
 .reports p { margin: .4rem 0; }
 .report-head { font-weight: 600; }
@@ -271,7 +279,7 @@ blockquote {
   margin: .4rem 0 .6rem; padding: .4rem .7rem; border-left: 3px solid var(--line); color: var(--muted);
   white-space: pre-line; overflow-wrap: anywhere;
 }
-.audit { list-style: none; padding: 0; margin: .4rem 0; display: grid; gap: .25rem; font-size: .9rem; max-width: 50rem; }
+.audit { list-style: none; padding: 0; margin: .4rem 0; display: grid; gap: .25rem; font-size: .9rem; }
 @media (max-width: 40rem) {
   .profile-head { flex-wrap: wrap; }
   .post-actions { flex-direction: row; flex-basis: 100%; justify-content: flex-end; }
@@ -321,7 +329,7 @@ a.balance:hover { background: var(--panel); }
 .wallet { display: flex; align-items: center; gap: 1.5rem; flex-wrap: wrap; background: var(--panel); border: 1px solid var(--line);
   border-radius: 10px; padding: 1rem 1.2rem; max-width: 40rem; }
 .big-balance { font-size: 1.8rem; font-weight: 800; color: var(--accent); }
-table.history { border-collapse: collapse; width: 100%; max-width: 46rem; background: var(--panel); border-radius: 8px; overflow: hidden; }
+table.history { border-collapse: collapse; width: 100%; background: var(--panel); border-radius: 8px; overflow: hidden; }
 table.history th, table.history td { text-align: left; padding: .4rem .7rem; border-top: 1px solid var(--line); }
 table.history th { color: var(--muted); font-weight: 600; font-size: .85rem; border-top: 0; }
 table.history .num { text-align: right; font-variant-numeric: tabular-nums; }
@@ -342,7 +350,7 @@ table.history .minus { color: var(--danger); }
    banners on people's and communities' pages. */
 button.small, a.button.small { padding: .25rem .6rem; font-size: .85rem; }
 .empty { color: var(--muted); background: var(--panel); border: 1px dashed var(--line); border-radius: 8px;
-  padding: .7rem .9rem; margin: .4rem 0 1rem; max-width: 40rem; }
+  padding: .7rem .9rem; margin: .4rem 0 1rem; }
 .row-head { display: flex; align-items: flex-end; justify-content: space-between; gap: 1rem; margin: 1.4rem 0 .5rem; }
 .row-head h2 { margin: 0; }
 .row-head > a { white-space: nowrap; display: inline-flex; gap: .4rem; align-items: center; font-weight: 600; }
@@ -359,7 +367,7 @@ button.small, a.button.small { padding: .25rem .6rem; font-size: .85rem; }
   list-style: none; padding: .2rem 0 .6rem; margin: 0; display: grid; grid-auto-flow: column; gap: .8rem;
   overflow-x: auto; scroll-snap-type: x proximity; overscroll-behavior-x: contain;
 }
-.game-row { grid-auto-columns: 12.5rem; }
+.game-row { grid-auto-columns: clamp(12.5rem, 14vw, 22rem); }
 .friend-row { grid-auto-columns: 6.6rem; }
 .game-row > li, .friend-row > li { scroll-snap-align: start; }
 .game-tile { display: grid; gap: .35rem; align-content: start; position: relative; }
@@ -385,7 +393,7 @@ button.small, a.button.small { padding: .25rem .6rem; font-size: .85rem; }
 .figure-box.playing { border-color: var(--playing); }
 
 /* Charts */
-.ranks { list-style: none; padding: 0; margin: 1rem 0; display: grid; gap: .5rem; max-width: 46rem; }
+.ranks { list-style: none; padding: 0; margin: 1rem 0; display: grid; gap: .5rem; }
 .ranks li { display: flex; align-items: center; gap: .8rem; background: var(--panel); border: 1px solid var(--line);
   border-radius: 8px; padding: .45rem .7rem; }
 .ranks .rank { position: static; flex: none; }
@@ -607,11 +615,16 @@ a.balance { margin-left: 0; }
 .me-menu button { border-top: 1px solid var(--line); border-radius: 0 0 7px 7px; margin-top: .2rem; }
 @media (min-width: 64.01rem) {
   header {
-    display: grid; grid-template-columns: auto minmax(14rem, 1fr) auto; gap: 1.5rem;
+    /* Equal side columns keep the search box in the very middle: play.js sets --side to the
+       wider side's width when there is room for that (else each side is as wide as what
+       it holds, and the search box sits a little off the middle). */
+    display: grid; gap: 1.5rem;
+    grid-template-columns: minmax(var(--side, max-content), 1fr) minmax(14rem, 40rem) minmax(var(--side, max-content), 1fr);
     padding-top: .55rem; padding-bottom: .55rem;
   }
-  .header-start { display: flex; align-items: center; gap: 1.1rem; min-width: 0; }
-  .header-end { display: flex; align-items: center; justify-content: flex-end; gap: .6rem; min-width: 0; }
+  .header-start { display: flex; align-items: center; gap: 1.1rem; width: max-content; justify-self: start; }
+  .header-end { display: flex; align-items: center; justify-content: flex-end; gap: .6rem; width: max-content;
+    justify-self: end; }
   #nav { gap: .15rem; }
   #nav a { font-weight: 600; padding: .4rem .8rem; }
   .find { max-width: 38rem; width: 100%; margin: 0; justify-self: center; }

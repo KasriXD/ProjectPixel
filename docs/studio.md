@@ -6,7 +6,7 @@ the game inside the editor. Everything Studio saves is the normal project
 format ([project-format.md](project-format.md)), so `px-player` and
 `px-headless` run it unchanged.
 
-![Studio with the Dark Dungeon template open: the toolbar on top, the Toolbox on the left, Explorer and Properties on the right, Output across the bottom](images/studio.png)
+![Studio with the Dark Dungeon template open: the toolbar on top, the Toolbox on the left, Explorer and Properties on the right, Output under the scene](images/studio.png)
 
 Status: **Studio 2.0 (Milestone 18)**: start page, templates, tabbed toolbar,
 explanations. Verified on Linux (X11, OpenGL and
@@ -146,10 +146,11 @@ browser.
 
 The standard layout puts the **Scene** view in the middle, **Explorer** above
 **Properties** on the right, the **Toolbox** and **Assets** on the left (drag
-things from there into the scene) and **Output** across the whole bottom:
+things from there into the scene) and **Output** under the Scene view,
+between the two side columns:
 the arrangement many creators already know from other game-making tools.
 *View > Layout > Classic* switches to Explorer on the left (above the Toolbox
-and Assets) and Properties on the right, with Output across the bottom.
+and Assets) and Properties on the right, with Output under the Scene view.
 
 Every panel except the Scene view closes with the x on its tab. Open it again
 from *View* (Explorer, Properties, Toolbox, Assets, Output, Help Panel) or

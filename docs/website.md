@@ -58,7 +58,9 @@ name, Home, Profile, Messages, Friends, Avatar, Inventory, Communities,
 Creations, Pixels+, Settings (and Moderation for administrators), and **Log out** at
 the bottom. On a phone (or a narrow window) the sidebar opens from the
 **☰** button; a number on it says how many new messages, friend requests
-and reports are waiting.
+and reports are waiting. Pages use the whole width beside the sidebar; the
+search box stays in the very middle of the top bar whenever the bar has room
+for it.
 
 **Search**: type in the box at the top and pick where to look: **Games**,
 **People**, the **Catalog** or **Communities** (Enter looks in Games; the
@@ -90,7 +92,11 @@ joining communities and adding friends need one.
 ### Playing
 
 **Play** on a game's page plays it in the browser when the website has the
-browser player (the Windows download has it in the `web-player` folder). To stop, press **Esc** and
+browser player (the Windows download has it in the `web-player` folder). The game fills a
+16:9 box as big as the page allows (black bars only for a game of another
+shape); **Full screen** fills the screen, and leaving it gives the same box
+back. In the browser a game fills its box even if it asks for whole-number
+scaling (choose *Pixel perfect* in the game's settings for that). To stop, press **Esc** and
 choose **Leave the game**: you are back on the game's page. Or
 play it in the app: open **px-player**, choose **Play online**, type the
 website's address (`http://127.0.0.1:8730`) and log in with the same

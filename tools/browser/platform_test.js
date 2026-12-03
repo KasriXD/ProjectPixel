@@ -105,6 +105,39 @@ async function main() {
     const status = await page.textContent('#game-status');
     console.log(`[${elapsed()} s] Page status: "${status}"${message ? `, message: "${message}"` : ''}`);
     if (message) failure = 'the page showed an error: ' + message;
+    if (!failure && lines.some((l) => l.includes('Joined'))) {
+      // The game's box: the game's shape, the canvas drawing at the box's size, and the
+      // same size again after going full screen and back.
+      const box = () => page.evaluate(() => {
+        const stage = document.getElementById('stage').getBoundingClientRect();
+        const canvas = document.getElementById('canvas');
+        const c = canvas.getBoundingClientRect();
+        return { w: stage.width, h: stage.height, cw: c.width, ch: c.height, bw: canvas.width, bh: canvas.height };
+      });
+      const before = await box();
+      const shape = (b) => `${Math.round(b.w)}x${Math.round(b.h)} (canvas ${b.bw}x${b.bh})`;
+      if (Math.abs(before.w / before.h - 16 / 9) > 0.02) failure = `the game's box is not 16:9: ${shape(before)}`;
+      else if (Math.abs(before.cw - before.w) > 1 || Math.abs(before.ch - before.h) > 1) {
+        failure = `the canvas does not fill the game's box: ${shape(before)}`;
+      }
+      if (!failure) {
+        await page.click('#fullscreen').catch(() => {});
+        await page.waitForTimeout(800);
+        const full = await page.evaluate(() => !!document.fullscreenElement);
+        if (full) {
+          await page.evaluate(() => document.exitFullscreen());
+          await page.waitForTimeout(800);
+          const after = await box();
+          if (Math.abs(after.w - before.w) > 1 || Math.abs(after.h - before.h) > 1 ||
+              Math.abs(after.bw / after.bh - before.bw / before.bh) > 0.02) {
+            failure = `full screen changed the game's box: ${shape(before)}, then ${shape(after)}`;
+          }
+          console.log(`[${elapsed()} s] Game box ${shape(before)}; after full screen ${shape(after)}`);
+        } else {
+          console.log(`[${elapsed()} s] Game box ${shape(before)} (this browser did not go full screen)`);
+        }
+      }
+    }
     if (!failure && o.leave && lines.some((l) => l.includes('Joined'))) {
       // The menu's last item is "Leave the game": Up from the first item reaches it.
       await page.focus('#canvas');
