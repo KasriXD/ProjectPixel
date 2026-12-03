@@ -17,6 +17,7 @@ ImU32 u32(unsigned hex, float alpha = 1.0f) { return ImGui::ColorConvertFloat4To
 
 Theme g_theme = Theme::Dark;
 Palette g_palette{};
+CodeColors g_codeColors{};
 ImVec4 g_heading = rgb(0xe8ecf4);
 ImVec4 g_code = rgb(0xe8c38a);
 
@@ -96,6 +97,11 @@ void pixelTheme(ImVec4* c) {
     kGoodColor = rgb(0x7de39a);
     g_heading = rgb(0xffd56a);
     g_code = rgb(0xffb877);
+    g_codeColors = {u32(0x17162a), u32(0x141327), u32(0x5d5c8c), u32(0xd6d7f5), u32(0x23224a),
+                    u32(0x4a5fd0, 0.55f), u32(0xffcf5a, 0.28f), u32(0x7cc0ff, 0.45f), u32(0xffcf5a),
+                    u32(0xff6f80, 0.18f), u32(0xe6e7f7), u32(0xff79c6), u32(0xffa04a), u32(0x6fe3ff),
+                    u32(0xd2a6ff), u32(0x9be89b), u32(0x8486b8), u32(0xc6c7e6), u32(0xffd56a),
+                    u32(0x9fd0ff)};
     g_palette = {u32(0x15142a), u32(0x121124), u32(0x28274c), u32(0x34336a), u32(0x3d3c70), u32(0x7cc0ff),
                  u32(0xf0f1fa), u32(0xa2a4cc), u32(0x3a3970), u32(0x4255b8), u32(0x5168d8), u32(0x6c6e96),
                  u32(0x2b2370)};
@@ -132,6 +138,11 @@ void darkTheme(ImVec4* c) {
     kGoodColor = {0.45f, 0.85f, 0.5f, 1.0f};
     g_heading = rgb(0xe8ecf4);
     g_code = rgb(0xe8c38a);
+    g_codeColors = {u32(0x1b1d23), u32(0x181a1f), u32(0x5b6170), u32(0xc8ccd6), u32(0x252a33),
+                    u32(0x2c5290, 0.65f), u32(0xe8c38a, 0.30f), u32(0x6eaaff, 0.45f), u32(0xebf0f8),
+                    u32(0xff6b6b, 0.15f), u32(0xd8dee9), u32(0xc586c0), u32(0x569cd6), u32(0x4ec9b0),
+                    u32(0xb5cea8), u32(0xce9178), u32(0x6a9955), u32(0xc0c5ce), u32(0xdcdcaa),
+                    u32(0x9cdcfe)};
     g_palette = {u32(0x181a20), u32(0x16171b), u32(0x262a34), u32(0x303644), u32(0x3c4250), u32(0x6eaaff),
                  u32(0xebf0f8), u32(0xa0a6b2), u32(0x3c4454), u32(0x2c5290), u32(0x3c68aa), u32(0x787e8a),
                  u32(0x21385f)};
@@ -176,6 +187,11 @@ void lightTheme(ImVec4* c) {
     kGoodColor = rgb(0x22803e);
     g_heading = rgb(0x9a3d12);
     g_code = rgb(0xa4430e);
+    g_codeColors = {u32(0xffffff), u32(0xf4f5fa), u32(0xa1a6b6), u32(0x1f2333), u32(0xeef2fb),
+                    u32(0xb9cdf6, 0.85f), u32(0xffd866, 0.55f), u32(0x2f6fe0, 0.35f), u32(0x1f2333),
+                    u32(0xc8323f, 0.10f), u32(0x1f2333), u32(0xaf00db), u32(0x0000ff), u32(0x267f99),
+                    u32(0x098658), u32(0xa31515), u32(0x3f7f3f), u32(0x4b5063), u32(0x795e26),
+                    u32(0x001080)};
     g_palette = {u32(0xe7eaf3), u32(0xe2e6f0), u32(0xffffff), u32(0xeef3ff), u32(0xd3d8e5), u32(0x2f6fe0),
                  u32(0x1f2333), u32(0x6b7186), u32(0xd9e1f4), u32(0xb9cdf6), u32(0xa6c0f4), u32(0xa1a6b6),
                  u32(0xdbe6ff)};
@@ -224,6 +240,7 @@ void applyTheme(Theme theme, float scale) {
 
 Theme currentTheme() { return g_theme; }
 const Palette& palette() { return g_palette; }
+const CodeColors& codeColors() { return g_codeColors; }
 ImVec4 accentColor() { return kAccentColor; }
 ImVec4 headingColor() { return g_heading; }
 ImVec4 codeColor() { return g_code; }

@@ -5,19 +5,29 @@ Status key: **Done** (implemented and verified), **Partial**, **Planned**.
 
 ## Current focus
 
-Milestones 0-20 are done, with fixes from the founder's review of them
+Milestones 0-21 are done. Milestone 21 (script editor 2.0) replaced the
+plain Script panel with a **code editor**: Luau in colour, **suggestions
+while typing** (the API after `Game.` and the other groups, an entity's
+properties and methods, the script's own properties after `self.`, event
+handlers, components and their fields), **errors at their line** (a dot,
+a wavy underline and the message on the mouse; errors while playing too),
+help on the mouse for API names, **find and replace**, indentation and
+closing brackets as you type, and an **API panel** beside the code that puts
+a call or a whole handler in the script. Next, in the order agreed with the
+founder: Milestone 22 (game structure).
+
+Before it, fixes from the founder's review of Milestone 20
 (0.20.1 and 0.20.2): the website's pages fill the width beside the sidebar, the search
 box is in the very middle of the top bar, the browser game fills a 16:9 box
 with black bars (not the game's colour) and keeps its size after full screen,
 and Studio's Output sits under the Scene view between the side columns.
 
-Milestones 0-20 are done. Milestone 20 (look and feel) gave Studio
+Milestone 20 (look and feel) gave Studio
 **themes** (Pixel, the colourful default; Dark; Light) with a colour for each
 section in the Toolbox and Properties, **icons for each kind of thing** in
 the Explorer and Assets, and a **guide reader**: the guides open inside
 Studio (a Guide panel, or Learn on the start page) with their pictures,
-tables and links. Next, in the order agreed with the founder: Milestone 21
-(script editor 2.0).
+tables and links.
 
 Milestone 19 (polish pass) made Studio **sharp**
 (pixel art drawn with hard pixels everywhere, Inter and JetBrains Mono drawn
@@ -1021,11 +1031,48 @@ now checks the 16:9 box, that the canvas fills it, and the full-screen round
 trip: in CI run 47197611368 it measured the box at 548x308 (16:9), the
 canvas filling it, and the same box after full screen and back.
 
+## Milestone 21: Script editor 2.0 (**Done**)
+
+From the founder's review: "scripting looks bad (no colour or autocomplete)"
+([ADR 0046](docs/adr/0046-own-code-editor.md); guide:
+[Studio](docs/studio.md#the-script-editor)).
+
+- [x] `editor::code::CodeText` (no UI, unit tested): lines, cursor and
+      selection, moves by character, word, line and page; indentation from
+      the blocks on Enter, `end`/`else`/`}` moved back as typed, brackets and
+      quotes closed (and wrapping a selection), Backspace by indentation
+      level and empty pairs, comment toggling, indent/outdent, delete and
+      duplicate lines, formatting; undo with typing grouped by words; find
+      (case, whole words), replace and replace all
+- [x] `editor::code` Luau knowledge (no UI, unit tested): colours per token
+      (long strings and comments across lines), block structure, suggestions
+      by context from the API reference, the components' fields and the
+      script's properties and names, the API member under the mouse, the
+      script's table name, the line of an error about a script
+- [x] Studio's `CodeEditorView`: colours from the theme (all three),
+      line numbers, current line, selection, bracket pair, error dots and
+      wavy underlines (compile errors as you type, errors while playing in
+      orange), suggestion list with what each is and does, help on the mouse,
+      mouse selection (click, drag, double-click words, triple-click and line
+      numbers for lines), the keys of other code editors
+- [x] Find and replace bar (Ctrl+F, Ctrl+H, F3): matches marked and counted
+- [x] API panel beside the code: every API group (handlers first) and
+      component, searchable, with descriptions; double-click puts a call or a
+      whole handler (before the script's `return`) in the script
+- [x] Smoke test: types with suggestions, takes `addScore`, finds it, undoes
+      it all; `--script-screenshot` for the guide's picture
+
+Verified: on Linux (all tests, also under ASan+UBSan; screenshots in the
+Pixel and Light themes; Studio driven with real key presses and the mouse
+under Xvfb: typing with closing brackets and indentation, `end` moved back,
+Ctrl+/, Ctrl+F with typing in the find box, Enter and Escape there, Tab on
+selected lines, hover help). Driving it with real keys found two problems,
+fixed before release: Escape in the code left it for the window around it,
+and the find box lost what was typed after Ctrl+F (SDL text input stopped and
+started as the key went up).
+
 ## Next milestones (order agreed with the founder)
 
-21. **Script editor 2.0**: syntax colours, autocomplete (the API, component
-    fields, script properties), errors at the line, find and replace,
-    auto-indent, brackets, an API panel beside it.
 22. **Game structure**: a tree of services under our own names (World,
     Shared, Server Scripts, Server Vault, Audio, Atmosphere, Teams, Chat and
     more); module scripts and `require`; old projects, the examples and the

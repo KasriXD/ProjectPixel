@@ -45,6 +45,11 @@ AddressSanitizer), Windows (MSVC in CI, MinGW under Wine) and macOS (CI).
    or restarting the program. If the new version has an error, the current
    game keeps running and the error is shown on screen.
 
+Studio's [script editor](studio.md#the-script-editor) colours Luau,
+suggests the API (and your script's properties and the components' fields)
+as you type, marks the line of an error and lists the whole API beside the
+code.
+
 The example project has three scripts worth reading:
 [coin.luau](../examples/platformer/scripts/coin.luau) (trigger + score),
 [moving_platform.luau](../examples/platformer/scripts/moving_platform.luau) (Tick + movement),

@@ -92,6 +92,7 @@ const char* studioUsage() {
     return "usage: px-studio [project-dir] [--reset-layout] [--verbose]\n"
            "                 [--smoke-test [--screenshot FILE.png]]\n"
            "                 [--smoke-test --projects-folder DIR [--welcome-screenshot FILE.png]]\n"
+           "                 [--smoke-test --script-screenshot FILE.png]\n"
            "\n"
            "  project-dir     open this project (folder containing project.json)\n"
            "  --reset-layout  restore the default window layout\n"
@@ -124,12 +125,14 @@ std::optional<StudioOptions> parseStudioArgs(int argc, char** argv, std::string&
                 return std::nullopt;
             }
             o.picturePath = fromUtf8(argv[++i]);
-        } else if (arg == "--projects-folder" || arg == "--welcome-screenshot") {
+        } else if (arg == "--projects-folder" || arg == "--welcome-screenshot" || arg == "--script-screenshot") {
             if (i + 1 >= argc) {
                 error = std::format("{} needs a path", arg);
                 return std::nullopt;
             }
-            (arg == "--projects-folder" ? o.projectsFolder : o.welcomeScreenshotPath) = fromUtf8(argv[++i]);
+            (arg == "--projects-folder"      ? o.projectsFolder
+             : arg == "--script-screenshot" ? o.scriptScreenshotPath
+                                            : o.welcomeScreenshotPath) = fromUtf8(argv[++i]);
         } else if (arg == "--new-project" || arg == "--template" || arg == "--name") {
             if (i + 1 >= argc) {
                 error = std::format("{} needs a value", arg);
@@ -158,9 +161,9 @@ std::optional<StudioOptions> parseStudioArgs(int argc, char** argv, std::string&
         }
     }
     if ((!o.screenshotPath.empty() || !o.picturePath.empty() || !o.projectsFolder.empty() ||
-         !o.welcomeScreenshotPath.empty()) &&
+         !o.welcomeScreenshotPath.empty() || !o.scriptScreenshotPath.empty()) &&
         !o.smokeTest) {
-        error = "--screenshot, --picture, --projects-folder and --welcome-screenshot require --smoke-test";
+        error = "--screenshot, --picture, --projects-folder, --welcome-screenshot and --script-screenshot require --smoke-test";
         return std::nullopt;
     }
     if (o.newProjectDir.empty() != o.templateId.empty()) {
@@ -1192,6 +1195,7 @@ StudioApp::Status StudioApp::iterate() {
     if (m_options.smokeTest && m_smokeStep < 0 && !m_options.screenshotPath.empty()) {
         saveScreenshot(m_options.screenshotPath);
     }
+    if (m_options.smokeTest && m_frame == m_scriptShotFrame) saveScreenshot(m_options.scriptScreenshotPath);
     if (m_options.smokeTest && m_frame == 3 && !m_options.welcomeScreenshotPath.empty()) {
         saveScreenshot(m_options.welcomeScreenshotPath);
     }
@@ -2176,6 +2180,36 @@ void StudioApp::runSmokeTest() {
             break;
         }
         case 8: {
+            // The script editor: typing with suggestions, finding, undoing it all.
+            CodeEditorView* code = nullptr;
+            for (const auto& entry : m_project->assets().entries()) {
+                if (entry.type == assets::AssetType::Script) {
+                    code = m_scripts->editor(entry.id);
+                    break;
+                }
+            }
+            if (code == nullptr) return fail("the script did not open in the script editor");
+            const std::string before = code->text().text();
+            code->text().moveToEnd(false);
+            code->typeText("\nlocal t = Ga");
+            const auto& offered = code->suggestions();
+            if (std::none_of(offered.begin(), offered.end(), [](const auto& c) { return c.label == "Game"; })) {
+                return fail("typing 'Ga' did not suggest Game");
+            }
+            code->typeText("me.addSc");
+            if (code->suggestions().empty() || code->suggestions().front().label != "addScore") {
+                return fail("typing 'Game.addSc' did not suggest addScore first");
+            }
+            code->acceptSuggestion();
+            if (code->text().text().find("local t = Game.addScore()") == std::string::npos) {
+                return fail("choosing the suggestion did not write Game.addScore()");
+            }
+            code->openFind(false);
+            code->setFindText("addScore");
+            if (code->findMatchCount() < 1) return fail("find did not find what was typed");
+            while (code->text().canUndo()) code->text().undo();
+            if (code->text().text() != before) return fail("undoing the typing did not restore the script");
+
             m_document->duplicateSelection();
             if (m_document->groupSelection().isNull()) return fail("grouping the selection did nothing");
             if (auto ungrouped = m_document->ungroup(m_document->primarySelection()); !ungrouped) {
@@ -2237,7 +2271,35 @@ void StudioApp::runSmokeTest() {
         if (m_tutorial.step().id != editor::TutorialStepId::Win) {
             return fail(std::format("the tutorial is at '{}', not 'Play and win'", m_tutorial.step().title));
         }
-        m_smokeStep = -1; // done: screenshot (if any) this frame, then exit
+        if (m_options.scriptScreenshotPath.empty()) m_smokeStep = -1; // done: screenshot (if any) this frame, then exit
+    }
+    // --script-screenshot: a script in front, suggestions open while typing in a handler.
+    if (m_frame == 142) {
+        m_tutorial.stop();
+        for (const auto& entry : m_project->assets().entries()) {
+            if (entry.type != assets::AssetType::Script) continue;
+            auto text = m_project->scriptText(entry.id);
+            const std::size_t at = text ? text->find("function ") : std::string::npos;
+            if (at == std::string::npos) continue;
+            openScript(entry.id, static_cast<int>(std::count(text->begin(), text->begin() + static_cast<std::ptrdiff_t>(at), '\n')) + 2);
+            m_scriptShotEntry = entry.id;
+            break;
+        }
+        if (m_scriptShotEntry.isNil()) return fail("no script with a function to show");
+    }
+    if (m_frame == 146) {
+        CodeEditorView* code = m_scripts->editor(m_scriptShotEntry);
+        if (code == nullptr) return fail("the script did not open");
+        code->closeFind();
+        code->text().moveEnd(false);
+        code->typeText("\nGame.add");
+        m_scriptShotFrame = m_frame + 4;
+    }
+    if (m_scriptShotFrame > 0 && m_frame == m_scriptShotFrame + 1) {
+        if (CodeEditorView* code = m_scripts->editor(m_scriptShotEntry)) {
+            while (code->text().canUndo()) code->text().undo();
+        }
+        m_smokeStep = -1;
     }
 }
 

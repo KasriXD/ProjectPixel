@@ -39,6 +39,7 @@ Windows, `Studio.cmd`. From a terminal:
 | `--smoke-test` | Scripted run used by the automated tests (see [Testing Studio](#testing-studio)) |
 | `--screenshot FILE` | With `--smoke-test`: save the final frame as a PNG |
 | `--picture FILE` | With `--smoke-test`: save the picture *Publish* would send of the open scene |
+| `--script-screenshot FILE` | With `--smoke-test`: at the end, open a script, type `Game.add` in a handler and save the frame (the suggestions showing) |
 | `--smoke-test --projects-folder DIR` | Scripted run from the start page through the whole tutorial, making and saving *My First Game* in DIR, then a project from the *Dark Dungeon* template (`--welcome-screenshot FILE` saves the start page) |
 | `--new-project DIR --template ID [--name NAME]` | Make a project from a template and exit, without a window ([templates.md](templates.md)) |
 
@@ -165,7 +166,7 @@ open.
 | **Toolbox** | Ready-made things for every project, even an empty one: heroes (the **Avatar Hero** shows each player as their own avatar, [avatars.md](avatars.md)), ground and walls, coins, gems, keys and locked blocks, spikes, enemies (the **Hunting Beetle** finds its way to the player), springs, moving platforms and pushable crates, checkpoints, exits, signs, **Effects** (Torch, Darkness, Sparkles, [effects.md](effects.md)), **UI** (Health Bar, Button, [game-ui.md](game-ui.md)), scenery, plus images, tilesets and behaviours. Click an item to put it in the middle of the view, or drag it to a spot in the Scene view; drop a behaviour on an entity. The files it needs are copied into the project the first time. Only items for the project's kind of game are shown unless *All game types* is ticked; the search box filters by name. |
 | **Assets** | Images, sounds, fonts, scripts and scenes of the project. Import files, create scripts and scenes (*+ New*), rename, find uses, delete; double-click a sound to listen. Drag an asset onto a field, an entity or the Scene view. |
 | **Output** | Log messages, script output and errors. Double-click an error with a file and line to open the script there. Repeated messages are folded. |
-| **Script** | A plain text editor for `.luau` files, with save and compile errors. |
+| **Script** | The code editor for `.luau` files: colours, suggestions while typing, errors at their line, find and replace, and the API beside it ([below](#the-script-editor)). |
 | **Project Settings** | Name, start scene, virtual resolution, background colour, input actions and keys, and the **Store**: what the game sells for Pixels ([store.md](store.md)) (File > Project Settings). In **Play**, purchases are tests: a window asks, nothing is charged. |
 
 **Lights** (next to the grid options, or *View > Lighting*) shows or hides the
@@ -341,13 +342,72 @@ size, collider display and zoom.
 - Each attached script shows the properties it declares, with their types and
   defaults. Values you change are saved with the entity; *Reset* returns a
   property to the script's default.
-- Edit scripts in the Script panel (double-click a script asset) or in your
-  own editor. Studio recompiles a script when it is saved and notices when a
-  file changes on disk. Compile errors show in Properties, Output and the
-  Script panel.
+- Edit scripts in Studio's [script editor](#the-script-editor) (double-click
+  a script asset) or in your own editor. Studio checks a script as you type
+  and notices when a file changes on disk. Compile errors show in Properties,
+  Output and the script editor.
 
 Scripting itself is described in [scripting.md](scripting.md) and
 [scripting-api.md](scripting-api.md).
+
+## The script editor
+
+![The script editor: suggestions while typing, the API beside the code](images/script-editor.png)
+
+Double-click a script in Assets (or an error with a line in Output) and it
+opens in a tab beside the Scene view. What you type is used by **Play** right
+away; **Save** (or Ctrl+S) writes the file.
+
+- **Colours**: keywords, names from the API (`Game`, `World`, `self`, ...),
+  text in quotes, numbers, comments, functions and fields each have their own
+  colour, from the theme (View > Theme).
+- **Suggestions** while typing: the API after `Game.`, `World.`, `Input.`
+  and the other groups; an entity's properties after `.` and its methods
+  after `:`; your script's own properties after `self.`; event handlers
+  after `function Coin:`; component names inside `get("`, `set("` and
+  `hasComponent("`, and their fields as the second argument; keywords and
+  the names in your script anywhere else. Each shows what it is and does.
+  Up and Down choose, **Enter** or **Tab** puts it in (with the brackets
+  and the cursor between them), **Esc** closes the list; **Ctrl+Space**
+  opens it.
+- **Errors at their line**: a script is checked as you type; a line with an
+  error gets a red dot and a wavy underline, and its message shows when the
+  mouse is over it and under the code (*Go to line*). An error while
+  playing marks its line in orange until you change the script.
+- **Help on the mouse**: hold the mouse over an API name (`addScore`,
+  `spawn`, `destroy`, ...) to see what it takes and does.
+- **Typing helps**: Enter keeps the indentation and adds a level after a line
+  that opens a block (`then`, `do`, `function`, `{`, ...); typing `end`,
+  `else` or `}` moves the line back; brackets and quotes close themselves
+  (and wrap a selection); Backspace removes a whole level of indentation and
+  an empty pair of brackets; the bracket at the cursor and its pair are
+  outlined.
+- **Find and replace** (Ctrl+F, Ctrl+H): matches are marked in the code,
+  with their count; *Aa* matches capitals, *Word* whole names only; Enter or
+  F3 goes to the next one, Shift+Enter or Shift+F3 to the one before;
+  *Replace All* is one step to undo.
+- **The API panel** (the *API* button) lists everything a script can use,
+  by group (handlers first), and every component with its fields. Search
+  it, click one to read about it, and double-click (or *Insert*) to put it
+  in the script: `Game.addScore()` where the cursor is, `self.entity:destroy()`
+  for an entity's methods, and a whole handler (`function Coin:Tick(dt)` ...
+  `end`) before the script's `return`, or the cursor to it if the script
+  already has one.
+
+| Keys | Does |
+|---|---|
+| Ctrl+Z, Ctrl+Y (or Ctrl+Shift+Z) | Undo, redo (typing a word is one step) |
+| Ctrl+X, Ctrl+C, Ctrl+V | Cut, copy, paste (without a selection: the whole line) |
+| Ctrl+A | Select everything |
+| Ctrl+Left, Ctrl+Right; Ctrl+Backspace, Ctrl+Delete | By words |
+| Home, End; Ctrl+Home, Ctrl+End | The line's first character (again: its start), its end; the script's start, end |
+| Tab, Shift+Tab (or Ctrl+], Ctrl+[) | Indent, outdent the selected lines |
+| Ctrl+/ | Comment or uncomment the lines (`-- `) |
+| Ctrl+Shift+K, Ctrl+Shift+D | Delete, duplicate the lines |
+| Shift+Alt+F | Fix the indentation of the whole script |
+| Ctrl+Space | Suggestions |
+| Ctrl+F, Ctrl+H, F3, Shift+F3, Esc | Find, replace, next, previous, close |
+| Double-click, triple-click, click a line number | Select a word, a line |
 
 **Visual scripts**: *+ New > Visual Script...* in Assets makes a behaviour of
 connected nodes and opens it in the graph editor (right-click the canvas to
@@ -487,7 +547,10 @@ Darkness and a Panel the way the Insert tab does, draws Properties with
 *Explain Every Property* on, closes and reopens the Toolbox, groups and
 ungroups the selection, draws everything in the Light and Dark themes, and
 opens the Studio guide in the Guide panel at a section and follows a link to
-the component reference.
+the component reference. In the script editor it types `local t = Ga` (the
+suggestions must offer `Game`), then `me.addSc` and takes the first
+suggestion (it must be `addScore`, written as `Game.addScore()`), finds it
+with the find bar, and undoes everything (the script must be as it was).
 
 `tests/test_markdown.cpp` checks the guide reader's Markdown: styles, links,
 lists, tables, code and pictures, and that every guide reads with a title and
@@ -522,7 +585,10 @@ These are known and planned, not bugs:
   Properties (no rotate/scale handles yet).
 - Undo keeps whole-scene snapshots: fine for scenes of thousands of entities,
   but memory-bound for very large ones (the oldest steps are dropped).
-- The script editor is plain text: no syntax highlighting or completion.
+- The script editor shows one script per tab: no split view, no
+  find across all scripts, no renaming a name everywhere, and suggestions do
+  not know the types of your own variables (`local e = World.find(...)` then
+  `e.` suggests an entity's properties for any name).
 - Rotation and scale affect sprites, but colliders and tilemaps ignore them
   (as in the runtime).
 - No multi-scene editing, no scene transitions from scripts yet.

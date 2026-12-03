@@ -25,7 +25,7 @@ the programs, play a game, make your first game and play together.
   double-click `Start website` in the download ([guide](docs/website.md)).
 - **Linux and macOS:** [Building](#building) below.
 
-## Current status (version 0.20.2)
+## Current status (version 0.21.0)
 
 Milestones 0 (engineering foundation), 1 (engine prototype), 2 (Luau
 scripting), 3 (Studio foundation), 4 (multiplayer prototype), 5 (visual
@@ -61,7 +61,9 @@ mouse and a Help panel) and 19 (a polish pass: sharp text and pixel art in
 Studio, a profile button, closable panels, a right-click menu and WASD in
 the Scene view, the website's top bar with an account menu) and 20 (look and
 feel: colour themes, icons for each kind of thing, the guides inside Studio)
-are complete. See
+and 21 (script editor 2.0: colours, suggestions from the API while typing,
+errors at their line, find and replace, the API beside the code) are
+complete. See
 [ROADMAP.md](ROADMAP.md) for detail.
 
 | Area | Status |
@@ -73,7 +75,7 @@ are complete. See
 | Sound: effects and music from scripts (`Sound.play`, `entity:playSound`, `Sound.playMusic`, ...) and sound sources, heard from where they happen, mixed by the engine (32 voices, music and effects volumes), sent to each player in multiplayer; WAV, Ogg Vorbis and QOA, stored as QOA by the platform; volume settings in the player; listening in Studio | Implemented; the examples' playthroughs are mixed and checked in CI, the real player plays through SDL's disk driver, unit tests cover decoders (fuzzed), mixer, scripts and network. **Not yet heard by a person on a speaker** ([guide](docs/audio.md)) |
 | Text: a Text component in the world or on the screen (the HUD, only to its player in multiplayer), UTF-8 with wrapping, alignment, shadows and boxes; a built-in pixel font (Latin, Greek, Cyrillic) and fonts made in Studio from TrueType/OpenType files | Implemented; verified by screenshots of both examples, layout and fonts unit tested ([guide](docs/text.md)) |
 | Entity/component scene model with stable ids, parent/child hierarchy | Implemented, unit tested |
-| Studio (desktop editor): projects, Explorer, Scene view, Properties, Assets, Output, script editor, undo, play/stop | Implemented; a game was built in it from an empty project and runs in `px-player`. Used on Linux (X11) and on a Windows 11 PC (Direct3D 11); builds and passes its smoke test in CI on Windows and macOS. **Not yet used on a real Mac** ([guide](docs/studio.md)) |
+| Studio (desktop editor): projects, Explorer, Scene view, Properties, Assets, Output, a code editor for scripts (colours, suggestions, errors at the line, find and replace, the API beside it), undo, play/stop | Implemented; a game was built in it from an empty project and runs in `px-player`. Used on Linux (X11) and on a Windows 11 PC (Direct3D 11); builds and passes its smoke test in CI on Windows and macOS. **Not yet used on a real Mac** ([guide](docs/studio.md)) |
 | Game types: platformer and top-down, chosen when a project is created | Implemented; each has a controller, default input, an example and Toolbox items |
 | Toolbox: a starter library of art, behaviours and ready-made objects (28) usable in any project | Implemented; every object is inserted, saved and played in tests; a top-down game was built from an empty project with it in Studio |
 | Kinematic collision: solid tiles/boxes, one-way platforms, slopes, triggers | Implemented, unit tested |

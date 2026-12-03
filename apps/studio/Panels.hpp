@@ -1,5 +1,6 @@
 #pragma once
 
+#include "CodeEditorView.hpp"
 #include "UiHelpers.hpp"
 
 #include "px/assets/AssetId.hpp"
@@ -15,6 +16,7 @@
 
 #include <cstdint>
 #include <map>
+#include <memory>
 #include <optional>
 #include <set>
 #include <tuple>
@@ -196,17 +198,21 @@ public:
     // ImGui window ids of the open scripts ("###script-<id>"), so a layout
     // reset can dock them next to the Scene view again.
     [[nodiscard]] std::vector<std::string> windowIds() const;
+    // The editor of an open script (nullptr when it is not open).
+    [[nodiscard]] CodeEditorView* editor(assets::AssetId script);
 
 private:
     struct OpenScript {
         assets::AssetId id;
-        std::string text;
-        int gotoLine = 0;
+        std::string text; // as last given to the project
+        std::unique_ptr<CodeEditorView> view;
         bool focus = false;
-        int cursorLine = 1;
-        bool changedOnDisk = false;
+        std::string runtimeError;   // the last error about this script while playing
+        std::string dismissedError; // an error the script has been edited since
+        std::uint64_t seenLog = 0;
     };
     std::vector<OpenScript> m_open;
+    bool m_showApi = true;
 };
 
 // Edits one animation clip: frames picked from a sprite sheet on a grid,

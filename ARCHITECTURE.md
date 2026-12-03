@@ -1,6 +1,6 @@
 # Architecture
 
-This describes the system **as it exists now** (v0.20.2). Planned parts are
+This describes the system **as it exists now** (v0.21.0). Planned parts are
 marked as such. Decisions and their alternatives are recorded in
 [docs/adr/](docs/adr/).
 
@@ -145,6 +145,9 @@ Applications compose modules:
   hard pixels and the interface fonts are compiled in ([ADR 0044](docs/adr/0044-sharp-studio.md)).
   Colours come from a theme, and the guides are read inside Studio
   (`editor::markdown`, no UI, unit tested; [ADR 0045](docs/adr/0045-studio-look-and-guides.md)).
+  The script editor's text, editing rules, Luau colours and suggestions are
+  `editor::code` (no UI, unit tested); Studio's `CodeEditorView` draws them
+  ([ADR 0046](docs/adr/0046-own-code-editor.md)).
 
 ## Key boundaries
 

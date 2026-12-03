@@ -12,6 +12,8 @@ px_add_module(editor
         src/SceneDocument.cpp
         src/Templates.cpp
         src/Markdown.cpp
+        src/CodeText.cpp
+        src/LuauSyntax.cpp
         src/Tutorial.cpp
     DEPS
         px::core

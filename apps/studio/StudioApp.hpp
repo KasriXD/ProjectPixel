@@ -65,6 +65,7 @@ struct StudioOptions {
     // tutorial, making "My First Game" in this folder.
     std::filesystem::path projectsFolder;
     std::filesystem::path welcomeScreenshotPath; // --welcome-screenshot: the welcome screen
+    std::filesystem::path scriptScreenshotPath;  // --script-screenshot: the script editor, suggesting
     bool resetLayout = false;
     bool verbose = false;
     // --new-project DIR --template ID [--name NAME]: make a project from a template and
@@ -398,6 +399,8 @@ private:
     double m_scriptPollTimer = 0.0;
     int m_frame = 0;
     int m_smokeStep = 0;
+    int m_scriptShotFrame = -1;
+    assets::AssetId m_scriptShotEntry;
     std::string m_title;
 };
 
