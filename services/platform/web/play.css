@@ -187,6 +187,7 @@ dialog h2 { margin-top: 0; }
 #stage:fullscreen { width: 100vw; height: 100vh; aspect-ratio: auto; border-radius: 0; }
 #canvas {
   position: absolute; inset: 0; display: block; width: 100% !important; height: 100% !important;
+  object-fit: contain; /* a full screen of another shape: black bars, never a stretched game */
   image-rendering: pixelated; touch-action: none; user-select: none; -webkit-user-select: none;
   -webkit-touch-callout: none;
 }

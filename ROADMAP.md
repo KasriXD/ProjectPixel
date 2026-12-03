@@ -6,7 +6,7 @@ Status key: **Done** (implemented and verified), **Partial**, **Planned**.
 ## Current focus
 
 Milestones 0-20 are done, with fixes from the founder's review of them
-(0.20.1): the website's pages fill the width beside the sidebar, the search
+(0.20.1 and 0.20.2): the website's pages fill the width beside the sidebar, the search
 box is in the very middle of the top bar, the browser game fills a 16:9 box
 with black bars (not the game's colour) and keeps its size after full screen,
 and Studio's Output sits under the Scene view between the side columns.
@@ -994,7 +994,7 @@ section; a package made and checked from the Linux build) and in CI run
 47000491115 (all 14 jobs); CI made the release v0.20.0. The themes have not been seen on the founder's
 screen yet; the founder can switch in View > Theme.
 
-## Fixes after Milestone 20 (0.20.1) (**Done**)
+## Fixes after Milestone 20 (0.20.1, 0.20.2) (**Done**)
 
 From the founder's review on a 2560-pixel-wide screen.
 
@@ -1009,13 +1009,17 @@ From the founder's review on a 2560-pixel-wide screen.
       background colour; the box is the same after full screen
 - [x] Studio: Output under the Scene view, between Toolbox/Assets and
       Explorer/Properties (layout version 6)
+- [x] 0.20.2: in full screen on a screen of another shape the canvas keeps
+      the game's shape (black bars), found by the new CI check (box 548x308,
+      full screen 1100x800, back to 548x308)
 
 Verified: on Linux (all tests, also under ASan+UBSan; the website at 1100,
 1280, 1440, 1920 and 2538 pixels wide with the search box measured; the
 website and accounts browser tests on desktop and phone; Studio screenshot of
 the layout). The browser player cannot be built here; CI's browser game test
 now checks the 16:9 box, that the canvas fills it, and the full-screen round
-trip (see the release notes of v0.20.1).
+trip: in CI run 47197611368 it measured the box at 548x308 (16:9), the
+canvas filling it, and the same box after full screen and back.
 
 ## Next milestones (order agreed with the founder)
 
