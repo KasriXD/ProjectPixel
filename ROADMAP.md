@@ -1069,7 +1069,9 @@ Ctrl+/, Ctrl+F with typing in the find box, Enter and Escape there, Tab on
 selected lines, hover help). Driving it with real keys found two problems,
 fixed before release: Escape in the code left it for the window around it,
 and the find box lost what was typed after Ctrl+F (SDL text input stopped and
-started as the key went up).
+started as the key went up). In CI run 47219283182 (all 14 jobs; the macOS
+job was run again after it waited too long for a machine); CI made the
+release v0.21.0. Not yet used on the founder's Windows PC.
 
 ## Next milestones (order agreed with the founder)
 
