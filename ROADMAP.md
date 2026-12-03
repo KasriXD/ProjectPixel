@@ -984,8 +984,8 @@ From the founder's review: more colour, and the guides inside Studio
 
 Verified: on Linux (all tests, also under ASan+UBSan; screenshots of the
 editor and the start page in all three themes and of the guide reader at a
-section; a package made and checked from the Linux build) and in CI (see the
-release notes of v0.20.0). The themes have not been seen on the founder's
+section; a package made and checked from the Linux build) and in CI run
+47000491115 (all 14 jobs); CI made the release v0.20.0. The themes have not been seen on the founder's
 screen yet; the founder can switch in View > Theme.
 
 ## Next milestones (order agreed with the founder)
