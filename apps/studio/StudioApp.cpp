@@ -4,6 +4,7 @@
 
 #include "Panels.hpp"
 #include "StudioFiles.hpp"
+#include "Theme.hpp"
 #include "Utf8.hpp"
 
 #include "px/avatar/Avatar.hpp"
@@ -37,43 +38,6 @@ constexpr const char* kDockSpace = "StudioDockSpace";
 // Bump when the default layouts or panel names change, so saved layouts
 // are rebuilt instead of leaving new panels floating.
 constexpr int kLayoutVersion = 5;
-
-void applyStyle(float scale) {
-    ImGui::StyleColorsDark();
-    ImGuiStyle& style = ImGui::GetStyle();
-    style.WindowRounding = 3.0f;
-    style.FrameRounding = 3.0f;
-    style.GrabRounding = 3.0f;
-    style.TabRounding = 3.0f;
-    style.PopupRounding = 3.0f;
-    style.ScrollbarRounding = 6.0f;
-    style.FramePadding = {6.0f, 4.0f};
-    style.ItemSpacing = {7.0f, 5.0f};
-    style.WindowPadding = {8.0f, 8.0f};
-    style.IndentSpacing = 16.0f;
-    ImVec4* c = style.Colors;
-    c[ImGuiCol_WindowBg] = {0.13f, 0.14f, 0.16f, 1.0f};
-    c[ImGuiCol_ChildBg] = {0.11f, 0.12f, 0.14f, 1.0f};
-    c[ImGuiCol_PopupBg] = {0.12f, 0.13f, 0.15f, 0.98f};
-    c[ImGuiCol_MenuBarBg] = {0.10f, 0.11f, 0.13f, 1.0f};
-    c[ImGuiCol_TitleBg] = {0.10f, 0.11f, 0.13f, 1.0f};
-    c[ImGuiCol_TitleBgActive] = {0.12f, 0.14f, 0.18f, 1.0f};
-    c[ImGuiCol_FrameBg] = {0.19f, 0.21f, 0.24f, 1.0f};
-    c[ImGuiCol_FrameBgHovered] = {0.24f, 0.27f, 0.31f, 1.0f};
-    c[ImGuiCol_FrameBgActive] = {0.27f, 0.31f, 0.37f, 1.0f};
-    c[ImGuiCol_Header] = {0.22f, 0.36f, 0.55f, 0.65f};
-    c[ImGuiCol_HeaderHovered] = {0.26f, 0.43f, 0.66f, 0.80f};
-    c[ImGuiCol_HeaderActive] = {0.28f, 0.47f, 0.72f, 1.0f};
-    c[ImGuiCol_Button] = {0.22f, 0.25f, 0.29f, 1.0f};
-    c[ImGuiCol_ButtonHovered] = {0.28f, 0.42f, 0.62f, 1.0f};
-    c[ImGuiCol_ButtonActive] = {0.30f, 0.48f, 0.72f, 1.0f};
-    c[ImGuiCol_Tab] = {0.15f, 0.17f, 0.20f, 1.0f};
-    c[ImGuiCol_TabHovered] = {0.28f, 0.42f, 0.62f, 1.0f};
-    c[ImGuiCol_TabSelected] = {0.22f, 0.31f, 0.45f, 1.0f};
-    c[ImGuiCol_TabDimmedSelected] = {0.18f, 0.22f, 0.28f, 1.0f};
-    c[ImGuiCol_DockingPreview] = {0.30f, 0.55f, 0.90f, 0.6f};
-    style.ScaleAllSizes(scale);
-}
 
 bool parseInt(const char* text, int& out) {
     char* end = nullptr;
@@ -120,15 +84,6 @@ std::filesystem::path findDocsFolder() {
         }
     }
     return std::filesystem::path(PX_DOCS_DIR);
-}
-
-// A guide: the web page the download carries (opens in a browser), else the
-// Markdown file of the source tree.
-std::filesystem::path docFile(const std::filesystem::path& docs, std::string_view name) {
-    std::error_code ec;
-    const auto html = docs / fromUtf8(std::string(name) + ".html");
-    if (std::filesystem::is_regular_file(html, ec)) return html;
-    return docs / fromUtf8(std::string(name) + ".md");
 }
 
 } // namespace
@@ -297,6 +252,7 @@ StudioApp::Status StudioApp::initWindowAndUi() {
     }
     m_newParent = toUtf8(defaultNewProjectFolder(m_settings));
     m_startPage.load(findContentFolder("templates", "empty-platformer.template.json", PX_TEMPLATES_DIR));
+    m_guide.setFolder(findDocsFolder());
 
     float displayScale = SDL_GetDisplayContentScale(SDL_GetPrimaryDisplay());
     if (displayScale <= 0.0f) displayScale = 1.0f;
@@ -329,8 +285,7 @@ StudioApp::Status StudioApp::initWindowAndUi() {
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_DockingEnable;
     io.ConfigWindowsMoveFromTitleBarOnly = true;
     io.IniFilename = m_iniPath.empty() ? nullptr : m_iniPath.c_str();
-    applyStyle(m_uiScale);
-    ImGui::GetStyle().FontScaleDpi = m_uiScale;
+    ui::applyTheme(ui::themeFromName(m_settings.theme).value_or(ui::Theme::Pixel), m_uiScale);
     // Inter for the interface (the first font is the default), JetBrains Mono for
     // scripts and Output; Dear ImGui draws each at the exact pixel size needed.
     const auto addFont = [&io](const char* file, float size) -> ImFont* {
@@ -387,6 +342,7 @@ StudioApp::~StudioApp() {
     m_accountAvatars.reset();
     if (m_renderer2d) {
         m_startPage.release(*this);
+        m_guide.release(*this);
         m_icons.release(*m_renderer2d);
     }
     m_renderer2d.reset();
@@ -1107,8 +1063,13 @@ void StudioApp::openPath(const std::filesystem::path& path) {
 }
 
 void StudioApp::openGuide(std::string_view name) {
-    static const std::filesystem::path docs = findDocsFolder();
-    openPath(docFile(docs, name));
+    m_guide.open(std::string(name));
+    if (m_project) {
+        m_showGuide = true;
+        m_focusGuide = true;
+    } else {
+        m_startPage.showGuide(); // the start page's Learn shows it
+    }
 }
 
 void StudioApp::chooseLayout(const std::string& name) {
@@ -1123,6 +1084,15 @@ void StudioApp::showToolboxCategory(std::string category) {
     m_settings.showToolbox = true;
     m_toolbox->showCategory(std::move(category));
     ImGui::SetWindowFocus(kToolboxWindow);
+}
+
+void StudioApp::setTheme(ui::Theme theme) {
+    // Applied between frames: Dear ImGui's style must not change while it draws.
+    defer([this, theme] {
+        ui::applyTheme(theme, m_uiScale);
+        m_settings.theme = std::string(ui::themeName(theme));
+        saveSettings();
+    });
 }
 
 void StudioApp::saveSettings() {
@@ -1301,6 +1271,7 @@ void StudioApp::drawUi() {
         m_graphEditor->draw(*this);
         m_platformPanel->draw(*this);
         m_help.draw(*this);
+        drawGuidePanel();
         drawTutorial();
         if (showProjectSettings) m_projectSettings->draw(*this, showProjectSettings);
         if (showDemoWindow) ImGui::ShowDemoWindow(&showDemoWindow);
@@ -1346,6 +1317,7 @@ void StudioApp::buildDefaultLayout(unsigned int dockspace) {
     ImGui::DockBuilderDockWindow(AnimationEditorPanel::windowId(), center);
     ImGui::DockBuilderDockWindow(TilesetEditorPanel::windowId(), center);
     ImGui::DockBuilderDockWindow(GraphEditorPanel::windowId(), center);
+    ImGui::DockBuilderDockWindow(kGuideWindow, center);
     ImGui::DockBuilderFinish(dockspace);
 }
 
@@ -1466,6 +1438,15 @@ void StudioApp::drawMenuBar() {
         if (ImGui::MenuItem("Help Panel", "F1", &m_settings.showHelp)) saveSettings();
         ui::tooltip("Explains whatever the mouse is over, at length");
         ImGui::SeparatorText("Window");
+        if (ImGui::BeginMenu("Theme")) {
+            for (const ui::Theme t : {ui::Theme::Pixel, ui::Theme::Dark, ui::Theme::Light}) {
+                if (ImGui::MenuItem(std::string(ui::themeLabel(t)).c_str(), nullptr, ui::currentTheme() == t)) {
+                    setTheme(t);
+                }
+            }
+            ImGui::EndMenu();
+        }
+        ui::tooltip("Studio's colours: Pixel (colourful), Dark or Light");
         if (ImGui::MenuItem("Explain Every Property", nullptr, &m_settings.fieldDescriptions)) saveSettings();
         ui::tooltip("Properties shows what each property does under its name");
         if (ImGui::MenuItem("Compact Toolbar", nullptr, &m_settings.compactRibbon)) saveSettings();
@@ -1502,7 +1483,6 @@ void StudioApp::drawMenuBar() {
         ImGui::EndMenu();
     }
     if (ImGui::BeginMenu("Help")) {
-        static const std::filesystem::path docs = findDocsFolder();
         if (ImGui::MenuItem("Tutorial: Your First Level", nullptr, m_tutorial.active())) {
             if (m_project) {
                 startTutorial();
@@ -1511,13 +1491,13 @@ void StudioApp::drawMenuBar() {
             }
         }
         ui::tooltip("Step by step: a hero, ground, coins and a goal, then play and win");
-        if (ImGui::MenuItem("Start Here (the simple guide)")) openPath(docFile(docs, "start-here"));
-        if (ImGui::MenuItem("Templates")) openPath(docFile(docs, "templates"));
+        if (ImGui::MenuItem("Start Here (the simple guide)")) openGuide("start-here");
+        if (ImGui::MenuItem("Templates")) openGuide("templates");
         ImGui::Separator();
-        if (ImGui::MenuItem("Studio Guide")) openPath(docFile(docs, "studio"));
-        if (ImGui::MenuItem("Scripting Guide")) openPath(docFile(docs, "scripting"));
-        if (ImGui::MenuItem("Scripting API Reference")) openPath(docFile(docs, "scripting-api"));
-        if (ImGui::MenuItem("Component Reference")) openPath(docFile(docs, "components"));
+        if (ImGui::MenuItem("Studio Guide")) openGuide("studio");
+        if (ImGui::MenuItem("Scripting Guide")) openGuide("scripting");
+        if (ImGui::MenuItem("Scripting API Reference")) openGuide("scripting-api");
+        if (ImGui::MenuItem("Component Reference")) openGuide("components");
         ImGui::Separator();
         ImGui::TextDisabled("%s Studio %s", version::productName, version::string);
         ImGui::EndMenu();
@@ -1525,6 +1505,20 @@ void StudioApp::drawMenuBar() {
     drawToolbar();
     drawProfileButton();
     ImGui::EndMainMenuBar();
+}
+
+void StudioApp::drawGuidePanel() {
+    if (!m_showGuide) return;
+    if (const ImGuiWindow* scene = ImGui::FindWindowByName(kSceneWindow); scene != nullptr && scene->DockId != 0) {
+        ImGui::SetNextWindowDockID(scene->DockId, ImGuiCond_FirstUseEver); // a tab beside the Scene view
+    }
+    if (m_focusGuide) {
+        ImGui::SetNextWindowFocus();
+        m_focusGuide = false;
+    }
+    ImGui::SetNextWindowSize({ImGui::GetFontSize() * 42.0f, ImGui::GetFontSize() * 36.0f}, ImGuiCond_FirstUseEver);
+    if (ImGui::Begin(kGuideWindow, &m_showGuide)) m_guide.draw(*this);
+    ImGui::End();
 }
 
 void StudioApp::drawProfileButton() {
@@ -1550,7 +1544,7 @@ void StudioApp::drawProfileButton() {
                            "account."
                          : "Log in to a website to publish your game and play other people's, wearing your avatar.");
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    if (hovered) dl->AddRectFilled(p, {p.x + width, p.y + h}, IM_COL32(60, 68, 84, 255), em * 0.3f);
+    if (hovered) dl->AddRectFilled(p, {p.x + width, p.y + h}, ui::palette().hoverFill, em * 0.3f);
     const ImVec2 a{p.x + em * 0.5f, p.y + (h - pic) * 0.5f};
     if (loggedIn && m_accountAvatars) {
         // The head and shoulders of the front-facing frame, in a round frame.
@@ -1563,7 +1557,7 @@ void StudioApp::drawProfileButton() {
             const float side = cell.w * 0.75f;
             const float sx = cell.x + (cell.w - side) * 0.5f;
             const float sy = cell.y + cell.h * 0.06f;
-            dl->AddCircleFilled({a.x + pic * 0.5f, a.y + pic * 0.5f}, pic * 0.5f, IM_COL32(70, 110, 170, 255));
+            dl->AddCircleFilled({a.x + pic * 0.5f, a.y + pic * 0.5f}, pic * 0.5f, ui::palette().onFill);
             ui::addPixelImage(dl, ui::textureId(*this, sheet), a, {a.x + pic, a.y + pic}, {sx / sw, sy / sh},
                               {(sx + side) / sw, (sy + side) / sh});
         }
@@ -1571,7 +1565,7 @@ void StudioApp::drawProfileButton() {
         m_icons.draw(dl, ui::textureId(*this, m_icons.texture()), "login", a, {a.x + pic, a.y + pic});
     }
     dl->AddText({a.x + pic + em * 0.5f, p.y + (h - em) * 0.5f},
-                loggedIn ? IM_COL32(235, 240, 248, 255) : IM_COL32(150, 200, 255, 255), label.c_str());
+                loggedIn ? ui::palette().text : ImGui::ColorConvertFloat4ToU32(ui::kAccentColor), label.c_str());
 }
 
 void StudioApp::drawToolbar() {
@@ -2126,6 +2120,8 @@ void StudioApp::runSmokeTest() {
             m_ribbon.show(Ribbon::Tab::Insert);
             m_settings.fieldDescriptions = true; // Properties explains every field
             m_settings.showToolbox = false;      // a panel closed (View opens it again)
+            openGuide("studio#the-toolbar");     // the guide reader, at a section
+            setTheme(ui::Theme::Light);           // every panel drawn in each theme
             // Listen to a sound (the same path as double-clicking it in Assets).
             for (const auto& entry : m_project->assets().entries()) {
                 if (entry.type == assets::AssetType::Sound) {
@@ -2174,6 +2170,7 @@ void StudioApp::runSmokeTest() {
                 created.push_back(primarySelection());
             }
             m_ribbon.show(Ribbon::Tab::Test);
+            setTheme(ui::Theme::Dark);
             m_document->setSelection(created);
             break;
         }
@@ -2189,6 +2186,7 @@ void StudioApp::runSmokeTest() {
             m_document->select(m_document->scene().findByName("Level"));
             tool = Tool::Paint;
             m_ribbon.show(Ribbon::Tab::View);
+            setTheme(ui::Theme::Pixel);
             break;
         }
         case 10:
@@ -2198,6 +2196,10 @@ void StudioApp::runSmokeTest() {
             showProjectSettings = false;
             m_settings.fieldDescriptions = false;
             m_ribbon.show(Ribbon::Tab::Publish);
+            if (!m_showGuide || m_guide.current() != "studio") return fail("the guide reader did not open the guide");
+            m_guide.follow(*this, "components.md#sprite"); // a link to another guide
+            if (m_guide.current() != "components") return fail("a link in a guide did not open the other guide");
+            m_showGuide = false;
             m_document->select(m_document->scene().findByName("Player"));
             break;
         case 12:

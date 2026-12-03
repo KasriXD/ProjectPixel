@@ -33,7 +33,15 @@ public:
 
     [[nodiscard]] const std::vector<editor::TemplateInfo>& templates() const { return m_templates; }
     [[nodiscard]] const editor::TemplateInfo* findTemplate(std::string_view id) const;
-    void show(Page page) { m_page = page; }
+    void show(Page page) {
+        m_page = page;
+        m_reading = false;
+    }
+    // Learn, reading the guide Studio's guide reader has open.
+    void showGuide() {
+        m_page = Page::Learn;
+        m_reading = true;
+    }
     // Opens the create dialog for a template (what clicking its card does).
     void chooseTemplate(StudioApp& app, std::size_t index);
 
@@ -68,6 +76,7 @@ private:
     bool m_openDialog = false;
     std::string m_name;
     std::string m_openPath;
+    bool m_reading = false; // Learn shows a guide
 };
 
 } // namespace px::studio

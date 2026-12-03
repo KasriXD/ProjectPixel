@@ -25,7 +25,7 @@ the programs, play a game, make your first game and play together.
   double-click `Start website` in the download ([guide](docs/website.md)).
 - **Linux and macOS:** [Building](#building) below.
 
-## Current status (version 0.19.0)
+## Current status (version 0.20.0)
 
 Milestones 0 (engineering foundation), 1 (engine prototype), 2 (Luau
 scripting), 3 (Studio foundation), 4 (multiplayer prototype), 5 (visual
@@ -59,7 +59,9 @@ faster big worlds) and 18 (Studio 2.0: a start page with templates and
 project pictures, a tabbed toolbar, explanations of everything under the
 mouse and a Help panel) and 19 (a polish pass: sharp text and pixel art in
 Studio, a profile button, closable panels, a right-click menu and WASD in
-the Scene view, the website's top bar with an account menu) are complete. See
+the Scene view, the website's top bar with an account menu) and 20 (look and
+feel: colour themes, icons for each kind of thing, the guides inside Studio)
+are complete. See
 [ROADMAP.md](ROADMAP.md) for detail.
 
 | Area | Status |

@@ -1,6 +1,9 @@
 #include "UiHelpers.hpp"
 
 #include "StudioApp.hpp"
+#include "Theme.hpp"
+
+#include "px/scene/Components.hpp"
 
 #include <algorithm>
 #include <cfloat>
@@ -76,7 +79,7 @@ bool helpButton(const char* id, float diameter) {
     return clicked;
 }
 
-bool helpCard(const char* id, std::string_view title, std::string_view text) {
+bool helpCard(const char* id, std::string_view title, std::string_view text, std::string_view more) {
     ImGui::SetNextWindowSizeConstraints({ImGui::GetFontSize() * 14.0f, 0.0f}, {ImGui::GetFontSize() * 24.0f, FLT_MAX});
     if (!ImGui::BeginPopup(id)) return false;
     ImGui::PushTextWrapPos(ImGui::GetFontSize() * 23.0f);
@@ -84,8 +87,14 @@ bool helpCard(const char* id, std::string_view title, std::string_view text) {
     ImGui::Separator();
     ImGui::TextUnformatted(text.data(), text.data() + text.size());
     ImGui::PopTextWrapPos();
+    bool clicked = false;
+    if (!more.empty()) {
+        ImGui::Spacing();
+        clicked = ImGui::SmallButton(std::string(more).c_str());
+        if (clicked) ImGui::CloseCurrentPopup();
+    }
     ImGui::EndPopup();
-    return true;
+    return clicked;
 }
 
 bool explanationIsFresh() { return g_hoveredFrame >= ImGui::GetFrameCount() - 1; }
@@ -107,6 +116,17 @@ std::string fitText(std::string text, float width) {
         if (ImGui::CalcTextSize((text + "..").c_str()).x <= width) break;
     }
     return text + "..";
+}
+
+bool coloredHeader(const char* label, std::string_view category, bool* keep, ImGuiTreeNodeFlags flags) {
+    const ImVec4 c = categoryColor(category);
+    ImGui::PushStyleColor(ImGuiCol_Header, c);
+    ImGui::PushStyleColor(ImGuiCol_HeaderHovered, {std::min(1.0f, c.x * 1.18f + 0.04f), std::min(1.0f, c.y * 1.18f + 0.04f),
+                                                   std::min(1.0f, c.z * 1.18f + 0.04f), 1.0f});
+    ImGui::PushStyleColor(ImGuiCol_HeaderActive, {c.x, c.y, c.z, 1.0f});
+    const bool open = ImGui::CollapsingHeader(label, keep, flags);
+    ImGui::PopStyleColor(3);
+    return open;
 }
 
 void helpMarker(std::string_view text) {
@@ -133,6 +153,43 @@ Color fromImVec4(const ImVec4& v) {
         return static_cast<std::uint8_t>(std::clamp(f, 0.0f, 1.0f) * 255.0f + 0.5f);
     };
     return {channel(v.x), channel(v.y), channel(v.z), channel(v.w)};
+}
+
+const char* entityIcon(const scene::Scene& scene, scene::Entity e) {
+    using namespace scene;
+    // The most telling component first.
+    if (scene.tryGet<Player>(e) != nullptr) return scene.tryGet<Avatar>(e) != nullptr ? "avatar" : "player";
+    if (scene.tryGet<Camera>(e) != nullptr) return "camera";
+    if (scene.tryGet<Tilemap>(e) != nullptr) return "tilemap";
+    if (scene.tryGet<Lighting>(e) != nullptr) return "moon";
+    if (scene.tryGet<Light>(e) != nullptr) return "light";
+    if (scene.tryGet<ParticleEmitter>(e) != nullptr) return "particles";
+    if (scene.tryGet<Button>(e) != nullptr) return "button";
+    if (scene.tryGet<Bar>(e) != nullptr) return "bar";
+    if (scene.tryGet<Panel>(e) != nullptr) return "panel";
+    if (scene.tryGet<Text>(e) != nullptr) return "text";
+    if (scene.tryGet<AudioSource>(e) != nullptr) return "sound";
+    if (scene.tryGet<PhysicsBody>(e) != nullptr) return "physics";
+    if (scene.tryGet<Sprite>(e) != nullptr) return "sprite";
+    if (const auto* box = scene.tryGet<BoxCollider>(e)) return box->isTrigger ? "trigger" : "block";
+    if (scene.tryGet<Scripts>(e) != nullptr) return "script";
+    if (scene.tryGet<Transform>(e) == nullptr) return "folder"; // a group
+    return "frame";                                            // an empty entity
+}
+
+const char* assetIcon(assets::AssetType type) {
+    switch (type) {
+        case assets::AssetType::Texture: return "sprite";
+        case assets::AssetType::Scene: return "scene";
+        case assets::AssetType::Script: return "script";
+        case assets::AssetType::Prefab: return "prefab";
+        case assets::AssetType::Animation: return "animation";
+        case assets::AssetType::Tileset: return "tilemap";
+        case assets::AssetType::Graph: return "graph";
+        case assets::AssetType::Sound: return "sound";
+        case assets::AssetType::Font: return "font";
+    }
+    return "frame";
 }
 
 ImVec2 snapToPixel(ImVec2 p) {

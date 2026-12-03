@@ -3,6 +3,7 @@
 #include "Icons.hpp"
 #include "Panels.hpp"
 #include "StudioApp.hpp"
+#include "Theme.hpp"
 #include "UiHelpers.hpp"
 
 #include "px/scene/ComponentInfo.hpp"
@@ -20,10 +21,6 @@ namespace px::studio {
 
 namespace {
 
-constexpr ImU32 kHoverFill = IM_COL32(60, 68, 84, 255);
-constexpr ImU32 kOnFill = IM_COL32(44, 82, 140, 255);
-constexpr ImU32 kLabelColor = IM_COL32(225, 230, 238, 255);
-constexpr ImU32 kDisabledLabel = IM_COL32(120, 126, 138, 255);
 
 float em() { return ImGui::GetFontSize(); }
 float bigHeight() { return em() * 3.4f; }
@@ -46,14 +43,14 @@ bool bigButton(StudioApp& app, const char* icon, const char* label, std::string_
     ui::explain(label, help, shortcut);
     ImGui::PopID();
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    if (on) dl->AddRectFilled(p, {p.x + w, p.y + h}, kOnFill, e * 0.3f);
-    if (hovered) dl->AddRectFilled(p, {p.x + w, p.y + h}, on ? IM_COL32(60, 104, 170, 255) : kHoverFill, e * 0.3f);
+    if (on) dl->AddRectFilled(p, {p.x + w, p.y + h}, ui::palette().onFill, e * 0.3f);
+    if (hovered) dl->AddRectFilled(p, {p.x + w, p.y + h}, on ? ui::palette().onHoverFill : ui::palette().hoverFill, e * 0.3f);
     const float s = e * 1.6f;
     const float x = p.x + (w - s) * 0.5f;
     app.icons().draw(dl, iconTexture(app), icon, {x, p.y + e * 0.35f}, {x + s, p.y + e * 0.35f + s},
                      enabled ? IM_COL32_WHITE : IM_COL32(255, 255, 255, 70));
     const ImVec2 ts = ImGui::CalcTextSize(label);
-    dl->AddText({p.x + (w - ts.x) * 0.5f, p.y + e * 2.2f}, enabled ? kLabelColor : kDisabledLabel, label);
+    dl->AddText({p.x + (w - ts.x) * 0.5f, p.y + e * 2.2f}, enabled ? ui::palette().text : ui::palette().labelDisabled, label);
     ImGui::SameLine(0, e * 0.2f);
     return pressed && enabled;
 }
@@ -72,8 +69,8 @@ bool smallButton(StudioApp& app, const char* icon, const char* label, std::strin
     ui::explain(label, help, shortcut);
     ImGui::PopID();
     ImDrawList* dl = ImGui::GetWindowDrawList();
-    if (on) dl->AddRectFilled(p, {p.x + width, p.y + h}, kOnFill, e * 0.25f);
-    if (hovered) dl->AddRectFilled(p, {p.x + width, p.y + h}, on ? IM_COL32(60, 104, 170, 255) : kHoverFill, e * 0.25f);
+    if (on) dl->AddRectFilled(p, {p.x + width, p.y + h}, ui::palette().onFill, e * 0.25f);
+    if (hovered) dl->AddRectFilled(p, {p.x + width, p.y + h}, on ? ui::palette().onHoverFill : ui::palette().hoverFill, e * 0.25f);
     float tx = p.x + e * 0.35f;
     if (icon != nullptr) {
         const float s = e * 0.9f;
@@ -81,7 +78,7 @@ bool smallButton(StudioApp& app, const char* icon, const char* label, std::strin
                          enabled ? IM_COL32_WHITE : IM_COL32(255, 255, 255, 70));
         tx += s + e * 0.35f;
     }
-    dl->AddText({tx, p.y + (h - e) * 0.5f}, enabled ? kLabelColor : kDisabledLabel, label);
+    dl->AddText({tx, p.y + (h - e) * 0.5f}, enabled ? ui::palette().text : ui::palette().labelDisabled, label);
     return pressed && enabled;
 }
 
@@ -106,9 +103,9 @@ struct Group {
         ImDrawList* dl = ImGui::GetWindowDrawList();
         const ImVec2 ts = ImGui::CalcTextSize(m_caption);
         const float y = m_top + bigHeight() + em() * 0.15f;
-        dl->AddText({a.x + std::max(0.0f, (right - a.x - ts.x) * 0.5f), y}, IM_COL32(140, 146, 158, 255), m_caption);
+        dl->AddText({a.x + std::max(0.0f, (right - a.x - ts.x) * 0.5f), y}, ui::palette().textDim, m_caption);
         const float lineX = std::max(right, a.x + ts.x) + em() * 0.5f;
-        dl->AddLine({lineX, m_top + em() * 0.2f}, {lineX, y + em() * 0.9f}, IM_COL32(64, 70, 84, 255));
+        dl->AddLine({lineX, m_top + em() * 0.2f}, {lineX, y + em() * 0.9f}, ui::palette().cardBorder);
         ImGui::SameLine(0, 0);
         ImGui::SetCursorScreenPos({lineX + em() * 0.6f, m_top});
     }
@@ -175,7 +172,7 @@ void Ribbon::draw(StudioApp& app) {
     const float tabHeight = ImGui::GetFrameHeight() + e * 0.3f;
     const float height = settings.compactRibbon ? tabHeight + e * 0.2f : tabHeight + bigHeight() + e * 1.75f;
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {e * 0.5f, e * 0.2f});
-    ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4{0.105f, 0.115f, 0.14f, 1.0f});
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, ui::palette().sidebar);
     const ImGuiWindowFlags flags = ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoSavedSettings |
                                    ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoFocusOnAppearing;
     const bool open = ImGui::BeginViewportSideBar("##Ribbon", ImGui::GetMainViewport(), ImGuiDir_Up, height, flags);
@@ -660,7 +657,7 @@ void drawHelpLine(StudioApp& app) {
                                    ImGuiWindowFlags_NoScrollWithMouse | ImGuiWindowFlags_NoFocusOnAppearing |
                                    ImGuiWindowFlags_NoInputs;
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {e * 0.6f, e * 0.15f});
-    ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4{0.09f, 0.10f, 0.12f, 1.0f});
+    ImGui::PushStyleColor(ImGuiCol_WindowBg, ui::palette().helpLine);
     const bool open = ImGui::BeginViewportSideBar("##HelpLine", ImGui::GetMainViewport(), ImGuiDir_Down,
                                                   ImGui::GetTextLineHeight() + e * 0.3f, flags);
     ImGui::PopStyleColor();

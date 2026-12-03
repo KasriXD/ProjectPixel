@@ -134,7 +134,8 @@ def title_of(markdown_text, fallback):
 
 
 def write_docs(target):
-    """docs/*.md as web pages (and their pictures); returns the Start Here page."""
+    """docs/*.md as web pages and as they are (for Studio's guide reader), with their
+    pictures; returns the Start Here page."""
     docs = os.path.join(ROOT, "docs")
     out = os.path.join(target, "docs")
     os.makedirs(out)
@@ -152,6 +153,8 @@ def write_docs(target):
             page = to_html(text, title_of(text, name[:-3]), depth, page_dir)
             os.makedirs(os.path.join(out, rel), exist_ok=True)
             open(os.path.join(out, rel, name[:-3] + ".html"), "w", encoding="utf-8").write(page)
+            # The guide itself too: Studio's guide reader shows it inside Studio.
+            shutil.copy2(os.path.join(dirpath, name), os.path.join(out, rel, name))
     start = open(os.path.join(docs, "start-here.md"), encoding="utf-8").read()
     return to_html(start, title_of(start, "Start here"), "docs/")
 
@@ -353,7 +356,7 @@ def check(zip_path, runner):
     if os.path.isfile(os.path.join(top, "px-platform" + exe)):
         check_website(top, exe, folder, prefix, env)
     for page in ("Start Here.html", "Start website.cmd", os.path.join("docs", "start-here.html"),
-                 os.path.join("docs", "website.html")):
+                 os.path.join("docs", "website.html"), os.path.join("docs", "studio.md")):
         if not os.path.isfile(os.path.join(top, page)):
             sys.exit(f"the download has no {page}")
     print(f"The download works from {top}")

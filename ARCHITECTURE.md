@@ -1,6 +1,6 @@
 # Architecture
 
-This describes the system **as it exists now** (v0.19.0). Planned parts are
+This describes the system **as it exists now** (v0.20.0). Planned parts are
 marked as such. Decisions and their alternatives are recorded in
 [docs/adr/](docs/adr/).
 
@@ -143,6 +143,8 @@ Applications compose modules:
   explanations come from the tooltips and component descriptors
   ([ADR 0043](docs/adr/0043-studio-2.md)). Pixel art in the UI is drawn with
   hard pixels and the interface fonts are compiled in ([ADR 0044](docs/adr/0044-sharp-studio.md)).
+  Colours come from a theme, and the guides are read inside Studio
+  (`editor::markdown`, no UI, unit tested; [ADR 0045](docs/adr/0045-studio-look-and-guides.md)).
 
 ## Key boundaries
 

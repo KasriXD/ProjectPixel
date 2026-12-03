@@ -1,6 +1,7 @@
 #include "Panels.hpp"
 #include "StudioApp.hpp"
 
+#include "px/editor/Markdown.hpp"
 #include "px/core/Utf8.hpp"
 #include "px/editor/Picking.hpp"
 #include "px/editor/Prefabs.hpp"
@@ -292,7 +293,7 @@ void InspectorPanel::drawEntity(StudioApp& app, Scene& scene, Entity entity) {
         ImGui::PushID(c.name.data());
         bool keep = true;
         const ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_DefaultOpen | ImGuiTreeNodeFlags_AllowOverlap;
-        const bool open = ImGui::CollapsingHeader(std::string(c.name).c_str(), playing ? nullptr : &keep, flags);
+        const bool open = ui::coloredHeader(std::string(c.name).c_str(), c.category, playing ? nullptr : &keep, flags);
         ui::explain(c.name, c.description);
         {
             // A "?" before the header's close button: what the component does.
@@ -304,7 +305,9 @@ void InspectorPanel::drawEntity(StudioApp& app, Scene& scene, Entity entity) {
                                        headerMin.y + (headerMax.y - headerMin.y - d) * 0.5f});
             if (ui::helpButton("##what", d)) ImGui::OpenPopup("what");
             ImGui::SetCursorScreenPos(back);
-            ui::helpCard("what", c.name, c.description);
+            if (ui::helpCard("what", c.name, c.description, "More in the component reference")) {
+                app.openGuide("components#" + editor::markdown::slug(c.name));
+            }
         }
         if (!keep) toRemove = &c;
         if (open && g_fieldDescriptions && !c.description.empty()) {

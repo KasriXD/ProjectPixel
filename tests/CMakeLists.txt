@@ -10,6 +10,7 @@ add_executable(px_tests
     test_render.cpp
     test_scripting.cpp
     test_editor.cpp
+    test_markdown.cpp
     test_multiplayer.cpp
     test_net.cpp
     test_sandbox.cpp

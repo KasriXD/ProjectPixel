@@ -1,5 +1,6 @@
 #include "Panels.hpp"
 #include "StudioApp.hpp"
+#include "Theme.hpp"
 
 #include <imgui.h>
 #include <imgui_stdlib.h>
@@ -57,7 +58,7 @@ bool drawTile(StudioApp& app, const Tile& tile, float size, bool enabled) {
                     IM_COL32(230, 235, 245, 255), glyph);
     } else {
         ImGui::GetWindowDrawList()->AddRectFilled(cursor, {cursor.x + size, cursor.y + size * 0.8f},
-                                                  IM_COL32(40, 46, 56, 255), 4.0f);
+                                                  ui::palette().cardHover, 4.0f);
         released = ui::textureImage(app, app.libraryTextures(), tile.icon, {size, size * 0.8f}, tile.iconSource, "icon");
     }
     const bool hovered = ImGui::IsItemHovered();
@@ -209,7 +210,9 @@ void ToolboxPanel::draw(StudioApp& app) {
         }
         if (tiles.empty()) continue;
         anything = true;
-        if (ImGui::CollapsingHeader(category.c_str(), ImGuiTreeNodeFlags_DefaultOpen)) drawTiles(app, tiles, enabled);
+        if (ui::coloredHeader(category.c_str(), category, nullptr, ImGuiTreeNodeFlags_DefaultOpen)) {
+            drawTiles(app, tiles, enabled);
+        }
     }
 
     // Plain images and behaviours.

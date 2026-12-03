@@ -11,6 +11,7 @@ px_add_module(editor
         src/Prefabs.cpp
         src/SceneDocument.cpp
         src/Templates.cpp
+        src/Markdown.cpp
         src/Tutorial.cpp
     DEPS
         px::core

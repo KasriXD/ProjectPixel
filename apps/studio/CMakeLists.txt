@@ -31,6 +31,8 @@ add_executable(px_studio
     Icons.cpp
     StartPage.cpp
     Ribbon.cpp
+    Theme.cpp
+    GuideView.cpp
     "${CMAKE_CURRENT_BINARY_DIR}/StudioFiles.generated.cpp")
 target_include_directories(px_studio PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 set_target_properties(px_studio PROPERTIES OUTPUT_NAME px-studio)

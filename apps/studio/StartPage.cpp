@@ -3,6 +3,7 @@
 #include "Icons.hpp"
 #include "Panels.hpp"
 #include "StudioApp.hpp"
+#include "Theme.hpp"
 #include "UiHelpers.hpp"
 #include "Utf8.hpp"
 
@@ -23,13 +24,8 @@ namespace px::studio {
 
 namespace {
 
-constexpr ImU32 kSidebarColor = IM_COL32(24, 26, 32, 255);
-constexpr ImU32 kCardColor = IM_COL32(38, 42, 52, 255);
-constexpr ImU32 kCardHoverColor = IM_COL32(48, 54, 68, 255);
-constexpr ImU32 kCardBorder = IM_COL32(60, 66, 80, 255);
-constexpr ImU32 kCardHoverBorder = IM_COL32(110, 170, 255, 255);
-constexpr ImU32 kTextColor = IM_COL32(235, 240, 248, 255);
-constexpr ImU32 kDimTextColor = IM_COL32(160, 166, 178, 255);
+// Colours come from the current theme (Theme.hpp).
+const ui::Palette& pal() { return ui::palette(); }
 
 const char* gameTypeLabel(project::GameType type) {
     return type == project::GameType::TopDown ? "Top-down" : "Platformer";
@@ -61,7 +57,7 @@ float badge(ImDrawList* dl, ImVec2 p, const char* text, ImU32 color) {
     const ImVec2 size = ImGui::CalcTextSize(text);
     const ImVec2 b{p.x + size.x + em * 0.8f, p.y + size.y + em * 0.3f};
     dl->AddRectFilled(p, b, color, em * 0.35f);
-    dl->AddText({p.x + em * 0.4f, p.y + em * 0.15f}, kTextColor, text);
+    dl->AddText({p.x + em * 0.4f, p.y + em * 0.15f}, pal().text, text);
     return b.x - p.x;
 }
 
@@ -222,7 +218,7 @@ void StartPage::draw(StudioApp& app) {
 
 void StartPage::drawSidebar(StudioApp& app, float width) {
     const float em = ImGui::GetFontSize();
-    ImGui::PushStyleColor(ImGuiCol_ChildBg, ImGui::ColorConvertU32ToFloat4(kSidebarColor));
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, ImGui::ColorConvertU32ToFloat4(pal().sidebar));
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {em, em * 1.5f});
     ImGui::BeginChild("sidebar", {width, 0}, ImGuiChildFlags_AlwaysUseWindowPadding);
     ImGui::PushFont(app.boldFont(), ImGui::GetStyle().FontSizeBase * 1.5f);
@@ -250,19 +246,19 @@ void StartPage::drawSidebar(StudioApp& app, float width) {
         const float w = ImGui::GetContentRegionAvail().x;
         const bool selected = m_page == item.page;
         ImGui::PushID(item.label);
-        if (ImGui::InvisibleButton("##nav", {w, rowHeight})) m_page = item.page;
+        if (ImGui::InvisibleButton("##nav", {w, rowHeight})) show(item.page);
         const bool hovered = ImGui::IsItemHovered();
         ui::explain(item.label, item.help);
         ImGui::PopID();
         if (selected || hovered) {
             dl->AddRectFilled(p, {p.x + w, p.y + rowHeight},
-                              selected ? IM_COL32(50, 90, 160, 255) : IM_COL32(40, 44, 54, 255), em * 0.35f);
+                              selected ? ui::palette().onFill : ui::palette().hoverFill, em * 0.35f);
         }
         const float icon = em * 1.25f;
         const float iy = p.y + (rowHeight - icon) * 0.5f;
         app.icons().draw(dl, ui::textureId(app, app.icons().texture()), item.icon, {p.x + em * 0.6f, iy},
                          {p.x + em * 0.6f + icon, iy + icon});
-        dl->AddText({p.x + em * 2.5f, p.y + (rowHeight - em) * 0.5f}, kTextColor, item.label);
+        dl->AddText({p.x + em * 2.5f, p.y + (rowHeight - em) * 0.5f}, pal().text, item.label);
     }
 
     // Opening a project folder, at the bottom.
@@ -305,7 +301,7 @@ void StartPage::drawHome(StudioApp& app) {
     ImGui::Dummy({0, em * 0.5f});
 
     // New here: one button makes a project and walks through a first level.
-    ImGui::PushStyleColor(ImGuiCol_ChildBg, ImVec4{0.13f, 0.22f, 0.38f, 1.0f});
+    ImGui::PushStyleColor(ImGuiCol_ChildBg, ui::palette().banner);
     ImGui::PushStyleVar(ImGuiStyleVar_ChildRounding, em * 0.5f);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, {em * 1.2f, em});
     ImGui::BeginChild("tutorial", {0, 0}, ImGuiChildFlags_AutoResizeY | ImGuiChildFlags_AlwaysUseWindowPadding);
@@ -323,7 +319,7 @@ void StartPage::drawHome(StudioApp& app) {
                            "minutes. It makes a new project called \"My First Game\".");
     ImGui::PopTextWrapPos();
     ImGui::Spacing();
-    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4{0.20f, 0.45f, 0.80f, 1.0f});
+    ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonHovered));
     if (ImGui::Button("Start the Tutorial", {em * 11.0f, em * 1.9f})) app.startTutorialProject();
     ImGui::PopStyleColor();
     ui::explain("Start the Tutorial", std::format("Makes \"My First Game\" in {} and shows what to do, one step at a "
@@ -344,17 +340,17 @@ void StartPage::drawHome(StudioApp& app) {
     ImGui::PopStyleColor();
     ImGui::Dummy({0, em * 0.5f});
 
-    if (sectionHeader(app, "Start from a template", "See all templates")) m_page = Page::Templates;
+    if (sectionHeader(app, "Start from a template", "See all templates")) show(Page::Templates);
     std::vector<std::size_t> all(m_templates.size());
     for (std::size_t i = 0; i < all.size(); ++i) all[i] = i;
     templateGrid(app, all, true);
     ImGui::Dummy({0, em * 0.5f});
 
-    if (sectionHeader(app, "Recent projects", "See all projects")) m_page = Page::Projects;
+    if (sectionHeader(app, "Recent projects", "See all projects")) show(Page::Projects);
     projectGrid(app, true);
     ImGui::Dummy({0, em * 0.5f});
 
-    if (sectionHeader(app, "Learn", "See all guides")) m_page = Page::Learn;
+    if (sectionHeader(app, "Learn", "See all guides")) show(Page::Learn);
     guideGrid(app, true);
 }
 
@@ -372,7 +368,7 @@ void StartPage::drawTemplates(StudioApp& app) {
     for (int i = 0; i < 3; ++i) {
         if (i > 0) ImGui::SameLine();
         const bool on = m_filter == i;
-        if (on) ImGui::PushStyleColor(ImGuiCol_Button, ImVec4{0.20f, 0.45f, 0.80f, 1.0f});
+        if (on) ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonHovered));
         if (ImGui::Button(kFilters[i], {em * 7.0f, 0})) m_filter = i;
         if (on) ImGui::PopStyleColor();
     }
@@ -416,13 +412,13 @@ void StartPage::templateGrid(StudioApp& app, const std::vector<std::size_t>& whi
         ImGui::PopID();
         ImDrawList* dl = ImGui::GetWindowDrawList();
         const float rounding = em * 0.5f;
-        dl->AddRectFilled(a, b, hovered ? kCardHoverColor : kCardColor, rounding);
+        dl->AddRectFilled(a, b, hovered ? pal().cardHover : pal().card, rounding);
         const ImVec2 pb{b.x, a.y + pictureHeight};
         const render::TextureHandle tex = picture(app, info.picture);
         if (tex != render::kNoTexture) {
             coverImage(dl, ui::textureId(app, tex), m_pictures[toUtf8(info.picture)].aspect, a, pb, rounding);
         } else {
-            dl->AddRectFilled(a, pb, IM_COL32(30, 34, 44, 255), rounding, ImDrawFlags_RoundCornersTop);
+            dl->AddRectFilled(a, pb, pal().sidebar, rounding, ImDrawFlags_RoundCornersTop);
             const float s = em * 3.0f;
             const ImVec2 c{(a.x + b.x) * 0.5f, (a.y + pb.y) * 0.5f};
             app.icons().draw(dl, icons, "templates", {c.x - s * 0.5f, c.y - s * 0.5f}, {c.x + s * 0.5f, c.y + s * 0.5f},
@@ -431,14 +427,14 @@ void StartPage::templateGrid(StudioApp& app, const std::vector<std::size_t>& whi
         badge(dl, {a.x + em * 0.5f, a.y + em * 0.5f}, gameTypeLabel(info.manifest.gameType),
               gameTypeColor(info.manifest.gameType));
         ImGui::PushFont(app.boldFont(), ImGui::GetStyle().FontSizeBase * 1.15f);
-        dl->AddText({a.x + em * 0.7f, pb.y + em * 0.5f}, kTextColor, info.manifest.name.c_str());
+        dl->AddText({a.x + em * 0.7f, pb.y + em * 0.5f}, pal().text, info.manifest.name.c_str());
         ImGui::PopFont();
         std::string features;
         for (const auto& f : info.manifest.features) features += (features.empty() ? "" : " - ") + f;
         if (features.empty()) features = info.manifest.description;
         const std::string line = ui::fitText(features, width - em * 1.4f);
-        dl->AddText({a.x + em * 0.7f, pb.y + em * 1.95f}, kDimTextColor, line.c_str());
-        dl->AddRect(a, b, hovered ? kCardHoverBorder : kCardBorder, rounding, hovered ? 2.0f : 1.0f);
+        dl->AddText({a.x + em * 0.7f, pb.y + em * 1.95f}, pal().textDim, line.c_str());
+        dl->AddRect(a, b, hovered ? pal().cardBorderHover : pal().cardBorder, rounding, hovered ? 2.0f : 1.0f);
     }
 }
 
@@ -483,26 +479,25 @@ void StartPage::projectGrid(StudioApp& app, bool oneRow) {
         ImGui::PopID();
         ImDrawList* dl = ImGui::GetWindowDrawList();
         const float rounding = em * 0.5f;
-        dl->AddRectFilled(a, b, hovered ? kCardHoverColor : kCardColor, rounding);
+        dl->AddRectFilled(a, b, hovered ? pal().cardHover : pal().card, rounding);
         const ImVec2 pb{b.x, a.y + pictureHeight};
         const std::filesystem::path pictureFile = exists ? projectPicture(app, folder) : std::filesystem::path();
         const render::TextureHandle tex = picture(app, pictureFile);
         if (tex != render::kNoTexture) {
             coverImage(dl, ui::textureId(app, tex), m_pictures[toUtf8(pictureFile)].aspect, a, pb, rounding);
         } else {
-            dl->AddRectFilledMultiColor(a, pb, IM_COL32(44, 52, 72, 255), IM_COL32(44, 52, 72, 255),
-                                        IM_COL32(30, 34, 44, 255), IM_COL32(30, 34, 44, 255));
+            dl->AddRectFilledMultiColor(a, pb, pal().cardHover, pal().cardHover, pal().sidebar, pal().sidebar);
             const float s = em * 2.6f;
             const ImVec2 c{(a.x + b.x) * 0.5f, (a.y + pb.y) * 0.5f};
             app.icons().draw(dl, icons, "folder", {c.x - s * 0.5f, c.y - s * 0.5f}, {c.x + s * 0.5f, c.y + s * 0.5f},
                              IM_COL32(255, 255, 255, exists ? 150 : 60));
         }
-        dl->AddText({a.x + em * 0.7f, pb.y + em * 0.5f}, exists ? kTextColor : kDimTextColor,
+        dl->AddText({a.x + em * 0.7f, pb.y + em * 0.5f}, exists ? pal().text : pal().textDim,
                     ui::fitText(name, width - em * 1.4f).c_str());
         const std::string where = exists ? toUtf8(folder.parent_path()) : "Not found";
-        dl->AddText({a.x + em * 0.7f, pb.y + em * 1.8f}, exists ? kDimTextColor : IM_COL32(255, 200, 90, 255),
+        dl->AddText({a.x + em * 0.7f, pb.y + em * 1.8f}, exists ? pal().textDim : ImGui::ColorConvertFloat4ToU32(ui::kWarningColor),
                     ui::fitText(where, width - em * 1.4f).c_str());
-        dl->AddRect(a, b, hovered && exists ? kCardHoverBorder : kCardBorder, rounding,
+        dl->AddRect(a, b, hovered && exists ? pal().cardBorderHover : pal().cardBorder, rounding,
                     hovered && exists ? 2.0f : 1.0f);
     }
     if (forget) {
@@ -535,6 +530,15 @@ void StartPage::drawProjects(StudioApp& app) {
 
 void StartPage::drawLearn(StudioApp& app) {
     const float em = ImGui::GetFontSize();
+    if (m_reading) {
+        if (ImGui::Button("< All guides")) m_reading = false;
+        ImGui::SameLine();
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextColored(ui::kDimColor, "Learn");
+        ImGui::Spacing();
+        app.guide().draw(app);
+        return;
+    }
     ImGui::PushFont(app.boldFont(), ImGui::GetStyle().FontSizeBase * 1.8f);
     ImGui::TextUnformatted("Learn");
     ImGui::PopFont();
@@ -593,14 +597,14 @@ void StartPage::guideGrid(StudioApp& app, bool oneRow) {
         if (hovered) ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
         ImGui::PopID();
         ImDrawList* dl = ImGui::GetWindowDrawList();
-        dl->AddRectFilled(a, b, hovered ? kCardHoverColor : kCardColor, em * 0.5f);
-        dl->AddRect(a, b, hovered ? kCardHoverBorder : kCardBorder, em * 0.5f, hovered ? 2.0f : 1.0f);
+        dl->AddRectFilled(a, b, hovered ? pal().cardHover : pal().card, em * 0.5f);
+        dl->AddRect(a, b, hovered ? pal().cardBorderHover : pal().cardBorder, em * 0.5f, hovered ? 2.0f : 1.0f);
         const float s = em * 2.4f;
         app.icons().draw(dl, icons, g.icon, {a.x + em * 0.8f, a.y + (height - s) * 0.5f},
                          {a.x + em * 0.8f + s, a.y + (height + s) * 0.5f});
         const float tx = a.x + em * 4.0f;
-        dl->AddText({tx, a.y + em * 0.8f}, kTextColor, ui::fitText(g.title, b.x - tx - em * 0.6f).c_str());
-        dl->AddText(nullptr, 0.0f, {tx, a.y + em * 2.1f}, kDimTextColor, g.text, nullptr, b.x - tx - em * 0.6f);
+        dl->AddText({tx, a.y + em * 0.8f}, pal().text, ui::fitText(g.title, b.x - tx - em * 0.6f).c_str());
+        dl->AddText(nullptr, 0.0f, {tx, a.y + em * 2.1f}, pal().textDim, g.text, nullptr, b.x - tx - em * 0.6f);
     }
 }
 
@@ -632,7 +636,7 @@ void StartPage::drawCreateDialog(StudioApp& app) {
     if (const render::TextureHandle tex = picture(app, info.picture); tex != render::kNoTexture) {
         coverImage(dl, ui::textureId(app, tex), m_pictures[toUtf8(info.picture)].aspect, a, {a.x + pw, a.y + ph},
                    em * 0.4f);
-        dl->AddRectFilled({a.x, a.y + ph - 1.0f}, {a.x + pw, a.y + ph}, kCardBorder);
+        dl->AddRectFilled({a.x, a.y + ph - 1.0f}, {a.x + pw, a.y + ph}, pal().cardBorder);
     }
     ImGui::SameLine(0, em);
     ImGui::BeginGroup();
@@ -692,7 +696,7 @@ void StartPage::drawCreateDialog(StudioApp& app) {
     }
     ImGui::SameLine();
     ImGui::BeginDisabled(target.empty() || taken);
-    ImGui::PushStyleColor(ImGuiCol_Button, ImVec4{0.20f, 0.45f, 0.80f, 1.0f});
+    ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(ImGuiCol_ButtonHovered));
     if (ImGui::Button("Create", {buttonWidth, 0}) ||
         (!target.empty() && !taken && ImGui::IsKeyPressed(ImGuiKey_Enter))) {
         app.requestNewProjectFromTemplate(target, m_name, info);

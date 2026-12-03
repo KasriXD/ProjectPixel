@@ -1,6 +1,7 @@
 #include "Icons.hpp"
 
 #include "StudioFiles.hpp"
+#include "Theme.hpp"
 #include "UiHelpers.hpp"
 
 #include "px/assets/Image.hpp"
@@ -26,6 +27,25 @@ bool Icons::load(render::IRenderer2D& renderer) {
     }
     m_texture = renderer.createTexture(image.value(), assets::TextureFilter::Nearest);
     if (m_texture == render::kNoTexture) return false;
+    // Which icons have no colour of their own.
+    const assets::Image& img = image.value();
+    const int columns = img.width / 16;
+    const int count = columns * (img.height / 16);
+    m_mono.assign(static_cast<std::size_t>(count), true);
+    for (int i = 0; i < count; ++i) {
+        const int ox = (i % columns) * 16;
+        const int oy = (i / columns) * 16;
+        for (int y = 0; y < 16 && m_mono[static_cast<std::size_t>(i)]; ++y) {
+            for (int x = 0; x < 16; ++x) {
+                const std::uint8_t* p = &img.pixels[static_cast<std::size_t>(((oy + y) * img.width + ox + x) * 4)];
+                if (p[3] == 0) continue;
+                if (std::max({p[0], p[1], p[2]}) - std::min({p[0], p[1], p[2]}) > 24) {
+                    m_mono[static_cast<std::size_t>(i)] = false;
+                    break;
+                }
+            }
+        }
+    }
     m_sheetSize = {static_cast<float>(image.value().width), static_cast<float>(image.value().height)};
     m_columns = image.value().width / 16;
     std::istringstream lines{std::string(names->content)};
@@ -57,6 +77,12 @@ void Icons::draw(ImDrawList* dl, ImTextureID texture, std::string_view name, ImV
     const float want = std::min(b.x - a.x, b.y - a.y) * fb / 16.0f;
     const float size = (want >= 1.0f ? std::max(1.0f, std::round(want)) : want) * 16.0f / fb;
     const ImVec2 p{(a.x + b.x - size) * 0.5f, (a.y + b.y - size) * 0.5f};
+    // White and grey icons would vanish on a light theme: drawn in its text colour there.
+    if (ui::currentTheme() == ui::Theme::Light && static_cast<std::size_t>(it->second) < m_mono.size() &&
+        m_mono[static_cast<std::size_t>(it->second)]) {
+        const ImU32 alpha = tint & IM_COL32_A_MASK;
+        tint = (ui::palette().text & ~IM_COL32_A_MASK) | alpha;
+    }
     ui::addPixelImage(dl, texture, p, {p.x + size, p.y + size}, {x / m_sheetSize.x, y / m_sheetSize.y},
                       {(x + 16.0f) / m_sheetSize.x, (y + 16.0f) / m_sheetSize.y}, tint);
 }

@@ -18,12 +18,14 @@ class StudioApp;
 
 namespace ui {
 
-inline constexpr ImVec4 kErrorColor{1.0f, 0.42f, 0.42f, 1.0f};
-inline constexpr ImVec4 kWarningColor{1.0f, 0.78f, 0.35f, 1.0f};
-inline constexpr ImVec4 kDimColor{0.6f, 0.62f, 0.66f, 1.0f};
-inline constexpr ImVec4 kAccentColor{0.45f, 0.75f, 1.0f, 1.0f};
-inline constexpr ImVec4 kPrefabColor{0.78f, 0.62f, 1.0f, 1.0f}; // prefab instances
-inline constexpr ImVec4 kPlayColor{1.0f, 0.6f, 0.2f, 1.0f};
+// Text colours of the current theme (Theme.cpp sets them; dark-theme values until then).
+inline ImVec4 kErrorColor{1.0f, 0.42f, 0.42f, 1.0f};
+inline ImVec4 kWarningColor{1.0f, 0.78f, 0.35f, 1.0f};
+inline ImVec4 kDimColor{0.6f, 0.62f, 0.66f, 1.0f};
+inline ImVec4 kAccentColor{0.45f, 0.75f, 1.0f, 1.0f};
+inline ImVec4 kPrefabColor{0.78f, 0.62f, 1.0f, 1.0f}; // prefab instances
+inline ImVec4 kPlayColor{1.0f, 0.6f, 0.2f, 1.0f};
+inline ImVec4 kGoodColor{0.45f, 0.85f, 0.5f, 1.0f};
 
 // Drag-and-drop payload types.
 inline constexpr const char* kAssetPayload = "PX_ASSET";   // assets::AssetId
@@ -78,6 +80,9 @@ private:
 };
 
 void helpMarker(std::string_view text);
+// A collapsing section header in the colour of its category (Theme.hpp's categoryColor).
+bool coloredHeader(const char* label, std::string_view category, bool* keep = nullptr,
+                   ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags_None);
 // Marks a tile's collision inside the screen rectangle [a, b]: one-way floors
 // get a bar at the top, slopes their surface line, tiles that do not block a
 // cross; solid tiles nothing (unless `showSolid`). Tags add a dot.
@@ -102,8 +107,8 @@ bool helpButton(const char* id, float diameter = 0.0f);
 // Draws the "?" mark into [a, b] (for a "?" inside another widget).
 void drawHelpMark(ImDrawList* dl, ImVec2 a, ImVec2 b, bool hovered);
 // The card a "?" opens, by the mouse: open it with ImGui::OpenPopup(id) in the same
-// ID scope. Returns true while it is open.
-bool helpCard(const char* id, std::string_view title, std::string_view text);
+// ID scope. With `more`, it has a button of that name; true when it is clicked.
+bool helpCard(const char* id, std::string_view title, std::string_view text, std::string_view more = {});
 // True while the mouse is still over that item.
 [[nodiscard]] bool explanationIsFresh();
 void clearExplanation();
@@ -114,6 +119,11 @@ Color fromImVec4(const ImVec4& v);
 // ImGui's renderer smooths every picture unless asked not to).
 void addPixelImage(ImDrawList* dl, ImTextureID texture, ImVec2 a, ImVec2 b, ImVec2 uv0 = {0, 0}, ImVec2 uv1 = {1, 1},
                    ImU32 tint = IM_COL32_WHITE);
+// The icon (Icons.hpp) for what an entity is, from its components: "player",
+// "camera", "light", "folder" for a group, ...
+[[nodiscard]] const char* entityIcon(const scene::Scene& scene, scene::Entity entity);
+// The icon for a kind of asset.
+[[nodiscard]] const char* assetIcon(assets::AssetType type);
 // A screen position rounded to a whole pixel of the window.
 [[nodiscard]] ImVec2 snapToPixel(ImVec2 p);
 // ImGui texture id for an SDL texture handle of the app's renderer.

@@ -1,10 +1,12 @@
 #pragma once
 
 #include "FileDialogs.hpp"
+#include "GuideView.hpp"
 #include "Icons.hpp"
 #include "MultiplayerTest.hpp"
 #include "Ribbon.hpp"
 #include "StartPage.hpp"
+#include "Theme.hpp"
 #include "StudioSettings.hpp"
 
 #include "px/core/Keys.hpp"
@@ -130,6 +132,7 @@ public:
     // Studio's preference folder (empty in automated tests: nothing is kept there).
     [[nodiscard]] const std::filesystem::path& prefDir() const { return m_prefDir; }
     void saveSettings();
+    void setTheme(ui::Theme theme);
     [[nodiscard]] float uiScale() const { return m_uiScale; }
 
     // Selected entities of the active scene. While playing, the editor
@@ -203,8 +206,10 @@ public:
     void assetsChanged(); // textures and script info must be refreshed
     void notify(std::string text, bool error = false);
     void openPath(const std::filesystem::path& path); // in the system's file manager or editor
-    // A guide from docs/ ("studio", "components"), in the browser or editor.
+    // A guide from docs/ ("studio", "components#sprite") in Studio's guide reader:
+    // the Guide panel, or the start page's Learn when no project is open.
     void openGuide(std::string_view name);
+    [[nodiscard]] GuideView& guide() { return m_guide; }
     // "standard" or "classic"; the panels are put back where that layout has them.
     void chooseLayout(const std::string& name);
     void openPlatformPanel();
@@ -257,6 +262,7 @@ private:
     void drawToolbar();
     // The account at the right of the menu bar: avatar and name, or Log In.
     void drawProfileButton();
+    void drawGuidePanel();
     // The first-level tutorial (Help > Tutorial, or the welcome screen).
     void drawTutorial();
     void runTutorialSmokeTest();
@@ -296,6 +302,9 @@ private:
     StartPage m_startPage;
     Ribbon m_ribbon;
     HelpPanel m_help;
+    GuideView m_guide;
+    bool m_showGuide = false;
+    bool m_focusGuide = false;
     float m_uiScale = 1.0f;
     std::filesystem::path m_prefDir;
     std::filesystem::path m_settingsFile;

@@ -5,15 +5,22 @@ Status key: **Done** (implemented and verified), **Partial**, **Planned**.
 
 ## Current focus
 
-Milestones 0-19 are done. Milestone 19 (polish pass) made Studio **sharp**
+Milestones 0-20 are done. Milestone 20 (look and feel) gave Studio
+**themes** (Pixel, the colourful default; Dark; Light) with a colour for each
+section in the Toolbox and Properties, **icons for each kind of thing** in
+the Explorer and Assets, and a **guide reader**: the guides open inside
+Studio (a Guide panel, or Learn on the start page) with their pictures,
+tables and links. Next, in the order agreed with the founder: Milestone 21
+(script editor 2.0).
+
+Milestone 19 (polish pass) made Studio **sharp**
 (pixel art drawn with hard pixels everywhere, Inter and JetBrains Mono drawn
 at their exact size), gave it a **profile button** (avatar and name, or Log
 In), **closable panels** reopened from View, **Output across the bottom**,
 **?** cards on Toolbox items and components, a **right-click menu in the
 Scene view** (the Explorer's, with **Group**), **WASD** to move the view and
 tools on **1 to 6**; the website's top bar is compact, with search in the
-middle and an **account menu** (portrait and name) at the right. Next, in the
-order agreed with the founder: Milestone 20 (look and feel).
+middle and an **account menu** (portrait and name) at the right.
 
 Milestone 18 (Studio 2.0) gave Studio a **start
 page** (Home, Templates, My Projects with pictures, Learn), eight
@@ -952,12 +959,37 @@ and 2560 pixels wide, logged in and out, with the menu open; the website and
 accounts browser tests on desktop and phone) and in CI run 46974034700 (all
 14 jobs); CI made the release v0.19.0. Not yet looked at on the founder's 1440p Windows screen.
 
+## Milestone 20: Look and feel (**Done**)
+
+From the founder's review: more colour, and the guides inside Studio
+([ADR 0045](docs/adr/0045-studio-look-and-guides.md); guide:
+[Studio](docs/studio.md#themes)).
+
+- [x] Themes: Pixel (deep blue and purple, gold headings; the default), Dark
+      and Light, in View > Theme, remembered; Studio's own drawing (start
+      page, toolbar, help line, profile button, Toolbox) takes its colours
+      from the theme
+- [x] A colour for each section: Toolbox categories and components in
+      Properties (by their category)
+- [x] Icons for each kind of entity in the Explorer (hero, camera, tile map,
+      darkness, light, particles, UI, text, sound, physics, sprite, trigger,
+      block, script, group, empty) and each kind of asset in Assets; eight new
+      icons
+- [x] A guide reader: `editor::markdown` (headings, lists, tables, code,
+      quotes, pictures, links, styles; unit tested against every guide and
+      its links), drawn in a Guide panel beside the Scene view or in Learn on
+      the start page, with Back, Forward, Guides, Contents and Open in
+      browser; Help, Learn, the Help panel and component **?** cards open it
+- [x] The download carries the guides' Markdown for the reader
+
+Verified: on Linux (all tests, also under ASan+UBSan; screenshots of the
+editor and the start page in all three themes and of the guide reader at a
+section; a package made and checked from the Linux build) and in CI (see the
+release notes of v0.20.0). The themes have not been seen on the founder's
+screen yet; the founder can switch in View > Theme.
+
 ## Next milestones (order agreed with the founder)
 
-20. **Look and feel**: a more colourful theme chosen from mockups, and a
-    theme choice; coloured icons for each kind of thing in Explorer and
-    Assets; a guide reader inside Studio (Learn and Help open the guides
-    there instead of in a browser).
 21. **Script editor 2.0**: syntax colours, autocomplete (the API, component
     fields, script properties), errors at the line, find and replace,
     auto-indent, brackets, an API panel beside it.

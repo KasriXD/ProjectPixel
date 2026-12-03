@@ -22,7 +22,7 @@ a small window says what to do next (a hero, ground, coins, a way to win,
 play until *LEVEL COMPLETE*, save) and ticks each step off when the scene
 shows it or you have done it. *Skip This Step* and *Back* move through it;
 closing it stops it. The plain guide for everything around Studio is
-[start-here.md](start-here.md) (**Help > Start Here**).
+[start-here.md](start-here.md) (**Help > Start Here** opens it inside Studio).
 
 From the download, double-click `px-studio`; from the repository on
 Windows, `Studio.cmd`. From a terminal:
@@ -120,6 +120,28 @@ With nothing selected it shows the first steps.
 each property's explanation under its name in Properties, and each
 component's under its title: handy while learning, off by default.
 
+### Themes
+
+*View > Theme* chooses Studio's colours: **Pixel** (the default: deep blue
+and purple with gold headings and coloured sections), **Dark** (the grey of
+earlier versions) or **Light**. Studio remembers the choice. In every theme
+the Toolbox's sections and the components in Properties have a colour each
+(Characters blue, Ground green, Items gold, Hazards red, ...; Rendering,
+Physics, Gameplay, ...), and the Explorer and Assets show an icon for what
+each thing is: a hero, a camera, a light, darkness, a tile map, a sound, a
+button, a group (a folder), a script, a prefab, a scene and so on.
+
+### Guides
+
+The guides open inside Studio: **Help** (the menu), **Learn** on the start
+page, the Help panel's buttons and the **More in the component reference**
+button on a component's **?** card. In a project they open in the **Guide**
+panel, a tab beside the Scene view; on the start page, in Learn. Links to
+other guides open there too (**Back** and **Forward** return), **Guides**
+lists them all, **Contents** jumps to a part of the guide, and **Open in
+browser** shows the same guide as a web page. Links to websites open in the
+browser.
+
 ### Panels
 
 The standard layout puts the **Scene** view in the middle, **Explorer** above
@@ -150,7 +172,7 @@ darkness of a Lighting component while you edit; particles play in the Scene
 view so you see what you tune. While playing, the mouse clicks the game's
 buttons in the game view ([game-ui.md](game-ui.md)).
 
-Studio's text is Inter (and JetBrains Mono in scripts and Output), drawn at
+Studio's text is Inter (and JetBrains Mono in scripts, code and Output), drawn at
 its exact size; pixel art (the Scene view, the Toolbox, icons) is drawn with
 hard pixels, enlarged by whole numbers where it can be.
 
@@ -461,8 +483,14 @@ writes nothing to the project. `--screenshot` saves the final frame.
 
 The run also goes through every toolbar tab, inserts a Light, Particles,
 Darkness and a Panel the way the Insert tab does, draws Properties with
-*Explain Every Property* on, closes and reopens the Toolbox, and groups and
-ungroups the selection.
+*Explain Every Property* on, closes and reopens the Toolbox, groups and
+ungroups the selection, draws everything in the Light and Dark themes, and
+opens the Studio guide in the Guide panel at a section and follows a link to
+the component reference.
+
+`tests/test_markdown.cpp` checks the guide reader's Markdown: styles, links,
+lists, tables, code and pictures, and that every guide reads with a title and
+that every link to a section of another guide finds that section.
 
 `studio_tutorial_headless_display` starts at the start page, clicks
 *Start the Tutorial* (through the same function as the button), then puts a

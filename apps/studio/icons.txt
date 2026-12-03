@@ -43,4 +43,12 @@ help
 tutorial
 script
 coin
+moon
+graph
+scene
+prefab
+animation
+font
+avatar
+theme
 login

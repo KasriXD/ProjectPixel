@@ -74,6 +74,8 @@ StudioSettings StudioSettings::load(const std::filesystem::path& file) {
             s.showLighting = value == "1";
         } else if (key == "clearConsoleOnPlay") {
             s.clearConsoleOnPlay = value == "1";
+        } else if (key == "theme") {
+            s.theme = value;
         } else if (key == "compactRibbon") {
             s.compactRibbon = value == "1";
         } else if (key == "showHelp") {
@@ -115,6 +117,7 @@ bool StudioSettings::save(const std::filesystem::path& file) const {
     out << "showColliders=" << (showColliders ? 1 : 0) << '\n';
     out << "showLighting=" << (showLighting ? 1 : 0) << '\n';
     out << "clearConsoleOnPlay=" << (clearConsoleOnPlay ? 1 : 0) << '\n';
+    out << "theme=" << theme << '\n';
     out << "compactRibbon=" << (compactRibbon ? 1 : 0) << '\n';
     out << "showHelp=" << (showHelp ? 1 : 0) << '\n';
     out << "showExplorer=" << (showExplorer ? 1 : 0) << '\n';

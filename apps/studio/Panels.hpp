@@ -44,6 +44,7 @@ inline constexpr const char* kAssetsWindow = "Assets";
 inline constexpr const char* kOutputWindow = "Output";
 inline constexpr const char* kToolboxWindow = "Toolbox";
 inline constexpr const char* kHelpWindow = "Help";
+inline constexpr const char* kGuideWindow = "Guide";
 
 class HierarchyPanel {
 public:

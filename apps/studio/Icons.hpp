@@ -7,6 +7,7 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
+#include <vector>
 
 namespace px::studio {
 
@@ -30,6 +31,7 @@ private:
     int m_columns = 8;
     ImVec2 m_sheetSize{0, 0};
     std::unordered_map<std::string, int> m_index;
+    std::vector<bool> m_mono; // white and grey only: drawn in the text colour on light themes
 };
 
 } // namespace px::studio

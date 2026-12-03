@@ -6,6 +6,8 @@
 #include <imgui_stdlib.h>
 
 #include <algorithm>
+#include <cfloat>
+#include <cmath>
 #include <cctype>
 #include <format>
 
@@ -173,31 +175,37 @@ void AssetsPanel::draw(StudioApp& app) {
             const char* glyph = "SCENE";
             if (entry.type == assets::AssetType::Script) {
                 bg = IM_COL32(48, 70, 110, 255);
-                glyph = "LUAU";
+                glyph = "SCRIPT";
             } else if (entry.type == assets::AssetType::Prefab) {
                 bg = IM_COL32(105, 70, 130, 255);
                 glyph = "PREFAB";
             } else if (entry.type == assets::AssetType::Animation) {
                 bg = IM_COL32(130, 95, 45, 255);
-                glyph = "ANIM";
+                glyph = "ANIMATION";
             } else if (entry.type == assets::AssetType::Tileset) {
                 bg = IM_COL32(60, 110, 110, 255);
-                glyph = "TILES";
+                glyph = "TILESET";
             } else if (entry.type == assets::AssetType::Graph) {
                 bg = IM_COL32(40, 95, 130, 255);
-                glyph = "NODES";
+                glyph = "VISUAL";
             } else if (entry.type == assets::AssetType::Sound) {
                 const bool on = app.previewing(entry.id);
                 bg = on ? IM_COL32(170, 110, 40, 255) : IM_COL32(120, 80, 40, 255);
                 glyph = on ? "PLAYING" : "SOUND";
             } else if (entry.type == assets::AssetType::Font) {
                 bg = IM_COL32(110, 60, 90, 255);
-                glyph = "Aa FONT";
+                glyph = "FONT";
             }
             dl->AddRectFilled({cursor.x + 6, cursor.y + 4}, {cursor.x + tile - 6, cursor.y + tile * 0.75f - 4}, bg, 6.0f);
-            const ImVec2 ts = ImGui::CalcTextSize(glyph);
-            dl->AddText({cursor.x + (tile - ts.x) * 0.5f, cursor.y + (tile * 0.75f - ts.y) * 0.5f},
-                        IM_COL32(230, 235, 245, 255), glyph);
+            // The kind's icon, and its name small underneath.
+            const float icon = std::round(tile * 0.32f);
+            const ImVec2 ia{cursor.x + (tile - icon) * 0.5f, cursor.y + tile * 0.12f};
+            app.icons().draw(dl, ui::textureId(app, app.icons().texture()), ui::assetIcon(entry.type), ia,
+                             {ia.x + icon, ia.y + icon});
+            const float small = std::round(ImGui::GetFontSize() * 0.78f);
+            const ImVec2 ts = ImGui::GetFont()->CalcTextSizeA(small, FLT_MAX, 0.0f, glyph);
+            dl->AddText(ImGui::GetFont(), small, {cursor.x + (tile - ts.x) * 0.5f, ia.y + icon + tile * 0.05f},
+                        IM_COL32(235, 240, 248, 230), glyph);
         }
         const bool hovered = ImGui::IsItemHovered();
         if (hovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {

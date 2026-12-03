@@ -43,6 +43,19 @@ constexpr editor::EntityPreset kPresets[] = {
 
 void createUnder(StudioApp& app, editor::EntityPreset preset, Entity parent) { app.createEntity(preset, parent); }
 
+// Spaces as wide as an icon and a gap, put in front of names in the tree.
+const char* iconSpace() {
+    static std::string spaces;
+    static float forSize = 0.0f;
+    if (forSize != ImGui::GetFontSize()) {
+        forSize = ImGui::GetFontSize();
+        spaces.clear();
+        const float space = std::max(1.0f, ImGui::CalcTextSize(" ").x);
+        while (static_cast<float>(spaces.size()) * space < forSize * 1.35f) spaces += ' ';
+    }
+    return spaces.c_str();
+}
+
 } // namespace
 
 void HierarchyPanel::drawEntityMenu(StudioApp& app, Entity entity) {
@@ -158,7 +171,15 @@ void HierarchyPanel::draw(StudioApp& app) {
             const auto& info = scene->get<EntityInfo>(e);
             if (!containsNoCase(info.name, m_filter)) continue;
             ImGui::PushID(static_cast<int>(e.index));
-            if (ImGui::Selectable(info.name.empty() ? "(unnamed)" : info.name.c_str(), isSelected(e))) clickSelect(e);
+            if (ImGui::Selectable((std::string(iconSpace()) + (info.name.empty() ? "(unnamed)" : info.name)).c_str(),
+                                  isSelected(e))) {
+                clickSelect(e);
+            }
+            const ImVec2 min = ImGui::GetItemRectMin();
+            const float s = ImGui::GetFontSize();
+            app.icons().draw(ImGui::GetWindowDrawList(), ui::textureId(app, app.icons().texture()),
+                             ui::entityIcon(*scene, e), {min.x, min.y + (ImGui::GetItemRectSize().y - s) * 0.5f},
+                             {min.x + s, min.y + (ImGui::GetItemRectSize().y + s) * 0.5f});
             ImGui::PopID();
         }
     } else {
@@ -197,9 +218,19 @@ void HierarchyPanel::draw(StudioApp& app) {
                                                      : instance ? ui::kPrefabColor
                                                                 : ui::kDimColor);
             }
-            const bool open =
-                ImGui::TreeNodeEx("##node", flags, "%s", info->name.empty() ? "(unnamed)" : info->name.c_str());
+            // Room for the icon of what the entity is, in front of its name.
+            const bool open = ImGui::TreeNodeEx("##node", flags, "%s%s", iconSpace(),
+                                                info->name.empty() ? "(unnamed)" : info->name.c_str());
             if (colored) ImGui::PopStyleColor();
+            {
+                const ImVec2 min = ImGui::GetItemRectMin();
+                const float s = ImGui::GetFontSize();
+                const float x = min.x + ImGui::GetTreeNodeToLabelSpacing();
+                const float y = min.y + (ImGui::GetItemRectSize().y - s) * 0.5f;
+                app.icons().draw(ImGui::GetWindowDrawList(), ui::textureId(app, app.icons().texture()),
+                                 ui::entityIcon(*scene, e), {x, y}, {x + s, y + s},
+                                 group || instance != nullptr ? IM_COL32(255, 255, 255, 235) : IM_COL32_WHITE);
+            }
             if (broken) {
                 ui::tooltip("This entity has problems; select it to see them in Properties.");
             } else if (instance != nullptr) {
