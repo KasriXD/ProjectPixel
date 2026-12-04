@@ -86,6 +86,39 @@ ProjectSettings readSettings(const Json& j, const std::string& path) {
         }
         sr.finish();
     }
+    if (const Json* chat = r.find("chat")) {
+        const std::string chatPath = detail::childPath(path, "chat");
+        ObjectReader cr(*chat, chatPath);
+        std::string mode = "free";
+        cr.optional("mode", mode);
+        if (mode == "free") {
+            settings.chat.mode = ChatMode::Free;
+        } else if (mode == "phrases") {
+            settings.chat.mode = ChatMode::Phrases;
+        } else if (mode == "off") {
+            settings.chat.mode = ChatMode::Off;
+        } else {
+            fail(detail::childPath(chatPath, "mode"),
+                 std::format("unknown chat mode '{}'; use \"free\", \"phrases\" or \"off\"", mode));
+        }
+        if (const Json* phrases = cr.find("phrases")) {
+            if (!phrases->is_array()) fail(detail::childPath(chatPath, "phrases"), "expected a list of texts");
+            for (const Json& phrase : *phrases) {
+                if (!phrase.is_string()) fail(detail::childPath(chatPath, "phrases"), "expected a list of texts");
+                settings.chat.phrases.push_back(phrase.get<std::string>());
+            }
+        }
+        if (settings.chat.phrases.size() > kMaxChatPhrases) {
+            fail(detail::childPath(chatPath, "phrases"), std::format("at most {} phrases", kMaxChatPhrases));
+        }
+        for (const auto& phrase : settings.chat.phrases) {
+            if (phrase.empty() || phrase.size() > kMaxChatPhraseLength) {
+                fail(detail::childPath(chatPath, "phrases"),
+                     std::format("a phrase is 1 to {} bytes", kMaxChatPhraseLength));
+            }
+        }
+        cr.finish();
+    }
     r.finish();
     return settings;
 }
@@ -360,6 +393,12 @@ std::string serializeProjectManifest(const ProjectManifest& m) {
                             {"tickRate", m.settings.tickRate},
                             {"display", display},
                             {"scripting", Json{{"apiVersion", m.settings.scripting.apiVersion}}}};
+    // Written only when the creator changed it (docs/chat.md).
+    if (m.settings.chat != ChatSettings{}) {
+        Json chat{{"mode", std::string(chatModeName(m.settings.chat.mode))}};
+        if (!m.settings.chat.phrases.empty()) chat["phrases"] = m.settings.chat.phrases;
+        root["settings"]["chat"] = std::move(chat);
+    }
 
     Json actions = Json::object();
     for (const auto& action : m.input.actions) {
@@ -400,6 +439,26 @@ std::string serializeProjectManifest(const ProjectManifest& m) {
     }
     root["assets"] = std::move(assetList);
     return detail::dumpPretty(root);
+}
+
+std::string_view chatModeName(ChatMode mode) noexcept {
+    switch (mode) {
+        case ChatMode::Free: return "free";
+        case ChatMode::Phrases: return "phrases";
+        case ChatMode::Off: return "off";
+    }
+    return "free";
+}
+
+const std::vector<std::string>& defaultChatPhrases() {
+    static const std::vector<std::string> phrases{"Hi!",          "Good game!", "Follow me!", "Over here!",
+                                                  "Help!",        "Thanks!",    "Wait for me!", "Let's go!",
+                                                  "Nice!",        "Sorry!",     "Bye!"};
+    return phrases;
+}
+
+const std::vector<std::string>& chatPhrases(const ChatSettings& chat) {
+    return chat.phrases.empty() ? defaultChatPhrases() : chat.phrases;
 }
 
 } // namespace px::project

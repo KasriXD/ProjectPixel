@@ -74,6 +74,13 @@ public:
     // Until then the loading screen (Loads First) shows instead of the
     // player's screen (docs/client-scripts.md).
     [[nodiscard]] bool loaded() const;
+    // Chat (docs/chat.md): says something (the server checks and cleans it;
+    // a refusal comes back as a note), reports a player for what they said,
+    // and the chat lines that arrived since the last call.
+    void say(std::string_view text);
+    void reportChat(runtime::PlayerId player, std::string_view reason);
+    [[nodiscard]] std::vector<runtime::ChatLine> takeChat();
+
     // The client scripts (Loads First, Player Setup, Player Screen), nullptr
     // when the game has none.
     [[nodiscard]] runtime::ClientScripts* clientScripts() { return m_clientScripts.get(); }
@@ -209,6 +216,7 @@ private:
     std::unique_ptr<ScriptContext> m_scriptContext;
     std::unique_ptr<runtime::ClientScripts> m_clientScripts;
     std::vector<scripting::RemoteMessage> m_unsentMessages;
+    std::vector<runtime::ChatLine> m_chat; // arrived, not yet taken
     bool m_viewApplied = false; // view() has shown the world at least once
 
     ClientStats m_stats;

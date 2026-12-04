@@ -258,6 +258,7 @@ line is the same playing alone, in Studio and online.
 | `entity:destroy()`, `entity:set(...)`, assigning `entity.position` etc., `Tween.to` | all (client: own items) | the level's state comes from the server; a player's own screen is theirs |
 | `Players.localPlayer()`, `Events.toServer`, `Events.onServer` | client only | a player's computer and its link to the server |
 | `Events.toPlayer`, `Events.toAllPlayers`, `Events.onPlayer` | authority only | the server's link to the players' computers |
+| `Chat.send`, `Chat.sendTo`, `Chat.onMessage` | authority only | the chat is checked where the game is decided ([chat.md](chat.md)) |
 | queries (`World.find`, `entity.position`, `Game.getScore`, `Input.isDown`, `Teams.getAll`) | all | reading is safe; on clients they read what the server sent |
 | `Events.emit/on/off` | all | each VM has its own event bus; only `toServer` / `toPlayer` cross between them |
 

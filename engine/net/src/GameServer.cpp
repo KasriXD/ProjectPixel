@@ -67,6 +67,7 @@ Status GameServer::startSession() {
     options.leaderboards = m_options.leaderboards;
     if (!m_options.store) m_options.store = std::make_shared<runtime::MemoryStore>();
     options.store = m_options.store;
+    options.blockedWords = m_options.blockedWords;
     auto session = runtime::GameSession::create(m_game.manifest, m_game.startScene, m_game.scripts, options);
     if (!session) return session.error();
     m_session = std::move(session.value());
@@ -157,6 +158,7 @@ void GameServer::tick() {
     sendSounds();
     sendStore();
     sendScriptMessages();
+    sendChat();
     saveChangedData(false);
     if (m_session->tickCount() % static_cast<std::uint64_t>(m_options.snapshotInterval) == 0) sendSnapshots();
     m_endpoint->flush();
@@ -250,6 +252,10 @@ void GameServer::handleMessage(Client& client, const std::vector<std::uint8_t>& 
         handleStoreAnswer(client, data);
     } else if (type == MessageType::ToServer && client.joined) {
         handleToServer(client, data);
+    } else if (type == MessageType::ChatSay && client.joined) {
+        handleChatSay(client, data);
+    } else if (type == MessageType::ChatReport && client.joined) {
+        handleChatReport(client, data);
     } else if (type == MessageType::Goodbye) {
         const PeerId peer = client.peer;
         m_endpoint->disconnect(peer, static_cast<std::uint32_t>(DisconnectReason::Left));
@@ -307,6 +313,7 @@ void GameServer::handleHello(Client& client, const std::vector<std::uint8_t>& da
         client.userId = token->userId;
         client.name = token->username;
         client.avatar = token->avatar;
+        client.blocked = token->blocked;
     } else {
         client.name = sanitizePlayerName(hello->playerName);
         client.avatar = hello->avatar;
@@ -471,6 +478,98 @@ void GameServer::handleToServer(Client& client, const std::vector<std::uint8_t>&
         return;
     }
     m_session->receiveFromPlayer(client.player, std::move(message.value()));
+}
+
+// --- Chat (docs/chat.md) --------------------------------------------------------------------------
+
+void GameServer::chatNotice(const Client& client, std::string text) {
+    ChatLineMessage line;
+    line.kind = static_cast<std::uint8_t>(runtime::ChatKind::Notice);
+    line.text = std::move(text);
+    line.color = Color{170, 170, 190, 255};
+    (void)m_endpoint->send(client.peer, Delivery::Reliable, encode(line));
+}
+
+void GameServer::handleChatSay(Client& client, const std::vector<std::uint8_t>& data) {
+    auto said = decodeChatSay(data);
+    if (!said) {
+        reject(client, DisconnectReason::BadMessage, said.error().message);
+        return;
+    }
+    // The session checks the game's settings and the limits, and cleans the text.
+    if (const Status ok = m_session->say(client.player, said->text); !ok) chatNotice(client, ok.error().message);
+}
+
+void GameServer::handleChatReport(Client& client, const std::vector<std::uint8_t>& data) {
+    auto report = decodeChatReport(data);
+    if (!report) {
+        reject(client, DisconnectReason::BadMessage, report.error().message);
+        return;
+    }
+    const auto window = static_cast<std::uint64_t>(std::max(1, m_tickRate) * 60);
+    if (m_ticksRun - client.reportWindowTick >= window) {
+        client.reportWindowTick = m_ticksRun;
+        client.reportsInWindow = 0;
+    }
+    if (++client.reportsInWindow > 3) {
+        chatNotice(client, "You sent several reports just now; wait a minute");
+        return;
+    }
+    const Client* reported = nullptr;
+    for (const auto& [peer, c] : m_clients) {
+        if (c.joined && c.player == report->player && &c != &client) reported = &c;
+    }
+    if (reported == nullptr) {
+        chatNotice(client, "That player has left; report them on the website");
+        return;
+    }
+    runtime::ChatReport r;
+    r.reporterAccount = client.userId;
+    r.reporterName = client.name;
+    r.reportedAccount = reported->userId;
+    r.reportedName = reported->name;
+    r.reason = report->reason.empty() ? "(no reason given)" : report->reason;
+    r.said = m_session->recentChat(reported->player);
+    if (m_options.chatReports && !client.userId.empty() && !reported->userId.empty()) {
+        m_options.chatReports->report(std::move(r));
+        chatNotice(client, std::format("Thank you. Your report about {} went to the moderators.", reported->name));
+    } else {
+        std::string lines;
+        for (const auto& l : r.said) lines += std::format("\n  {}: {}", r.reportedName, l);
+        log::warn("Chat report: {} reported {}: {}. What they said lately:{}", r.reporterName, r.reportedName,
+                  r.reason, lines.empty() ? std::string(" nothing") : lines);
+        chatNotice(client, std::format("Thank you. Your report about {} is in this server's log.", reported->name));
+    }
+}
+
+// Chat lines go to everyone (or one player), except between players where one blocked the other.
+void GameServer::sendChat() {
+    const auto blocks = [](const Client& a, const Client& b) {
+        const auto has = [](const std::vector<std::string>& list, const std::string& id) {
+            return !id.empty() && std::find(list.begin(), list.end(), id) != list.end();
+        };
+        return has(a.blocked, b.userId) || has(b.blocked, a.userId);
+    };
+    for (runtime::ChatDelivery& d : m_session->takeChat()) {
+        const Client* speaker = nullptr;
+        if (d.line.kind == runtime::ChatKind::Player) {
+            for (const auto& [peer, c] : m_clients) {
+                if (c.joined && c.player == d.line.from) speaker = &c;
+            }
+        }
+        ChatLineMessage line;
+        line.kind = static_cast<std::uint8_t>(d.line.kind);
+        line.from = d.line.from;
+        line.name = d.line.name;
+        line.text = d.line.text;
+        line.color = d.line.color;
+        const auto bytes = encode(line);
+        for (const auto& [peer, c] : m_clients) {
+            if (!c.joined || (d.to != runtime::kNoPlayer && c.player != d.to)) continue;
+            if (speaker != nullptr && speaker != &c && blocks(*speaker, c)) continue;
+            (void)m_endpoint->send(peer, Delivery::Reliable, bytes);
+        }
+    }
 }
 
 // Messages the server's scripts sent go to the player concerned, or to everyone.

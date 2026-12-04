@@ -124,6 +124,11 @@ void ScriptSystem::deliverFromPlayer(Entity character, RemoteMessage message) {
     m_eventQueue.push_back({std::move(message.name), std::move(value), EventSource::Player, character});
 }
 
+void ScriptSystem::deliverChat(Entity character, std::string text) {
+    if (m_options.realm != Realm::Authority) return;
+    m_eventQueue.push_back({"chat", EventValue{std::move(text)}, EventSource::Chat, character});
+}
+
 void ScriptSystem::deliverFromServer(RemoteMessage message) {
     if (m_options.realm != Realm::Client) return;
     EventValue value;
@@ -591,6 +596,7 @@ bool ScriptSystem::deliverEvents() {
             event.value);
         const char* prefix = event.source == EventSource::Player   ? "from a player: "
                              : event.source == EventSource::Server ? "from the server: "
+                             : event.source == EventSource::Chat   ? "chat: "
                                                                    : "";
         m_host.scriptEvent(prefix + event.name, valueText);
 
@@ -618,7 +624,7 @@ bool ScriptSystem::deliverEvents() {
             const std::string script = it->script;
             m_currentInstance = owner;
             const ScriptVm::CallResult result = m_vm->call(functionRef, [&](lua_State* L) {
-                if (event.source == EventSource::Player) {
+                if (event.source == EventSource::Player || event.source == EventSource::Chat) {
                     // The player's character (nil once it has gone), then the value.
                     if (m_scene.isAlive(event.from)) {
                         pushEntity(L, event.from);

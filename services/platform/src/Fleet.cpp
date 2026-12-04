@@ -109,6 +109,9 @@ Result<Fleet::Session*> Fleet::startSession(const GameRef& game) {
     if (!m_config.tlsCert.empty()) {
         options.args.insert(options.args.end(), {"--tls-cert", m_config.tlsCert, "--tls-key", m_config.tlsKey});
     }
+    if (!m_config.blockedWordsFile.empty()) {
+        options.args.insert(options.args.end(), {"--blocked-words", m_config.blockedWordsFile});
+    }
     if (m_config.sandbox) options.args.push_back("--sandbox");
     // Untrusted games: nothing of the service's environment, one process,
     // bounded memory, files and log size (docs/security.md#game-servers).

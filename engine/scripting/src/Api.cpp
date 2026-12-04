@@ -1057,6 +1057,42 @@ struct Bindings {
         return sendToPlayers(L, scene::kNullEntity, 1, "Events.toAllPlayers");
     }
 
+    // --- Chat (docs/chat.md) ----------------------------------------------------------------
+
+    static int chatSend(lua_State* L) {
+        requireAuthority(L, "Chat.send");
+        const char* text = luaL_checkstring(L, 1);
+        if (const Status sent = system(L).m_host.chatSend(scene::kNullEntity, text); !sent) {
+            luaL_errorL(L, "Chat.send: %s", sent.error().message.c_str());
+        }
+        return 0;
+    }
+    static int chatSendTo(lua_State* L) {
+        requireAuthority(L, "Chat.sendTo");
+        const scene::Entity player = checkPlayer(L, 1);
+        const char* text = luaL_checkstring(L, 2);
+        if (const Status sent = system(L).m_host.chatSend(player, text); !sent) {
+            luaL_errorL(L, "Chat.sendTo: %s", sent.error().message.c_str());
+        }
+        return 0;
+    }
+    static int chatOnMessage(lua_State* L) {
+        requireAuthority(L, "Chat.onMessage");
+        luaL_checktype(L, 1, LUA_TFUNCTION);
+        ScriptSystem& s = system(L);
+        if (s.m_listeners.size() >= 100000) luaL_errorL(L, "too many event listeners");
+        ScriptSystem::Listener listener;
+        listener.id = s.m_nextListenerId++;
+        listener.source = ScriptSystem::EventSource::Chat;
+        listener.event = "chat";
+        listener.functionRef = lua_ref(L, 1);
+        listener.ownerInstance = s.m_currentInstance;
+        listener.script = s.currentScriptName();
+        s.m_listeners.push_back(std::move(listener));
+        lua_pushinteger(L, s.m_listeners.back().id);
+        return 1;
+    }
+
     static int eventsOff(lua_State* L) {
         const int id = luaL_checkinteger(L, 1);
         ScriptSystem& s = system(L);
@@ -2315,6 +2351,17 @@ const Binding kBindings[] = {
     {{"Events", "off", K::Function, A::Everywhere, "Events.off(id: number): boolean",
       "Removes a listener (of Events.on, Events.onServer or Events.onPlayer). Returns false if it did not exist."},
      &Bindings::eventsOff},
+    {{"Chat", "send", K::Function, A::AuthorityOnly, "Chat.send(text: string)",
+      "Says something in the chat from the game, to everyone (the word list applies)."},
+     &Bindings::chatSend},
+    {{"Chat", "sendTo", K::Function, A::AuthorityOnly, "Chat.sendTo(player: Entity, text: string)",
+      "Says something in the chat from the game, to one player only."},
+     &Bindings::chatSendTo},
+    {{"Chat", "onMessage", K::Function, A::AuthorityOnly,
+      "Chat.onMessage(handler: (player: Entity, text: string) -> ()): number",
+      "Calls `handler` with the speaker's character and the text (as others see it, words hidden) of each chat "
+      "message players send; for chat commands. Returns an id for Events.off."},
+     &Bindings::chatOnMessage},
     {{"Events", "toServer", K::Function, A::ClientOnly, "Events.toServer(name: string, value: any?)",
       "Sends a message to the server's scripts (Events.onPlayer gets it with this player's character). It "
       "arrives on the server's next tick."},
@@ -2497,7 +2544,7 @@ void Bindings::registerApi(lua_State* L, ScriptSystem& s) {
 
     // Globals and library tables.
     for (const char* group : {"Game", "World", "Input", "Players", "Teams", "Data", "Leaderboard", "Store", "Sound",
-                              "Events", "Tween", "Physics"}) {
+                              "Events", "Chat", "Tween", "Physics"}) {
         lua_createtable(L, 0, 8);
         for (const Binding& b : kBindings) {
             if (b.info.group != group || b.function == nullptr || !available(b)) continue;
@@ -2729,7 +2776,7 @@ std::string generateApiReferenceMarkdown() {
           "items)** means client scripts may use it only on their own items. *Pure* members have no side "
           "effects (data nodes in visual scripting).\n";
     const char* groups[] = {"Lifecycle", "Globals", "Game",   "World",   "Input", "Players", "Teams", "Data",
-                            "Leaderboard", "Store", "Sound", "Events", "Physics", "Tween", "Entity"};
+                            "Leaderboard", "Store", "Sound", "Events", "Chat", "Physics", "Tween", "Entity"};
     const char* intro[] = {
         "Functions a behaviour table may define. The engine calls them; see the lifecycle rules in scripting.md.",
         "Global functions.",
@@ -2755,6 +2802,8 @@ std::string generateApiReferenceMarkdown() {
         "(docs/client-scripts.md). Values must be serializable; a message to or from a player's computer carries "
         "one nil, number, boolean, string (up to 1000 bytes) or vector, and its name is 1 to 64 characters. A "
         "player's computer sends at most 30 a second; the server each player at most 60.",
+        "Text chat (docs/chat.md): lines from the game, and the messages players send, for chat commands. "
+        "Everything said goes through the word list.",
         "Questions about the world: what a line hits, what is in an area (docs/physics.md). PhysicsBody "
         "components fall, slide, bounce and are pushed by the engine itself.",
         "Tweens change values smoothly over time: doors that slide, coins that bob, text that fades. They advance "

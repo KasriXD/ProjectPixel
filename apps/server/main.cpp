@@ -37,6 +37,7 @@
 #if defined(PX_HAVE_PLATFORM)
 #include "px/online/PlatformClient.hpp"
 #include "px/online/PlatformLeaderboardStore.hpp"
+#include "px/online/PlatformChatReports.hpp"
 #include "px/online/PlatformPlayerStore.hpp"
 #include "px/online/PlatformStore.hpp"
 #endif
@@ -85,6 +86,7 @@ struct Options {
     std::string platformUrl;
     std::string sessionId;
     std::string platformKey; // hex
+    std::string blockedWords; // --blocked-words FILE: words to hide in chat besides the built-in list
     double emptyTimeout = -1.0; // seconds without players before stopping (platform default 30)
     int webSocketPort = -1;     // -1: the same number as the UDP port; 0: none
     std::string tlsCert;        // wss:// for browsers on https:// pages
@@ -190,6 +192,8 @@ void printUsage() {
                  "  --platform URL       started by the platform at URL (with --session and\n"
                  "                       --platform-key; the server key is in PX_SERVER_KEY)\n"
                  "  --empty-timeout S    stop after S seconds without players\n"
+                 "  --blocked-words FILE words to hide in chat, one per line, besides the built-in list\n"
+                 "                       (docs/chat.md)\n"
                  "  --websocket-port N   TCP port for browsers (WebSockets; default: the UDP port number)\n"
                  "  --no-websocket       UDP only\n"
                  "  --tls-cert FILE      with --tls-key: secure WebSockets (wss://), for https:// pages\n"
@@ -253,6 +257,10 @@ std::optional<Options> parseArgs(int argc, char** argv) {
             (arg == "--tls-cert" ? o.tlsCert : o.tlsKey) = v;
         } else if (arg == "--sandbox") {
             o.sandbox = true;
+        } else if (arg == "--blocked-words") {
+            const char* v = value();
+            if (v == nullptr) return std::nullopt;
+            o.blockedWords = v;
         } else if (arg == "--identity-file") {
             const char* v = value();
             if (v == nullptr) return std::nullopt;
@@ -305,6 +313,16 @@ int main(int argc, char** argv) {
             return 1;
         }
         packageBytes = std::move(*bytes);
+    }
+    // The word list is read before the sandbox closes the file system.
+    std::string blockedWords;
+    if (!options->blockedWords.empty()) {
+        auto words = readTextFile(options->blockedWords);
+        if (!words) {
+            log::warn("No extra words for chat: {}", words.error().message);
+        } else {
+            blockedWords = std::move(*words);
+        }
     }
     const int wsPort = options->webSocketPort < 0 ? options->port : options->webSocketPort;
     if (options->sandbox) {
@@ -378,6 +396,7 @@ int main(int argc, char** argv) {
     serverOptions.snapshotInterval = std::max(1, tickRate / std::min(options->snapshotRate, tickRate));
     serverOptions.restartDelaySeconds = options->restartDelay;
     serverOptions.identity = *identity;
+    serverOptions.blockedWords = blockedWords;
     const std::string identityText = net::encodeServerKey(identity->publicKey);
     crypto::wipe(identity->secret);
 
@@ -407,6 +426,8 @@ int main(int argc, char** argv) {
         // The platform charges purchases (docs/store.md); without it they are tests.
         store = std::make_shared<online::PlatformStore>(*platform);
         serverOptions.store = store;
+        // Chat reports go to the platform's moderators (docs/chat.md).
+        serverOptions.chatReports = std::make_shared<online::PlatformChatReports>(*platform);
     }
 #else
     if (managed) {

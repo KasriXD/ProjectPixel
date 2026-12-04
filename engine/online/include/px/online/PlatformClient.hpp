@@ -2,6 +2,7 @@
 
 #include "px/core/Result.hpp"
 #include "px/online/PlatformTypes.hpp"
+#include "px/runtime/Chat.hpp"
 #include "px/runtime/PlayerData.hpp"
 
 #include <cstdint>
@@ -162,6 +163,9 @@ public:
     // The player said yes: the platform charges them the published price. Answers the
     // Pixels paid (0 for the game's creator); an error's message is for the player.
     [[nodiscard]] Result<std::int64_t> serverBuy(const std::string& userId, const std::string& product);
+    // Chat (docs/chat.md): a player's report about another, with what the
+    // reported player said lately; it goes to the moderators.
+    [[nodiscard]] Status serverReportChat(const runtime::ChatReport& report);
 
 private:
     struct Response {

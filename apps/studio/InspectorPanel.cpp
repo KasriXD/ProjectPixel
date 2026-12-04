@@ -382,13 +382,15 @@ void InspectorPanel::drawService(StudioApp& app, Scene& scene, Entity entity, Se
             ImGui::EndDisabled();
             break;
         }
-        case ServiceKind::Chat: note("Text chat arrives in Milestone 24, with its settings here."); break;
+        case ServiceKind::Chat: drawChatSettings(app); break;
     }
     ImGui::Spacing();
     const bool clientGuide = isClientService(kind) || kind == ServiceKind::Teams;
-    if (ImGui::SmallButton("Open the guide")) app.openGuide(clientGuide ? "client-scripts" : "game-structure");
-    ui::tooltip(clientGuide ? "Client scripts, the player's screen and teams, explained (docs/client-scripts.md)"
-                            : "The services, module scripts and require, explained (docs/game-structure.md)");
+    const char* guide = kind == ServiceKind::Chat ? "chat" : clientGuide ? "client-scripts" : "game-structure";
+    if (ImGui::SmallButton("Open the guide")) app.openGuide(guide);
+    ui::tooltip(kind == ServiceKind::Chat ? "Chat in games, its settings and safety, explained (docs/chat.md)"
+                : clientGuide             ? "Client scripts, the player's screen and teams, explained (docs/client-scripts.md)"
+                                          : "The services, module scripts and require, explained (docs/game-structure.md)");
 }
 
 void InspectorPanel::drawEntity(StudioApp& app, Scene& scene, Entity entity) {
@@ -1107,6 +1109,97 @@ void InspectorPanel::drawScripts(StudioApp& app, Scene& scene, Entity entity) {
         // removing invalidates `attached`; done after the loop
     }
     if (removeIndex >= 0) app.document()->detachScript(entity, static_cast<std::size_t>(removeIndex));
+}
+
+// The creator's chat settings (docs/chat.md), kept in project.json.
+void InspectorPanel::drawChatSettings(StudioApp& app) {
+    editor::EditorProject* project = app.project();
+    if (project == nullptr) return;
+    project::ChatSettings chat = project->manifest().settings.chat;
+    bool changed = false;
+    ImGui::PushTextWrapPos(0.0f);
+    ImGui::TextUnformatted("Players chat while they play online: Enter opens the chat box, Tab the quick phrases. "
+                           "Words on the word list, links, email addresses and phone numbers are hidden with #, "
+                           "players can mute and report each other, and server scripts hear messages with "
+                           "Chat.onMessage.");
+    ImGui::PopTextWrapPos();
+    ImGui::Spacing();
+    ImGui::BeginDisabled(app.playing());
+    ImGui::TextUnformatted("What players may say");
+    const struct {
+        project::ChatMode mode;
+        const char* label;
+        const char* help;
+    } modes[] = {
+        {project::ChatMode::Free, "Anything", "Anything they type (with the word list), and the quick phrases"},
+        {project::ChatMode::Phrases, "Quick phrases only",
+         "Only the phrases below: the safest choice for a game for young players"},
+        {project::ChatMode::Off, "Nothing (chat off)", "No chat box; lines from the game's scripts still show"},
+    };
+    for (const auto& m : modes) {
+        if (ImGui::RadioButton(m.label, chat.mode == m.mode) && chat.mode != m.mode) {
+            chat.mode = m.mode;
+            changed = true;
+        }
+        ui::tooltip(m.help);
+    }
+    ImGui::Spacing();
+    ImGui::BeginDisabled(chat.mode == project::ChatMode::Off);
+    ImGui::TextUnformatted("Quick phrases");
+    if (chat.phrases.empty()) {
+        ImGui::TextDisabled("The default ones:");
+        for (const auto& phrase : project::defaultChatPhrases()) ImGui::BulletText("%s", phrase.c_str());
+        if (ImGui::Button("Write your own")) {
+            chat.phrases = project::defaultChatPhrases();
+            changed = true;
+        }
+        ui::tooltip("Start from the default phrases and change them");
+    } else {
+        int remove = -1;
+        for (std::size_t i = 0; i < chat.phrases.size(); ++i) {
+            ImGui::PushID(static_cast<int>(i));
+            std::string text = chat.phrases[i];
+            ImGui::SetNextItemWidth(-ImGui::GetFrameHeight() * 1.6f);
+            ImGui::InputText("##phrase", &text);
+            if (text.size() > project::kMaxChatPhraseLength) text.resize(project::kMaxChatPhraseLength);
+            if (ImGui::IsItemDeactivatedAfterEdit() && !text.empty() && text != chat.phrases[i]) {
+                chat.phrases[i] = text;
+                changed = true;
+            }
+            ImGui::SameLine();
+            if (ImGui::SmallButton("x")) remove = static_cast<int>(i);
+            ui::tooltip("Remove this phrase");
+            ImGui::PopID();
+        }
+        if (remove >= 0) {
+            chat.phrases.erase(chat.phrases.begin() + remove);
+            changed = true;
+        }
+        ImGui::BeginDisabled(chat.phrases.size() >= project::kMaxChatPhrases);
+        if (ImGui::Button("Add Phrase")) {
+            chat.phrases.push_back("New phrase!");
+            changed = true;
+        }
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        if (ImGui::Button("Use the Defaults")) {
+            chat.phrases.clear();
+            changed = true;
+        }
+        ImGui::TextDisabled("Up to %zu phrases of up to %zu letters", project::kMaxChatPhrases,
+                            project::kMaxChatPhraseLength);
+    }
+    ImGui::EndDisabled();
+    ImGui::EndDisabled();
+    if (changed) {
+        project->manifestForEdit().settings.chat = chat;
+        project->markManifestDirty();
+        if (const Status saved = project->saveManifest(); !saved) {
+            app.notify(saved.error().message, true);
+        } else {
+            log::info("Chat settings saved: {}", project::chatModeName(chat.mode));
+        }
+    }
 }
 
 } // namespace px::studio

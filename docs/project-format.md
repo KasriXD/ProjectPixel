@@ -91,6 +91,8 @@ the game) is the game's picture on a website: Studio and
 | `settings.display.scaling` | no (`"integer"`) | `"integer"` (whole-number scale, crisp pixels) or `"letterbox"` |
 | `settings.display.windowScale` | no (3) | initial desktop window size multiplier, 1-16 |
 | `settings.scripting.apiVersion` | no (1) | scripting API version the project was written for; newer than the engine's is refused |
+| `settings.chat.mode` | no (`"free"`) | what players may say in the chat: `"free"`, `"phrases"` (only the quick phrases) or `"off"` ([chat.md](chat.md)); written only when not the default |
+| `settings.chat.phrases` | no (the default ones) | the quick phrases: up to 24 texts of 1 to 40 bytes |
 | `input.actions` | no | action name → list of default keys. At most 32 actions; names use `a-z`, `0-9`, `_`. Order defines action ids. |
 | `products` | no | up to 50 things the game sells `{id, name, description?, price, kind?: "pass"\|"consumable"}` ([store.md](store.md)); ids as leaderboards', names up to 40 characters, descriptions up to 200, prices 1-1000000 Pixels |
 | `leaderboards` | no | up to 8 boards `{id, title, order?: "highest"\|"lowest", format?: "number"\|"time"}` that scripts submit scores to ([leaderboards.md](leaderboards.md)); ids use `a-z`, `0-9`, `_` (1-32), titles up to 40 characters |

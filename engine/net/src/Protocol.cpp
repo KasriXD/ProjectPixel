@@ -147,6 +147,9 @@ std::optional<MessageType> messageType(std::span<const std::uint8_t> data) {
         case MessageType::StoreAnswer:
         case MessageType::ToServer:
         case MessageType::ToPlayer:
+        case MessageType::ChatSay:
+        case MessageType::ChatReport:
+        case MessageType::ChatLine:
         case MessageType::StorePrompt:
         case MessageType::StoreResult: return static_cast<MessageType>(data[0]);
     }
@@ -222,6 +225,65 @@ std::vector<std::uint8_t> encode(const StoreAnswerMessage& m) {
     w.varint(m.prompt);
     w.boolean(m.yes);
     return std::move(w.data());
+}
+
+std::vector<std::uint8_t> encode(const ChatSayMessage& m) {
+    ByteWriter w = start(MessageType::ChatSay);
+    w.string(m.text);
+    return std::move(w.data());
+}
+
+std::vector<std::uint8_t> encode(const ChatReportMessage& m) {
+    ByteWriter w = start(MessageType::ChatReport);
+    w.u16(m.player);
+    w.string(m.reason);
+    return std::move(w.data());
+}
+
+std::vector<std::uint8_t> encode(const ChatLineMessage& m) {
+    ByteWriter w = start(MessageType::ChatLine);
+    w.u8(m.kind);
+    w.u16(m.from);
+    w.string(m.name);
+    w.string(m.text);
+    w.u8(m.color.r);
+    w.u8(m.color.g);
+    w.u8(m.color.b);
+    return std::move(w.data());
+}
+
+Result<ChatSayMessage> decodeChatSay(std::span<const std::uint8_t> data) {
+    auto r = open(data, MessageType::ChatSay);
+    if (!r) return malformed("chat message");
+    ChatSayMessage m;
+    m.text = r->string(kMaxChatTypedBytes);
+    if (!r->ok() || !r->atEnd()) return malformed("chat message");
+    return m;
+}
+
+Result<ChatReportMessage> decodeChatReport(std::span<const std::uint8_t> data) {
+    auto r = open(data, MessageType::ChatReport);
+    if (!r) return malformed("chat report");
+    ChatReportMessage m;
+    m.player = r->u16();
+    m.reason = r->string(kMaxChatReasonBytes);
+    if (!r->ok() || !r->atEnd()) return malformed("chat report");
+    return m;
+}
+
+Result<ChatLineMessage> decodeChatLine(std::span<const std::uint8_t> data) {
+    auto r = open(data, MessageType::ChatLine);
+    if (!r) return malformed("chat line");
+    ChatLineMessage m;
+    m.kind = r->u8();
+    m.from = r->u16();
+    m.name = r->string(64);
+    m.text = r->string(kMaxChatTypedBytes);
+    m.color.r = r->u8();
+    m.color.g = r->u8();
+    m.color.b = r->u8();
+    if (!r->ok() || !r->atEnd() || m.kind > 2) return malformed("chat line");
+    return m;
 }
 
 std::vector<std::uint8_t> encodeScriptMessage(MessageType type, const scripting::RemoteMessage& m) {

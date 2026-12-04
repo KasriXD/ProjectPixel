@@ -1,8 +1,9 @@
 # Words people may not use on a Project Pixel platform: in account names,
 # game titles and descriptions, bios, community names and posts
-# (docs/website.md#the-word-list). This short list is compiled into
-# px-platform. Add your own words to blocked-words.txt in the platform's data
-# folder; it is read again when it changes.
+# (docs/website.md#the-word-list), and in chat in games, where they are
+# hidden (docs/chat.md). This short list is compiled into the engine. Add
+# your own words to blocked-words.txt in the platform's data folder; it is
+# read again when it changes.
 #
 #   word      the whole word in any case ("Word", "W0RD")
 #   word*     any word that starts with it

@@ -7,6 +7,7 @@ px_add_module(online
         src/PackageCheck.cpp
         src/PlatformClient.cpp
         src/PlatformLeaderboardStore.cpp
+    src/PlatformChatReports.cpp
     src/PlatformStore.cpp
         src/PlatformPlayerStore.cpp
         src/Thumbnail.cpp

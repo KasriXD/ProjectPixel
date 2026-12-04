@@ -131,6 +131,8 @@ public:
     // from the server (client: Events.onServer), queued for deliverEvents().
     void deliverFromPlayer(scene::Entity character, RemoteMessage message);
     void deliverFromServer(RemoteMessage message);
+    // Authority: a player said something in the chat (Chat.onMessage), queued for deliverEvents().
+    void deliverChat(scene::Entity character, std::string text);
     // Client realm: runs Player Setup's and Player Screen's scripts (when the
     // game has loaded); their Start runs in the next start().
     void startPlayerScripts();
@@ -167,7 +169,7 @@ private:
     };
     using EventValue = std::variant<std::monostate, double, bool, std::string, Vec2, scene::Entity>;
     // Where an event comes from: this system's scripts, a player's computer, the server.
-    enum class EventSource : std::uint8_t { Local, Player, Server };
+    enum class EventSource : std::uint8_t { Local, Player, Server, Chat };
     struct QueuedEvent {
         std::string name;
         EventValue value;

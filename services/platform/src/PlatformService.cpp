@@ -806,6 +806,53 @@ struct PlatformService::Impl : PlatformService::Context {
         }
     }
 
+    // A player's chat report from a game server (docs/chat.md): it becomes a
+    // report about the account, with what that player said lately.
+    void serverChatReport(const httplib::Request& req, httplib::Response& res) {
+        const std::string session = requireServer(req);
+        const json body = parseBody(req);
+        const std::string reporterText = stringField(body, "reporter", 20, true, "The reporter");
+        const std::string reportedText = stringField(body, "reported", 20, true, "The reported player");
+        std::int64_t reporter = 0;
+        std::int64_t reported = 0;
+        try {
+            reporter = std::stoll(reporterText);
+            reported = std::stoll(reportedText);
+        } catch (const std::exception&) {
+            fail(400, "bad_request", "Unknown players");
+        }
+        if (!s.m_fleet->holdsPlayer(session, reporterText)) fail(403, "not_here", "That player is not on this server");
+        if (reporter == reported) fail(400, "bad_request", "A player cannot report themselves");
+        limit("report:" + std::to_string(reporter), 10, 3600);
+        const std::string reason = cleanText(stringField(body, "reason", 200, false, "The reason"), "The reason");
+        std::string said;
+        if (const auto it = body.find("said"); it != body.end() && it->is_array()) {
+            int n = 0;
+            for (const auto& line : *it) {
+                if (!line.is_string() || ++n > 20) break;
+                said += "\n- " + cleanText(line.get<std::string>().substr(0, 300), "A line");
+            }
+        }
+        const auto game = s.m_fleet->gameOf(session);
+        std::lock_guard lock(s.m_dbMutex);
+        std::string title = "a game";
+        if (game) {
+            if (auto row = gameById(*game)) title = "'" + row->info.title + "'";
+        }
+        {
+            auto known = db().prepare("SELECT 1 FROM users WHERE id = ?1");
+            known.bind(1, reported);
+            if (!known.step()) fail(404, "not_found", "No such player");
+        }
+        const std::string text = std::format("Chat in {}: {}\nWhat they said lately (recorded by the game server):{}",
+                                             title, reason.empty() ? std::string("(no reason given)") : reason,
+                                             said.empty() ? std::string(" nothing") : said);
+        auto st = db().prepare("INSERT INTO user_reports (user_id, reporter_id, reason, created) VALUES (?1, ?2, ?3, ?4)");
+        st.bind(1, reported).bind(2, reporter).bind(3, text).bind(4, now());
+        st.run();
+        sendJson(res, 201, {{"report", db().lastInsertId()}});
+    }
+
     void serverLoadData(const httplib::Request& req, httplib::Response& res) {
         const std::string session = requireServer(req);
         const std::int64_t user = serverPlayer(req, session);
@@ -1388,7 +1435,7 @@ void PlatformService::reloadWords(bool force) {
     if (!force && (ec || changed == m_wordsTime)) return;
     m_wordsTime = changed;
     TextFilter words;
-    if (const auto builtIn = findWebFile("blocked-words.txt")) words.add(builtIn->content);
+    words.add(runtime::builtInBlockedWords());
     const std::size_t builtInCount = words.size();
     std::ifstream in(file, std::ios::binary);
     const std::string own((std::istreambuf_iterator<char>(in)), std::istreambuf_iterator<char>());
@@ -1578,6 +1625,7 @@ void PlatformService::registerRoutes(httplib::Server& http) {
     http.Put(R"(/api/v1/server/data/(\d{1,19}))", bind(&Impl::serverSaveData));
     http.Post(R"(/api/v1/server/release/(\d{1,19}))", bind(&Impl::serverRelease));
     http.Post("/api/v1/server/ended", bind(&Impl::serverEnded));
+    http.Post("/api/v1/server/chat-report", bind(&Impl::serverChatReport));
     http.set_error_handler([](const httplib::Request&, httplib::Response& res) {
         if (res.body.empty()) {
             res.set_content(json{{"error", {{"code", "not_found"}, {"message", "Not found"}}}}.dump(), "application/json");
@@ -1649,6 +1697,7 @@ Status PlatformService::start() {
     fleet.serverExe = m_config.serverExe;
     fleet.logDir = m_config.dataDir / "logs";
     fleet.platformUrl = m_config.platformUrl.empty() ? url() : m_config.platformUrl;
+    fleet.blockedWordsFile = (m_config.dataDir / "blocked-words.txt").string();
     fleet.publicHost = m_config.publicHost;
     fleet.firstPort = m_config.firstServerPort;
     fleet.portCount = m_config.serverPortCount;

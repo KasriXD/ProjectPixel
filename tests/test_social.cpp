@@ -3,6 +3,7 @@
 #include "PlatformHarness.hpp"
 #include "px/assets/Image.hpp"
 #include "px/core/FileSystem.hpp"
+#include "px/crypto/Encoding.hpp"
 #include "px/online/Thumbnail.hpp"
 
 #include <doctest.h>
@@ -370,4 +371,63 @@ TEST_CASE("Thumbnails: checked, made 320x180, served with an ETag") {
     auto again = http.Get(std::format("/api/v1/games/{}/thumbnail", game->id), httplib::Headers{{"If-None-Match", etag}});
     REQUIRE(again);
     CHECK(again->status == 304);
+}
+
+TEST_CASE("Social: chat on a platform's server; tickets carry blocks; reports reach the moderators") {
+    TestPlatform p;
+    auto ada = p.account("Ada");
+    auto bob = p.account("Bob");
+    auto cyd = p.account("Cyd");
+    auto eve = p.account("Eve");
+    auto mod = p.account("Mod");
+    REQUIRE(p.service->setRole("Mod", Role::Admin).ok());
+    REQUIRE(ada.block("Eve").ok());
+    auto game = ada.createGame("Boards", "", Visibility::Public);
+    REQUIRE(game.ok());
+    REQUIRE(ada.publish(game->id, boardGamePackage()).ok());
+    auto adaTicket = ada.join(game->id);
+    REQUIRE(adaTicket.ok());
+    // Ada's ticket names the account she blocked (the server passes no chat between them).
+    const std::string& token = adaTicket->token;
+    auto payload = crypto::base64UrlDecode(token.substr(0, token.find('.')));
+    REQUIRE(payload.has_value());
+    const std::string body(payload->begin(), payload->end());
+    CHECK(body.starts_with("pxct3\n"));
+    CHECK_FALSE(body.ends_with("\n")); // the last field, the blocked accounts, is not empty
+    OnlinePlayer adaPlays(ada, adaTicket.value());
+    REQUIRE(adaPlays.waitUntilPlaying());
+    auto bobTicket = bob.join(game->id);
+    auto cydTicket = cyd.join(game->id);
+    REQUIRE(bobTicket.ok());
+    REQUIRE(cydTicket.ok());
+    REQUIRE(bobTicket->session == adaTicket->session);
+    REQUIRE(cydTicket->session == adaTicket->session);
+    OnlinePlayer bobPlays(bob, bobTicket.value());
+    OnlinePlayer cydPlays(cyd, cydTicket.value());
+    REQUIRE(bobPlays.waitUntilPlaying());
+    REQUIRE(cydPlays.waitUntilPlaying());
+
+    cydPlays.client->say("hello everyone, fuck");
+    std::vector<std::string> adaHeard;
+    REQUIRE(eventually(
+        [&] {
+            for (const auto& line : adaPlays.client->takeChat()) adaHeard.push_back(line.name + ": " + line.text);
+            return !adaHeard.empty();
+        },
+        {&adaPlays, &bobPlays, &cydPlays}));
+    CHECK(adaHeard.front() == "Cyd: hello everyone, ####");
+
+    // Bob reports Cyd: the moderators get what Cyd said, as the server heard it.
+    bobPlays.client->reportChat(cydPlays.client->player(), "rude");
+    std::vector<UserReportInfo> reports;
+    REQUIRE(eventually(
+        [&] {
+            if (auto r = mod.userReports()) reports = *r;
+            return !reports.empty();
+        },
+        {&adaPlays, &bobPlays, &cydPlays}));
+    CHECK(reports[0].username == "Cyd");
+    CHECK(reports[0].reporter == "Bob");
+    CHECK(contains(reports[0].reason, "Chat in 'Boards': rude"));
+    CHECK(contains(reports[0].reason, "- hello everyone, ####"));
 }

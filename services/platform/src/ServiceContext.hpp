@@ -403,6 +403,11 @@ struct PlatformService::Context {
         {
             std::lock_guard lock(s.m_dbMutex);
             token.avatar = accountLook(*this, user.id);
+            // Whom they blocked: the server passes no chat between them (docs/chat.md).
+            auto blocks = db().prepare(std::format(
+                "SELECT blocked_id FROM blocks WHERE user_id = ?1 ORDER BY created DESC LIMIT {}", net::kMaxTokenBlocks));
+            blocks.bind(1, user.id);
+            while (blocks.step()) token.blocked.push_back(std::to_string(blocks.integer(0)));
             auto st = db().prepare("SELECT player_package_hash FROM versions WHERE game_id = ?1 AND number = ?2");
             st.bind(1, gameId).bind(2, version);
             if (st.step() && !st.text(0).empty()) download = st.text(0);

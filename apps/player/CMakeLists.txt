@@ -2,10 +2,10 @@
 # its start scene (desktop, browser, Android, iOS).
 if(ANDROID)
     # SDL's Java activity loads the game as libmain.so (platforms/android).
-    add_library(px_player SHARED main.cpp PlayerApp.cpp PlayerSettings.cpp)
+    add_library(px_player SHARED main.cpp PlayerApp.cpp PlayerChat.cpp PlayerSettings.cpp)
     set_target_properties(px_player PROPERTIES OUTPUT_NAME main)
 else()
-    add_executable(px_player main.cpp PlayerApp.cpp PlayerSettings.cpp)
+    add_executable(px_player main.cpp PlayerApp.cpp PlayerChat.cpp PlayerSettings.cpp)
     set_target_properties(px_player PROPERTIES OUTPUT_NAME px-player)
 endif()
 target_link_libraries(px_player PRIVATE px::runtime px::project px::net px::audio px::render px::platform_sdl)

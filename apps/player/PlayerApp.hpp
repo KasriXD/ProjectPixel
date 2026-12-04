@@ -44,6 +44,8 @@ struct PlayerOptions {
     // Scripted runs (an input script): how to answer the game's questions about buying
     // (docs/store.md). Without a script, the player answers.
     bool answerPurchasesYes = false;
+    // --say TEXT: say this in the chat once the game is going (docs/chat.md).
+    std::string say;
     bool debugOverlay = false;
     int windowScale = 0;                   // 0: use the project's setting
     bool verbose = false;
@@ -144,6 +146,23 @@ private:
     void answerStore(bool yes);
     void drawStore();
     [[nodiscard]] std::pair<Rect, Rect> storeButtons() const; // BUY, NOT NOW
+
+    // --- Chat (docs/chat.md; PlayerChat.cpp) ---
+    [[nodiscard]] bool chatAllowed() const;            // the game's chat is not off
+    [[nodiscard]] bool freeChat() const;               // anything may be typed
+    void openChat(bool phrases);
+    void closeChat();
+    void collectChat(double now);
+    void addChatLine(runtime::ChatLine line, double now);
+    void chatNote(std::string text, double now);
+    void handleChatInput(double now);
+    bool handleChatKey(int scancode); // an SDL_Scancode; true when the chat took it
+    void submitChat(const std::string& text, double now);
+    void runChatCommand(const std::string& text, double now);
+    [[nodiscard]] std::optional<runtime::PlayerId> playerNamed(std::string_view name) const;
+    void drawChat();
+    [[nodiscard]] Rect chatButton() const;
+    [[nodiscard]] Rect chatInputBox() const;
     void handleMenuInput();
     void menuMove(int delta);
     void menuChange(int delta); // left/right or activate (0)
@@ -247,6 +266,29 @@ private:
     int m_storeChoice = 0;              // 0: BUY, 1: NOT NOW
     std::string m_storeNotice;          // how the last purchase ended
     double m_storeNoticeUntil = 0.0;
+
+    // Chat (docs/chat.md).
+    struct ShownChatLine {
+        runtime::ChatLine line;
+        double at = 0.0; // when it arrived (seconds since start)
+    };
+    std::deque<ShownChatLine> m_chatLines; // newest last
+    bool m_chatOpen = false;
+    bool m_chatPhrases = false; // the quick phrases list is open
+    int m_chatPhrase = 0;
+    std::string m_chatDraft;
+    std::vector<runtime::PlayerId> m_muted;
+    // A name clicked in the open chat: what to do about that player.
+    std::optional<runtime::PlayerId> m_chatPick;
+    std::string m_chatPickName;
+    int m_chatPickChoice = 0; // MUTE, REPORT, CANCEL
+    struct ChatNameSpot {
+        Rect area;
+        runtime::PlayerId player = 0;
+        std::string name;
+    };
+    std::vector<ChatNameSpot> m_chatNameSpots; // where names were drawn this frame
+    bool m_saidOnJoin = false;
 };
 
 } // namespace px::player

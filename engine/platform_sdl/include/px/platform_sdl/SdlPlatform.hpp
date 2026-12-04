@@ -67,6 +67,20 @@ public:
     // the clicks SDL makes from touches: those are taps).
     [[nodiscard]] const std::vector<Vec2>& clicks() const { return m_clicks; }
     void clearClicks() { m_clicks.clear(); }
+
+    // Typing (the chat box, docs/chat.md): while on, the system's text input
+    // (with its keyboard on phones) delivers typed text, and Enter, Escape and
+    // Backspace (repeats included) are kept in order with it.
+    void startTyping();
+    void stopTyping();
+    [[nodiscard]] bool typing() const { return m_typing; }
+    struct TypedInput {
+        std::string text; // UTF-8 typed since the last call
+        int backspaces = 0;
+        bool enter = false;
+        bool escape = false;
+    };
+    [[nodiscard]] TypedInput takeTyped();
     // Where the mouse is over the game (virtual pixels), once it has moved there; and
     // whether its left button is held. Not touches (those are fingers).
     [[nodiscard]] std::optional<Vec2> mouse() const { return m_mouse; }
@@ -111,6 +125,8 @@ private:
     PadStates m_padPressed{};
     std::map<std::uint64_t, Vec2> m_fingers; // by SDL finger id
     std::vector<Vec2> m_clicks;
+    bool m_typing = false;
+    TypedInput m_typed;
     std::vector<Vec2> m_taps;
     std::optional<Vec2> m_mouse;
     bool m_mouseDown = false;

@@ -6,6 +6,7 @@
 #include "px/project/Animation.hpp"
 #include "px/project/Prefab.hpp"
 #include "px/project/Project.hpp"
+#include "px/runtime/Chat.hpp"
 #include "px/runtime/ClientScripts.hpp"
 #include "px/runtime/Input.hpp"
 #include "px/runtime/Leaderboards.hpp"
@@ -18,6 +19,7 @@
 #include "px/scripting/ScriptSystem.hpp"
 
 #include <cstdint>
+#include <deque>
 #include <memory>
 #include <span>
 #include <string>
@@ -101,6 +103,10 @@ struct SessionOptions {
     // Playing alone: the avatar the player's character wears (docs/avatars.md);
     // empty: the scene's own look.
     std::string localAvatar;
+    // Chat (docs/chat.md): words to hide besides the built-in list (the
+    // platform's blocked-words.txt), and the local player's name playing alone.
+    std::string blockedWords;
+    std::string localName = "You";
 };
 
 // Entities scripts may create in one tick (World.spawn; a prefab's
@@ -114,6 +120,8 @@ inline constexpr std::size_t kMaxPlayerNameLength = 24;
 struct PlayerSlot {
     PlayerId id = kNoPlayer;
     std::string name;
+    ChatRateLimit chatLimit;        // docs/chat.md
+    std::deque<std::string> said;   // their last chat lines, for reports
     InputFrame input;               // this tick's input
     scene::Entity character;        // their copy of a Player template (null if the scene has none)
     PlayerData data;                // saved data (Data.get / Data.set)
@@ -258,6 +266,18 @@ public:
     // after the world has moved (nullptr when the game has none).
     [[nodiscard]] ClientScripts* clientScripts() { return m_client.get(); }
 
+    // --- Chat (docs/chat.md) ---------------------------------------------------------------------
+    // A player says something (kNoPlayer: the local player, playing alone):
+    // checked against the game's chat settings and the rate limit, cleaned,
+    // passed to the scripts (Chat.onMessage) and to everyone. The error, if
+    // any, is why it was not sent (for that player only).
+    [[nodiscard]] Status say(PlayerId from, std::string_view text);
+    // Chat lines since the last call, and who gets each.
+    [[nodiscard]] std::vector<ChatDelivery> takeChat();
+    // What a player said lately (for reports), oldest first.
+    [[nodiscard]] std::vector<std::string> recentChat(PlayerId id) const;
+    [[nodiscard]] const project::ChatSettings& chatSettings() const { return m_chatSettings; }
+
     [[nodiscard]] scene::Scene& scene() { return m_scene; }
     [[nodiscard]] const scene::Scene& scene() const { return m_scene; }
     [[nodiscard]] const project::PrefabLibrary* prefabs() const { return m_prefabs.get(); }
@@ -380,6 +400,7 @@ private:
     Status playMusic(scene::Entity player, assets::AssetId sound, float volume, float fadeSeconds) override;
     assets::AssetId music() const override { return m_state.music.sound; }
     Status sendToPlayers(scene::Entity player, scripting::RemoteMessage message) override;
+    Status chatSend(scene::Entity player, std::string_view text) override;
     void scriptLog(log::Level level, std::string_view script, std::string_view message) override;
     void scriptError(const scripting::ScriptError& error) override;
     void scriptEvent(std::string_view name, std::string_view valueText) override;
@@ -446,6 +467,13 @@ private:
     std::unique_ptr<ClientScripts> m_client;
     std::vector<std::pair<scene::Entity, scripting::RemoteMessage>> m_fromPlayers; // for the next tick
     std::vector<PlayerMessage> m_toPlayers;
+    // Chat (docs/chat.md).
+    project::ChatSettings m_chatSettings;
+    TextFilter m_chatFilter;
+    std::string m_localName;
+    ChatRateLimit m_localChatLimit;
+    std::deque<std::string> m_localSaid;
+    std::vector<ChatDelivery> m_chat;
     std::vector<scene::Entity> m_pendingDestroy;
     std::shared_ptr<const project::PrefabLibrary> m_prefabs;
     std::shared_ptr<const project::AnimationLibrary> m_animations;

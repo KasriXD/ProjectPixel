@@ -1,5 +1,6 @@
 #pragma once
 
+#include "px/core/Color.hpp"
 #include "px/scripting/ScriptHost.hpp"
 #include "px/core/Result.hpp"
 #include "px/net/Bytes.hpp"
@@ -20,12 +21,12 @@ namespace px::net {
 
 inline constexpr std::uint32_t kProtocolMagic = 0x31584E50; // "PNX1" in memory order
 // 2: Hello carries a connect token; 3: encrypted (Secure.hpp); 4: sounds and music; 5: avatars (Hello carries the look)
-// 6: the store; 7: client scripts' messages (docs/client-scripts.md)
-inline constexpr std::uint16_t kProtocolVersion = 7;
+// 6: the store; 7: client scripts' messages (docs/client-scripts.md); 8: chat (docs/chat.md)
+inline constexpr std::uint16_t kProtocolVersion = 8;
 inline constexpr std::uint16_t kDefaultPort = 7777;
 
 // Clients only ever send small messages; anything larger is refused.
-inline constexpr std::size_t kMaxClientMessageBytes = 2048;
+inline constexpr std::size_t kMaxClientMessageBytes = 3072;
 inline constexpr std::size_t kMaxServerMessageBytes = 8 * 1024 * 1024;
 inline constexpr std::size_t kMaxInputFramesPerMessage = 32;
 
@@ -36,6 +37,8 @@ enum class MessageType : std::uint8_t {
     Goodbye = 3, // reliable: I am leaving
     StoreAnswer = 4, // reliable: yes or no to a question about buying (docs/store.md)
     ToServer = 5,    // reliable: a message from my client scripts (Events.toServer)
+    ChatSay = 6,     // reliable: something I typed in the chat
+    ChatReport = 7,  // reliable: I report a player for what they said
     // server -> client
     Welcome = 16,  // reliable: you are player N
     Reject = 17,   // reliable, then disconnect: why you cannot play
@@ -44,6 +47,7 @@ enum class MessageType : std::uint8_t {
     StorePrompt = 20, // reliable: do you want to buy this? (the player's program asks, not the game)
     StoreResult = 21, // reliable: how a purchase you answered yes to ended
     ToPlayer = 22,    // reliable: a message from the server's scripts (Events.toPlayer, Events.toAllPlayers)
+    ChatLine = 23,    // reliable: a line in the chat (someone said it, the game, or a note for you)
 };
 
 // Why the server ended (or refused) a connection. Also the transport's
@@ -150,6 +154,29 @@ struct SnapshotHeader {
 [[nodiscard]] std::vector<std::uint8_t> encode(const SoundsMessage& m);
 [[nodiscard]] std::vector<std::uint8_t> encode(const StorePromptMessage& m);
 [[nodiscard]] std::vector<std::uint8_t> encode(const StoreAnswerMessage& m);
+// Chat (docs/chat.md).
+struct ChatSayMessage {
+    std::string text; // as typed; the server cleans it
+};
+struct ChatReportMessage {
+    std::uint16_t player = 0; // whom
+    std::string reason;
+};
+struct ChatLineMessage {
+    std::uint8_t kind = 0;    // runtime::ChatKind
+    std::uint16_t from = 0;   // the speaker's player id
+    std::string name;
+    std::string text;
+    Color color{255, 255, 255, 255};
+};
+inline constexpr std::size_t kMaxChatTypedBytes = 600;
+inline constexpr std::size_t kMaxChatReasonBytes = 200;
+[[nodiscard]] std::vector<std::uint8_t> encode(const ChatSayMessage& m);
+[[nodiscard]] std::vector<std::uint8_t> encode(const ChatReportMessage& m);
+[[nodiscard]] std::vector<std::uint8_t> encode(const ChatLineMessage& m);
+[[nodiscard]] Result<ChatSayMessage> decodeChatSay(std::span<const std::uint8_t> data);
+[[nodiscard]] Result<ChatReportMessage> decodeChatReport(std::span<const std::uint8_t> data);
+[[nodiscard]] Result<ChatLineMessage> decodeChatLine(std::span<const std::uint8_t> data);
 // A script message (MessageType::ToServer or ToPlayer).
 [[nodiscard]] std::vector<std::uint8_t> encodeScriptMessage(MessageType type, const scripting::RemoteMessage& m);
 [[nodiscard]] std::vector<std::uint8_t> encode(const StoreResultMessage& m);

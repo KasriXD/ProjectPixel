@@ -261,6 +261,12 @@ The website reads the file again within a minute of a change. The list is a
 first line of defence only: it does not understand meaning, so reports and
 moderators are still needed.
 
+The same list (the built-in one and yours) applies to **chat in games**,
+where words on it are hidden with `#` instead of refused; game servers the
+website starts get the file when they start ([chat.md](chat.md)). Reports
+players make from a game's chat appear among the reports about accounts,
+with what that player said lately.
+
 ## Without the Windows download
 
 `Start website` runs this:

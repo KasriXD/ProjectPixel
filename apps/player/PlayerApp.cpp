@@ -101,6 +101,7 @@ const char* playerUsage() {
            "                      or what px-server logs); traffic is encrypted either way\n"
            "  --scale N           initial window scale (default: from the project)\n"
            "  --answer-purchases yes|no   with --input-script: how to answer the game's questions\n"
+           "  --say TEXT                  say this in the chat once the game is going (docs/chat.md)\n"
            "                      about buying (default: no; docs/store.md)\n"
            "\n"
            "  In game: arrows/WASD move, Space/Z/W jump, R restart, F5 reload scripts and\n"
@@ -126,6 +127,13 @@ std::optional<PlayerOptions> parsePlayerArgs(int argc, char** argv, std::string&
                 return std::nullopt;
             }
             o.screenshotPath = v;
+        } else if (arg == "--say") {
+            const char* v = value();
+            if (v == nullptr) {
+                error = "--say needs the text to say";
+                return std::nullopt;
+            }
+            o.say = v;
         } else if (arg == "--answer-purchases") {
             const char* v = value();
             if (v == nullptr || (std::string_view(v) != "yes" && std::string_view(v) != "no")) {
@@ -722,7 +730,7 @@ std::uint32_t PlayerApp::buttonActions(const std::vector<Vec2>& points) {
 
 runtime::InputFrame PlayerApp::nextInput() {
     if (m_scriptPlayer) return m_scriptPlayer->next();
-    if (m_menuOpen || m_storeAsk) {
+    if (m_menuOpen || m_storeAsk || m_chatOpen || m_chatPick) {
         // Nothing pressed in the menu (or a question about buying) reaches the game,
         // not even after it closes.
         m_platform->clearPressedKeys();
@@ -798,6 +806,7 @@ PlayerApp::Status PlayerApp::iterate() {
     m_lastTime = now;
 
     handleMenuInput();
+    handleChatInput(now);
     if (m_quitRequested) return Status::Success;
     if (!m_menuOpen) m_inviteOpen = false;
     updateInvites();
@@ -820,6 +829,7 @@ PlayerApp::Status PlayerApp::iterate() {
     }
     for (int i = 0; i < steps; ++i) runTick();
     if (networked()) m_net->updateView(now);
+    collectChat(now);
     // Effects follow the game: frozen while it is paused, one tick a frame in deterministic runs.
     const bool paused = (m_menuOpen || m_storeAsk) && !networked();
     m_effectsDt = paused ? 0.0 : (m_deterministic && !networked() ? steps * m_session->fixedDelta() : elapsed);
@@ -896,7 +906,8 @@ void PlayerApp::drawFrame() {
     drawHud();
     if (networked() && m_net->status() != net::GameClient::Status::Playing) drawConnectionStatus();
     if (m_showDebug) drawDebugInfo();
-    if (touchVisible() && !m_menuOpen) drawTouchControls();
+    if (touchVisible() && !m_menuOpen && !m_chatOpen) drawTouchControls();
+    if (!m_menuOpen) drawChat();
     if (m_settings.showFps) {
         const std::string fps = std::format("{:.0f} FPS", m_fps);
         const float width = static_cast<float>(m_game.manifest.settings.display.virtualResolution.x);
@@ -945,7 +956,10 @@ void PlayerApp::drawHud() {
         std::string hint = m_game.manifest.settings.gameType == project::GameType::TopDown
                                ? "ARROWS MOVE  R RESTART"
                                : "ARROWS MOVE  SPACE JUMP  R RESTART";
-        if (networked()) hint.resize(hint.size() - std::string_view("  R RESTART").size()); // the server restarts
+        if (networked()) {
+            hint.resize(hint.size() - std::string_view("  R RESTART").size()); // the server restarts
+            if (chatAllowed()) hint += "  ENTER CHAT";
+        }
         text({(width - g * static_cast<float>(hint.size())) * 0.5f, height - 14}, hint, colors::white);
     }
     if (state.levelComplete) {
@@ -1102,6 +1116,10 @@ PlayerApp::Status PlayerApp::handleEvent(const SDL_Event& event) {
     // No sound from an app in the background.
     if (event.type == SDL_EVENT_DID_ENTER_BACKGROUND && m_audioDevice) m_audioDevice->pause(true);
     if (event.type == SDL_EVENT_WILL_ENTER_FOREGROUND && m_audioDevice) m_audioDevice->pause(false);
+    // The chat box takes the keyboard while it is open (docs/chat.md).
+    if (event.type == SDL_EVENT_KEY_DOWN && (!event.key.repeat || m_chatOpen) && handleChatKey(event.key.scancode)) {
+        return Status::Continue;
+    }
     if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat && m_storeAsk && !m_menuOpen) {
         // A question about buying takes the keyboard until it is answered.
         switch (event.key.scancode) {

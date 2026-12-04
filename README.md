@@ -25,7 +25,7 @@ the programs, play a game, make your first game and play together.
   double-click `Start website` in the download ([guide](docs/website.md)).
 - **Linux and macOS:** [Building](#building) below.
 
-## Current status (version 0.23.0)
+## Current status (version 0.24.0)
 
 Milestones 0 (engineering foundation), 1 (engine prototype), 2 (Luau
 scripting), 3 (Studio foundation), 4 (multiplayer prototype), 5 (visual
@@ -68,7 +68,10 @@ Server Vault, Audio, Teams and Chat; module scripts and `require`; old
 projects, the examples and the templates converted) and 23 (client scripts:
 the player's screen, setup and loading screen with scripts that run on each
 player's computer, messages to and from the server, teams, and a players'
-download without the server's scripts) are complete. See
+download without the server's scripts) and 24 (text chat in games: the word
+list hides words, links and phone numbers; mute, report with the server's
+record, blocks; the creator chooses anything, quick phrases only or no chat)
+are complete. See
 [ROADMAP.md](ROADMAP.md) for detail.
 
 | Area | Status |
@@ -81,6 +84,7 @@ download without the server's scripts) are complete. See
 | Text: a Text component in the world or on the screen (the HUD, only to its player in multiplayer), UTF-8 with wrapping, alignment, shadows and boxes; a built-in pixel font (Latin, Greek, Cyrillic) and fonts made in Studio from TrueType/OpenType files | Implemented; verified by screenshots of both examples, layout and fonts unit tested ([guide](docs/text.md)) |
 | Entity/component scene model with stable ids, parent/child hierarchy | Implemented, unit tested |
 | Studio (desktop editor): projects, Explorer, Scene view, Properties, Assets, Output, a code editor for scripts (colours, suggestions, errors at the line, find and replace, the API beside it), undo, play/stop | Implemented; a game was built in it from an empty project and runs in `px-player`. Used on Linux (X11) and on a Windows 11 PC (Direct3D 11); builds and passes its smoke test in CI on Windows and macOS. **Not yet used on a real Mac** ([guide](docs/studio.md)) |
+| Text chat in games: a chat box (Enter) and quick phrases (Tab), words on the word list and contact details hidden with #, limits, mute and report (with what the player said, as the server heard it), blocks kept apart; the creator's setting (anything, quick phrases only, off); `Chat.send`, `Chat.sendTo`, `Chat.onMessage` | Implemented; unit tested, players over the loopback network, real game servers started by the platform, two player windows typing with real keys, Studio driven with the mouse and keyboard ([guide](docs/chat.md)) |
 | Client scripts: Player Screen, Player Setup and Loads First run on each player's computer, see the level but change only that player's items, and talk to the server with limited messages; teams with team starts; the platform's players' download without server scripts | Implemented; unit tested, a server and players over the loopback network, the platform tests, Studio driven with the mouse and keyboard ([guide](docs/client-scripts.md), [teams](docs/teams.md)) |
 | Game structure: every level a tree of services (World, Atmosphere, Loads First, Shared, Server Scripts, Server Vault, Player Screen, Player Setup, Audio, Teams, Chat); scripts that run the game in Server Scripts; module scripts shared with `require("Name")`; objects kept out of the level and copied in with `World.spawn` | Implemented; unit tested, the examples and templates converted and played to the end, Studio driven with the mouse and keyboard ([guide](docs/game-structure.md)) |
 | Game types: platformer and top-down, chosen when a project is created | Implemented; each has a controller, default input, an example and Toolbox items |

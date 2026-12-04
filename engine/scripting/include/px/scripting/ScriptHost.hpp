@@ -220,6 +220,13 @@ public:
         return makeError(ErrorCode::Unsupported, "there are no players' computers to send to here");
     }
 
+    // --- Chat (docs/chat.md) -----------------------------------------------------------------
+    // Authority realm: a line from the game in the chat, for one player
+    // (`player`: the character) or everyone (kNullEntity).
+    [[nodiscard]] virtual Status chatSend(scene::Entity /*player*/, std::string_view /*text*/) {
+        return makeError(ErrorCode::Unsupported, "there is no chat here");
+    }
+
     // --- Reporting --------------------------------------------------------------
     virtual void scriptLog(log::Level level, std::string_view script, std::string_view message) = 0;
     virtual void scriptError(const ScriptError& error) = 0;

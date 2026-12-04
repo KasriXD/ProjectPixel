@@ -151,6 +151,16 @@ Custom events between scripts, and messages between the server and the players' 
 | `Events.toAllPlayers(name: string, value: any?)` | function | authority | Sends a message to every player's client scripts (Events.onServer). |
 | `Events.onPlayer(name: string, handler: (player: Entity, value: any?) -> ()): number` | function | authority | Calls `handler` with the sender's character and the value of each message of that name a player's client scripts send (Events.toServer). Check what players send: a changed client can send anything. Returns an id for Events.off. |
 
+## Chat
+
+Text chat (docs/chat.md): lines from the game, and the messages players send, for chat commands. Everything said goes through the word list.
+
+| Member | Kind | Available in | Description |
+|---|---|---|---|
+| `Chat.send(text: string)` | function | authority | Says something in the chat from the game, to everyone (the word list applies). |
+| `Chat.sendTo(player: Entity, text: string)` | function | authority | Says something in the chat from the game, to one player only. |
+| `Chat.onMessage(handler: (player: Entity, text: string) -> ()): number` | function | authority | Calls `handler` with the speaker's character and the text (as others see it, words hidden) of each chat message players send; for chat commands. Returns an id for Events.off. |
+
 ## Physics
 
 Questions about the world: what a line hits, what is in an area (docs/physics.md). PhysicsBody components fall, slide, bounce and are pushed by the engine itself.

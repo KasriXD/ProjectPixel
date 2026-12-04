@@ -7,6 +7,7 @@
 #include "px/net/Replication.hpp"
 #include "px/net/Transport.hpp"
 #include "px/runtime/GameLoader.hpp"
+#include "px/runtime/Chat.hpp"
 #include "px/runtime/GameSession.hpp"
 
 #include <cstdint>
@@ -50,6 +51,10 @@ struct ServerOptions {
     // platform gives its servers one and tells players to expect it. Without
     // one, traffic is still encrypted but players cannot check the server.
     std::optional<crypto::KeyExchangeKey> identity;
+    // Chat (docs/chat.md): words to hide besides the built-in list (the
+    // platform's blocked-words.txt), and where reports go (nullptr: the log).
+    std::string blockedWords;
+    std::shared_ptr<runtime::IChatReports> chatReports;
 };
 
 struct ServerClientInfo {
@@ -113,6 +118,11 @@ private:
         // Script messages (Events.toServer) in the current second.
         std::uint64_t messageWindowTick = 0;
         int messagesInWindow = 0;
+        // Chat (docs/chat.md): accounts they blocked (from the platform's
+        // ticket), and their reports in the current minute.
+        std::vector<std::string> blocked;
+        std::uint64_t reportWindowTick = 0;
+        int reportsInWindow = 0;
     };
 
     GameServer(const runtime::LoadedGame& game, std::unique_ptr<INetEndpoint> endpoint, const ServerOptions& options);
@@ -123,6 +133,10 @@ private:
     void handleStoreAnswer(Client& client, const std::vector<std::uint8_t>& data);
     void handleToServer(Client& client, const std::vector<std::uint8_t>& data);
     void sendScriptMessages();
+    void handleChatSay(Client& client, const std::vector<std::uint8_t>& data);
+    void handleChatReport(Client& client, const std::vector<std::uint8_t>& data);
+    void sendChat();
+    void chatNotice(const Client& client, std::string text);
     void sendStore();
     void handleHello(Client& client, const std::vector<std::uint8_t>& data);
     void handleInput(Client& client, const std::vector<std::uint8_t>& data);

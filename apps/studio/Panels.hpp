@@ -85,6 +85,7 @@ public:
 private:
     void drawEntity(StudioApp& app, scene::Scene& scene, scene::Entity entity);
     void drawSceneSettings(StudioApp& app, scene::Scene& scene);
+    void drawChatSettings(StudioApp& app);
     void drawService(StudioApp& app, scene::Scene& scene, scene::Entity entity, scene::ServiceKind kind);
     void drawComponent(StudioApp& app, scene::Scene& scene, scene::Entity entity, const scene::ComponentInfo& info);
     bool drawField(StudioApp& app, scene::Scene& scene, const scene::ComponentInfo& info, const scene::FieldInfo& field,
@@ -200,6 +201,7 @@ public:
     void draw(StudioApp& app);
 
 private:
+    std::string m_say; // Say in chat, while playing
     std::string m_filter;
     bool m_showInfo = true;
     bool m_showWarnings = true;

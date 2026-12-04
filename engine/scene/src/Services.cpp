@@ -37,7 +37,8 @@ constexpr std::array<ServiceInfo, kServiceCount> kServices = {{
      serviceId(11)},
     {ServiceKind::Audio, "audio", "Audio", "The music that plays from the start.", serviceId(6)},
     {ServiceKind::Teams, "teams", "Teams", "The teams players are put on when they join.", serviceId(7)},
-    {ServiceKind::Chat, "chat", "Chat", "Text chat in the game (it arrives in Milestone 24).", serviceId(8)},
+    {ServiceKind::Chat, "chat", "Chat", "Text chat in the game: what players may say, and the quick phrases.",
+     serviceId(8)},
 }};
 
 bool onlyComponents(const Scene& scene, Entity e, std::initializer_list<std::string_view> allowed,

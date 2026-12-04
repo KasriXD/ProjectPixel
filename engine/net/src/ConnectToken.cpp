@@ -11,7 +11,8 @@
 namespace px::net {
 
 namespace {
-constexpr std::string_view kPrefix = "pxct2";       // with the avatar
+constexpr std::string_view kPrefix = "pxct3";       // with the blocked accounts (0.24)
+constexpr std::string_view kPrefixAvatar = "pxct2"; // 0.13 to 0.23: with the avatar
 constexpr std::string_view kPrefixBefore = "pxct1"; // 0.12 and before: no avatar
 
 bool allOf(std::string_view s, bool (*ok)(char)) {
@@ -26,8 +27,13 @@ bool isTokenChar(char c) { return std::isalnum(static_cast<unsigned char>(c)) !=
 bool isLookChar(char c) { return std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_' || c == ';'; }
 
 std::string payloadOf(const ConnectToken& t) {
-    return std::format("{}\n{}\n{}\n{}\n{}\n{}\n{}", kPrefix, t.session, t.userId, t.username, t.expires, t.nonce,
-                       t.avatar);
+    std::string blocked;
+    for (std::size_t i = 0; i < t.blocked.size() && i < kMaxTokenBlocks; ++i) {
+        if (i > 0) blocked += ',';
+        blocked += t.blocked[i];
+    }
+    return std::format("{}\n{}\n{}\n{}\n{}\n{}\n{}\n{}", kPrefix, t.session, t.userId, t.username, t.expires,
+                       t.nonce, t.avatar, blocked);
 }
 
 Error invalid(std::string_view why) {
@@ -61,10 +67,24 @@ Result<ConnectToken> verifyConnectToken(std::string_view text, const crypto::Pub
         if (end == std::string::npos) break;
         start = end + 1;
     }
-    const bool withAvatar = fields.size() == 7 && fields[0] == kPrefix;
+    const bool withBlocks = fields.size() == 8 && fields[0] == kPrefix;
+    const bool withAvatar = withBlocks || (fields.size() == 7 && fields[0] == kPrefixAvatar);
     if (!withAvatar && !(fields.size() == 6 && fields[0] == kPrefixBefore)) return invalid("unknown format");
     ConnectToken t;
     if (withAvatar) t.avatar = fields[6];
+    if (withBlocks && !fields[7].empty()) {
+        std::string_view list = fields[7];
+        while (true) {
+            const std::size_t comma = list.find(',');
+            const std::string_view id = list.substr(0, comma);
+            if (id.empty() || id.size() > 20 || !allOf(id, isDigit) || t.blocked.size() >= kMaxTokenBlocks) {
+                return invalid("bad blocks");
+            }
+            t.blocked.emplace_back(id);
+            if (comma == std::string_view::npos) break;
+            list.remove_prefix(comma + 1);
+        }
+    }
     if (t.avatar.size() > 400 || !allOf(t.avatar, isLookChar)) return invalid("bad avatar");
     t.session = fields[1];
     t.userId = fields[2];

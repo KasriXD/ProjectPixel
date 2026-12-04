@@ -55,11 +55,31 @@ enum class GameType {
 [[nodiscard]] std::string_view gameTypeName(GameType type) noexcept; // "platformer", "topdown"
 [[nodiscard]] std::optional<GameType> parseGameType(std::string_view name) noexcept;
 
+// The creator's chat settings (docs/chat.md): what players may say in the game.
+enum class ChatMode {
+    Free,    // anything (the word list and contact details are hidden), and the quick phrases
+    Phrases, // only the quick phrases
+    Off,     // no chat
+};
+[[nodiscard]] std::string_view chatModeName(ChatMode mode) noexcept; // "free", "phrases", "off"
+inline constexpr std::size_t kMaxChatPhrases = 24;
+inline constexpr std::size_t kMaxChatPhraseLength = 40;
+struct ChatSettings {
+    ChatMode mode = ChatMode::Free;
+    std::vector<std::string> phrases; // empty: defaultChatPhrases()
+    bool operator==(const ChatSettings&) const = default;
+};
+// "Hi!", "Good game!" ...: the quick phrases of a game that has none of its own.
+[[nodiscard]] const std::vector<std::string>& defaultChatPhrases();
+// The phrases a game offers: its own, or the default ones.
+[[nodiscard]] const std::vector<std::string>& chatPhrases(const ChatSettings& chat);
+
 struct ProjectSettings {
     GameType gameType = GameType::Platformer;
     int tickRate = 60; // fixed simulation steps per second
     DisplaySettings display;
     ScriptingSettings scripting;
+    ChatSettings chat;
 };
 
 struct InputAction {

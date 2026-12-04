@@ -184,6 +184,11 @@ Result<std::unique_ptr<GameSession>> GameSession::create(const project::ProjectM
                   "'move_left', 'move_right', 'move_up' and 'move_down' input actions");
     }
     Scene& sc = session->m_scene;
+    // Chat (docs/chat.md): the creator's settings and the word list.
+    session->m_chatSettings = project.settings.chat;
+    session->m_chatFilter = builtInTextFilter();
+    session->m_chatFilter.add(options.blockedWords);
+    session->m_localName = options.localName;
     // Module scripts are found wherever they are, before Shared and Server Vault leave the world.
     auto modules = scene::moduleScripts(sc, scene::ModuleScope::Server);
     if (!modules) return modules.error();
@@ -349,6 +354,69 @@ Status GameSession::sendToPlayers(Entity player, scripting::RemoteMessage messag
         to = p->owner;
     }
     m_toPlayers.push_back({to, std::move(message)});
+    return {};
+}
+
+// --- Chat (docs/chat.md) --------------------------------------------------------------------------
+
+Status GameSession::say(PlayerId from, std::string_view text) {
+    PlayerSlot* slot = nullptr;
+    for (PlayerSlot& p : m_players) {
+        if (from != kNoPlayer && p.id == from) slot = &p;
+    }
+    if (from != kNoPlayer && slot == nullptr) return makeError(ErrorCode::NotFound, "Unknown player");
+    if (const std::string why = chatRefusal(m_chatSettings, text); !why.empty()) {
+        return makeError(ErrorCode::InvalidArgument, "{}", why);
+    }
+    std::string clean = cleanChat(m_chatFilter, text);
+    if (clean.empty()) return makeError(ErrorCode::InvalidArgument, "Type something to say");
+    ChatRateLimit& limit = slot != nullptr ? slot->chatLimit : m_localChatLimit;
+    if (!limit.allow(timeSeconds())) {
+        return makeError(ErrorCode::InvalidArgument, "Wait a moment before you say more");
+    }
+    const Entity character = slot != nullptr ? slot->character : player();
+    ChatLine line;
+    line.kind = ChatKind::Player;
+    line.from = from;
+    line.name = slot != nullptr ? slot->name : m_localName;
+    line.text = clean;
+    if (const auto* p = m_scene.isAlive(character) ? m_scene.tryGet<Player>(character) : nullptr) {
+        for (const auto& team : scene::teams(m_scene)) {
+            if (team.name == p->team) line.color = team.color;
+        }
+    }
+    std::deque<std::string>& said = slot != nullptr ? slot->said : m_localSaid;
+    said.push_back(clean);
+    while (said.size() > kChatTranscriptLines) said.pop_front();
+    m_chat.push_back({kNoPlayer, std::move(line)});
+    if (m_scene.isAlive(character)) m_scripts->deliverChat(character, std::move(clean));
+    return {};
+}
+
+std::vector<ChatDelivery> GameSession::takeChat() { return std::exchange(m_chat, {}); }
+
+std::vector<std::string> GameSession::recentChat(PlayerId id) const {
+    if (id == kNoPlayer) return {m_localSaid.begin(), m_localSaid.end()};
+    for (const PlayerSlot& slot : m_players) {
+        if (slot.id == id) return {slot.said.begin(), slot.said.end()};
+    }
+    return {};
+}
+
+Status GameSession::chatSend(Entity player, std::string_view text) {
+    std::string clean = cleanChat(m_chatFilter, text);
+    if (clean.empty()) return makeError(ErrorCode::InvalidArgument, "say something");
+    PlayerId to = kNoPlayer;
+    if (!player.isNull() && m_multiplayer) {
+        const auto* p = m_scene.tryGet<Player>(player);
+        if (p == nullptr || p->owner == kNoPlayer) return makeError(ErrorCode::InvalidArgument, "that character has no player");
+        to = p->owner;
+    }
+    ChatLine line;
+    line.kind = ChatKind::Game;
+    line.text = std::move(clean);
+    line.color = Color{255, 214, 102, 255};
+    m_chat.push_back({to, std::move(line)});
     return {};
 }
 

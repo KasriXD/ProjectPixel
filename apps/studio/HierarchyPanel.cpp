@@ -160,7 +160,7 @@ void HierarchyPanel::drawServiceMenu(StudioApp& app, Entity service, ServiceKind
             break;
         }
         case ServiceKind::Audio: ImGui::TextDisabled("Choose the music in Properties."); break;
-        case ServiceKind::Chat: ImGui::TextDisabled("Chat arrives in Milestone 24."); break;
+        case ServiceKind::Chat: ImGui::TextDisabled("Its settings are in Properties."); break;
     }
 }
 

@@ -36,7 +36,7 @@
 //                 player's computer when they join
 //  Audio          the music that plays from the start
 //  Teams          the teams players are put on
-//  Chat           reserved for text chat (Milestone 24)
+//  Chat           text chat: its settings are the project's (docs/chat.md)
 //
 // Client services (Loads First, Player Screen, Player Setup) are each player's
 // own: their scripts run on that player's computer, see the World but change

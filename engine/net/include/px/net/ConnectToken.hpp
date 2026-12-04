@@ -5,6 +5,7 @@
 
 #include <cstdint>
 #include <string>
+#include <vector>
 #include <string_view>
 
 // Connect tokens: the platform's permission for one account to join one
@@ -15,7 +16,9 @@
 namespace px::net {
 
 inline constexpr std::int64_t kConnectTokenLifetimeSeconds = 60;
-inline constexpr std::size_t kMaxConnectTokenLength = 1200;
+inline constexpr std::size_t kMaxConnectTokenLength = 1800;
+// The accounts a token says its player blocked (docs/chat.md): at most this many.
+inline constexpr std::size_t kMaxTokenBlocks = 40;
 
 struct ConnectToken {
     std::string session;  // the game server session it is valid for
@@ -24,6 +27,9 @@ struct ConnectToken {
     std::int64_t expires = 0; // Unix seconds
     std::string nonce;    // random; a server accepts each token once
     std::string avatar{}; // the account's look (docs/avatars.md); empty: the game's own
+    // Accounts this player blocked on the platform (decimal ids, at most
+    // kMaxTokenBlocks): the server does not pass chat between them (docs/chat.md).
+    std::vector<std::string> blocked{};
 };
 
 // "<payload>.<signature>", both base64url.

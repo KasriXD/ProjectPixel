@@ -71,8 +71,25 @@ bool SdlPlatform::processEvent(const SDL_Event& event) {
     switch (event.type) {
         case SDL_EVENT_QUIT:
             return true;
+        case SDL_EVENT_TEXT_INPUT:
+            if (m_typing && event.text.text != nullptr && m_typed.text.size() < 1024) m_typed.text += event.text.text;
+            break;
         case SDL_EVENT_KEY_DOWN: {
             const Key key = keyFromScancode(event.key.scancode);
+            if (m_typing) {
+                if (key == Key::Backspace) {
+                    // A backspace removes typed text not yet taken first.
+                    if (!m_typed.text.empty()) {
+                        std::size_t cut = m_typed.text.size() - 1;
+                        while (cut > 0 && (static_cast<unsigned char>(m_typed.text[cut]) & 0xC0) == 0x80) --cut;
+                        m_typed.text.resize(cut);
+                    } else {
+                        ++m_typed.backspaces;
+                    }
+                }
+                if (key == Key::Enter) m_typed.enter = true;
+                if (key == Key::Escape) m_typed.escape = true;
+            }
             if (key != Key::Unknown) {
                 const auto index = static_cast<std::size_t>(key);
                 if (!event.key.repeat) m_pressed[index] = true;
@@ -256,5 +273,21 @@ std::string SdlPlatform::description() const {
     const char* renderer = m_renderer ? SDL_GetRendererName(m_renderer) : nullptr;
     return std::format("video driver '{}', renderer '{}'", driver ? driver : "?", renderer ? renderer : "?");
 }
+
+void SdlPlatform::startTyping() {
+    if (m_typing) return;
+    m_typing = true;
+    m_typed = {};
+    SDL_StartTextInput(m_window);
+}
+
+void SdlPlatform::stopTyping() {
+    if (!m_typing) return;
+    m_typing = false;
+    m_typed = {};
+    SDL_StopTextInput(m_window);
+}
+
+SdlPlatform::TypedInput SdlPlatform::takeTyped() { return std::exchange(m_typed, {}); }
 
 } // namespace px::platform

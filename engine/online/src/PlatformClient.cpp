@@ -550,6 +550,16 @@ Status PlatformClient::serverReady(std::uint16_t port) {
     return {};
 }
 
+Status PlatformClient::serverReportChat(const runtime::ChatReport& report) {
+    const json payload{{"reporter", report.reporterAccount},
+                       {"reported", report.reportedAccount},
+                       {"reason", report.reason},
+                       {"said", report.said}};
+    auto body = call("POST", "/server/chat-report", payload.dump(), Auth::Server);
+    if (!body) return body.error();
+    return {};
+}
+
 Result<bool> PlatformClient::serverHeartbeat(const std::vector<std::string>& userIds) {
     auto body = call("POST", "/server/heartbeat", json{{"players", userIds}}.dump(), Auth::Server);
     if (!body) return body.error();

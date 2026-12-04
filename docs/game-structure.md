@@ -26,7 +26,7 @@ driven with the mouse and keyboard) and in CI on Windows and macOS.
 | **Player Setup** | Client scripts, module scripts and folders. | Its scripts run on each player's computer when they join. |
 | **Audio** | Settings: the music that plays from the start, and how loud. | It plays for everyone, looping. |
 | **Teams** | Teams of players: a name and a colour each. | Players who join are put on the team with the fewest players ([teams.md](teams.md)). |
-| **Chat** | Text chat and its settings. | Arrives in Milestone 24. |
+| **Chat** | Settings: what players may say (anything, quick phrases only, nothing) and the quick phrases. | Players chat while they play ([chat.md](chat.md)). |
 
 Services cannot be deleted, renamed, moved or copied, and each holds only what
 it should: Studio refuses a sprite in Server Scripts (*put objects in Server
@@ -166,7 +166,6 @@ Player Screen's.
   the server); a game file you share yourself (`--pack`) still has
   everything.
 - `require` takes a name (text), not a path or an entity.
-- Chat is only a place in the tree until Milestone 24.
 
 Design and rationale: [ADR 0047](adr/0047-game-structure.md) and, for the
 player's side, [ADR 0048](adr/0048-client-scripts.md).

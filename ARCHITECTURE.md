@@ -1,6 +1,6 @@
 # Architecture
 
-This describes the system **as it exists now** (v0.23.0). Planned parts are
+This describes the system **as it exists now** (v0.24.0). Planned parts are
 marked as such. Decisions and their alternatives are recorded in
 [docs/adr/](docs/adr/).
 
@@ -169,6 +169,15 @@ sides exchange `RemoteMessage`s (protocol `ToServer` / `ToPlayer`), limited
 in size and rate. `project::playerPackage` makes the players' download
 without server code; the platform keeps it beside the full package
 ([ADR 0048](docs/adr/0048-client-scripts.md)).
+
+**Chat.** `GameSession::say` is the chat's authority: it applies the
+project's chat settings, the rate limit and `cleanChat` (the engine's
+`TextFilter`, shared with the platform, plus hidden contact details), gives
+the line to the scripts and queues it for everyone. `GameServer` relays
+lines (`ChatSay` / `ChatLine`), skipping pairs where one blocked the other
+(blocks come in the join ticket), and forwards reports with the reported
+player's recent lines through `runtime::IChatReports`
+([ADR 0049](docs/adr/0049-chat.md)).
 
 ## Key boundaries
 

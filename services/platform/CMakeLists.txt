@@ -8,8 +8,7 @@ px_embed_files(OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/WebFiles.generated.cpp"
     FILES "play.html=${_px_web}/play.html=text/html"
           "play.js=${_px_web}/play.js=text/javascript"
           "play.css=${_px_web}/play.css=text/css"
-          "avatars.png=${_px_web}/avatars.png=image/png"
-          "blocked-words.txt=${CMAKE_CURRENT_SOURCE_DIR}/blocked-words.txt=text/plain")
+          "avatars.png=${_px_web}/avatars.png=image/png")
 
 add_library(px_platform_service STATIC
     src/Accounts.cpp
@@ -27,7 +26,6 @@ add_library(px_platform_service STATIC
     src/Economy.cpp
     src/Messages.cpp
     src/Sales.cpp
-    src/TextFilter.cpp
     "${CMAKE_CURRENT_BINARY_DIR}/WebFiles.generated.cpp")
 target_include_directories(px_platform_service PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/src")
 target_link_libraries(px_platform_service

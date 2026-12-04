@@ -796,3 +796,98 @@ TEST_CASE("Netgame: the players' download has no server scripts, and its players
     CHECK(ada.view().findByName("Secret Rules").isNull());
     std::filesystem::remove_all(dir);
 }
+
+namespace {
+struct RecordedReports final : runtime::IChatReports {
+    void report(runtime::ChatReport r) override { reports.push_back(std::move(r)); }
+    std::vector<runtime::ChatReport> reports;
+};
+} // namespace
+
+TEST_CASE("Netgame: chat reaches everyone but those who blocked each other; refusals and reports come back") {
+    auto key = crypto::SigningKey::generate();
+    REQUIRE(key.ok());
+    auto reports = std::make_shared<RecordedReports>();
+    ServerOptions options;
+    options.platformKey = key->publicKey;
+    options.sessionId = "chat";
+    options.chatReports = reports;
+    options.blockedWords = "sneaky\n";
+    Harness h(loadExample("topdown"), options);
+    int nonce = 0;
+    const auto token = [&](const std::string& user, const std::string& name, std::vector<std::string> blocked = {}) {
+        ConnectToken t{"chat", user, name, unixTimeNow() + 60, "nonce-" + std::to_string(++nonce) + "-abcdefgh"};
+        t.blocked = std::move(blocked);
+        return signConnectToken(t, key.value());
+    };
+    GameClient& ada = h.addClient("x", {}, nullptr, token("1", "Ada", {"3"})); // Ada blocked Cy
+    GameClient& bo = h.addClient("x", {}, nullptr, token("2", "Bo"));
+    GameClient& cy = h.addClient("x", {}, nullptr, token("3", "Cy"));
+    h.runUntilPlaying();
+    h.run(10);
+    const auto texts = [](GameClient& c) {
+        std::vector<std::string> out;
+        for (const auto& line : c.takeChat()) out.push_back(line.name + ": " + line.text);
+        return out;
+    };
+    (void)texts(ada);
+    (void)texts(bo);
+    (void)texts(cy);
+
+    bo.say("hi all, a sneaky hello");
+    cy.say("hello from Cy");
+    h.run(10);
+    CHECK(texts(ada) == std::vector<std::string>{"Bo: hi all, a ###### hello"}); // nothing from Cy
+    CHECK(texts(bo) == std::vector<std::string>{"Bo: hi all, a ###### hello", "Cy: hello from Cy"});
+    CHECK(texts(cy) == std::vector<std::string>{"Bo: hi all, a ###### hello", "Cy: hello from Cy"}); // nor Ada's to Cy
+
+    // Too fast: past three in five seconds (his "hi all" counts), a note comes back only to the speaker.
+    for (int i = 0; i < 4; ++i) bo.say("spam " + std::to_string(i));
+    h.run(10);
+    int notes = 0;
+    std::vector<std::string> said;
+    for (const auto& line : bo.takeChat()) {
+        if (line.kind == runtime::ChatKind::Notice) {
+            ++notes;
+            CHECK(line.text == "Wait a moment before you say more");
+        } else {
+            said.push_back(line.text);
+        }
+    }
+    CHECK(notes == 2);
+    CHECK(said == std::vector<std::string>{"spam 0", "spam 1"});
+    CHECK(texts(ada) == std::vector<std::string>{"Bo: spam 0", "Bo: spam 1"});
+
+    // Ada reports Bo: the server adds what Bo really said.
+    ada.reportChat(bo.player(), "rude");
+    h.run(10);
+    REQUIRE(reports->reports.size() == 1);
+    const auto& r = reports->reports.front();
+    CHECK(r.reporterAccount == "1");
+    CHECK(r.reportedAccount == "2");
+    CHECK(r.reportedName == "Bo");
+    CHECK(r.reason == "rude");
+    CHECK(r.said == std::vector<std::string>{"hi all, a ###### hello", "spam 0", "spam 1"});
+    const auto adaLines = ada.takeChat();
+    REQUIRE(adaLines.size() == 1);
+    CHECK(adaLines[0].text == "Thank you. Your report about Bo went to the moderators.");
+}
+
+TEST_CASE("Netgame: join tokens carry the accounts a player blocked") {
+    auto key = crypto::SigningKey::generate();
+    REQUIRE(key.ok());
+    ConnectToken t{"s", "7", "Eve", unixTimeNow() + 60, "abcdefghijk"};
+    t.avatar = "skin_2";
+    t.blocked = {"12", "345"};
+    auto back = verifyConnectToken(signConnectToken(t, key.value()), key->publicKey, unixTimeNow());
+    REQUIRE_MESSAGE(back.ok(), (back.ok() ? "" : back.error().message));
+    CHECK(back->blocked == std::vector<std::string>{"12", "345"});
+    CHECK(back->avatar == "skin_2");
+    // At most 40 are written, and a long list still fits in a Hello.
+    for (int i = 0; i < 60; ++i) t.blocked.push_back(std::to_string(100000000000 + i));
+    const std::string longToken = signConnectToken(t, key.value());
+    CHECK(longToken.size() <= kMaxConnectTokenLength);
+    auto trimmed = verifyConnectToken(longToken, key->publicKey, unixTimeNow());
+    REQUIRE(trimmed.ok());
+    CHECK(trimmed->blocked.size() == kMaxTokenBlocks);
+}

@@ -251,9 +251,9 @@ and under 2 kB/s back.
 ### Protocol
 
 Messages start with a type byte; numbers are little-endian, most are
-variable-length (`net/Bytes.hpp`). Protocol version 7 (`net/Protocol.hpp`;
+variable-length (`net/Bytes.hpp`). Protocol version 8 (`net/Protocol.hpp`;
 version 3 is the [encrypted](#encryption) one, version 4 adds sounds and
-music, 6 the store, 7 client scripts' messages):
+music, 6 the store, 7 client scripts' messages, 8 chat):
 
 | Message | Direction | Delivery | Content |
 |---|---|---|---|
@@ -269,6 +269,9 @@ music, 6 the store, 7 client scripts' messages):
 | StoreResult | server -> client | reliable | how it ended, with a text for the player (version 6) |
 | ToServer | client -> server | reliable | a client script's message: name (1-64 bytes) and one value (nil, number, boolean, string up to 1000 bytes, vector); at most 30 a second are heard (version 7, [client-scripts.md](client-scripts.md)) |
 | ToPlayer | server -> client | reliable | a server script's message to this player, the same shape (version 7) |
+| ChatSay | client -> server | reliable | what the player typed in the chat (up to 600 bytes; the server checks and cleans it; version 8, [chat.md](chat.md)) |
+| ChatReport | client -> server | reliable | a report about a player (their number) and a reason; the server adds what they said (version 8) |
+| ChatLine | server -> client | reliable | a line in the chat: kind (player, game, note), speaker, name, text, name colour (version 8) |
 
 The game hash covers the engine and protocol versions, the replication
 format, the project id, tick rate, input actions and the initial scene

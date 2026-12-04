@@ -55,6 +55,20 @@ void ConsolePanel::draw(StudioApp& app) {
     ImGui::SameLine();
     ImGui::Checkbox("Clear on Play", &app.settings().clearConsoleOnPlay);
     ImGui::SameLine();
+    if (editor::PlayMode* play = app.play()) {
+        // Say something in the game's chat while it plays (chat commands for Chat.onMessage).
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 14.0f);
+        if (ImGui::InputTextWithHint("##say", "Say in chat (Enter)", &m_say, ImGuiInputTextFlags_EnterReturnsTrue) &&
+            !m_say.empty()) {
+            if (const Status said = play->session().say(runtime::kNoPlayer, m_say); !said) {
+                log::warn("Chat: {}", said.error().message);
+            }
+            m_say.clear();
+            ImGui::SetKeyboardFocusHere(-1);
+        }
+        ui::tooltip("Say something in the game's chat while it plays, as a player would (docs/chat.md)");
+        ImGui::SameLine();
+    }
     ImGui::SetNextItemWidth(-FLT_MIN);
     ImGui::InputTextWithHint("##filter", "Filter", &m_filter);
 
@@ -76,13 +90,20 @@ void ConsolePanel::draw(StudioApp& app) {
         ImGui::SameLine();
         ImGui::PushStyleColor(ImGuiCol_Text, colour);
         const std::string text = e.repeats > 1 ? std::format("{}  (x{})", e.text, e.repeats) : e.text;
-        ImGui::Selectable(text.c_str(), false, ImGuiSelectableFlags_AllowDoubleClick);
+        // The line is drawn as text over an unlabelled selectable: in a label, ImGui
+        // would hide what follows "##" (chat lines hide words with #).
+        const ImVec2 at = ImGui::GetCursorPos();
+        ImGui::Selectable("##line", false, ImGuiSelectableFlags_AllowDoubleClick,
+                          ImVec2(ImGui::CalcTextSize(text.c_str()).x, 0.0f));
+        const bool lineHovered = ImGui::IsItemHovered();
+        ImGui::SetCursorPos(at);
+        ImGui::TextUnformatted(text.c_str());
         ImGui::PopStyleColor();
         std::string path;
         int line = 0;
         const bool hasLocation = findScriptLocation(e.text, path, line);
-        if (hasLocation) ui::tooltip(std::format("Double-click to open {} at line {}", path, line));
-        if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && hasLocation &&
+        if (hasLocation && lineHovered) ImGui::SetTooltip("Double-click to open %s at line %d", path.c_str(), line);
+        if (lineHovered && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left) && hasLocation &&
             app.project() != nullptr) {
             for (const auto& entry : app.project()->assets().entries()) {
                 if (assets::isBehaviour(entry.type) && entry.path == path) app.openScript(entry.id, line);

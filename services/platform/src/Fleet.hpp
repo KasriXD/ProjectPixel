@@ -38,6 +38,7 @@ struct FleetConfig {
     std::string platformKeyHex;       // public key servers check tokens with
     std::string tlsCert;              // given to servers for wss:// (browsers on https pages)
     std::string tlsKey;
+    std::string blockedWordsFile;     // the data folder's word list, for chat in games (docs/chat.md)
     double readySeconds = 30.0;       // a new server must report ready within this
     double heartbeatSeconds = 30.0;   // and then say something at least this often
     double seatSeconds = 60.0;        // a reserved seat waits this long for its player

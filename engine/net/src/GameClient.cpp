@@ -71,6 +71,25 @@ GameClient::~GameClient() {
     m_clientScripts.reset(); // before the view they hold handles into
 }
 
+void GameClient::say(std::string_view text) {
+    if (m_status != Status::Playing || text.empty()) return;
+    ChatSayMessage m;
+    m.text = std::string(text.substr(0, kMaxChatTypedBytes));
+    (void)m_endpoint->send(m_server, Delivery::Reliable, encode(m));
+    m_endpoint->flush();
+}
+
+void GameClient::reportChat(runtime::PlayerId player, std::string_view reason) {
+    if (m_status != Status::Playing) return;
+    ChatReportMessage m;
+    m.player = player;
+    m.reason = std::string(reason.substr(0, kMaxChatReasonBytes));
+    (void)m_endpoint->send(m_server, Delivery::Reliable, encode(m));
+    m_endpoint->flush();
+}
+
+std::vector<runtime::ChatLine> GameClient::takeChat() { return std::exchange(m_chat, {}); }
+
 bool GameClient::loaded() const { return m_status == Status::Playing && m_viewApplied; }
 
 Result<std::unique_ptr<GameClient>> GameClient::create(const runtime::LoadedGame& game,
@@ -193,6 +212,17 @@ void GameClient::handleMessage(const std::vector<std::uint8_t>& data, double now
             break;
         case MessageType::StoreResult:
             if (auto m = decodeStoreResult(data); m && m_storeResults.size() < 8) m_storeResults.push_back(std::move(*m));
+            break;
+        case MessageType::ChatLine:
+            if (auto m = decodeChatLine(data); m && m_chat.size() < 200) {
+                runtime::ChatLine line;
+                line.kind = static_cast<runtime::ChatKind>(m->kind);
+                line.from = m->from;
+                line.name = std::move(m->name);
+                line.text = std::move(m->text);
+                line.color = m->color;
+                m_chat.push_back(std::move(line));
+            }
             break;
         case MessageType::ToPlayer:
             if (auto m = decodeScriptMessage(data, MessageType::ToPlayer); m && m_clientScripts) {

@@ -5,7 +5,18 @@ Status key: **Done** (implemented and verified), **Partial**, **Planned**.
 
 ## Current focus
 
-Milestones 0-23 are done. Milestone 23 (client scripts and players) added
+Milestones 0-24 are done. Milestone 24 (text chat) added **chat in games**:
+a chat box (Enter) and quick phrases (Tab), with words on the platform's
+word list, links, email addresses and phone numbers hidden with `#`, a rate
+limit, **mute** and **report** (the report carries what that player said,
+as the game server heard it, to the platform's moderators), and blocks
+from the platform kept apart. The creator chooses on the Chat service's page
+what players may say: anything, **quick phrases only** (the safe choice for
+young players) or nothing. Server scripts speak and hear with `Chat.send`,
+`Chat.sendTo` and `Chat.onMessage`. The milestones agreed with the founder
+are all done; what comes next is to be agreed (voice chat stays on hold).
+
+Milestone 23 (client scripts and players) added
 **client scripts**: scripts in **Player Screen** (each player's own screen),
 **Player Setup** and **Loads First** (the loading screen) that run on each
 player's own computer. They see the level but change only that player's own
@@ -15,8 +26,7 @@ size and rate; the line is enforced the same way alone, in Studio and
 online. **Teams** (a name, a colour, auto-assign) put joining players on the
 smallest team and spawn them at their team's start. The platform now gives
 players a **download without the server's scripts**; the full game goes only
-to its servers and its owner. Next, in the order agreed with the founder:
-Milestone 24 (text chat).
+to its servers and its owner.
 
 Milestone 22 (game structure) made every level a
 **tree of services** under our own names, with their own icons: **World**
@@ -1184,13 +1194,54 @@ team and the coins a server script sent. In CI run 47284756353 (all 14
 jobs); CI made the release v0.23.0. Not yet used on the founder's Windows
 PC.
 
-## Next milestones (order agreed with the founder)
+## Milestone 24: Text chat (**Done**)
 
-24. **Text chat**: in games, with the word filter, mute, report and the
-    creator's settings.
+Chat in games with the word filter, mute, report and the creator's settings
+([ADR 0049](docs/adr/0049-chat.md); guide: [chat](docs/chat.md)).
 
-Voice chat is held back to be discussed later (the audience is everyone,
-mostly early teens and adults; children play only family-friendly games).
+- [x] The chat is decided where the game is: `GameSession::say` checks the
+      creator's setting, the limits (200 bytes, 3 messages in any 5
+      seconds) and cleans the text; servers relay; playing alone the same
+      code runs on the player's computer
+- [x] The word filter: the platform's word list moved into the engine and
+      hides matched words with `#` (look-alikes and spelled-out words too);
+      links, email addresses and numbers of 7 digits or more are hidden; the
+      platform's own list reaches its game servers (`--blocked-words`)
+- [x] The creator's settings (`settings.chat`): anything, quick phrases only,
+      or off, and the game's own quick phrases; a page on the Chat service in
+      Studio
+- [x] The chat box in the player: Enter to type, Tab for the quick phrases,
+      the touch screen's Chat button, the last lines over the game, notes
+      for refusals; click a name to mute or report; `/mute`, `/unmute`,
+      `/report`, `/help`; `--say TEXT`
+- [x] Blocks: join tickets carry whom a player blocked (`pxct3`, up to 40);
+      the server passes no chat between them (matchmaking already keeps
+      them apart)
+- [x] Reports: the server adds the reported player's last lines and sends
+      them to the platform with its server key; they appear among the
+      reports about accounts; servers without a platform log them
+- [x] Scripts: `Chat.send`, `Chat.sendTo`, `Chat.onMessage`; Studio's
+      Output shows chat while playing and has a *Say in chat* box
+- [x] Protocol 8: `ChatSay`, `ChatReport`, `ChatLine`
+
+Verified: on Linux (all tests, also under ASan+UBSan; chat, limits, blocks
+and reports between a server and three players over the loopback network;
+real game servers started by the platform, with a report reaching its
+moderators; the guide's example run as a test). Two player windows on a
+local server driven with real keys and clicks under Xvfb: a message typed
+with a phone number arrived hidden, a quick phrase sent with Tab, Up/Down
+and Enter, a name clicked to report (a note came back) and to mute (the
+next line did not show). Studio: the chat setting changed with a click
+(written to project.json, and removed again at the default), and in Play a
+chat command typed into Output answered by a server script. Not yet used on
+the founder's Windows PC.
+
+## Next milestones
+
+The milestones agreed with the founder are done. Voice chat is held back to
+be discussed later (the audience is everyone, mostly early teens and adults;
+children play only family-friendly games). Candidates are in the
+recommendations below.
 
 ---
 
@@ -1201,8 +1252,8 @@ mostly early teens and adults; children play only family-friendly games).
    point Prometheus (or any uptime checker) at it, copy backups off the
    machine, then let a few people make accounts, add each other as friends
    and play from PCs, phones' browsers and the Android app, from their home
-   networks, and fix what they hit. Before chat: text filtering and
-   moderation tools.
+   networks, and fix what they hit. With chat in games, someone should
+   watch the reports (the website's moderation page) from the first day.
 2. **Client scripts that make their own items**: client scripts cannot
    create items or play sounds yet (ADR 0048). With local spawning, the
    decorative motion that runs on the server today (the drifting clouds,

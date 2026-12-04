@@ -699,6 +699,10 @@ void StudioApp::advancePlay(double elapsed) {
             }
         }
     }
+    // Chat (docs/chat.md): what the game's scripts and you say shows in Output.
+    for (const auto& d : m_play->session().takeChat()) {
+        log::info("Chat: {}{}{}", d.line.name, d.line.name.empty() ? "" : ": ", d.line.text);
+    }
     for (auto& prompt : m_play->session().takePurchasePrompts()) {
         log::info("The game asks the player to buy {} for {} Pixels", prompt.name, prompt.price);
         m_storeAsks.push_back(std::move(prompt));
