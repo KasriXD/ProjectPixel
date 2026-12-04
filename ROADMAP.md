@@ -1180,8 +1180,9 @@ handing out the players' copy and refusing the full one to others; the
 guides' examples run as tests). Studio driven with real clicks and keys
 under Xvfb: a team made with *New Team*, a client script made from Player
 Setup's menu (checked as a client script), and Play showing the player's
-team and the coins a server script sent. Not yet used on the founder's
-Windows PC.
+team and the coins a server script sent. In CI run 47284756353 (all 14
+jobs); CI made the release v0.23.0. Not yet used on the founder's Windows
+PC.
 
 ## Next milestones (order agreed with the founder)
 
