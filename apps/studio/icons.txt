@@ -52,3 +52,12 @@ font
 avatar
 theme
 login
+world
+atmosphere
+shared
+server
+vault
+music
+teams
+chat
+module

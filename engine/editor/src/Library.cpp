@@ -8,6 +8,7 @@
 #include "px/project/SceneFormat.hpp"
 #include "px/project/Tileset.hpp"
 #include "px/scene/ComponentInfo.hpp"
+#include "px/scene/Services.hpp"
 
 #include <algorithm>
 #include <map>
@@ -211,6 +212,12 @@ Result<std::vector<Entity>> insertLibraryObject(EditorProject& project, SceneDoc
                 scene.setWorldPosition(e, scene.worldPosition(e) + delta);
             }
         }
+    }
+    // Objects made only of scripts (game rules) go into Server Scripts, when put in the World.
+    const Entity serverScripts = scene::findService(scene, scene::ServiceKind::ServerScripts);
+    for (const Entity e : roots) {
+        if (serverScripts.isNull() || !scene.parent(e).isNull() || scene.tryGet<Scripts>(e) == nullptr) continue;
+        if (scene::canHold(scene, scene::ServiceKind::ServerScripts, e)) (void)scene.setParent(e, serverScripts);
     }
     for (const Entity e : pasted.value()) document.followIfCameraIdle(e);
     document.markChanged();

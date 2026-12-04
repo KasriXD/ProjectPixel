@@ -30,6 +30,7 @@ Global functions.
 | `Vec2(x: number, y: number): vector` | global, pure | all | Creates a 2D vector (a Luau vector with z = 0). Supports + - * / and the vector library. |
 | `print(...: any)` | global | all | Writes a line to the game log, prefixed with the script name. Limited to 100 lines per tick. |
 | `warn(...: any)` | global | all | Like print, as a warning. |
+| `require(name: string): any` | global | all | What the module script called `name` (its name in the Explorer) returns: its code runs the first time it is required, and every script gets the same value after that. Share functions and tables between scripts this way: `local Utils = require("Utils")`. Errors when there is no module of that name, when modules require each other in a loop, or when the module does not end with `return` and one value. |
 
 ## Game
 

@@ -18,7 +18,8 @@ namespace px::scripting {
 // Sandbox (see docs/scripting.md#sandbox):
 //  * Only these standard libraries exist: base (reduced), string, table,
 //    math, utf8, bit32, buffer, vector, coroutine. There is no io, os,
-//    debug, require, package, loadstring, getfenv/setfenv or collectgarbage.
+//    debug, package, loadstring, getfenv/setfenv or collectgarbage; the
+//    engine's require finds module scripts of the game only (ScriptSystem).
 //  * All built-in and engine tables are read-only; each script module gets
 //    its own global environment, so scripts cannot interfere with each other.
 //  * math.random is seeded deterministically from the session seed.

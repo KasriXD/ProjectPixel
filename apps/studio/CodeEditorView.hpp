@@ -48,6 +48,8 @@ public:
     void focus() { m_wantFocus = true; }
     [[nodiscard]] bool hasFocus() const { return m_focused; }
     void setMarkers(std::vector<Marker> markers) { m_markers = std::move(markers); }
+    // Module scripts require("…") can name (suggested inside the quotes).
+    void setModules(std::vector<std::string> names) { m_source.modules = std::move(names); }
     [[nodiscard]] int cursorLine() const { return m_text.cursor().line + 1; }
     [[nodiscard]] int cursorColumn() const;
 

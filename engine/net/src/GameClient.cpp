@@ -26,7 +26,9 @@ constexpr double kStaleSoundTicks = 30.0;         // sounds this far behind the 
 constexpr float kCorrectionEpsilon = 0.01f;
 
 Scene prepare(const runtime::LoadedGame& game) {
+    // As the server does (GameServer::create), so both start from the same world.
     Scene scene = game.startScene;
+    (void)runtime::takeStorage(scene);
     (void)runtime::extractPlayerTemplates(scene);
     return scene;
 }

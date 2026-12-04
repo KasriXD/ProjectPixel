@@ -97,7 +97,9 @@ void ViewportPanel::frameSelection(StudioApp& app) {
     bool any = false;
     std::vector<Entity> targets = app.selection();
     if (targets.empty()) targets = scene->entities();
+    const scene::WorldFilter world(*scene);
     for (const Entity e : targets) {
+        if (!world.inWorld(e)) continue; // not in the level: nothing to show
         const Rect b = editor::entityBounds(*scene, e);
         if (b.empty()) continue;
         bounds = any ? unite(bounds, b) : b;
@@ -227,8 +229,9 @@ void ViewportPanel::drawSceneView(StudioApp& app, ImVec2 size) {
             m_camera.zoom = std::max(zoom, 1.0f);
             m_camera.center = {static_cast<float>(res.x) * 0.5f, static_cast<float>(res.y) * 0.5f};
         }
+        const scene::WorldFilter world(scene);
         for (const Entity e : scene.entities()) {
-            if (scene.tryGet<Camera>(e) != nullptr && scene.tryGet<Transform>(e) != nullptr) {
+            if (scene.tryGet<Camera>(e) != nullptr && scene.tryGet<Transform>(e) != nullptr && world.inWorld(e)) {
                 m_camera.center = scene.worldPosition(e);
                 break;
             }
@@ -254,9 +257,10 @@ void ViewportPanel::drawSceneView(StudioApp& app, ImVec2 size) {
             if (!app.playing()) {
                 // Not running: where the camera starts, as the "camera view" frame shows it
                 // (on what it follows, else where its entity is placed).
+                const scene::WorldFilter world(scene);
                 for (const Entity e : scene.entities()) {
                     const auto* cam = scene.tryGet<Camera>(e);
-                    if (cam == nullptr || scene.tryGet<Transform>(e) == nullptr) continue;
+                    if (cam == nullptr || scene.tryGet<Transform>(e) == nullptr || !world.inWorld(e)) continue;
                     game.center = scene.worldPosition(e);
                     if (const Entity followed = scene.findById(cam->follow);
                         !followed.isNull() && scene.tryGet<Transform>(followed) != nullptr) {
@@ -785,9 +789,10 @@ void ViewportPanel::drawOverlays(StudioApp& app, Scene& scene, ImVec2 origin, Im
     // What each camera will show at the start (virtual resolution / zoom).
     if (const auto* project = app.project()) {
         const Vec2i res = project->manifest().settings.display.virtualResolution;
+        const scene::WorldFilter world(scene);
         for (const Entity e : scene.entities()) {
             const auto* cam = scene.tryGet<Camera>(e);
-            if (cam == nullptr || scene.tryGet<Transform>(e) == nullptr) continue;
+            if (cam == nullptr || scene.tryGet<Transform>(e) == nullptr || !world.inWorld(e)) continue;
             Vec2 center = scene.worldPosition(e);
             if (const Entity followed = scene.findById(cam->follow); !followed.isNull() && scene.tryGet<Transform>(followed)) {
                 center = scene.worldPosition(followed);
@@ -801,9 +806,10 @@ void ViewportPanel::drawOverlays(StudioApp& app, Scene& scene, ImVec2 origin, Im
 
     // Colliders.
     if (s.showColliders) {
+        const scene::WorldFilter world(scene);
         for (const Entity e : scene.entities()) {
             const auto* c = scene.tryGet<BoxCollider>(e);
-            if (c == nullptr || scene.tryGet<Transform>(e) == nullptr) continue;
+            if (c == nullptr || scene.tryGet<Transform>(e) == nullptr || !world.inWorld(e)) continue;
             const auto [a, b] = screenRect(c->worldRect(scene.worldPosition(e)));
             dl->AddRect(a, b, c->isTrigger ? color(255, 220, 40, 200) : color(60, 230, 90, 200));
         }

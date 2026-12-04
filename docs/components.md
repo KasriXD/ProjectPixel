@@ -348,3 +348,19 @@ Runtime: `emitted` (Particles asked for by entity:emit so far.)
 | Field | Type | Default | Allowed values | Description |
 |---|---|---|---|---|
 | `prefab` | asset | required | a prefab asset | The prefab this entity and its children were made from. |
+
+## Service
+
+*General.* Marks one of the scene's services: World, Atmosphere, Shared, Server Scripts, Server Vault, Audio, Teams and Chat (docs/game-structure.md). Studio keeps them; they cannot be added, moved or removed.
+
+| Field | Type | Default | Allowed values | Description |
+|---|---|---|---|---|
+| `kind` | text | required | `world`, `atmosphere`, `shared`, `serverScripts`, `serverVault`, `audio`, `teams`, `chat` | Which service this is. |
+
+## ModuleScript
+
+*Scripting.* Code that scripts share: require("Name") runs the module's script once and gives every script what it returned. Name is this entity's name.
+
+| Field | Type | Default | Allowed values | Description |
+|---|---|---|---|---|
+| `script` | asset | required | a script asset | The Luau file whose code this module runs. Other scripts get what it returns with require("<this entity's name>"). |

@@ -173,7 +173,7 @@ TEST_CASE("Sandbox: operating-system, loading and introspection functions do not
     LogCapture capture;
     TestGame game;
     const auto script = game.addScript("scripts/probe.luau", R"lua(
-        local forbidden = { "io", "os", "debug", "require", "package", "loadstring", "load", "dofile",
+        local forbidden = { "io", "os", "debug", "package", "loadstring", "load", "dofile",
                             "loadfile", "getfenv", "setfenv", "collectgarbage", "gcinfo", "newproxy",
                             "module", "jit", "ffi", "process", "file" }
         local present = {}
@@ -183,7 +183,8 @@ TEST_CASE("Sandbox: operating-system, loading and introspection functions do not
         print("present:" .. table.concat(present, ","))
         -- What creators do get:
         print(typeof(math.floor), typeof(string.format), typeof(table.insert), typeof(vector.create),
-              typeof(buffer.create), typeof(utf8.char), typeof(bit32.band), typeof(coroutine.wrap))
+              typeof(buffer.create), typeof(utf8.char), typeof(bit32.band), typeof(coroutine.wrap),
+              typeof(require))
         return {}
     )lua");
     game.addEntity("Probe", script);
@@ -191,7 +192,7 @@ TEST_CASE("Sandbox: operating-system, loading and introspection functions do not
     const auto printed = capture.printed();
     REQUIRE(printed.size() == 2);
     CHECK(printed[0] == "present:");
-    CHECK(printed[1] == "function\tfunction\tfunction\tfunction\tfunction\tfunction\tfunction\tfunction");
+    CHECK(printed[1] == "function\tfunction\tfunction\tfunction\tfunction\tfunction\tfunction\tfunction\tfunction");
 }
 
 TEST_CASE("Sandbox: built-in and engine tables are read-only and scripts cannot see each other's globals") {
@@ -1037,7 +1038,7 @@ TEST_CASE("Scene format 1 Collectible components migrate to tags with a warning"
     REQUIRE(warnings.size() == 1);
     CHECK(contains(warnings[0], "old.scene.json: scene format 1 -> 2: 1 Collectible component(s) were converted"));
     // Saving writes the current version.
-    CHECK(contains(project::serializeScene(scene.value()), "\"formatVersion\": 3"));
+    CHECK(contains(project::serializeScene(scene.value()), "\"formatVersion\": 4"));
 }
 
 TEST_CASE("Projects requiring a newer scripting API are refused") {

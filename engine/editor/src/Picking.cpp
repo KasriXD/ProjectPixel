@@ -1,5 +1,7 @@
 #include "px/editor/Picking.hpp"
 
+#include "px/scene/Services.hpp"
+
 #include <algorithm>
 #include <climits>
 #include <cmath>
@@ -75,9 +77,10 @@ std::vector<Entity> pickAll(const Scene& scene, Vec2 point, float handleSize) {
     };
     std::vector<Hit> hits;
     const auto& entities = scene.entities();
+    const scene::WorldFilter level(scene); // what services hold is not in the level
     for (std::size_t i = 0; i < entities.size(); ++i) {
         const Entity e = entities[i];
-        if (scene.tryGet<Transform>(e) == nullptr) continue;
+        if (scene.tryGet<Transform>(e) == nullptr || !level.inWorld(e)) continue;
         const Transform world = scene.worldTransform(e);
         const auto* sprite = scene.tryGet<Sprite>(e);
         if (sprite != nullptr && spriteContains(*sprite, world, point)) {
@@ -120,7 +123,9 @@ Entity pick(const Scene& scene, Vec2 point, float handleSize) {
 
 std::vector<Entity> entitiesInside(const Scene& scene, const Rect& rect, float handleSize) {
     std::vector<Entity> out;
+    const scene::WorldFilter world(scene);
     for (const Entity e : scene.entities()) {
+        if (!world.inWorld(e)) continue;
         const Rect b = entityBounds(scene, e, handleSize);
         if (b.empty()) continue;
         if (b.left() >= rect.left() && b.right() <= rect.right() && b.top() >= rect.top() &&

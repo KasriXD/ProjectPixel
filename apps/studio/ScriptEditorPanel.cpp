@@ -115,6 +115,9 @@ void ScriptEditorPanel::draw(StudioApp& app) {
                 if (line > 0 && line != compileLine) markers.push_back({line, script.runtimeError, true});
             }
             view.setMarkers(std::move(markers));
+            std::vector<std::string> moduleNames;
+            for (const auto& [name, id] : project->modules()) moduleNames.push_back(name);
+            view.setModules(std::move(moduleNames));
 
             if (ImGui::Button("Save")) {
                 if (auto ok = project->saveScript(script.id); !ok) app.notify(ok.error().message, true);
@@ -179,6 +182,9 @@ void ScriptEditorPanel::draw(StudioApp& app) {
                     ImGui::SameLine();
                     if (ImGui::SmallButton("Go to line")) view.gotoLine(line);
                 }
+            } else if (info != nullptr && info->module) {
+                ImGui::TextColored(ui::kDimColor, "A module script: compiles and returns a value. Scripts get it with "
+                                                  "require(\"name in the Explorer\").");
             } else if (info != nullptr) {
                 std::string summary = "Compiles. ";
                 if (!info->behaviour.properties.empty()) {

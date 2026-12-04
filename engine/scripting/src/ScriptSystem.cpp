@@ -98,7 +98,8 @@ struct NullHost final : IScriptHost {
 } // namespace
 
 Result<BehaviourDescription> ScriptSystem::describe(std::shared_ptr<const ScriptLibrary> library,
-                                                     assets::AssetId script, const ScriptLimits& limits) {
+                                                     assets::AssetId script, const ScriptLimits& limits,
+                                                     const ModuleList& modules) {
     if (!library) return makeError(ErrorCode::NotFound, "No scripts are loaded");
     const CompiledScript* compiled = library->find(script);
     if (compiled == nullptr) return makeError(ErrorCode::NotFound, "Script {} is not loaded", script.toString());
@@ -106,6 +107,7 @@ Result<BehaviourDescription> ScriptSystem::describe(std::shared_ptr<const Script
     NullHost host;
     ScriptSystemOptions options;
     options.limits = limits;
+    options.modules = modules;
     auto system = create(empty, library, host, options);
     if (!system) return system.error();
     auto index = system.value()->loadBehaviour(*compiled);
@@ -327,6 +329,7 @@ std::vector<std::size_t> ScriptSystem::instancesOf(Entity entity) const {
 bool ScriptSystem::hasScript(Entity entity) const { return !instancesOf(entity).empty(); }
 
 std::string ScriptSystem::currentScriptName() const {
+    if (!m_requireStack.empty()) return m_requireStack.back()->name; // a module's top-level code
     if (m_currentInstance >= 0) {
         const Instance& inst = m_instances[static_cast<std::size_t>(m_currentInstance)];
         return m_behaviours[inst.behaviour].script->name;

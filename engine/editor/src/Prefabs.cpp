@@ -6,6 +6,7 @@
 #include "px/project/Prefab.hpp"
 #include "px/project/SceneFormat.hpp"
 #include "px/scene/ComponentInfo.hpp"
+#include "px/scene/Services.hpp"
 
 #include <algorithm>
 #include <format>
@@ -83,6 +84,8 @@ Result<Entity> placePrefab(EditorProject& project, SceneDocument& doc, assets::A
         return makeError(ErrorCode::LimitExceeded, "The scene would have more than {} entities",
                          project::kMaxEntitiesPerScene);
     }
+    // Into the World service: the top level.
+    if (!parent.isNull() && scene::serviceKindOf(doc.scene(), parent) == scene::ServiceKind::World) parent = kNullEntity;
     doc.beginEdit("Place Prefab");
     auto created = project::instantiatePrefab(doc.sceneForEdit(), prefab.value().scene, prefabId, Guid::generate(),
                                               parent);
@@ -95,6 +98,10 @@ Result<Entity> placePrefab(EditorProject& project, SceneDocument& doc, assets::A
     auto& info = scene.get<EntityInfo>(root);
     if (!scene.findByName(info.name).isNull() && scene.findByName(info.name) != root) {
         info.name = doc.uniqueName(info.name);
+    }
+    // Where it cannot be (in Server Scripts): in the World.
+    if (!parent.isNull() && !scene::canHold(scene, scene::serviceOf(scene, parent), root)) {
+        (void)scene.setParent(root, kNullEntity);
     }
     scene.setWorldPosition(root, position);
     doc.followIfCameraIdle(root);

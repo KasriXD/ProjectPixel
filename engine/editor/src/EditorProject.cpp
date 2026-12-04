@@ -98,6 +98,56 @@ return {1}
                        displayName, identifier);
 }
 
+std::string serverScriptTemplate(std::string_view displayName, const std::string& identifier) {
+    return std::format(R"lua(-- {0}: runs on the server when the game starts (it is in Server Scripts).
+-- Players never get this script. API reference: docs/scripting-api.md
+
+local {1} = {{}}
+
+function {1}:Start()
+    -- Runs once when the game starts: set the game up here.
+end
+
+function {1}:PlayerJoined(player)
+    -- Runs for every player who joins (playing alone: once, at the start).
+end
+
+return {1}
+)lua",
+                       displayName, identifier);
+}
+
+std::string moduleTemplate(std::string_view displayName, const std::string& identifier) {
+    return std::format(R"lua(-- {0}: code that scripts share. A script gets the table below with
+--     local {1} = require("{0}")
+-- (the name of this module script in the Explorer). Its code runs once, the
+-- first time it is required. API reference: docs/scripting-api.md
+
+local {1} = {{}}
+
+function {1}.greet(name)
+    return "Hello, " .. name
+end
+
+return {1}
+)lua",
+                       displayName, identifier);
+}
+
+// A name as a Luau string literal.
+std::string luauString(std::string_view text) {
+    std::string out = "\"";
+    for (const char c : text) {
+        if (c == '"' || c == '\\') out += '\\';
+        if (c == '\n') {
+            out += "\\n";
+            continue;
+        }
+        out += c;
+    }
+    return out + "\"";
+}
+
 scene::Scene newSceneContent(std::string_view name, Vec2i resolution, project::GameType type) {
     scene::Scene scene;
     scene.setName(std::string(name));
@@ -548,11 +598,15 @@ Result<assets::AssetId> EditorProject::addLibraryAsset(const project::LibraryAss
     return entry.id;
 }
 
-Result<assets::AssetId> EditorProject::createScript(std::string_view name) {
+Result<assets::AssetId> EditorProject::createScript(std::string_view name, ScriptTemplate kind) {
     if (auto ok = checkName(name, "script"); !ok) return ok.error();
     auto path = uniquePath("scripts", toFileStem(name).empty() ? std::string("script") : toFileStem(name), ".luau");
     if (!path) return path.error();
-    if (auto written = m_files.writeText(path.value(), scriptTemplate(name, toIdentifier(name))); !written) {
+    const std::string identifier = toIdentifier(name);
+    const std::string text = kind == ScriptTemplate::Module   ? moduleTemplate(name, identifier)
+                             : kind == ScriptTemplate::Server ? serverScriptTemplate(name, identifier)
+                                                              : scriptTemplate(name, identifier);
+    if (auto written = m_files.writeText(path.value(), text); !written) {
         return written.error();
     }
     assets::AssetEntry entry{assets::AssetId{Guid::generate()}, assets::AssetType::Script,
@@ -1052,6 +1106,8 @@ ScriptInfo EditorProject::describeScript(const assets::AssetEntry& entry) const 
     ScriptInfo info;
     auto source = scriptText(entry.id);
     auto library = std::make_shared<scripting::ScriptLibrary>();
+    const auto module = std::find_if(m_modules.begin(), m_modules.end(), [&](const auto& m) { return m.second == entry.id; });
+    info.module = module != m_modules.end();
     if (!source) {
         info.error = source.error().message;
     } else if (auto added = entry.type == assets::AssetType::Graph
@@ -1061,9 +1117,23 @@ ScriptInfo EditorProject::describeScript(const assets::AssetEntry& entry) const 
         info.error = added.error().message;
     } else {
         info.compiled = true;
+        // The module scripts it may require come along (their own errors show on them).
+        for (const auto& [name, id] : m_modules) {
+            if (id == entry.id || library->find(id) != nullptr) continue;
+            const auto* moduleEntry = m_manifest.assets.find(id);
+            auto moduleSource = scriptText(id);
+            if (moduleEntry != nullptr && moduleSource) (void)library->add(id, moduleEntry->path, moduleSource.value());
+        }
+        // A module script is checked by requiring it, as a script would.
+        assets::AssetId describedId = entry.id;
+        if (info.module) {
+            describedId = assets::AssetId{Guid(0x6d6f64756c65ull, 1)};
+            (void)library->add(describedId, entry.path + " (required)",
+                               std::format("local _ = require({})\nreturn {{}}\n", luauString(module->first)));
+        }
         // Each script is described in its own sandbox, so one broken script
         // does not hide the others.
-        auto described = scripting::ScriptSystem::describe(library, entry.id);
+        auto described = scripting::ScriptSystem::describe(library, describedId, {}, m_modules);
         if (described) {
             info.behaviour = std::move(described.value());
         } else {
@@ -1080,6 +1150,12 @@ void EditorProject::refreshScripts() {
     }
     m_scriptsStale = false;
     m_staleScripts.clear();
+}
+
+void EditorProject::setModules(scripting::ModuleList modules) {
+    if (modules == m_modules) return;
+    m_modules = std::move(modules);
+    m_scriptsStale = true;
 }
 
 const ScriptInfo* EditorProject::scriptInfo(assets::AssetId id) {

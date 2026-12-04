@@ -93,6 +93,9 @@ public:
     scene::Entity createEntity(EntityPreset preset, std::string name = {}, scene::Entity parent = scene::kNullEntity,
                                Vec2 position = {}, assets::AssetId texture = {});
     void rename(scene::Entity entity, std::string name);
+    // Services (scene/Services.hpp) are never deleted, duplicated, grouped,
+    // copied, renamed or moved: the operations below leave them out.
+    //
     // Deletes the selected entities (with their children). Clears entity
     // references to them (e.g. a camera following a deleted player).
     void deleteSelection();
@@ -111,10 +114,19 @@ public:
     // Pastes clipboard text under `parent`; the pasted entities become the selection.
     [[nodiscard]] Result<std::vector<scene::Entity>> paste(std::string_view text, const assets::AssetRegistry* assets,
                                                           scene::Entity parent = scene::kNullEntity);
+    // Into the World service: to the top level. Refused for services and for what
+    // the target service cannot hold (scene::canHold).
     [[nodiscard]] Status setParent(scene::Entity entity, scene::Entity parent, scene::Entity before = scene::kNullEntity);
+    // A script (an entity whose Scripts run `script`) or a module script (a
+    // ModuleScript) named `name` under `parent`, a service or a folder in one;
+    // selected. Null where nothing can be (Atmosphere, Audio, Teams, Chat).
+    scene::Entity createScriptItem(assets::AssetId script, std::string name, scene::Entity parent, bool module);
     // Adds the component and any it requires (PlatformerController brings
-    // Transform, BoxCollider and KinematicBody).
+    // Transform, BoxCollider and KinematicBody). Services take none (but the
+    // Atmosphere its Lighting), a module script nothing else, and what is in
+    // Server Scripts only Scripts and ModuleScript.
     [[nodiscard]] Status addComponent(scene::Entity entity, const scene::ComponentInfo& component);
+    [[nodiscard]] Status canAddComponent(scene::Entity entity, const scene::ComponentInfo& component) const;
     // Refused while another component on the entity requires it.
     [[nodiscard]] Status removeComponent(scene::Entity entity, const scene::ComponentInfo& component);
     [[nodiscard]] Status attachScript(scene::Entity entity, assets::AssetId script);

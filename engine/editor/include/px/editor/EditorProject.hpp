@@ -41,6 +41,14 @@ struct ScriptInfo {
     bool compiled = false;
     std::string error; // compile or load error, empty if fine
     scripting::BehaviourDescription behaviour;
+    bool module = false; // a module script of the open scene: checked by requiring it
+};
+
+// What a new script starts as.
+enum class ScriptTemplate {
+    Behaviour, // attached to entities: properties, Start, Tick
+    Server,    // in Server Scripts: Start and PlayerJoined
+    Module,    // a module script: a table of functions for require
 };
 
 struct NewProjectOptions {
@@ -106,7 +114,8 @@ public:
     [[nodiscard]] Result<assets::AssetId> addLibraryAsset(const project::LibraryAsset& asset,
                                                           const std::filesystem::path& file);
     // Creates scripts/<name>.luau from a template behaviour.
-    [[nodiscard]] Result<assets::AssetId> createScript(std::string_view name);
+    [[nodiscard]] Result<assets::AssetId> createScript(std::string_view name,
+                                                       ScriptTemplate kind = ScriptTemplate::Behaviour);
     // Creates scenes/<name>.scene.json containing a camera.
     [[nodiscard]] Result<assets::AssetId> createScene(std::string_view name);
     [[nodiscard]] Status renameAsset(assets::AssetId id, std::string name);
@@ -183,6 +192,10 @@ public:
     // does not hide the others. Called on demand and cached.
     void refreshScripts();
     [[nodiscard]] const ScriptInfo* scriptInfo(assets::AssetId id);
+    // The open scene's module scripts (scene::moduleScripts), which scripts may
+    // require; when they change, every script is checked again.
+    void setModules(scripting::ModuleList modules);
+    [[nodiscard]] const scripting::ModuleList& modules() const { return m_modules; }
     // True (once) if a script file was changed by another program since the
     // last refresh; the next scriptInfo() call recompiles.
     [[nodiscard]] bool checkScriptsChangedOnDisk();
@@ -212,6 +225,7 @@ private:
     std::map<assets::AssetId, ScriptInfo> m_scriptInfo;
     std::map<assets::AssetId, std::filesystem::file_time_type> m_scriptTimes;
     std::set<assets::AssetId> m_staleScripts; // changed since last described
+    scripting::ModuleList m_modules;
     bool m_scriptsStale = true;               // everything must be described again
 };
 

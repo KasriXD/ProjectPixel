@@ -66,6 +66,7 @@ struct StudioOptions {
     std::filesystem::path projectsFolder;
     std::filesystem::path welcomeScreenshotPath; // --welcome-screenshot: the welcome screen
     std::filesystem::path scriptScreenshotPath;  // --script-screenshot: the script editor, suggesting
+    std::filesystem::path explorerScreenshotPath; // --explorer-screenshot: the game tree in the Explorer
     bool resetLayout = false;
     bool verbose = false;
     // --new-project DIR --template ID [--name NAME]: make a project from a template and
@@ -155,6 +156,14 @@ public:
     // Creates an entity from a preset as one undo step, at the centre of the
     // view (or on its parent), with a fitting image from the project.
     scene::Entity createEntity(editor::EntityPreset preset, scene::Entity parent = scene::kNullEntity);
+    // A new script file and its item in the tree under `parent` (a service or a
+    // folder in one): a module script, or a script (a server script's template
+    // in Server Scripts). Opens it in the script editor.
+    scene::Entity createScriptItem(scene::Entity parent, const std::string& name, bool module);
+    // Opens the Explorer's tree down to the entity.
+    void revealInExplorer(scene::Entity entity);
+    // Asks for the name of a new script or module script to make under `parent`.
+    void askNewScript(scene::Entity parent, bool module);
     [[nodiscard]] assets::AssetId defaultTexture(editor::EntityPreset preset) const;
     void frameSelection();
     // The right-click menu of an entity, the same in the Explorer and the Scene view.

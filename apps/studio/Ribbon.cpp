@@ -146,6 +146,18 @@ void insertComponent(StudioApp& app, std::string_view name) {
         ~EndEdit() { doc->endEdit(); }
     } end{doc};
     scene::Entity entity = app.primarySelection();
+    // The darkness belongs to the Atmosphere service.
+    if (const scene::Entity atmosphere = scene::findService(doc->scene(), scene::ServiceKind::Atmosphere);
+        name == "Lighting" && !atmosphere.isNull()) {
+        if (info->has(doc->scene(), atmosphere)) {
+            app.notify("The level is dark already (Atmosphere in the Explorer)");
+            app.select(atmosphere);
+            return;
+        }
+        entity = atmosphere;
+    } else if (entity != scene::kNullEntity && !doc->canAddComponent(entity, *info)) {
+        entity = scene::kNullEntity; // a service or a module script: a new entity instead
+    }
     if (entity == scene::kNullEntity || info->has(doc->scene(), entity)) {
         entity = app.createEntity(editor::EntityPreset::Empty);
         if (entity == scene::kNullEntity) return;

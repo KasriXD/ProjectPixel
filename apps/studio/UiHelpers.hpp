@@ -6,6 +6,7 @@
 #include "px/editor/SceneDocument.hpp"
 #include "px/project/Tileset.hpp"
 #include "px/render/TextureCache.hpp"
+#include "px/scene/Services.hpp"
 
 #include <imgui.h>
 
@@ -122,6 +123,8 @@ void addPixelImage(ImDrawList* dl, ImTextureID texture, ImVec2 a, ImVec2 b, ImVe
 // The icon (Icons.hpp) for what an entity is, from its components: "player",
 // "camera", "light", "folder" for a group, ...
 [[nodiscard]] const char* entityIcon(const scene::Scene& scene, scene::Entity entity);
+// The icon of a service (World, Shared, ...).
+[[nodiscard]] const char* serviceIcon(scene::ServiceKind kind);
 // The icon for a kind of asset.
 [[nodiscard]] const char* assetIcon(assets::AssetType type);
 // A screen position rounded to a whole pixel of the window.

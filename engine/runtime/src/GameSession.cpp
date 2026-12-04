@@ -7,6 +7,7 @@
 #include "px/core/Log.hpp"
 #include "px/project/SceneFormat.hpp"
 #include "px/scene/ComponentInfo.hpp"
+#include "px/scene/Services.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -86,6 +87,38 @@ void moveWorld(Scene& scene, Entity e, Transform& t, Vec2 delta) {
 
 } // namespace
 
+Entity PlaceStorage::find(std::string_view name) const {
+    for (const Entity e : objects) {
+        if (scene.get<EntityInfo>(e).name == name) return e;
+    }
+    return kNullEntity;
+}
+
+std::vector<std::string> PlaceStorage::names() const {
+    std::vector<std::string> out;
+    for (const Entity e : objects) out.push_back(scene.get<EntityInfo>(e).name);
+    return out;
+}
+
+PlaceStorage takeStorage(Scene& scene) {
+    PlaceStorage storage;
+    for (const scene::ServiceKind kind : {scene::ServiceKind::Shared, scene::ServiceKind::ServerVault}) {
+        const Entity service = scene::findService(scene, kind);
+        if (service.isNull()) continue;
+        for (const Entity child : scene.children(service)) {
+            const Entity copy = storage.scene.copySubtree(scene, child, [](const Guid& id) { return id; });
+            if (!copy.isNull()) storage.objects.push_back(copy);
+            scene.destroyEntity(child);
+        }
+    }
+    // The World's entities first (their scripts start first), then the services in order.
+    for (const scene::ServiceInfo& info : scene::services()) {
+        const Entity service = scene::findService(scene, info.kind);
+        if (!service.isNull()) (void)scene.setParent(service, kNullEntity);
+    }
+    return storage;
+}
+
 PlayerTemplates extractPlayerTemplates(Scene& scene) {
     PlayerTemplates out;
     std::vector<Entity> roots;
@@ -139,6 +172,13 @@ Result<std::unique_ptr<GameSession>> GameSession::create(const project::ProjectM
                   "'move_left', 'move_right', 'move_up' and 'move_down' input actions");
     }
     Scene& sc = session->m_scene;
+    // Module scripts are found wherever they are, before Shared and Server Vault leave the world.
+    auto modules = scene::moduleScripts(sc);
+    if (!modules) return modules.error();
+    session->m_storage = takeStorage(sc);
+    if (!sc.settings().music.isNil()) {
+        session->m_state.music = MusicState{sc.settings().music, sc.settings().musicVolume, 0.0f};
+    }
     if (options.multiplayer) {
         session->m_multiplayer = true;
         session->m_templates = extractPlayerTemplates(sc);
@@ -169,6 +209,7 @@ Result<std::unique_ptr<GameSession>> GameSession::create(const project::ProjectM
     scriptOptions.realm = scripting::Realm::Authority;
     scriptOptions.limits = options.scriptLimits;
     scriptOptions.seed = options.seed;
+    scriptOptions.modules = std::move(modules.value());
     auto system = scripting::ScriptSystem::create(session->m_scene, std::move(scripts), *session, scriptOptions);
     if (!system) return system.error();
     session->m_scripts = std::move(system.value());
@@ -382,16 +423,19 @@ void GameSession::flushCreated() {
 }
 
 Result<Entity> GameSession::spawnPrefab(std::string_view name, Vec2 position, Entity parent) {
+    // An object in Shared or Server Vault first, then a prefab.
+    const Entity stored = m_storage.find(name);
     const project::Prefab* prefab = m_prefabs != nullptr ? m_prefabs->findByName(name) : nullptr;
-    if (prefab == nullptr) {
+    if (stored.isNull() && prefab == nullptr) {
         const std::vector<std::string> names = prefabNames();
         if (names.empty()) return makeError(ErrorCode::NotFound, "no prefab named '{}' (this game has no prefabs)", name);
-        return makeError(ErrorCode::NotFound, "no prefab named '{}'{}", name, scripting::suggestName(name, names));
+        const std::string_view where = m_storage.objects.empty() ? "" : " and nothing in Shared or Server Vault is called that";
+        return makeError(ErrorCode::NotFound, "no prefab named '{}'{}{}", name, where, scripting::suggestName(name, names));
     }
     if (!parent.isNull() && !m_scene.isAlive(parent)) {
         return makeError(ErrorCode::InvalidArgument, "the parent entity has been destroyed");
     }
-    const std::size_t count = prefab->scene.entityCount();
+    const std::size_t count = !stored.isNull() ? m_storage.scene.subtree(stored).size() : prefab->scene.entityCount();
     if (m_spawnedThisTick + count > kMaxSpawnedEntitiesPerTick) {
         return makeError(ErrorCode::LimitExceeded, "too many entities spawned in one tick (the limit is {})",
                          kMaxSpawnedEntitiesPerTick);
@@ -402,8 +446,25 @@ Result<Entity> GameSession::spawnPrefab(std::string_view name, Vec2 position, En
     }
     Result<Entity> created = makeError(ErrorCode::Unknown, "no free id");
     for (int attempt = 0; attempt < 8; ++attempt) {
-        created = project::instantiatePrefab(m_scene, prefab->scene, prefab->id, spawnedRootId(0, ++m_spawnCount),
-                                             parent);
+        const Guid rootId = spawnedRootId(0, ++m_spawnCount);
+        if (!stored.isNull()) {
+            // A copy with ids derived from the spawn (the same every run), referring to itself inside.
+            const auto makeId = [&rootId](const Guid& g) {
+                return Guid(mix64(rootId.high() ^ g.high()), mix64(rootId.low() + g.low()));
+            };
+            const Entity copy = m_scene.copySubtree(m_storage.scene, stored, makeId, parent);
+            if (copy.isNull()) continue;
+            std::vector<std::pair<Guid, Guid>> remap;
+            for (const Entity e : m_storage.scene.subtree(stored)) {
+                const Guid id = m_storage.scene.get<EntityInfo>(e).id;
+                remap.emplace_back(id, makeId(id));
+            }
+            const std::vector<Entity> copies = m_scene.subtree(copy);
+            remapEntityReferences(m_scene, copies, remap);
+            created = copy;
+        } else {
+            created = project::instantiatePrefab(m_scene, prefab->scene, prefab->id, rootId, parent);
+        }
         if (created) break;
     }
     if (!created) return created.error();
@@ -419,7 +480,12 @@ Result<Entity> GameSession::spawnPrefab(std::string_view name, Vec2 position, En
 }
 
 std::vector<std::string> GameSession::prefabNames() const {
-    return m_prefabs != nullptr ? m_prefabs->names() : std::vector<std::string>{};
+    std::vector<std::string> names = m_storage.names();
+    if (m_prefabs != nullptr) {
+        const auto prefabs = m_prefabs->names();
+        names.insert(names.end(), prefabs.begin(), prefabs.end());
+    }
+    return names;
 }
 
 void GameSession::requestDestroy(Entity entity) {

@@ -571,7 +571,12 @@ void CodeEditorView::draw(ImFont* mono, ImVec2 size) {
         // open the menus (Dear ImGui's keyboard navigation): the code keeps them.
         ImGui::SetKeyOwner(ImGuiKey_Escape, window->ID);
         ImGui::SetKeyOwner(ImGuiMod_Alt, window->ID);
-        handleKeyboard();
+        // Not on the frame it got focus: the key that opened it (Enter in a dialog) is not typed here.
+        if (wasFocused) {
+            handleKeyboard();
+        } else {
+            io.InputQueueCharacters.resize(0);
+        }
         // Typing goes here (Studio's own shortcuts step aside, the keyboard on screen opens).
         ImGuiContext& g = *GImGui;
         g.PlatformImeData.WantVisible = true;

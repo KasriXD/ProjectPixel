@@ -6,6 +6,7 @@
 #include "px/core/Log.hpp"
 #include "px/project/Prefab.hpp"
 #include "px/scene/ComponentInfo.hpp"
+#include "px/scene/Services.hpp"
 
 #include <algorithm>
 #include <array>
@@ -84,8 +85,13 @@ void migrateScene2To3(Json& root, std::vector<std::string>&) {
     }
 }
 
+// Version 3 -> 4: scenes have services (World, Shared, Server Scripts, ...;
+// docs/game-structure.md). Nothing in the file changes: readScene adds the
+// services, and every entity stays where it was, in the World.
+void migrateScene3To4(Json&, std::vector<std::string>&) {}
+
 // Scene format migrations: kSceneMigrations[i] upgrades version i+1 to i+2.
-constexpr std::array<detail::Migration, 2> kSceneMigrations{&migrateScene1To2, &migrateScene2To3};
+constexpr std::array<detail::Migration, 3> kSceneMigrations{&migrateScene1To2, &migrateScene2To3, &migrateScene3To4};
 
 // --- Tilemap rows -------------------------------------------------------------
 // Each row is a string of whitespace-separated tokens: "." for empty or a
@@ -460,10 +466,33 @@ Scene readScene(Json& root, const assets::AssetRegistry* assets, std::vector<std
         sr.optional("backgroundColor", scene.settings().backgroundColor);
         float killPlane = 0.0f;
         if (sr.optional("killPlaneY", killPlane)) scene.settings().killPlaneY = killPlane;
+        std::string music;
+        if (sr.optional("music", music)) {
+            const auto id = Guid::parse(music);
+            if (!id) fail("settings.music", "expected an asset id");
+            scene.settings().music = assets::AssetId{*id};
+            if (assets != nullptr) {
+                const auto* entry = assets->find(scene.settings().music);
+                if (entry == nullptr || entry->type != assets::AssetType::Sound) {
+                    fail("settings.music", "is not a sound of the project");
+                }
+            }
+        }
+        float volume = 1.0f;
+        if (sr.optional("musicVolume", volume)) {
+            if (!(volume >= 0.0f && volume <= 1.0f)) fail("settings.musicVolume", "must be between 0 and 1");
+            scene.settings().musicVolume = volume;
+        }
         sr.finish();
     }
     readEntities(scene, r.require("entities"), assets);
     r.finish();
+    // The game tree: services added where missing, then its rules.
+    ensureServices(scene);
+    if (const auto problems = placeProblems(scene); !problems.empty()) {
+        const auto* info = scene.tryGet<EntityInfo>(problems.front().entity);
+        fail(std::format("entities ('{}')", info != nullptr ? info->name : std::string("?")), problems.front().message);
+    }
     return scene;
 }
 
@@ -544,6 +573,10 @@ std::string serializeScene(const Scene& scene) {
     Json settings;
     settings["backgroundColor"] = toJson(scene.settings().backgroundColor);
     if (scene.settings().killPlaneY) settings["killPlaneY"] = toJson(*scene.settings().killPlaneY);
+    if (!scene.settings().music.isNil()) {
+        settings["music"] = scene.settings().music.toString();
+        settings["musicVolume"] = toJson(scene.settings().musicVolume);
+    }
     root["settings"] = std::move(settings);
 
     Json entities = Json::array();
@@ -593,12 +626,22 @@ Result<std::vector<Entity>> pasteEntities(Scene& scene, std::string_view json, c
         if (version != kEntitiesFormatVersion) fail("formatVersion", "unsupported version");
         int sceneVersion = 0;
         r.required("sceneFormatVersion", sceneVersion);
-        if (sceneVersion != kSceneFormatVersion) {
+        if (sceneVersion < 1 || sceneVersion > kSceneFormatVersion) {
             fail("sceneFormatVersion", "the entities were copied from a different engine version");
         }
         Json entities = r.require("entities");
         r.finish();
         if (!entities.is_array()) fail("entities", "expected an array of entities");
+        if (sceneVersion < kSceneFormatVersion) {
+            std::vector<std::string> ignored;
+            detail::migrateEntities(entities, sceneVersion, ignored);
+        }
+        for (const auto& e : entities) {
+            if (e.is_object() && e.contains("components") && e["components"].is_object() &&
+                e["components"].contains("Service")) {
+                fail("entities", "services cannot be copied or pasted");
+            }
+        }
 
         // References to entities outside the copied set cannot be validated
         // inside the clipboard; take them out, read, then put back those that

@@ -3,6 +3,7 @@
 #include "px/editor/EditorProject.hpp"
 #include "px/project/Prefab.hpp"
 #include "px/project/SceneFormat.hpp"
+#include "px/scene/Services.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -43,15 +44,35 @@ void followNewPlayer(Scene& scene, Entity player) {
 }
 
 // Selected entities whose ancestors are not selected (moving or deleting
-// a parent already covers its children).
+// a parent already covers its children). Services are never among them: they
+// cannot be deleted, copied, duplicated or grouped.
 std::vector<Entity> topLevel(const Scene& scene, const std::vector<Entity>& selection) {
-    std::vector<Entity> out;
+    std::vector<Entity> chosen;
     for (const Entity e : selection) {
-        const bool nested = std::any_of(selection.begin(), selection.end(),
+        if (!scene::isService(scene, e)) chosen.push_back(e);
+    }
+    std::vector<Entity> out;
+    for (const Entity e : chosen) {
+        const bool nested = std::any_of(chosen.begin(), chosen.end(),
                                         [&](Entity other) { return other != e && scene.isAncestor(other, e); });
         if (!nested) out.push_back(e);
     }
     return out;
+}
+
+// The World service's entities are at the top level: as a parent, it means none.
+Entity worldAsTop(const Scene& scene, Entity parent) {
+    return !parent.isNull() && scene::serviceKindOf(scene, parent) == scene::ServiceKind::World ? kNullEntity : parent;
+}
+
+// The service an entity would be in under `parent`.
+scene::ServiceKind serviceUnder(const Scene& scene, Entity parent) {
+    return parent.isNull() ? scene::ServiceKind::World : scene::serviceOf(scene, parent);
+}
+
+std::string capitalized(std::string text) {
+    if (!text.empty()) text[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(text[0])));
+    return text;
 }
 
 } // namespace
@@ -184,6 +205,10 @@ std::vector<std::pair<Entity, ComponentProblem>> SceneDocument::problems(const a
     for (const Entity e : m_scene.entities()) {
         for (auto& p : validateEntity(m_scene, e, assets)) out.emplace_back(e, std::move(p));
     }
+    // The game tree's rules (scene::placeProblems), when the scene has services.
+    if (!scene::findService(m_scene, scene::ServiceKind::World).isNull()) {
+        for (auto& p : scene::placeProblems(m_scene)) out.emplace_back(p.entity, ComponentProblem{"", "", p.message});
+    }
     return out;
 }
 
@@ -278,6 +303,7 @@ std::string SceneDocument::uniqueName(std::string_view wanted) const {
 Entity SceneDocument::createEntity(EntityPreset preset, std::string name, Entity parent, Vec2 position,
                                    assets::AssetId texture) {
     AutoEdit edit(*this, std::format("Create {}", presetName(preset)));
+    parent = worldAsTop(m_scene, parent);
     const Entity e = m_scene.createEntity(uniqueName(name.empty() ? defaultName(preset) : name), parent);
     if (e.isNull()) return e;
     if (preset != EntityPreset::Group) {
@@ -373,12 +399,37 @@ Entity SceneDocument::createEntity(EntityPreset preset, std::string name, Entity
             break;
         }
     }
+    // A service that cannot hold it (a sprite asked for in Server Scripts): it goes into the World.
+    if (!parent.isNull() && !scene::canHold(m_scene, serviceUnder(m_scene, parent), e)) {
+        (void)m_scene.setParent(e, kNullEntity, kNullEntity, true);
+    }
+    markChanged();
+    select(e);
+    return e;
+}
+
+Entity SceneDocument::createScriptItem(assets::AssetId script, std::string name, Entity parent, bool module) {
+    parent = worldAsTop(m_scene, parent);
+    const auto where = serviceUnder(m_scene, parent);
+    if (where == scene::ServiceKind::Atmosphere || where == scene::ServiceKind::Audio ||
+        where == scene::ServiceKind::Teams || where == scene::ServiceKind::Chat) {
+        return kNullEntity;
+    }
+    AutoEdit edit(*this, module ? "Create Module Script" : "Create Script");
+    const Entity e = m_scene.createEntity(uniqueName(name.empty() ? std::string(module ? "Module" : "Script") : name),
+                                          parent);
+    if (module) {
+        m_scene.set(e, ModuleScript{script});
+    } else {
+        m_scene.set(e, Scripts{{AttachedScript{script, {}}}});
+    }
     markChanged();
     select(e);
     return e;
 }
 
 void SceneDocument::rename(Entity entity, std::string name) {
+    if (scene::isService(m_scene, entity)) return; // services keep their names
     auto* info = m_scene.tryGet<EntityInfo>(entity);
     if (info == nullptr || info->name == name) return;
     AutoEdit edit(*this, "Rename");
@@ -444,7 +495,11 @@ Entity SceneDocument::groupSelection(std::string name) {
     const Entity group = m_scene.createEntity(uniqueName(name.empty() ? std::string("Group") : name), parent);
     if (group.isNull()) return group;
     (void)m_scene.setParent(group, parent, first);
-    for (const Entity root : roots) (void)m_scene.setParent(root, group, kNullEntity, true);
+    // Only what the group's service can hold goes into it (it is where the first one is).
+    const auto where = serviceUnder(m_scene, parent);
+    for (const Entity root : roots) {
+        if (scene::canHold(m_scene, where, root)) (void)m_scene.setParent(root, group, kNullEntity, true);
+    }
     select(group);
     markChanged();
     return group;
@@ -452,6 +507,7 @@ Entity SceneDocument::groupSelection(std::string name) {
 
 Status SceneDocument::ungroup(Entity group) {
     if (!m_scene.isAlive(group)) return makeError(ErrorCode::NotFound, "The entity does not exist");
+    if (scene::isService(m_scene, group)) return makeError(ErrorCode::InvalidArgument, "Services stay as they are");
     bool hasComponents = false;
     scene::forEachComponent(m_scene, group, [&](const ComponentInfo&, const void*) { hasComponents = true; });
     if (hasComponents) {
@@ -475,8 +531,17 @@ std::string SceneDocument::copySelection() const {
 Result<std::vector<Entity>> SceneDocument::paste(std::string_view text, const assets::AssetRegistry* assets,
                                                  Entity parent) {
     AutoEdit edit(*this, "Paste");
+    parent = worldAsTop(m_scene, parent);
     auto pasted = project::pasteEntities(m_scene, text, assets, parent);
     if (!pasted) return pasted.error();
+    // Into a service, only what it can hold.
+    for (const Entity e : pasted.value()) {
+        std::string why;
+        if (!scene::canHold(m_scene, serviceUnder(m_scene, parent), e, &why)) {
+            for (const Entity p : pasted.value()) m_scene.destroyEntity(p);
+            return makeError(ErrorCode::InvalidArgument, "Cannot paste there: {}", why);
+        }
+    }
     for (const Entity e : pasted.value()) {
         auto& info = m_scene.get<EntityInfo>(e);
         // Only rename when the name is taken by another entity.
@@ -490,6 +555,14 @@ Result<std::vector<Entity>> SceneDocument::paste(std::string_view text, const as
 }
 
 Status SceneDocument::setParent(Entity entity, Entity parent, Entity before) {
+    if (scene::isService(m_scene, entity)) return makeError(ErrorCode::InvalidArgument, "Services stay where they are");
+    if (!parent.isNull() && scene::serviceKindOf(m_scene, parent) == scene::ServiceKind::World) {
+        parent = kNullEntity; // into the World: the top level
+        before = kNullEntity;
+    }
+    if (std::string why; !scene::canHold(m_scene, serviceUnder(m_scene, parent), entity, &why)) {
+        return makeError(ErrorCode::InvalidArgument, "{}", capitalized(why));
+    }
     AutoEdit edit(*this, "Change Parent");
     auto status = m_scene.setParent(entity, parent, before, true);
     if (status) markChanged();
@@ -501,6 +574,7 @@ Status SceneDocument::addComponent(Entity entity, const ComponentInfo& component
     if (component.has(m_scene, entity)) {
         return makeError(ErrorCode::InvalidArgument, "The entity already has a {}", component.name);
     }
+    if (auto allowed = canAddComponent(entity, component); !allowed) return allowed;
     AutoEdit edit(*this, std::format("Add {}", component.name));
     for (const ComponentInfo* required : missingRequirements(m_scene, entity, component)) required->add(m_scene, entity);
     component.add(m_scene, entity);
@@ -508,8 +582,32 @@ Status SceneDocument::addComponent(Entity entity, const ComponentInfo& component
     return {};
 }
 
+Status SceneDocument::canAddComponent(Entity entity, const ComponentInfo& component) const {
+    if (component.name == "Service") return makeError(ErrorCode::InvalidArgument, "Services cannot be added");
+    if (const auto kind = scene::serviceKindOf(m_scene, entity)) {
+        if (*kind == scene::ServiceKind::Atmosphere && component.name == "Lighting") return {};
+        return makeError(ErrorCode::InvalidArgument, "The {} service has no components{}", scene::serviceInfo(*kind).label,
+                         *kind == scene::ServiceKind::Atmosphere ? " but the darkness (Lighting)" : "");
+    }
+    if (m_scene.tryGet<ModuleScript>(entity) != nullptr) {
+        return makeError(ErrorCode::InvalidArgument, "A module script has nothing else (make another entity)");
+    }
+    bool hasComponents = false;
+    scene::forEachComponent(m_scene, entity, [&](const ComponentInfo&, const void*) { hasComponents = true; });
+    if (component.name == "ModuleScript" && hasComponents) {
+        return makeError(ErrorCode::InvalidArgument, "A module script is an entity of its own, without other components");
+    }
+    if (scene::serviceOf(m_scene, entity) == scene::ServiceKind::ServerScripts && component.name != "Scripts" &&
+        component.name != "ModuleScript") {
+        return makeError(ErrorCode::InvalidArgument,
+                         "Server Scripts holds scripts, module scripts and folders (put objects in Server Vault)");
+    }
+    return {};
+}
+
 Status SceneDocument::removeComponent(Entity entity, const ComponentInfo& component) {
     if (!component.has(m_scene, entity)) return {};
+    if (component.name == "Service") return makeError(ErrorCode::InvalidArgument, "Services cannot be removed");
     const auto users = dependents(m_scene, entity, component);
     if (!users.empty()) {
         return makeError(ErrorCode::InvalidArgument, "{} is needed by {}; remove that first", component.name,
@@ -523,6 +621,9 @@ Status SceneDocument::removeComponent(Entity entity, const ComponentInfo& compon
 
 Status SceneDocument::attachScript(Entity entity, assets::AssetId script) {
     if (!m_scene.isAlive(entity)) return makeError(ErrorCode::NotFound, "The entity does not exist");
+    if (m_scene.tryGet<Scripts>(entity) == nullptr) {
+        if (auto allowed = canAddComponent(entity, *scene::findComponentType("Scripts")); !allowed) return allowed;
+    }
     auto* existing = m_scene.tryGet<Scripts>(entity);
     if (existing != nullptr && existing->items.size() >= kMaxScriptsPerEntity) {
         return makeError(ErrorCode::LimitExceeded, "An entity can have at most {} scripts", kMaxScriptsPerEntity);

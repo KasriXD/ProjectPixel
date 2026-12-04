@@ -165,25 +165,12 @@ void InspectorPanel::drawSceneSettings(StudioApp& app, Scene& scene) {
         std::string name = scene.name();
         m_edit.commit(ImGui::InputText("##name", &name), "Rename Scene", [&] { scene.setName(name); });
 
-        fieldLabel("Background", "Colour behind everything.");
-        ImVec4 color = ui::toImVec4(scene.settings().backgroundColor);
-        m_edit.commit(ImGui::ColorEdit4("##bg", &color.x, ImGuiColorEditFlags_AlphaPreviewHalf | ImGuiColorEditFlags_NoInputs),
-                      "Background Colour",
-                      [&] { scene.settings().backgroundColor = ui::fromImVec4(color); });
-
-        fieldLabel("Kill Plane", "Players falling below this height (Y, pointing down) respawn at their start.");
-        bool enabled = scene.settings().killPlaneY.has_value();
-        m_edit.commit(ImGui::Checkbox("##killOn", &enabled), "Kill Plane", [&] {
-            scene.settings().killPlaneY = enabled ? std::optional<float>(400.0f) : std::nullopt;
-        });
-        if (scene.settings().killPlaneY) {
-            ImGui::SameLine();
-            ImGui::SetNextItemWidth(-FLT_MIN);
-            float y = *scene.settings().killPlaneY;
-            m_edit.commit(ImGui::DragFloat("##killY", &y, 1.0f), "Kill Plane", [&] { scene.settings().killPlaneY = y; });
-        }
         ImGui::EndTable();
     }
+    ImGui::PushTextWrapPos(0.0f);
+    ImGui::TextDisabled("The background and the darkness are in Atmosphere, the kill plane in World and the music in "
+                        "Audio: click them in the Explorer.");
+    ImGui::PopTextWrapPos();
     if (project != nullptr && doc != nullptr) {
         ImGui::Spacing();
         if (doc->assetId() == project->manifest().startScene) {
@@ -227,9 +214,145 @@ void InspectorPanel::drawSceneSettings(StudioApp& app, Scene& scene) {
     }
 }
 
+void InspectorPanel::drawService(StudioApp& app, Scene& scene, Entity entity, ServiceKind kind) {
+    const ServiceInfo& info = serviceInfo(kind);
+    if (app.boldFont() != nullptr) ImGui::PushFont(app.boldFont(), 0.0f);
+    ImGui::TextColored(ui::headingColor(), "%.*s", static_cast<int>(info.label.size()), info.label.data());
+    if (app.boldFont() != nullptr) ImGui::PopFont();
+    ImGui::PushTextWrapPos(0.0f);
+    ImGui::TextDisabled("%.*s", static_cast<int>(info.description.size()), info.description.data());
+    ImGui::PopTextWrapPos();
+    ImGui::Spacing();
+    const auto note = [](const char* text) {
+        ImGui::PushTextWrapPos(0.0f);
+        ImGui::TextUnformatted(text);
+        ImGui::PopTextWrapPos();
+    };
+    std::size_t held = 0;
+    for (const Entity child : scene.children(entity)) held += scene.subtree(child).size();
+    const auto count = [](std::size_t n) { ImGui::TextDisabled("%zu %s", n, n == 1 ? "entity" : "entities"); };
+    const auto newButtons = [&](bool scripts) {
+        ImGui::BeginDisabled(app.playing());
+        if (scripts) {
+            if (ImGui::Button("New Script...")) app.askNewScript(entity, false);
+            ui::tooltip("A script here runs on the server when the game starts");
+            ImGui::SameLine();
+        }
+        if (ImGui::Button("New Module Script...")) app.askNewScript(entity, true);
+        ui::tooltip("Code scripts share: they get what it returns with require(\"Name\")");
+        ImGui::EndDisabled();
+    };
+    switch (kind) {
+        case ServiceKind::World: {
+            std::size_t inWorld = 0;
+            for (const Entity top : scene.children(kNullEntity)) {
+                if (!isService(scene, top)) inWorld += scene.subtree(top).size();
+            }
+            if (beginFields("world")) {
+                fieldLabel("Kill Plane", "Players falling below this height (Y, pointing down) respawn at their start.");
+                bool enabled = scene.settings().killPlaneY.has_value();
+                m_edit.commit(ImGui::Checkbox("##killOn", &enabled), "Kill Plane", [&] {
+                    scene.settings().killPlaneY = enabled ? std::optional<float>(400.0f) : std::nullopt;
+                });
+                if (scene.settings().killPlaneY) {
+                    ImGui::SameLine();
+                    ImGui::SetNextItemWidth(-FLT_MIN);
+                    float y = *scene.settings().killPlaneY;
+                    m_edit.commit(ImGui::DragFloat("##killY", &y, 1.0f), "Kill Plane",
+                                  [&] { scene.settings().killPlaneY = y; });
+                }
+                ImGui::EndTable();
+            }
+            ImGui::TextDisabled("%zu %s in the level", inWorld, inWorld == 1 ? "entity" : "entities");
+            break;
+        }
+        case ServiceKind::Atmosphere: {
+            if (beginFields("atmosphere")) {
+                fieldLabel("Background", "Colour behind everything.");
+                ImVec4 color = ui::toImVec4(scene.settings().backgroundColor);
+                m_edit.commit(ImGui::ColorEdit4("##bg", &color.x,
+                                                ImGuiColorEditFlags_AlphaPreviewHalf | ImGuiColorEditFlags_NoInputs),
+                              "Background Colour", [&] { scene.settings().backgroundColor = ui::fromImVec4(color); });
+                fieldLabel("Darkness", "Makes the level dark except where Lights shine (the screen stays lit).");
+                bool dark = scene.tryGet<Lighting>(entity) != nullptr;
+                if (ImGui::Checkbox("##dark", &dark) && !app.playing()) {
+                    const auto* lighting = findComponentType("Lighting");
+                    const auto done = dark ? app.document()->addComponent(entity, *lighting)
+                                           : app.document()->removeComponent(entity, *lighting);
+                    if (!done) app.notify(done.error().message, true);
+                }
+                ImGui::EndTable();
+            }
+            if (const auto* lighting = findComponentType("Lighting"); lighting != nullptr && lighting->has(scene, entity)) {
+                drawComponent(app, scene, entity, *lighting);
+            }
+            break;
+        }
+        case ServiceKind::Audio: {
+            if (beginFields("audio")) {
+                fieldLabel("Music", "Plays from the start, for everyone, looping. Scripts can change it with "
+                                    "Sound.playMusic.");
+                const auto* current = app.project() != nullptr ? app.project()->asset(scene.settings().music) : nullptr;
+                ImGui::SetNextItemWidth(-FLT_MIN);
+                if (ImGui::BeginCombo("##music", current != nullptr ? current->name.c_str() : "None")) {
+                    if (ImGui::Selectable("None", current == nullptr)) {
+                        m_edit.commit(true, "Music", [&] { scene.settings().music = {}; });
+                    }
+                    if (app.project() != nullptr) {
+                        for (const auto& entry : app.project()->assets().entries()) {
+                            if (entry.type != assets::AssetType::Sound) continue;
+                            if (ImGui::Selectable(entry.name.c_str(), current == &entry)) {
+                                const assets::AssetId id = entry.id;
+                                m_edit.commit(true, "Music", [&scene, id] { scene.settings().music = id; });
+                            }
+                        }
+                    }
+                    ImGui::EndCombo();
+                }
+                if (!scene.settings().music.isNil()) {
+                    fieldLabel("Volume", "How loud the music is, from 0 to 1.");
+                    float volume = scene.settings().musicVolume;
+                    ImGui::SetNextItemWidth(-FLT_MIN);
+                    m_edit.commit(ImGui::SliderFloat("##musicVolume", &volume, 0.0f, 1.0f, "%.2f"), "Music Volume",
+                                  [&] { scene.settings().musicVolume = volume; });
+                }
+                ImGui::EndTable();
+            }
+            break;
+        }
+        case ServiceKind::Shared:
+            note("Objects here are not in the level while the game runs: a script puts a copy in with "
+                 "World.spawn(\"Name\", position). Module scripts here can be required by every script.");
+            count(held);
+            newButtons(false);
+            break;
+        case ServiceKind::ServerScripts:
+            note("Scripts here run on the server when the game starts (playing alone, on this computer). They are "
+                 "never sent to players while they play. Module scripts here are for the server's scripts.");
+            count(held);
+            newButtons(true);
+            break;
+        case ServiceKind::ServerVault:
+            note("Objects and module scripts only the server has: not in the level, never sent to players while they "
+                 "play. Server scripts put copies in the level with World.spawn(\"Name\", position).");
+            count(held);
+            newButtons(false);
+            break;
+        case ServiceKind::Teams: note("Teams of players arrive in Milestone 23."); break;
+        case ServiceKind::Chat: note("Text chat arrives in Milestone 24, with its settings here."); break;
+    }
+    ImGui::Spacing();
+    if (ImGui::SmallButton("Open the guide")) app.openGuide("game-structure");
+    ui::tooltip("The services, module scripts and require, explained (docs/game-structure.md)");
+}
+
 void InspectorPanel::drawEntity(StudioApp& app, Scene& scene, Entity entity) {
     auto* info = scene.tryGet<EntityInfo>(entity);
     if (info == nullptr) return;
+    if (const auto kind = serviceKindOf(scene, entity)) {
+        drawService(app, scene, entity, *kind);
+        return;
+    }
     const bool playing = app.playing();
     if (playing) {
         ImGui::PushTextWrapPos(0.0f);
@@ -250,6 +373,19 @@ void InspectorPanel::drawEntity(StudioApp& app, Scene& scene, Entity entity) {
     ImGui::SameLine();
     if (ImGui::SmallButton("Copy")) ImGui::SetClipboardText(info->id.toString().c_str());
     ui::tooltip("Copy the entity id (scripts can find it with World.findById)");
+    // Where it is in the game tree, when not in the level.
+    if (const ServiceKind where = serviceOf(scene, entity); where != ServiceKind::World) {
+        const ServiceInfo& service = serviceInfo(where);
+        ImGui::TextColored(ui::headingColor(), "In %.*s", static_cast<int>(service.label.size()), service.label.data());
+        ui::tooltip(std::string(service.description));
+    }
+    if (const auto* module = scene.tryGet<ModuleScript>(entity)) {
+        ImGui::PushTextWrapPos(0.0f);
+        ImGui::TextColored(ui::codeColor(), "local %s = require(\"%s\")", info->name.c_str(), info->name.c_str());
+        ImGui::PopTextWrapPos();
+        ui::tooltip("How scripts get what this module script returns (renaming it changes the name they use)");
+        if (ImGui::SmallButton("Open Script")) app.openScript(module->script);
+    }
 
     // Prefab copies: which prefab, and applying or throwing away this copy's changes.
     if (!playing && app.project() != nullptr) {
@@ -324,7 +460,7 @@ void InspectorPanel::drawEntity(StudioApp& app, Scene& scene, Entity entity) {
         }
     }
     ImGui::Spacing();
-    if (!playing) drawAddComponent(app, entity);
+    if (!playing && scene.tryGet<ModuleScript>(entity) == nullptr) drawAddComponent(app, entity);
 }
 
 void InspectorPanel::drawAddComponent(StudioApp& app, Entity entity) {
@@ -363,6 +499,7 @@ void InspectorPanel::drawAddComponent(StudioApp& app, Entity entity) {
             bool header = false;
             for (const ComponentInfo& c : componentTypes()) {
                 if (c.category != category || c.name == "Scripts" || c.has(scene, entity)) continue;
+                if (!app.document()->canAddComponent(entity, c)) continue; // services, module scripts, Server Scripts
                 if (!header) {
                     ImGui::SeparatorText(std::string(category).c_str());
                     header = true;

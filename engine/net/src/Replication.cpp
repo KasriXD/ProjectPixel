@@ -1,4 +1,5 @@
 #include "px/net/Replication.hpp"
+#include "px/scene/Services.hpp"
 
 #include "px/core/Version.hpp"
 #include "px/net/Protocol.hpp"
@@ -387,7 +388,10 @@ WorldState captureWorld(const Scene& scene, NetIdMap& ids, std::uint32_t tick) {
     world.entities.reserve(scene.entityCount());
     const auto comps = replicatedComponents();
     ByteWriter w;
+    // Server Scripts' contents are never sent to players (docs/game-structure.md).
+    const Entity serverScripts = scene::findService(scene, scene::ServiceKind::ServerScripts);
     for (const Entity e : scene.entities()) {
+        if (!serverScripts.isNull() && scene.isAncestor(serverScripts, e)) continue;
         const EntityInfo& info = scene.get<EntityInfo>(e);
         EntityState s;
         s.id = ids.idFor(info.id);

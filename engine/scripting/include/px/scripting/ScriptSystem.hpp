@@ -35,10 +35,17 @@ inline constexpr std::size_t kLifecycleEventCount = static_cast<std::size_t>(Lif
 inline constexpr std::array<const char*, kLifecycleEventCount> kLifecycleEventNames = {
     "Start", "Tick", "TriggerEnter", "TriggerExit", "Destroy", "PlayerJoined", "PlayerLeft", "Purchased"};
 
+// Module scripts `require` can find: name -> script (scene::moduleScripts).
+using ModuleList = std::vector<std::pair<std::string, assets::AssetId>>;
+
+// How deep module scripts may require each other.
+inline constexpr std::size_t kMaxRequireDepth = 32;
+
 struct ScriptSystemOptions {
     Realm realm = Realm::Authority;
     ScriptLimits limits;
     std::uint64_t seed = 1; // seeds math.random; same seed, same numbers
+    ModuleList modules;     // for require(name)
 };
 
 // What a behaviour declares, for tools such as Studio's inspector.
@@ -82,9 +89,11 @@ public:
     // Loads one behaviour in a throwaway sandbox (its top-level code runs,
     // under the usual limits, against an empty scene) and reports what it
     // declares. Errors are the same as when a game loads the script.
+    // `modules` are those require can find (the open scene's).
     [[nodiscard]] static Result<BehaviourDescription> describe(std::shared_ptr<const ScriptLibrary> library,
                                                                assets::AssetId script,
-                                                               const ScriptLimits& limits = {});
+                                                               const ScriptLimits& limits = {},
+                                                               const ModuleList& modules = {});
     ScriptSystem& operator=(const ScriptSystem&) = delete;
 
     void beginTick();             // resets per-tick budgets
@@ -221,6 +230,11 @@ private:
     std::vector<Tween> m_tweens;
     int m_nextTweenId = 1;
     int m_entityMethodsRef = 0;
+
+    // Module scripts (require): what each returned, by script id, in a table
+    // in the VM; the modules being run right now (a loop is an error).
+    int m_modulesRef = 0;
+    std::vector<const CompiledScript*> m_requireStack;
 
     // Execution context, for bindings.
     int m_currentInstance = -1;

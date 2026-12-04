@@ -274,3 +274,17 @@ TEST_CASE("Code editor: API panel snippets and error lines") {
                        "scripts/coin.luau") == 7);
     CHECK(errorLineFor("scripts/other.luau:3: x", "scripts/coin.luau") == 0);
 }
+
+TEST_CASE("Code editor: require suggests the scene's module scripts") {
+    CompletionSource source;
+    source.modules = {"Utils", "Coin Rules", "Maths"};
+    CodeText text("local U = require(\"Co\")\n");
+    text.setCursor({0, 21});
+    Position from;
+    const auto list = complete(text, source, from);
+    REQUIRE(list.size() == 1);
+    CHECK(list.front().label == "Coin Rules");
+    CHECK(from == Position{0, 19});
+    text.setCursor({0, 19});
+    CHECK(complete(text, source, from).size() == 3); // right after the quote: all of them
+}

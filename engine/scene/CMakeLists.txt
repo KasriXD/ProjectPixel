@@ -4,6 +4,7 @@ px_add_module(scene
         src/Components.cpp
         src/Registry.cpp
         src/Scene.cpp
+        src/Services.cpp
     DEPS
         px::core
         px::assets)

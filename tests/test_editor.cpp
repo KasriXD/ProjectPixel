@@ -10,6 +10,7 @@
 #include "px/editor/Picking.hpp"
 #include "px/editor/PlayMode.hpp"
 #include "px/editor/SceneDocument.hpp"
+#include "px/scene/Services.hpp"
 #include "px/editor/Templates.hpp"
 #include "px/project/Template.hpp"
 #include "px/editor/Tutorial.hpp"
@@ -62,6 +63,15 @@ void must(const Status& status) {
 }
 
 bool contains(const std::string& text, std::string_view needle) { return text.find(needle) != std::string::npos; }
+
+// The entities in the World (not the services and what they hold), in order.
+std::vector<Entity> worldEntities(const Scene& scene) {
+    std::vector<Entity> out;
+    for (const Entity e : scene.entities()) {
+        if (!scene::isService(scene, e) && scene::serviceOf(scene, e) == scene::ServiceKind::World) out.push_back(e);
+    }
+    return out;
+}
 
 std::vector<std::string> names(const Scene& scene, const std::vector<Entity>& entities) {
     std::vector<std::string> out;
@@ -881,7 +891,7 @@ TEST_CASE("Library: inserting twice reuses the copied files; template projects a
     (void)must(insertLibraryObject(*project, doc, library, static_cast<std::size_t>(coin), {40, 10}));
     CHECK(countAssets(*project, assets::AssetType::Texture) == textures);
     CHECK(countAssets(*project, assets::AssetType::Script) == scripts);
-    CHECK(names(doc.scene(), doc.scene().entities()) == std::vector<std::string>{"Main Camera", "Coin", "Coin 2"});
+    CHECK(names(doc.scene(), worldEntities(doc.scene())) == std::vector<std::string>{"Main Camera", "Coin", "Coin 2"});
     // One undo step per insert.
     doc.undo();
     CHECK(doc.scene().findByName("Coin 2").isNull());

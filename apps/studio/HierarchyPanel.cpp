@@ -58,14 +58,100 @@ const char* iconSpace() {
 
 } // namespace
 
+void HierarchyPanel::reveal(const Scene& scene, Entity entity) {
+    for (Entity p = scene.parent(entity); !p.isNull(); p = scene.parent(p)) m_reveal.insert(scene.get<EntityInfo>(p).id);
+    if (!isService(scene, entity) && scene.parent(entity).isNull()) {
+        if (const Entity world = findService(scene, ServiceKind::World); !world.isNull()) {
+            m_reveal.insert(scene.get<EntityInfo>(world).id);
+        }
+    }
+}
+
+void HierarchyPanel::collapse(const Scene& scene, Entity entity) { m_collapse.insert(scene.get<EntityInfo>(entity).id); }
+
+void HierarchyPanel::askScriptName(Entity parent, bool module, const Scene& scene) {
+    m_openNewScript = true;
+    m_newScriptModule = module;
+    m_newScriptParent = parent.isNull() ? Guid{} : scene.get<EntityInfo>(parent).id;
+    m_newScriptName = module ? "Utils" : (serviceOf(scene, parent) == ServiceKind::ServerScripts ? "Game Rules" : "Script");
+}
+
+// What can be made inside `parent` (an entity in, or the root of, the service `where`).
+void HierarchyPanel::drawCreateItems(StudioApp& app, Entity parent, ServiceKind where) {
+    const Scene& scene = *app.activeScene();
+    if (where == ServiceKind::ServerScripts) {
+        if (ImGui::MenuItem("Script...")) askScriptName(parent, false, scene);
+        ui::tooltip("A script that runs on the server when the game starts. Players never get it.");
+    }
+    if (where == ServiceKind::ServerScripts || where == ServiceKind::Shared || where == ServiceKind::ServerVault) {
+        if (ImGui::MenuItem("Module Script...")) askScriptName(parent, true, scene);
+        ui::tooltip("Code that scripts share: they get what it returns with require(\"Name\").");
+        if (ImGui::MenuItem("Folder")) createUnder(app, editor::EntityPreset::Group, parent);
+        ui::tooltip("A folder to keep things in order.");
+    }
+    if (where == ServiceKind::ServerScripts) return;
+    if (where != ServiceKind::World) ImGui::Separator();
+    for (const auto preset : kPresets) {
+        if (ImGui::MenuItem(std::string(editor::presetName(preset)).c_str())) createUnder(app, preset, parent);
+    }
+}
+
+void HierarchyPanel::drawServiceMenu(StudioApp& app, Entity service, ServiceKind kind) {
+    auto* doc = app.document();
+    const bool editable = !app.playing();
+    const ServiceInfo& info = serviceInfo(kind);
+    ImGui::TextColored(ui::headingColor(), "%.*s", static_cast<int>(info.label.size()), info.label.data());
+    ImGui::Separator();
+    switch (kind) {
+        case ServiceKind::World:
+        case ServiceKind::Shared:
+        case ServiceKind::ServerScripts:
+        case ServiceKind::ServerVault:
+            if (ImGui::BeginMenu("Create", editable)) {
+                drawCreateItems(app, kind == ServiceKind::World ? kNullEntity : service, kind);
+                ImGui::EndMenu();
+            }
+            if (ImGui::MenuItem("Paste", nullptr, false, editable)) {
+                if (const char* text = ImGui::GetClipboardText()) {
+                    auto pasted = doc->paste(text, &app.project()->assets(), kind == ServiceKind::World ? kNullEntity : service);
+                    if (!pasted) app.notify(pasted.error().message, true);
+                }
+            }
+            break;
+        case ServiceKind::Atmosphere: {
+            const auto* lighting = findComponentType("Lighting");
+            const bool dark = app.activeScene()->tryGet<Lighting>(service) != nullptr;
+            if (ImGui::MenuItem("Darkness", nullptr, dark, editable && lighting != nullptr)) {
+                const auto done = dark ? doc->removeComponent(service, *lighting) : doc->addComponent(service, *lighting);
+                if (!done) app.notify(done.error().message, true);
+                app.select(service);
+            }
+            ui::tooltip("Makes the level dark except where Lights shine. Its colour is in Properties.");
+            break;
+        }
+        case ServiceKind::Audio: ImGui::TextDisabled("Choose the music in Properties."); break;
+        case ServiceKind::Teams: ImGui::TextDisabled("Teams arrive in Milestone 23."); break;
+        case ServiceKind::Chat: ImGui::TextDisabled("Chat arrives in Milestone 24."); break;
+    }
+}
+
 void HierarchyPanel::drawEntityMenu(StudioApp& app, Entity entity) {
     auto* doc = app.document();
     const bool editable = !app.playing();
     const Scene& scene = *app.activeScene();
-    if (ImGui::BeginMenu("Create Child", editable)) {
-        for (const auto preset : kPresets) {
-            if (ImGui::MenuItem(std::string(editor::presetName(preset)).c_str())) createUnder(app, preset, entity);
-        }
+    if (const auto kind = serviceKindOf(scene, entity)) {
+        drawServiceMenu(app, entity, *kind);
+        return;
+    }
+    // Scripts and module scripts open in the script editor.
+    const auto* module = scene.tryGet<ModuleScript>(entity);
+    const auto* scripts = scene.tryGet<Scripts>(entity);
+    if (module != nullptr || (scripts != nullptr && !scripts->items.empty())) {
+        if (ImGui::MenuItem("Open Script")) app.openScript(module != nullptr ? module->script : scripts->items.front().script);
+        ImGui::Separator();
+    }
+    if (module == nullptr && ImGui::BeginMenu("Create Child", editable)) {
+        drawCreateItems(app, entity, serviceOf(scene, entity));
         ImGui::EndMenu();
     }
     if (ImGui::MenuItem("Rename", "F2", false, editable)) {
@@ -94,9 +180,10 @@ void HierarchyPanel::drawEntityMenu(StudioApp& app, Entity entity) {
             if (!pasted) app.notify(pasted.error().message, true);
         }
     }
-    if (ImGui::MenuItem("Move To Top Level", nullptr, false, editable && !scene.parent(entity).isNull())) {
+    if (ImGui::MenuItem("Move To World", nullptr, false, editable && !scene.parent(entity).isNull())) {
         if (auto moved = doc->setParent(entity, kNullEntity); !moved) app.notify(moved.error().message, true);
     }
+    ui::tooltip("Puts it in the level, at the top (out of its group or service)");
     ImGui::Separator();
     if (ImGui::MenuItem("Save As Prefab...", nullptr, false, editable)) app.requestSaveAsPrefab(entity);
     ui::tooltip("Saves this entity and its children as a prefab asset: copies can be placed in any scene and "
@@ -122,7 +209,33 @@ void HierarchyPanel::drawEntityMenu(StudioApp& app, Entity entity) {
     if (ImGui::MenuItem("Delete", "Del", false, editable)) doc->deleteSelection();
 }
 
+void HierarchyPanel::drawDialogs(StudioApp& app) {
+    if (m_openNewScript) {
+        ImGui::OpenPopup("New Script##explorer");
+        m_openNewScript = false;
+    }
+    if (!ImGui::BeginPopupModal("New Script##explorer", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
+    ImGui::TextUnformatted(m_newScriptModule ? "A module script: code other scripts get with require(\"Name\")."
+                                             : "A script; in Server Scripts it runs on the server when the game starts.");
+    if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 18.0f);
+    const bool enter = ImGui::InputText("Name##newscript", &m_newScriptName, ImGuiInputTextFlags_EnterReturnsTrue);
+    if (m_newScriptModule) ImGui::TextDisabled("Scripts will write: require(\"%s\")", m_newScriptName.c_str());
+    ImGui::BeginDisabled(m_newScriptName.empty());
+    if (ImGui::Button("Create") || (enter && !m_newScriptName.empty())) {
+        const Scene* scene = app.activeScene();
+        const Entity parent = scene != nullptr && !m_newScriptParent.isNil() ? scene->findById(m_newScriptParent) : kNullEntity;
+        (void)app.createScriptItem(parent, m_newScriptName, m_newScriptModule);
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::EndDisabled();
+    ImGui::SameLine();
+    if (ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
+}
+
 void HierarchyPanel::draw(StudioApp& app) {
+    drawDialogs(app); // also for menus opened from the Scene view
     if (!app.settings().showExplorer) return;
     const bool visible = ImGui::Begin(kExplorerWindow, &app.settings().showExplorer);
     if (!visible) {
@@ -183,15 +296,36 @@ void HierarchyPanel::draw(StudioApp& app) {
             ImGui::PopID();
         }
     } else {
-        // Depth of every entity, from hierarchy order (parents come first).
-        const auto& entities = scene->entities();
+        // The rows of the tree: the World (its entities are the scene's top level),
+        // then each other service with what it holds. Depth from the hierarchy.
+        std::vector<Entity> entities;
+        std::vector<int> depth;
+        entities.reserve(scene->entityCount());
+        depth.reserve(scene->entityCount());
         std::unordered_map<std::uint32_t, int> depthOf;
-        depthOf.reserve(entities.size());
-        std::vector<int> depth(entities.size());
-        for (std::size_t i = 0; i < entities.size(); ++i) {
-            const Entity p = scene->parent(entities[i]);
-            depth[i] = p.isNull() ? 0 : depthOf[p.index] + 1;
-            depthOf[entities[i].index] = depth[i];
+        depthOf.reserve(scene->entityCount());
+        for (const Entity e : scene->entities()) {
+            const Entity p = scene->parent(e);
+            depthOf[e.index] = p.isNull() ? 0 : depthOf[p.index] + 1;
+        }
+        const auto addSubtree = [&](Entity root, int extra) {
+            for (const Entity e : scene->subtree(root)) {
+                entities.push_back(e);
+                depth.push_back(depthOf[e.index] + extra);
+            }
+        };
+        if (const Entity world = findService(*scene, ServiceKind::World); !world.isNull()) {
+            entities.push_back(world);
+            depth.push_back(0);
+            for (const Entity top : scene->children(kNullEntity)) {
+                if (!isService(*scene, top)) addSubtree(top, 1);
+            }
+            for (const ServiceInfo& service : services()) {
+                if (service.kind == ServiceKind::World) continue;
+                if (const Entity root = findService(*scene, service.kind); !root.isNull()) addSubtree(root, 0);
+            }
+        } else {
+            for (const Entity top : scene->children(kNullEntity)) addSubtree(top, 0);
         }
         int openDepth = -1; // depth of the deepest open tree node
         std::size_t i = 0;
@@ -207,7 +341,75 @@ void HierarchyPanel::draw(StudioApp& app) {
                                        ImGuiTreeNodeFlags_FramePadding;
             if (!hasChildren) flags |= ImGuiTreeNodeFlags_Leaf | ImGuiTreeNodeFlags_NoTreePushOnOpen;
             if (isSelected(e)) flags |= ImGuiTreeNodeFlags_Selected;
+            const auto serviceKind = serviceKindOf(*scene, e);
+            if (serviceKind == ServiceKind::World) flags |= ImGuiTreeNodeFlags_DefaultOpen;
             ImGui::PushID(static_cast<int>(e.index));
+            if (hasChildren && m_reveal.erase(info->id) > 0) ImGui::SetNextItemOpen(true);
+            if (hasChildren && m_collapse.erase(info->id) > 0) ImGui::SetNextItemOpen(false);
+            if (serviceKind) {
+                // A service: its name in the heading colour, its own menu, a target for drops.
+                const ServiceInfo& service = serviceInfo(*serviceKind);
+                ImGui::PushStyleColor(ImGuiCol_Text, ui::headingColor());
+                if (app.boldFont() != nullptr) ImGui::PushFont(app.boldFont(), 0.0f);
+                const bool open = ImGui::TreeNodeEx("##service", flags, "%s%.*s", iconSpace(),
+                                                    static_cast<int>(service.label.size()), service.label.data());
+                if (app.boldFont() != nullptr) ImGui::PopFont();
+                ImGui::PopStyleColor();
+                const ImVec2 min = ImGui::GetItemRectMin();
+                const float s = ImGui::GetFontSize();
+                const float x = min.x + ImGui::GetTreeNodeToLabelSpacing();
+                const float y = min.y + (ImGui::GetItemRectSize().y - s) * 0.5f;
+                app.icons().draw(ImGui::GetWindowDrawList(), ui::textureId(app, app.icons().texture()),
+                                 ui::serviceIcon(*serviceKind), {x, y}, {x + s, y + s});
+                ui::explain(std::string(service.label), std::string(service.description));
+                if (ImGui::IsItemClicked(ImGuiMouseButton_Left) && !ImGui::IsItemToggledOpen()) app.select(e);
+                if (ImGui::IsItemClicked(ImGuiMouseButton_Right) && !isSelected(e)) app.select(e);
+                if (ImGui::BeginPopupContextItem("context")) {
+                    drawServiceMenu(app, e, *serviceKind);
+                    ImGui::EndPopup();
+                }
+                if (editable && ImGui::BeginDragDropTarget()) {
+                    if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(ui::kEntityPayload)) {
+                        Guid dragged;
+                        std::memcpy(&dragged, payload->Data, sizeof(Guid));
+                        dropRequest = std::make_pair(dragged, e);
+                        dropBefore = false;
+                    }
+                    if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(ui::kAssetPayload)) {
+                        assets::AssetId asset;
+                        std::memcpy(&asset, payload->Data, sizeof(asset));
+                        const auto* entry = app.project()->asset(asset);
+                        const bool holdsScripts = *serviceKind == ServiceKind::ServerScripts ||
+                                                  *serviceKind == ServiceKind::Shared ||
+                                                  *serviceKind == ServiceKind::ServerVault;
+                        const bool holdsObjects = *serviceKind == ServiceKind::World ||
+                                                  *serviceKind == ServiceKind::Shared ||
+                                                  *serviceKind == ServiceKind::ServerVault;
+                        if (entry != nullptr && entry->type == assets::AssetType::Prefab && holdsObjects) {
+                            placeUnder = std::make_pair(asset, *serviceKind == ServiceKind::World ? Guid{} : info->id);
+                        } else if (entry != nullptr && entry->type == assets::AssetType::Script && holdsScripts) {
+                            // A script dropped here: a script item in Server Scripts, a module script elsewhere.
+                            const bool module = *serviceKind != ServiceKind::ServerScripts;
+                            if (doc->createScriptItem(asset, entry->name, e, module).isNull()) {
+                                app.notify("Scripts cannot go there", true);
+                            }
+                        } else if (entry != nullptr) {
+                            app.notify(std::format("{} cannot hold that", service.label), true);
+                        }
+                    }
+                    ImGui::EndDragDropTarget();
+                }
+                ImGui::PopID();
+                if (hasChildren && open) {
+                    openDepth = depth[i];
+                    ++i;
+                } else {
+                    std::size_t j = i + 1;
+                    while (j < entities.size() && depth[j] > depth[i]) ++j;
+                    i = j;
+                }
+                continue;
+            }
             const bool group = isGroup(*scene, e);
             const auto* instance = scene->tryGet<PrefabInstance>(e);
             // Entities that would stop the scene from saving are shown in red, prefab copies in purple.
@@ -238,7 +440,18 @@ void HierarchyPanel::draw(StudioApp& app) {
                 ui::tooltip(std::format("A copy of the prefab '{}'", entry != nullptr ? entry->name : "?"));
             }
             if (ImGui::IsItemClicked(ImGuiMouseButton_Left) && !ImGui::IsItemToggledOpen()) clickSelect(e);
-            if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) app.frameSelection();
+            if (ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left)) {
+                // Scripts and module scripts open; things in the world are shown in the Scene view.
+                const auto* module = scene->tryGet<ModuleScript>(e);
+                const auto* scripts = scene->tryGet<Scripts>(e);
+                if (module != nullptr) {
+                    app.openScript(module->script);
+                } else if (scripts != nullptr && !scripts->items.empty() && scene->tryGet<Transform>(e) == nullptr) {
+                    app.openScript(scripts->items.front().script);
+                } else {
+                    app.frameSelection();
+                }
+            }
             if (ImGui::IsItemClicked(ImGuiMouseButton_Right) && !isSelected(e)) app.select(e);
             if (ImGui::BeginPopupContextItem("context")) {
                 drawEntityMenu(app, e);

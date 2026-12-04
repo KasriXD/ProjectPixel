@@ -19,9 +19,12 @@
 namespace px::scene {
 
 struct SceneSettings {
-    Color backgroundColor{135, 196, 235, 255};
-    // Players falling below this Y are respawned. Unset: no kill plane.
+    Color backgroundColor{135, 196, 235, 255}; // the Atmosphere service's
+    // Players falling below this Y are respawned. Unset: no kill plane. The World service's.
     std::optional<float> killPlaneY;
+    // Music that plays from the start (nil: none), and how loud. The Audio service's.
+    assets::AssetId music;
+    float musicVolume = 1.0f;
 };
 
 // Deepest allowed parent/child nesting (root = depth 0).

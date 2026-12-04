@@ -92,7 +92,7 @@ const char* studioUsage() {
     return "usage: px-studio [project-dir] [--reset-layout] [--verbose]\n"
            "                 [--smoke-test [--screenshot FILE.png]]\n"
            "                 [--smoke-test --projects-folder DIR [--welcome-screenshot FILE.png]]\n"
-           "                 [--smoke-test --script-screenshot FILE.png]\n"
+           "                 [--smoke-test --script-screenshot FILE.png] [--smoke-test --explorer-screenshot FILE.png]\n"
            "\n"
            "  project-dir     open this project (folder containing project.json)\n"
            "  --reset-layout  restore the default window layout\n"
@@ -125,14 +125,16 @@ std::optional<StudioOptions> parseStudioArgs(int argc, char** argv, std::string&
                 return std::nullopt;
             }
             o.picturePath = fromUtf8(argv[++i]);
-        } else if (arg == "--projects-folder" || arg == "--welcome-screenshot" || arg == "--script-screenshot") {
+        } else if (arg == "--projects-folder" || arg == "--welcome-screenshot" || arg == "--script-screenshot" ||
+                   arg == "--explorer-screenshot") {
             if (i + 1 >= argc) {
                 error = std::format("{} needs a path", arg);
                 return std::nullopt;
             }
-            (arg == "--projects-folder"      ? o.projectsFolder
-             : arg == "--script-screenshot" ? o.scriptScreenshotPath
-                                            : o.welcomeScreenshotPath) = fromUtf8(argv[++i]);
+            (arg == "--projects-folder"        ? o.projectsFolder
+             : arg == "--script-screenshot"   ? o.scriptScreenshotPath
+             : arg == "--explorer-screenshot" ? o.explorerScreenshotPath
+                                              : o.welcomeScreenshotPath) = fromUtf8(argv[++i]);
         } else if (arg == "--new-project" || arg == "--template" || arg == "--name") {
             if (i + 1 >= argc) {
                 error = std::format("{} needs a value", arg);
@@ -161,9 +163,10 @@ std::optional<StudioOptions> parseStudioArgs(int argc, char** argv, std::string&
         }
     }
     if ((!o.screenshotPath.empty() || !o.picturePath.empty() || !o.projectsFolder.empty() ||
-         !o.welcomeScreenshotPath.empty() || !o.scriptScreenshotPath.empty()) &&
+         !o.welcomeScreenshotPath.empty() || !o.scriptScreenshotPath.empty() ||
+         !o.explorerScreenshotPath.empty()) &&
         !o.smokeTest) {
-        error = "--screenshot, --picture, --projects-folder, --welcome-screenshot and --script-screenshot require --smoke-test";
+        error = "--screenshot, --picture, --projects-folder and the other screenshots require --smoke-test";
         return std::nullopt;
     }
     if (o.newProjectDir.empty() != o.templateId.empty()) {
@@ -912,6 +915,36 @@ void StudioApp::frameSelection() { m_viewport->frameSelection(*this); }
 
 void StudioApp::drawEntityMenu(scene::Entity entity) { m_hierarchy->drawEntityMenu(*this, entity); }
 
+scene::Entity StudioApp::createScriptItem(scene::Entity parent, const std::string& name, bool module) {
+    if (!m_document || !m_project || m_play) return scene::kNullEntity;
+    const bool server = !parent.isNull() &&
+                        scene::serviceOf(m_document->scene(), parent) == scene::ServiceKind::ServerScripts;
+    const auto kind = module ? editor::ScriptTemplate::Module
+                             : (server ? editor::ScriptTemplate::Server : editor::ScriptTemplate::Behaviour);
+    auto script = m_project->createScript(name, kind);
+    if (!script) {
+        notify(script.error().message, true);
+        return scene::kNullEntity;
+    }
+    assetsChanged();
+    const scene::Entity item = m_document->createScriptItem(script.value(), name, parent, module);
+    if (item.isNull()) {
+        notify("Scripts cannot go there", true);
+        return item;
+    }
+    openScript(script.value());
+    revealInExplorer(item);
+    return item;
+}
+
+void StudioApp::askNewScript(scene::Entity parent, bool module) {
+    if (m_document && !m_play) m_hierarchy->askScriptName(parent, module, m_document->scene());
+}
+
+void StudioApp::revealInExplorer(scene::Entity entity) {
+    if (m_document && m_document->scene().isAlive(entity)) m_hierarchy->reveal(m_document->scene(), entity);
+}
+
 void StudioApp::importFiles(const std::vector<std::filesystem::path>& files) {
     if (!m_project) {
         notify("Open a project before importing files", true);
@@ -1169,6 +1202,19 @@ StudioApp::Status StudioApp::iterate() {
         m_scriptPollTimer = 0.0;
         if (m_project->checkScriptsChangedOnDisk()) log::info("Scripts changed on disk; recompiled");
     }
+    // Scripts are checked knowing the open scene's module scripts (require finds them by name).
+    if (m_project && m_document) {
+        scripting::ModuleList modules;
+        for (const scene::Entity e : m_document->scene().entities()) {
+            const auto* module = m_document->scene().tryGet<scene::ModuleScript>(e);
+            if (module == nullptr) continue;
+            const std::string& name = m_document->scene().get<scene::EntityInfo>(e).name;
+            if (std::none_of(modules.begin(), modules.end(), [&](const auto& m) { return m.first == name; })) {
+                modules.emplace_back(name, module->script);
+            }
+        }
+        m_project->setModules(std::move(modules));
+    }
     advancePlay(elapsed);
     m_multiplayer.update();
 
@@ -1195,7 +1241,10 @@ StudioApp::Status StudioApp::iterate() {
     if (m_options.smokeTest && m_smokeStep < 0 && !m_options.screenshotPath.empty()) {
         saveScreenshot(m_options.screenshotPath);
     }
-    if (m_options.smokeTest && m_frame == m_scriptShotFrame) saveScreenshot(m_options.scriptScreenshotPath);
+    if (m_options.smokeTest && m_frame == m_scriptShotFrame) {
+        saveScreenshot(m_options.scriptScreenshotPath.empty() ? m_options.explorerScreenshotPath
+                                                              : m_options.scriptScreenshotPath);
+    }
     if (m_options.smokeTest && m_frame == 3 && !m_options.welcomeScreenshotPath.empty()) {
         saveScreenshot(m_options.welcomeScreenshotPath);
     }
@@ -2218,7 +2267,34 @@ void StudioApp::runSmokeTest() {
             m_settings.showToolbox = true;
             const std::string clip = m_document->copySelection();
             if (auto pasted = m_document->paste(clip, &m_project->assets()); !pasted) return fail(pasted.error().message);
-            m_document->select(m_document->scene().findByName("Level"));
+            // The game tree: every service there; services stay; a module script in Shared;
+            // Server Scripts refuses objects; the example's rules are in Server Scripts.
+            const scene::Scene& tree = m_document->scene();
+            for (const scene::ServiceInfo& service : scene::services()) {
+                if (scene::findService(tree, service.kind).isNull()) {
+                    return fail(std::format("the scene has no {} service", service.label));
+                }
+            }
+            const scene::Entity shared = scene::findService(tree, scene::ServiceKind::Shared);
+            const scene::Entity serverScripts = scene::findService(tree, scene::ServiceKind::ServerScripts);
+            m_document->select(shared);
+            m_document->deleteSelection();
+            if (scene::findService(m_document->scene(), scene::ServiceKind::Shared).isNull()) {
+                return fail("deleting a service was not refused");
+            }
+            const scene::Entity rules = m_document->scene().findByName("Level Rules");
+            if (rules.isNull() || scene::serviceOf(m_document->scene(), rules) != scene::ServiceKind::ServerScripts) {
+                return fail("the example's Level Rules are not in Server Scripts");
+            }
+            const scene::Entity rulesScriptHolder = rules;
+            const auto rulesScript = m_document->scene().get<scene::Scripts>(rulesScriptHolder).items.front().script;
+            const scene::Entity module = m_document->createScriptItem(rulesScript, "Maths", shared, true);
+            if (module.isNull()) return fail("a module script could not be made in Shared");
+            const scene::Entity level = m_document->scene().findByName("Level");
+            if (m_document->setParent(level, serverScripts).ok()) return fail("Server Scripts took a tile map");
+            revealInExplorer(module);
+            revealInExplorer(rules);
+            m_document->select(level);
             tool = Tool::Paint;
             m_ribbon.show(Ribbon::Tab::View);
             setTheme(ui::Theme::Pixel);
@@ -2271,7 +2347,31 @@ void StudioApp::runSmokeTest() {
         if (m_tutorial.step().id != editor::TutorialStepId::Win) {
             return fail(std::format("the tutorial is at '{}', not 'Play and win'", m_tutorial.step().title));
         }
-        if (m_options.scriptScreenshotPath.empty()) m_smokeStep = -1; // done: screenshot (if any) this frame, then exit
+        if (m_options.scriptScreenshotPath.empty() && m_options.explorerScreenshotPath.empty()) {
+            m_smokeStep = -1; // done: screenshot (if any) this frame, then exit
+        }
+    }
+    // --explorer-screenshot: the game tree, World closed, the rules in Server Scripts and a module in Shared.
+    if (!m_options.explorerScreenshotPath.empty() && m_document) {
+        const scene::Scene& tree = m_document->scene();
+        if (m_frame == 142) {
+            m_tutorial.stop();
+            const scene::Entity rules = tree.findByName("Level Rules");
+            if (rules.isNull()) return fail("the example has no Level Rules");
+            const auto script = tree.get<scene::Scripts>(rules).items.front().script;
+            const scene::Entity shared = scene::findService(tree, scene::ServiceKind::Shared);
+            const scene::Entity utils = m_document->createScriptItem(script, "Utils", shared, true);
+            m_hierarchy->collapse(tree, scene::findService(tree, scene::ServiceKind::World));
+            revealInExplorer(rules);
+            revealInExplorer(utils);
+            m_document->select(scene::findService(tree, scene::ServiceKind::ServerScripts));
+        } else if (m_frame == 146) {
+            m_scriptShotFrame = m_frame;
+        } else if (m_frame == 147) {
+            while (m_document->canUndo()) m_document->undo();
+            m_smokeStep = -1;
+        }
+        return;
     }
     // --script-screenshot: a script in front, suggestions open while typing in a handler.
     if (m_frame == 142) {
@@ -2286,6 +2386,12 @@ void StudioApp::runSmokeTest() {
             break;
         }
         if (m_scriptShotEntry.isNil()) return fail("no script with a function to show");
+    }
+    if (m_frame == 143 && m_document) {
+        // The Explorer shows the game tree with the rules in Server Scripts.
+        if (const scene::Entity rules = m_document->scene().findByName("Level Rules"); !rules.isNull()) {
+            revealInExplorer(rules);
+        }
     }
     if (m_frame == 146) {
         CodeEditorView* code = m_scripts->editor(m_scriptShotEntry);

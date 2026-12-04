@@ -230,12 +230,92 @@ struct Bindings {
     static int worldFind(lua_State* L) {
         const char* name = luaL_checkstring(L, 1);
         ScriptSystem& s = system(L);
-        const scene::Entity e = s.m_scene.findByName(name);
-        if (e.isNull()) {
-            lua_pushnil(L);
-        } else {
+        // Services are not entities to scripts: the first entity of that name that is not one.
+        for (const scene::Entity e : s.m_scene.entities()) {
+            const auto& info = s.m_scene.get<scene::EntityInfo>(e);
+            if (info.name != name || s.m_scene.tryGet<scene::Service>(e) != nullptr) continue;
             s.pushEntity(L, e);
+            return 1;
         }
+        lua_pushnil(L);
+        return 1;
+    }
+
+    // --- Module scripts -------------------------------------------------------------
+
+    // Runs a module's code in its own environment (inside require's protected call).
+    static int runModule(lua_State* L) {
+        const auto* script = static_cast<const CompiledScript*>(lua_tolightuserdata(L, 1));
+        lua_settop(L, 0);
+        lua_State* thread = lua_newthread(L);
+        luaL_sandboxthread(thread);
+        const std::string chunkName = "@" + script->name;
+        if (luau_load(thread, chunkName.c_str(), script->bytecode.data(), script->bytecode.size(), 0) != 0) {
+            lua_xmove(thread, L, 1);
+            lua_error(L);
+        }
+        lua_xmove(thread, L, 1); // the chunk
+        lua_remove(L, 1);        // the thread (the chunk keeps what it needs)
+        lua_call(L, 0, LUA_MULTRET);
+        return lua_gettop(L);
+    }
+
+    static int require(lua_State* L) {
+        size_t length = 0;
+        const char* raw = luaL_checklstring(L, 1, &length);
+        const std::string name(raw, length);
+        ScriptSystem& s = system(L);
+        const auto& modules = s.m_options.modules;
+        const auto found = std::find_if(modules.begin(), modules.end(), [&](const auto& m) { return m.first == name; });
+        if (found == modules.end()) {
+            std::vector<std::string> names;
+            for (const auto& m : modules) names.push_back(m.first);
+            const std::string hint = suggestName(name, names);
+            luaL_errorL(L, "no module script is called '%s'%s (require finds module scripts by their name in the "
+                           "Explorer)",
+                        name.c_str(), hint.c_str());
+        }
+        const CompiledScript* script = s.m_library->find(found->second);
+        if (script == nullptr) luaL_errorL(L, "module script '%s': its script is not loaded", name.c_str());
+        const std::string key = script->id.toString();
+
+        if (s.m_modulesRef == 0) {
+            lua_createtable(L, 0, 4);
+            s.m_modulesRef = lua_ref(L, -1);
+            lua_pop(L, 1);
+        }
+        lua_getref(L, s.m_modulesRef);
+        lua_getfield(L, -1, key.c_str());
+        if (!lua_isnil(L, -1)) return 1; // run before: the same value for everyone
+        lua_pop(L, 2);
+
+        if (std::find(s.m_requireStack.begin(), s.m_requireStack.end(), script) != s.m_requireStack.end()) {
+            std::string chain;
+            for (const CompiledScript* m : s.m_requireStack) chain += m->name + " -> ";
+            chain += script->name;
+            luaL_errorL(L, "module scripts require each other in a loop: %s", chain.c_str());
+        }
+        if (s.m_requireStack.size() >= kMaxRequireDepth) {
+            luaL_errorL(L, "module scripts require each other more than %d deep", static_cast<int>(kMaxRequireDepth));
+        }
+
+        // Protected, so the module is always taken off the stack; its error is then raised here.
+        const int base = lua_gettop(L);
+        s.m_requireStack.push_back(script);
+        lua_pushcfunction(L, &Bindings::runModule, "require");
+        lua_pushlightuserdata(L, const_cast<CompiledScript*>(script));
+        const int status = lua_pcall(L, 1, LUA_MULTRET, 0);
+        s.m_requireStack.pop_back();
+        if (status != LUA_OK) lua_error(L);
+        const int results = lua_gettop(L) - base;
+        if (results != 1 || lua_isnil(L, -1)) {
+            luaL_errorL(L, "module script '%s' (%s) must end with `return` and one value (it returned %d)", name.c_str(),
+                        script->name.c_str(), results == 1 ? 0 : results);
+        }
+        lua_getref(L, s.m_modulesRef);
+        lua_pushvalue(L, -2);
+        lua_setfield(L, -2, key.c_str());
+        lua_pop(L, 1);
         return 1;
     }
     static int worldFindById(lua_State* L) {
@@ -1782,6 +1862,12 @@ const Binding kBindings[] = {
      &Bindings::print},
     {{"Globals", "warn", K::Global, A::Everywhere, "warn(...: any)", "Like print, as a warning."},
      &Bindings::warn},
+    {{"Globals", "require", K::Global, A::Everywhere, "require(name: string): any",
+      "What the module script called `name` (its name in the Explorer) returns: its code runs the first time it is "
+      "required, and every script gets the same value after that. Share functions and tables between scripts this "
+      "way: `local Utils = require(\"Utils\")`. Errors when there is no module of that name, when modules require "
+      "each other in a loop, or when the module does not end with `return` and one value."},
+     &Bindings::require},
 
     // Game: authoritative game state.
     {{"Game", "addScore", K::Function, A::AuthorityOnly, "Game.addScore(amount: number)",
@@ -2140,6 +2226,12 @@ void Bindings::registerApi(lua_State* L, ScriptSystem& s) {
 }
 
 void ScriptSystem::pushEntity(lua_State* L, scene::Entity entity) {
+    // Services (World, Shared, Server Scripts, ...) are not entities to scripts:
+    // so `entity.parent` is nil at the top of a service, and none can be moved or destroyed.
+    if (m_scene.tryGet<scene::Service>(entity) != nullptr) {
+        lua_pushnil(L);
+        return;
+    }
     auto it = m_entityHandles.find(entity.index);
     if (it != m_entityHandles.end()) {
         if (it->second.generation == entity.generation) {

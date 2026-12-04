@@ -1,6 +1,7 @@
 #include "px/render/SceneRenderer.hpp"
 
 #include "px/avatar/Avatar.hpp"
+#include "px/scene/Services.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -143,7 +144,9 @@ void drawAvatar(const Avatar& a, const Transform& t, const Camera2D& camera, IRe
 Camera2D cameraForScene(const Scene& scene, Vec2 viewport) {
     Camera2D camera;
     camera.viewport = viewport;
+    const WorldFilter world(scene);
     for (const Entity e : scene.entities()) {
+        if (!world.inWorld(e)) continue;
         if (const auto* cam = scene.tryGet<Camera>(e)) {
             camera.center = cam->position;
             camera.zoom = cam->zoom;
@@ -311,7 +314,9 @@ Rect placeBox(const Scene& scene, Entity entity, Vec2 size, std::string_view anc
 
 std::string buttonActionAt(const Scene& scene, const Camera2D& camera, Vec2 point, const SceneRenderOptions& options) {
     const Button* best = nullptr;
+    const WorldFilter world(scene);
     for (const Entity e : scene.entities()) {
+        if (!world.inWorld(e)) continue;
         const auto* b = scene.tryGet<Button>(e);
         if (b == nullptr || !b->visible || !b->enabled || b->action.empty() || scene.tryGet<Transform>(e) == nullptr) continue;
         if (!shownTo(scene, e, options.viewer)) continue;
@@ -337,12 +342,13 @@ float flickerOf(const Light& light, const Guid& id, double time) {
 
 void drawLighting(const Scene& scene, const Camera2D& camera, IRenderer2D& renderer, const SceneRenderOptions& options,
                   SceneRenderStats& stats) {
-    const Lighting* lighting = nullptr;
+    // The Atmosphere's darkness, else the first in the world.
+    const WorldFilter world(scene);
+    const Lighting* lighting = scene.tryGet<Lighting>(findService(scene, ServiceKind::Atmosphere));
     for (const Entity e : scene.entities()) {
-        if (const auto* l = scene.tryGet<Lighting>(e)) {
-            lighting = l;
-            break;
-        }
+        if (lighting != nullptr) break;
+        if (!world.inWorld(e)) continue;
+        lighting = scene.tryGet<Lighting>(e);
     }
     if (lighting == nullptr || !lighting->enabled) return;
     if (!renderer.beginLights(camera.viewport, lighting->ambient)) return;
@@ -351,6 +357,7 @@ void drawLighting(const Scene& scene, const Camera2D& camera, IRenderer2D& rende
     for (const Entity e : scene.entities()) {
         const auto* light = scene.tryGet<Light>(e);
         if (light == nullptr || !light->enabled || light->radius <= 0.0f || light->intensity <= 0.0f) continue;
+        if (!world.inWorld(e)) continue;
         if (scene.tryGet<Transform>(e) == nullptr) continue;
         const Vec2 centre = scene.worldPosition(e) + light->offset;
         const Rect reach = Rect::fromCenter(centre, {light->radius * 2.0f, light->radius * 2.0f});
@@ -373,13 +380,17 @@ SceneRenderStats renderScene(const Scene& scene, const Camera2D& camera, IRender
     std::vector<DrawItem> overlay; // world UI: above the world and its darkness, below the screen
     std::vector<DrawItem> screen;
     items.reserve(scene.entityCount());
+    // Only the world is drawn: not what Shared, Server Scripts and Server Vault hold.
+    const WorldFilter world(scene);
     for (const Entity e : scene.entities()) {
+        if (!world.inWorld(e)) continue;
         const auto* map = scene.tryGet<Tilemap>(e);
         if (map != nullptr && scene.tryGet<Transform>(e) != nullptr) {
             items.push_back({map->layer, scene.worldTransform(e), map, nullptr, nullptr, e});
         }
     }
     for (const Entity e : scene.entities()) {
+        if (!world.inWorld(e)) continue;
         const auto* sprite = scene.tryGet<Sprite>(e);
         if (sprite != nullptr && sprite->visible && scene.tryGet<Transform>(e) != nullptr) {
             items.push_back({sprite->layer, scene.worldTransform(e), nullptr, sprite, nullptr, e});
@@ -472,8 +483,9 @@ void renderCollisionOverlay(const Scene& scene, const Camera2D& camera, IRendere
     const Color solidColor{60, 230, 90, 255};
     const Color triggerColor{255, 220, 40, 255};
 
+    const WorldFilter inWorld(scene);
     for (const Entity e : scene.entities()) {
-        if (scene.tryGet<Transform>(e) == nullptr) continue;
+        if (scene.tryGet<Transform>(e) == nullptr || !inWorld.inWorld(e)) continue;
         const Vec2 position = scene.worldPosition(e);
         if (const auto* map = scene.tryGet<Tilemap>(e); map && map->solid) {
             for (int y = 0; y < map->height; ++y) {

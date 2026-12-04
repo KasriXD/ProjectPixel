@@ -293,6 +293,17 @@ struct Tables {
             .withFlags(kFieldRuntime),
         field<&Animator::time>("time", "Seconds into the current clip.").withFlags(kFieldRuntime),
     };
+    std::vector<std::string_view> serviceKinds{"world",       "atmosphere", "shared", "serverScripts",
+                                               "serverVault", "audio",      "teams",  "chat"};
+    std::vector<FieldInfo> service{
+        field<&Service::kind>("kind", "Which service this is.").withChoices(serviceKinds).withFlags(kFieldRequired),
+    };
+    std::vector<FieldInfo> moduleScript{
+        field<&ModuleScript::script>("script", "The Luau file whose code this module runs. Other scripts get what "
+                                               "it returns with require(\"<this entity's name>\").")
+            .ofAsset(assets::AssetType::Script)
+            .withFlags(kFieldRequired),
+    };
     std::vector<FieldInfo> prefabInstance{
         field<&PrefabInstance::prefab>("prefab", "The prefab this entity and its children were made from.")
             .ofAsset(assets::AssetType::Prefab)
@@ -572,6 +583,15 @@ struct Tables {
                                       "Marks a copy of a prefab. Studio updates it when the prefab changes; "
                                       "removing it unlinks the copy.",
                                       prefabInstance),
+            component<Service>("Service", "General",
+                               "Marks one of the scene's services: World, Atmosphere, Shared, Server Scripts, Server "
+                               "Vault, Audio, Teams and Chat (docs/game-structure.md). Studio keeps them; they cannot "
+                               "be added, moved or removed.",
+                               service),
+            component<ModuleScript>("ModuleScript", "Scripting",
+                                    "Code that scripts share: require(\"Name\") runs the module's script once and "
+                                    "gives every script what it returned. Name is this entity's name.",
+                                    moduleScript),
         };
     }
 };

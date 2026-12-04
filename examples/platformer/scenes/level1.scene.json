@@ -1,10 +1,12 @@
 {
   "format": "px.scene",
-  "formatVersion": 3,
+  "formatVersion": 4,
   "name": "Level 1",
   "settings": {
     "backgroundColor": "#9bd4f0",
-    "killPlaneY": 264
+    "killPlaneY": 264,
+    "music": "054111fa-f759-5400-a8d0-bc96f2e11ec9",
+    "musicVolume": 0.6
   },
   "entities": [
     {
@@ -1322,30 +1324,6 @@
       }
     },
     {
-      "id": "bcd9b3d5-0412-50a3-b0eb-472b5c4c309e",
-      "name": "Level Rules",
-      "components": {
-        "Scripts": [
-          {
-            "script": "266a7d98-31f7-5d51-aeac-56482d711e1c",
-            "properties": {
-              "tag": "coin",
-              "message": "ALL COINS COLLECTED!",
-              "music": "Theme",
-              "completeSound": "Complete",
-              "scoreText": "Score"
-            }
-          },
-          {
-            "script": "994b6127-fefc-5ca1-803b-82ad6230ab9e",
-            "properties": {
-              "board": "fastest"
-            }
-          }
-        ]
-      }
-    },
-    {
       "id": "5fe5e5a3-bef5-5731-b31f-3b81ff283b9e",
       "name": "Score",
       "components": {
@@ -1453,6 +1431,102 @@
             }
           }
         ]
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000001",
+      "name": "World",
+      "components": {
+        "Service": {
+          "kind": "world"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000002",
+      "name": "Atmosphere",
+      "components": {
+        "Service": {
+          "kind": "atmosphere"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000003",
+      "name": "Shared",
+      "components": {
+        "Service": {
+          "kind": "shared"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000004",
+      "name": "Server Scripts",
+      "components": {
+        "Service": {
+          "kind": "serverScripts"
+        }
+      }
+    },
+    {
+      "id": "bcd9b3d5-0412-50a3-b0eb-472b5c4c309e",
+      "name": "Level Rules",
+      "parent": "50585345-5256-4943-4500-000000000004",
+      "components": {
+        "Scripts": [
+          {
+            "script": "266a7d98-31f7-5d51-aeac-56482d711e1c",
+            "properties": {
+              "tag": "coin",
+              "message": "ALL COINS COLLECTED!",
+              "completeSound": "Complete",
+              "scoreText": "Score"
+            }
+          },
+          {
+            "script": "994b6127-fefc-5ca1-803b-82ad6230ab9e",
+            "properties": {
+              "board": "fastest"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000005",
+      "name": "Server Vault",
+      "components": {
+        "Service": {
+          "kind": "serverVault"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000006",
+      "name": "Audio",
+      "components": {
+        "Service": {
+          "kind": "audio"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000007",
+      "name": "Teams",
+      "components": {
+        "Service": {
+          "kind": "teams"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000008",
+      "name": "Chat",
+      "components": {
+        "Service": {
+          "kind": "chat"
+        }
       }
     }
   ]

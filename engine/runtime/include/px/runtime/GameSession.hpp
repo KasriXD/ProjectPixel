@@ -158,6 +158,22 @@ struct PlayerTemplates {
 // returns them. Deterministic: clients do the same to the same scene.
 [[nodiscard]] PlayerTemplates extractPlayerTemplates(scene::Scene& scene);
 
+// What Shared and Server Vault hold (docs/game-structure.md): while a game
+// runs it is not in the world; scripts copy objects out with World.spawn.
+struct PlaceStorage {
+    scene::Scene scene;                 // the contents, with their ids
+    std::vector<scene::Entity> objects; // the top-level ones (Shared's first), in `scene`
+    // The first top-level object of that name (kNullEntity if none).
+    [[nodiscard]] scene::Entity find(std::string_view name) const;
+    [[nodiscard]] std::vector<std::string> names() const;
+};
+
+// Takes what Shared and Server Vault hold out of the scene (the services stay,
+// empty) and puts the services after the World's entities, in order. Every
+// program that runs a scene does this first, so servers and clients agree on
+// the world. Scenes without services are left as they are.
+[[nodiscard]] PlaceStorage takeStorage(scene::Scene& scene);
+
 // One running instance of a game: a scene plus the systems that simulate it.
 // Advances only in fixed ticks and has no graphics dependencies, so the same
 // code runs in a client, in tests, and (later) on a dedicated server.
@@ -357,6 +373,7 @@ private:
     InputFrame m_input; // shared input: the local player's, or (multiplayer) every player's combined
     bool m_multiplayer = false;
     PlayerTemplates m_templates;
+    PlaceStorage m_storage; // Shared's and Server Vault's objects (World.spawn)
     std::vector<PlayerSlot> m_players;          // in join order
     std::shared_ptr<PlayerData> m_localData;    // playing alone
     std::vector<project::LeaderboardDef> m_boards;

@@ -20,8 +20,8 @@ constexpr std::array kConstants = {"true", "false", "nil"};
 constexpr std::array kLuauGlobals = {"self",     "math",     "string",       "table",        "vector", "pairs",
                                      "ipairs",   "tostring", "tonumber",     "type",         "typeof", "select",
                                      "error",    "assert",   "pcall",        "xpcall",       "next",   "unpack",
-                                     "setmetatable", "getmetatable", "rawget", "rawset", "rawequal", "require",
-                                     "utf8",     "bit32",    "coroutine",    "buffer",       "os"};
+                                     "setmetatable", "getmetatable", "rawget", "rawset", "rawequal",
+                                     "utf8",     "bit32",    "coroutine",    "buffer"};
 
 bool isIdentStart(char c) {
     const auto u = static_cast<unsigned char>(c);
@@ -443,6 +443,25 @@ std::vector<Completion> complete(const CodeText& text, const CompletionSource& s
     if (inside != nullptr && inside->kind == TokenKind::Comment) return {};
     if (inside != nullptr && inside->kind == TokenKind::String) {
         const std::size_t quote = static_cast<std::size_t>(inside->start);
+        // require("|: the module scripts (their names may have spaces).
+        {
+            std::size_t p = quote;
+            while (p > 0 && before[p - 1] == ' ') --p;
+            if (p > 0 && before[p - 1] == '(' && identifierBefore(before, p - 1) == "require") {
+                const std::string_view typed = before.substr(quote + 1);
+                from = {at.line, static_cast<int>(quote + 1)};
+                for (const std::string& name : source.modules) {
+                    if (rank(name, typed) == 0) continue;
+                    Completion item = simple(name, CompletionKind::Variable, "A module script of this scene.");
+                    item.detail = "require(\"" + name + "\")";
+                    candidates.push_back(std::move(item));
+                }
+                std::stable_sort(candidates.begin(), candidates.end(), [&](const Completion& a, const Completion& b) {
+                    return rank(a.label, typed) > rank(b.label, typed);
+                });
+                return candidates;
+            }
+        }
         if (wordStart != quote + 1) return {}; // only a name right after the opening quote
         // entity:get("Sprite", "|  -> fields of Sprite; entity:get("|  -> components.
         const std::string_view call = before.substr(0, quote);

@@ -73,6 +73,7 @@ struct CompletionSource {
         std::vector<Field> fields;
     };
     std::vector<Component> components;
+    std::vector<std::string> modules; // module scripts require can find (the open scene's)
 };
 // The components of the engine (px::scene's descriptors), for CompletionSource.
 [[nodiscard]] CompletionSource engineCompletionSource();

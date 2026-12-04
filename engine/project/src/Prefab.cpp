@@ -243,6 +243,7 @@ Result<Scene> parsePrefab(std::string_view json, std::string_view sourceName, co
         if (scene.children(kNullEntity).size() != 1) {
             fail("entities", "a prefab has exactly one root entity; every other entity needs a \"parent\" inside it");
         }
+        if (scene.registry().count<Service>() > 0) fail("entities", "a prefab cannot contain a service");
         scene.registry().remove<PrefabInstance>(scene.entities().front());
         for (const auto& w : migrationWarnings) {
             if (warnings != nullptr) {

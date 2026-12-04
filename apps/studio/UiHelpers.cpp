@@ -157,6 +157,8 @@ Color fromImVec4(const ImVec4& v) {
 
 const char* entityIcon(const scene::Scene& scene, scene::Entity e) {
     using namespace scene;
+    if (const auto kind = serviceKindOf(scene, e)) return serviceIcon(*kind);
+    if (scene.tryGet<ModuleScript>(e) != nullptr) return "module";
     // The most telling component first.
     if (scene.tryGet<Player>(e) != nullptr) return scene.tryGet<Avatar>(e) != nullptr ? "avatar" : "player";
     if (scene.tryGet<Camera>(e) != nullptr) return "camera";
@@ -175,6 +177,20 @@ const char* entityIcon(const scene::Scene& scene, scene::Entity e) {
     if (scene.tryGet<Scripts>(e) != nullptr) return "script";
     if (scene.tryGet<Transform>(e) == nullptr) return "folder"; // a group
     return "frame";                                            // an empty entity
+}
+
+const char* serviceIcon(scene::ServiceKind kind) {
+    switch (kind) {
+        case scene::ServiceKind::World: return "world";
+        case scene::ServiceKind::Atmosphere: return "atmosphere";
+        case scene::ServiceKind::Shared: return "shared";
+        case scene::ServiceKind::ServerScripts: return "server";
+        case scene::ServiceKind::ServerVault: return "vault";
+        case scene::ServiceKind::Audio: return "music";
+        case scene::ServiceKind::Teams: return "teams";
+        case scene::ServiceKind::Chat: return "chat";
+    }
+    return "folder";
 }
 
 const char* assetIcon(assets::AssetType type) {

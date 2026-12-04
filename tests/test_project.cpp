@@ -8,6 +8,7 @@
 #include "px/project/Tileset.hpp"
 #include "px/scripting/Graph.hpp"
 #include "px/scene/ComponentInfo.hpp"
+#include "px/scene/Services.hpp"
 
 #include <algorithm>
 #include <string>
@@ -387,7 +388,11 @@ TEST_CASE("Every component survives a save and load with its descriptor") {
 
     Scene scene;
     const Entity e = scene.createEntity("Everything");
-    for (const ComponentInfo& c : componentTypes()) c.add(scene, e);
+    // Services and module scripts stand alone (tested in test_services.cpp).
+    const auto alone = [](const ComponentInfo& c) { return c.name == "Service" || c.name == "ModuleScript"; };
+    for (const ComponentInfo& c : componentTypes()) {
+        if (!alone(c)) c.add(scene, e);
+    }
     scene.get<Sprite>(e).texture = texture;
     scene.get<SpriteAnimation>(e).frames = {Rect{0, 0, 8, 8}, Rect{8, 0, 8, 8}};
     auto& map = scene.get<Tilemap>(e);
@@ -401,12 +406,13 @@ TEST_CASE("Every component survives a save and load with its descriptor") {
     scene.get<PrefabInstance>(e).prefab = prefab;
     CHECK(validateEntity(scene, e, &registry).empty());
 
+    scene::ensureServices(scene); // as a scene file gets when it is read
     const std::string first = serializeScene(scene);
     auto loaded = parseScene(first, "all", &registry);
     REQUIRE_MESSAGE(loaded.ok(), (loaded.ok() ? "" : loaded.error().message));
     CHECK(serializeScene(loaded.value()) == first);
     for (const ComponentInfo& c : componentTypes()) {
-        CHECK_MESSAGE(c.has(loaded.value(), loaded->entities().front()), c.name);
+        if (!alone(c)) CHECK_MESSAGE(c.has(loaded.value(), loaded->entities().front()), c.name);
     }
     CHECK(loaded->get<Scripts>(loaded->entities().front()).items.size() == 2);
 

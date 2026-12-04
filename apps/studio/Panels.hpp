@@ -53,12 +53,29 @@ public:
     void draw(StudioApp& app);
     // The menu of an entity (right-click in the Explorer or the Scene view).
     void drawEntityMenu(StudioApp& app, scene::Entity entity);
+    // Asks for the name of a new script or module script under `parent`.
+    void askScriptName(scene::Entity parent, bool module, const scene::Scene& scene);
+    // Opens the tree down to the entity (its service and groups) on the next frame.
+    void reveal(const scene::Scene& scene, scene::Entity entity);
+    // Closes the entity's tree node on the next frame.
+    void collapse(const scene::Scene& scene, scene::Entity entity);
 
 private:
+    void drawServiceMenu(StudioApp& app, scene::Entity service, scene::ServiceKind kind);
+    void drawCreateItems(StudioApp& app, scene::Entity parent, scene::ServiceKind where);
+    void drawDialogs(StudioApp& app);
+
     std::string m_filter;
     Guid m_renaming;
     std::string m_renameText;
     bool m_focusRename = false;
+    std::set<Guid> m_reveal;   // tree nodes to open
+    std::set<Guid> m_collapse; // tree nodes to close
+    // The "New Script" dialog.
+    bool m_openNewScript = false;
+    bool m_newScriptModule = false;
+    Guid m_newScriptParent;
+    std::string m_newScriptName;
 };
 
 class InspectorPanel {
@@ -68,6 +85,7 @@ public:
 private:
     void drawEntity(StudioApp& app, scene::Scene& scene, scene::Entity entity);
     void drawSceneSettings(StudioApp& app, scene::Scene& scene);
+    void drawService(StudioApp& app, scene::Scene& scene, scene::Entity entity, scene::ServiceKind kind);
     void drawComponent(StudioApp& app, scene::Scene& scene, scene::Entity entity, const scene::ComponentInfo& info);
     bool drawField(StudioApp& app, scene::Scene& scene, const scene::ComponentInfo& info, const scene::FieldInfo& field,
                    void* component, bool readOnly);

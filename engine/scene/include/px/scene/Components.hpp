@@ -234,6 +234,20 @@ struct PrefabInstance {
     assets::AssetId prefab;
 };
 
+// Marks one of a scene's services (docs/game-structure.md): the fixed
+// top-level parts of the game tree (World, Shared, Server Scripts, ...).
+// project::ensureServices adds them; scene/Services.hpp says what each holds.
+struct Service {
+    std::string kind; // "world", "atmosphere", "shared", "serverScripts", ...
+};
+
+// A module script in the game tree: code other scripts share. require("Name")
+// runs its script once and gives every caller what it returned; Name is the
+// name of the entity that has this component.
+struct ModuleScript {
+    assets::AssetId script;
+};
+
 // Plays a sound from the entity while `playing` is true: the loop of a
 // waterfall, a machine's hum, the music of a place (docs/audio.md).
 // Positional sounds are heard from where the entity is (louder on screen,

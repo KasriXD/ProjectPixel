@@ -43,8 +43,10 @@ Result<std::unique_ptr<GameServer>> GameServer::create(const runtime::LoadedGame
     const runtime::ActionSet actions(game.manifest.input);
     server->m_actionMask = actions.size() >= 32 ? 0xFFFFFFFFu : (1u << actions.size()) - 1u;
 
-    // The state every client starts from: the start scene without the Player templates.
+    // The state every client starts from: the start scene without Shared's and
+    // Server Vault's contents and without the Player templates.
     scene::Scene prepared = game.startScene;
+    (void)runtime::takeStorage(prepared);
     (void)runtime::extractPlayerTemplates(prepared);
     server->m_ids.assignInitial(prepared);
     server->m_initial = captureWorld(prepared, server->m_ids, 0);
