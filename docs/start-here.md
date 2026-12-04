@@ -16,7 +16,7 @@ together. Nothing here needs programming.
 1. Open the download page:
    **<https://github.com/KasriXD/ProjectPixel/releases/latest>**
 2. Under **Assets**, click the file named like
-   `ProjectPixel-0.21.0-windows-x64.zip`.
+   `ProjectPixel-0.22.0-windows-x64.zip`.
 3. Open your **Downloads** folder, **right-click** the zip file and choose
    **Extract All...**, then **Extract**. Put it wherever you like (for
    example your Documents folder).
@@ -101,7 +101,7 @@ under **Recent projects** on the start page (or **File > Open Recent**).
 |---|---|
 | **Toolbox** | Ready-made things: heroes, ground, coins, keys, enemies, goals. Drag them into the Scene. |
 | **Scene** (middle) | Your level. Click a thing to select it, drag to move it. Mouse wheel zooms; drag with the right mouse button to look around. |
-| **Explorer** | A list of everything in the level. |
+| **Explorer** | A list of everything in the level (under **World**), and the game's other parts: the sky and darkness (**Atmosphere**), the music (**Audio**), and places for scripts and objects that are not in the level yet. |
 | **Properties** | The settings of what you selected: change a coin's value, a hero's speed, a sign's words. |
 | **Assets** | Your game's pictures, sounds and scripts. Drag your own pictures and sounds onto the Studio window to add them. |
 | **Output** | Messages, and what went wrong if something did. |

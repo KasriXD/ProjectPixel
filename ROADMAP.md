@@ -5,7 +5,19 @@ Status key: **Done** (implemented and verified), **Partial**, **Planned**.
 
 ## Current focus
 
-Milestones 0-21 are done. Milestone 21 (script editor 2.0) replaced the
+Milestones 0-22 are done. Milestone 22 (game structure) made every level a
+**tree of services** under our own names, with their own icons: **World**
+(the level), **Atmosphere** (background and darkness), **Shared** and
+**Server Vault** (objects and module scripts kept out of the level, copied in
+with `World.spawn`; the Vault's never sent to players while they play),
+**Server Scripts** (scripts that run the game on the server), **Audio** (the
+music from the start), and **Teams** and **Chat** for the next milestones.
+**Module scripts** share code with `require("Name")`. Old projects are
+converted when opened; the examples' rules are in Server Scripts and their
+music in Audio. Next, in the order agreed with the founder: Milestone 23
+(client scripts and players).
+
+Milestone 21 (script editor 2.0) replaced the
 plain Script panel with a **code editor**: Luau in colour, **suggestions
 while typing** (the API after `Game.` and the other groups, an entity's
 properties and methods, the script's own properties after `self.`, event
@@ -13,8 +25,7 @@ handlers, components and their fields), **errors at their line** (a dot,
 a wavy underline and the message on the mouse; errors while playing too),
 help on the mouse for API names, **find and replace**, indentation and
 closing brackets as you type, and an **API panel** beside the code that puts
-a call or a whole handler in the script. Next, in the order agreed with the
-founder: Milestone 22 (game structure).
+a call or a whole handler in the script.
 
 Before it, fixes from the founder's review of Milestone 20
 (0.20.1 and 0.20.2): the website's pages fill the width beside the sidebar, the search
@@ -1073,12 +1084,48 @@ started as the key went up). In CI run 47219283182 (all 14 jobs; the macOS
 job was run again after it waited too long for a machine); CI made the
 release v0.21.0. Not yet used on the founder's Windows PC.
 
+## Milestone 22: Game structure (**Done**)
+
+From the founder's review: a structure of services like other platforms',
+"with different names and icons" ([ADR 0047](docs/adr/0047-game-structure.md);
+guide: [game structure](docs/game-structure.md)).
+
+- [x] Services in every scene, in order, with fixed ids: World, Atmosphere,
+      Shared, Server Scripts, Server Vault, Audio, Teams, Chat (`Service`
+      component; `scene/Services.hpp`: what each holds, the tree's rules,
+      which entities are in the world)
+- [x] Scene format 4: services added to old scenes, broken trees refused,
+      music settings; services never in prefabs or pastes
+- [x] While playing: Shared's and Server Vault's contents out of the level
+      (the same on servers and clients), copied in by `World.spawn` (before
+      prefabs; the same ids every run); Server Scripts' scripts run and are
+      never in snapshots; the World's scripts start first; music from Audio
+- [x] Module scripts (`ModuleScript` component) and `require(name)`: run
+      once, the same value for every script, modules requiring modules;
+      errors for unknown names (with a suggestion), loops, missing return
+      values and errors inside; unique names
+- [x] Services hidden from scripts, but `World.atmosphere()` for the darkness
+- [x] Studio: the Explorer as the game tree with an icon per service (nine
+      new icons), menus by service (*Script...*, *Module Script...*, folders,
+      objects), drops onto services, services that cannot be deleted, renamed,
+      moved or copied; Properties pages for each service (kill plane,
+      background and darkness, music, new script buttons); only the world in
+      the Scene view; scripts checked with the scene's module scripts;
+      `require("` suggests them
+- [x] Toolbox: rules go into Server Scripts, Darkness onto the Atmosphere
+- [x] Old projects converted on opening; the examples (rules in Server
+      Scripts, music in Audio) and every template converted and played
+
+Verified: on Linux (all tests, also under ASan+UBSan; both examples' and
+every template's projects played; Studio driven with real clicks and keys
+under Xvfb: a module script made from Shared's menu, a server script from
+Server Scripts' menu typing `require("Maths")`, saved, played, printing what
+the module returned; Delete on a service refused). Driving it found one
+problem, fixed: the Enter that confirmed the name was also typed into the
+script that opened.
+
 ## Next milestones (order agreed with the founder)
 
-22. **Game structure**: a tree of services under our own names (World,
-    Shared, Server Scripts, Server Vault, Audio, Atmosphere, Teams, Chat and
-    more); module scripts and `require`; old projects, the examples and the
-    templates converted.
 23. **Client scripts and players**: scripts that run on each player's
     computer with a clear safety boundary; Player Screen, Player Setup
     (character and player scripts), Loads First; teams.

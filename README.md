@@ -25,7 +25,7 @@ the programs, play a game, make your first game and play together.
   double-click `Start website` in the download ([guide](docs/website.md)).
 - **Linux and macOS:** [Building](#building) below.
 
-## Current status (version 0.21.0)
+## Current status (version 0.22.0)
 
 Milestones 0 (engineering foundation), 1 (engine prototype), 2 (Luau
 scripting), 3 (Studio foundation), 4 (multiplayer prototype), 5 (visual
@@ -62,8 +62,10 @@ Studio, a profile button, closable panels, a right-click menu and WASD in
 the Scene view, the website's top bar with an account menu) and 20 (look and
 feel: colour themes, icons for each kind of thing, the guides inside Studio)
 and 21 (script editor 2.0: colours, suggestions from the API while typing,
-errors at their line, find and replace, the API beside the code) are
-complete. See
+errors at their line, find and replace, the API beside the code) and 22 (game
+structure: a tree of services, World, Atmosphere, Shared, Server Scripts,
+Server Vault, Audio, Teams and Chat; module scripts and `require`; old
+projects, the examples and the templates converted) are complete. See
 [ROADMAP.md](ROADMAP.md) for detail.
 
 | Area | Status |
@@ -76,6 +78,7 @@ complete. See
 | Text: a Text component in the world or on the screen (the HUD, only to its player in multiplayer), UTF-8 with wrapping, alignment, shadows and boxes; a built-in pixel font (Latin, Greek, Cyrillic) and fonts made in Studio from TrueType/OpenType files | Implemented; verified by screenshots of both examples, layout and fonts unit tested ([guide](docs/text.md)) |
 | Entity/component scene model with stable ids, parent/child hierarchy | Implemented, unit tested |
 | Studio (desktop editor): projects, Explorer, Scene view, Properties, Assets, Output, a code editor for scripts (colours, suggestions, errors at the line, find and replace, the API beside it), undo, play/stop | Implemented; a game was built in it from an empty project and runs in `px-player`. Used on Linux (X11) and on a Windows 11 PC (Direct3D 11); builds and passes its smoke test in CI on Windows and macOS. **Not yet used on a real Mac** ([guide](docs/studio.md)) |
+| Game structure: every level a tree of services (World, Atmosphere, Shared, Server Scripts, Server Vault, Audio, Teams, Chat); scripts that run the game in Server Scripts; module scripts shared with `require("Name")`; objects kept out of the level and copied in with `World.spawn` | Implemented; unit tested, the examples and templates converted and played to the end, Studio driven with the mouse and keyboard ([guide](docs/game-structure.md)) |
 | Game types: platformer and top-down, chosen when a project is created | Implemented; each has a controller, default input, an example and Toolbox items |
 | Toolbox: a starter library of art, behaviours and ready-made objects (28) usable in any project | Implemented; every object is inserted, saved and played in tests; a top-down game was built from an empty project with it in Studio |
 | Kinematic collision: solid tiles/boxes, one-way platforms, slopes, triggers | Implemented, unit tested |

@@ -45,6 +45,10 @@ AddressSanitizer), Windows (MSVC in CI, MinGW under Wine) and macOS (CI).
    or restarting the program. If the new version has an error, the current
    game keeps running and the error is shown on screen.
 
+Scripts that run the whole game (rules, score) go in **Server Scripts**, and
+code that scripts share goes in **module scripts**, which they get with
+`require("Name")`: see [game-structure.md](game-structure.md).
+
 Studio's [script editor](studio.md#the-script-editor) colours Luau,
 suggests the API (and your script's properties and the components' fields)
 as you type, marks the line of an error and lists the whole API beside the
@@ -166,8 +170,10 @@ Scripts are untrusted: they come from creators and will be downloaded by
 players. The sandbox is enforced by the engine, not by convention.
 
 **Not available to scripts** (tested in `tests/test_scripting.cpp`):
-`io`, `os`, `debug`, `require`, `package`, `load`/`loadstring`, `dofile`,
+`io`, `os`, `debug`, `package`, `load`/`loadstring`, `dofile`,
 `loadfile`, `getfenv`, `setfenv`, `collectgarbage`, `gcinfo`, `newproxy`.
+(`require` is the engine's own: it finds the game's module scripts by name
+and nothing else; [game-structure.md](game-structure.md#module-scripts-and-require).)
 There is no file, network, process, clock or environment access of any
 kind. Native code generation (JIT) is not compiled in.
 
@@ -426,8 +432,6 @@ For entities without a parent nothing changed: world and local values are
 the same, so version 1 scripts behave exactly as before.
 
 ## Limitations of version 1
-- No `require`: scripts cannot share code modules yet. Planned as
-  `require` of script assets by id, resolved by the engine.
 - Scripts cannot create entities yet (needs prefabs, Milestone 3/5).
 - Scripts can read and write only the members listed in the API reference;
   component access is not generic yet.

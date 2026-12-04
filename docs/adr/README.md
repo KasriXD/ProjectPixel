@@ -48,5 +48,6 @@
 | [0044](0044-sharp-studio.md) | A sharp Studio: hard pixels for pixel art, real interface fonts compiled in | Accepted |
 | [0045](0045-studio-look-and-guides.md) | Studio's look: themes with a palette, icons by kind, guides read inside Studio | Accepted |
 | [0046](0046-own-code-editor.md) | Studio's own code editor: the text and Luau knowledge in engine/editor, a thin view in Studio | Accepted |
+| [0047](0047-game-structure.md) | The game tree: services as fixed entities in each scene, module scripts found by name | Accepted |
 
 New ADRs: copy [0000-template.md](0000-template.md).

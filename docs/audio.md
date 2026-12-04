@@ -29,6 +29,13 @@ Sounds up to 15 seconds are decoded once and kept in memory; longer ones
 Scripts name sounds by their asset name, as the Assets panel shows it
 (rename it there). Names are not file names: `"Coin"`, not `"sounds/coin.wav"`.
 
+## Music from the start
+
+Click **Audio** in Studio's Explorer and choose its **Music** (and volume): it
+plays from the start of the game, for everyone, looping, without a script
+([game-structure.md](game-structure.md#settings-world-atmosphere-and-audio)).
+Scripts can change it at any time with `Sound.playMusic`.
+
 ## Playing sounds from scripts
 
 Only authority scripts start sounds (the server in multiplayer, the session

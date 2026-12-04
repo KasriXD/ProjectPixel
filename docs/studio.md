@@ -40,6 +40,7 @@ Windows, `Studio.cmd`. From a terminal:
 | `--screenshot FILE` | With `--smoke-test`: save the final frame as a PNG |
 | `--picture FILE` | With `--smoke-test`: save the picture *Publish* would send of the open scene |
 | `--script-screenshot FILE` | With `--smoke-test`: at the end, open a script, type `Game.add` in a handler and save the frame (the suggestions showing) |
+| `--explorer-screenshot FILE` | With `--smoke-test`: at the end, save the frame with the game tree in the Explorer (World closed, Server Scripts selected) |
 | `--smoke-test --projects-folder DIR` | Scripted run from the start page through the whole tutorial, making and saving *My First Game* in DIR, then a project from the *Dark Dungeon* template (`--welcome-screenshot FILE` saves the start page) |
 | `--new-project DIR --template ID [--name NAME]` | Make a project from a template and exit, without a window ([templates.md](templates.md)) |
 
@@ -160,9 +161,9 @@ open.
 
 | Panel | What it does |
 |---|---|
-| **Explorer** | The entities of the open scene as a tree. Drag an entity onto another to make it a child (hold Shift to place it before that entity instead); drop it on the empty area below to move it to the top level. Right-click for create, rename (F2), duplicate, group, copy, paste as child, delete. The search box filters by name. Entities with problems are shown in red. |
+| **Explorer** | The game tree of the open scene ([game structure](game-structure.md)): the **services** World (the level's entities), Atmosphere, Shared, Server Scripts, Server Vault, Audio, Teams and Chat, each with its icon, and what each holds. Drag an entity onto another to make it a child (hold Shift to place it before that entity instead), onto a service to move it there (World: into the level), or onto the empty area below to put it in the World. Right-click an entity for create, rename (F2), duplicate, group, copy, paste as child, delete; right-click a service for what it can hold (*Script...* and *Module Script...* in Server Scripts, objects, folders and module scripts in Shared and Server Vault). Double-click a script or module script to open it. Services cannot be deleted, renamed or moved. The search box filters by name. Entities with problems are shown in red. |
 | **Scene** | The viewport. Select, move, paint tiles; shows colliders, camera bounds and the grid. Right-click a thing for the same menu as in the Explorer; right-click empty space to create something there or paste. While playing it shows the running game. |
-| **Properties** | The selected entity's name, components and scripts. Every field of every component can be edited; hover a field's name for its description. Numbers are kept within their allowed range. |
+| **Properties** | The selected entity's name, components and scripts. Every field of every component can be edited; hover a field's name for its description. Numbers are kept within their allowed range. For a service, its settings: the kill plane (World), the background and darkness (Atmosphere), the music (Audio), and buttons for new scripts (Server Scripts, Shared, Server Vault). A module script shows the `require` line scripts use. |
 | **Toolbox** | Ready-made things for every project, even an empty one: heroes (the **Avatar Hero** shows each player as their own avatar, [avatars.md](avatars.md)), ground and walls, coins, gems, keys and locked blocks, spikes, enemies (the **Hunting Beetle** finds its way to the player), springs, moving platforms and pushable crates, checkpoints, exits, signs, **Effects** (Torch, Darkness, Sparkles, [effects.md](effects.md)), **UI** (Health Bar, Button, [game-ui.md](game-ui.md)), scenery, plus images, tilesets and behaviours. Click an item to put it in the middle of the view, or drag it to a spot in the Scene view; drop a behaviour on an entity. The files it needs are copied into the project the first time. Only items for the project's kind of game are shown unless *All game types* is ticked; the search box filters by name. |
 | **Assets** | Images, sounds, fonts, scripts and scenes of the project. Import files, create scripts and scenes (*+ New*), rename, find uses, delete; double-click a sound to listen. Drag an asset onto a field, an entity or the Scene view. |
 | **Output** | Log messages, script output and errors. Double-click an error with a file and line to open the script there. Repeated messages are folded. |
@@ -550,7 +551,10 @@ opens the Studio guide in the Guide panel at a section and follows a link to
 the component reference. In the script editor it types `local t = Ga` (the
 suggestions must offer `Game`), then `me.addSc` and takes the first
 suggestion (it must be `addScore`, written as `Game.addScore()`), finds it
-with the find bar, and undoes everything (the script must be as it was).
+with the find bar, and undoes everything (the script must be as it was). It
+checks the game tree: every service is there, deleting one is refused, the
+example's rules are in Server Scripts, a module script can be made in Shared,
+and Server Scripts refuses a tile map.
 
 `tests/test_markdown.cpp` checks the guide reader's Markdown: styles, links,
 lists, tables, code and pictures, and that every guide reads with a title and

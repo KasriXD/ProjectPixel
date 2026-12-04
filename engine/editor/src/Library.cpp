@@ -219,10 +219,25 @@ Result<std::vector<Entity>> insertLibraryObject(EditorProject& project, SceneDoc
         if (serverScripts.isNull() || !scene.parent(e).isNull() || scene.tryGet<Scripts>(e) == nullptr) continue;
         if (scene::canHold(scene, scene::ServiceKind::ServerScripts, e)) (void)scene.setParent(e, serverScripts);
     }
-    for (const Entity e : pasted.value()) document.followIfCameraIdle(e);
+    // A darkness on its own (the Darkness object) becomes the Atmosphere's, when it has none yet.
+    std::vector<Entity> result = pasted.value();
+    const Entity atmosphere = scene::findService(scene, scene::ServiceKind::Atmosphere);
+    for (Entity& e : result) {
+        const auto* lighting = scene.tryGet<Lighting>(e);
+        if (atmosphere.isNull() || lighting == nullptr || scene.tryGet<Lighting>(atmosphere) != nullptr) continue;
+        if (!scene.parent(e).isNull() || scene.hasChildren(e)) continue;
+        int components = 0;
+        scene::forEachComponent(scene, e, [&](const ComponentInfo&, const void*) { ++components; });
+        if (components != 1) continue;
+        scene.set(atmosphere, *lighting);
+        scene.destroyEntity(e);
+        e = atmosphere;
+    }
+    document.setSelection(result);
+    for (const Entity e : result) document.followIfCameraIdle(e);
     document.markChanged();
     document.endEdit();
-    return pasted;
+    return result;
 }
 
 Result<Entity> insertLibraryImage(EditorProject& project, SceneDocument& document, const Library& library,

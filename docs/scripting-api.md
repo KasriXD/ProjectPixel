@@ -53,12 +53,13 @@ Finding entities in the running scene.
 | Member | Kind | Available in | Description |
 |---|---|---|---|
 | `World.find(name: string): Entity?` | function, pure | all | The first entity with this name (in hierarchy order), or nil. |
+| `World.atmosphere(): Entity?` | function, pure | all | The Atmosphere service (docs/game-structure.md), whose darkness scripts can read and change: `World.atmosphere():set("Lighting", "ambient", "#202040")`, or tween "Lighting.ambient" for a sunset. It cannot be destroyed or moved, and takes no other component. nil in a scene without services. |
 | `World.findById(id: string): Entity?` | function, pure | all | The entity with this id, or nil. |
 | `World.findWithTag(tag: string): {Entity}` | function, pure | all | All entities with the tag, in hierarchy order. |
 | `World.tileAt(position: vector): number?` | function, pure | all | The tile number at a world position (from the tilemap drawn on top there), or nil where there is no tile. |
 | `World.tileHasTag(position: vector, tag: string): boolean` | function, pure | all | True if a tile at the world position has the tag in its tileset (e.g. "water"; see docs/tilesets.md). |
 | `World.setTile(position: vector, tile: number, tilemap: Entity?): boolean` | function | authority | Changes the tile at a world position (-1 empties it) in `tilemap`, or in the tilemap drawn on top there. Solid tiles block from the next movement on. Returns false when no tilemap covers the position. |
-| `World.spawn(prefab: string, position: vector?, parent: Entity?): Entity` | function | authority | Creates a copy of a prefab (by its name in the project) and returns its root. It is placed at `position` (world; default: the parent's position, or [0, 0]), under `parent` if given. The entities exist at once; their scripts start at the next tick. At most 1000 entities can be spawned per tick. |
+| `World.spawn(prefab: string, position: vector?, parent: Entity?): Entity` | function | authority | Creates a copy of an object in Shared or Server Vault, or else of a prefab (by its name in the Explorer or the project), in the level and returns its root. It is placed at `position` (world; default: the parent's position, or [0, 0]), under `parent` if given. The entities exist at once; their scripts start at the next tick. At most 1000 entities can be spawned per tick. |
 
 ## Input
 

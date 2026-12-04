@@ -23,7 +23,7 @@ using namespace editor::markdown;
 namespace {
 
 // The guides first in the Guides menu; the rest follow by title.
-constexpr const char* kFirstGuides[] = {"start-here", "studio", "templates", "scripting", "scripting-api",
+constexpr const char* kFirstGuides[] = {"start-here", "studio", "game-structure", "templates", "scripting", "scripting-api",
                                         "components", "visual-scripting", "effects", "physics", "game-ui"};
 
 std::string readText(const std::filesystem::path& file) {

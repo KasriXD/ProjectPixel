@@ -102,6 +102,10 @@ empty.
 | `maps` | Tile maps: a Toolbox tile map object (`Ground`, `Meadow`, `Wall Ring`, ...), its `rows`, `legend` and position `at` (the top-left corner) |
 | `objects` | Toolbox objects placed at a point (`"at": [x, y]`) or several (`"at": [[x, y], ...]`) |
 
+Objects are placed as the Toolbox places them: objects made only of scripts
+(the rules) go into **Server Scripts**, and the Darkness becomes the
+**Atmosphere**'s ([game-structure.md](game-structure.md)).
+
 Objects (in the legend or in `objects`) may also have:
 
 - `"name"`: the entity's name;

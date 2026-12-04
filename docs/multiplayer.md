@@ -201,6 +201,12 @@ lets that player's buffer grow by a frame (up to eight, about 130 ms); after
 five calm seconds it shrinks again. If a backlog builds up, frames are
 merged (presses are kept) to catch up.
 
+**What is never sent.** Before anything else, the server and every client
+take what Shared and Server Vault hold out of the level, the same way, so
+they start from the same world ([game-structure.md](game-structure.md)).
+Snapshots leave out what Server Scripts holds: players' computers never see
+the server's scripts.
+
 **Snapshots.** After a tick the server captures the replicated components
 of every entity (`net/Replication.cpp`: which components and fields replicate
 is one table on top of the [component descriptors](components.md)). Each

@@ -55,9 +55,13 @@ Limits: **maxParticles** alive per emitter (up to 2000); bursts make at most
 
 ## Lighting
 
-Add a **Lighting** component to any entity (one per scene; the first counts)
-and the level gets dark: everything in the world is drawn in its **ambient**
-colour except where **Light** components shine. White ambient means no
+Turn on the **darkness** of the level's **Atmosphere** (click Atmosphere in
+the Explorer and tick *Darkness*, or Insert > Darkness, or the Toolbox's
+Darkness) and the level gets dark: everything in the world is drawn in its
+**ambient** colour except where **Light** components shine. It is a
+**Lighting** component on the Atmosphere service
+([game-structure.md](game-structure.md)); in scenes made before version 0.22
+it can also be on any entity in the World (the first counts). White ambient means no
 darkness; a deep blue (#26264a) is night; an orange-grey (#806050) is dusk.
 
 A **Light** is a soft circle: **color**, **radius** (world units),
@@ -68,10 +72,10 @@ lantern.
 
 - The screen (HUD texts, panels, bars, buttons) is never darkened, and nor are
   panels and bars in the world (health bars stay readable).
-- Scripts change lighting like any component:
-  `World.find("Sky"):set("Lighting", "ambient", "#202040")`, or smoothly with
-  a tween: `Tween.to(sky, {["Lighting.ambient"] = "#ffffff"}, 10)` for a
-  sunrise.
+- Scripts change the darkness through `World.atmosphere()`:
+  `World.atmosphere():set("Lighting", "ambient", "#202040")`, or smoothly with
+  a tween: `Tween.to(World.atmosphere(), {["Lighting.ambient"] = "#ffffff"}, 10)`
+  for a sunrise. (A Lighting on an entity is changed through that entity.)
 - Studio shows the darkness while editing too; **Lights** next to the grid
   options (or View > Lighting) turns that off so you can see everything while
   you build.

@@ -9,6 +9,7 @@
 
 #include "px/scripting/ApiReference.hpp"
 #include "px/scene/ComponentInfo.hpp"
+#include "px/scene/Services.hpp"
 #include "px/scripting/ScriptSystem.hpp"
 
 #include "px/core/Guid.hpp"
@@ -316,6 +317,16 @@ struct Bindings {
         lua_pushvalue(L, -2);
         lua_setfield(L, -2, key.c_str());
         lua_pop(L, 1);
+        return 1;
+    }
+    static int worldAtmosphere(lua_State* L) {
+        ScriptSystem& s = system(L);
+        const scene::Entity atmosphere = scene::findService(s.m_scene, scene::ServiceKind::Atmosphere);
+        if (atmosphere.isNull()) {
+            lua_pushnil(L);
+        } else {
+            s.pushEntity(L, atmosphere, true);
+        }
         return 1;
     }
     static int worldFindById(lua_State* L) {
@@ -1032,6 +1043,7 @@ struct Bindings {
     static int entityDestroy(lua_State* L) {
         requireAuthority(L, "Entity:destroy");
         const scene::Entity e = checkLiveEntity(L, 1);
+        if (system(L).m_scene.tryGet<scene::Service>(e) != nullptr) luaL_errorL(L, "services cannot be destroyed");
         system(L).m_host.requestDestroy(e);
         return 0;
     }
@@ -1067,6 +1079,10 @@ struct Bindings {
         requireAuthority(L, "Entity:setParent");
         const scene::Entity e = checkLiveEntity(L, 1);
         const scene::Entity parent = lua_isnoneornil(L, 2) ? scene::kNullEntity : checkLiveEntity(L, 2);
+        const auto& sc = system(L).m_scene;
+        if (sc.tryGet<scene::Service>(e) != nullptr || (!parent.isNull() && sc.tryGet<scene::Service>(parent) != nullptr)) {
+            luaL_errorL(L, "services stay where they are, and hold nothing scripts put in them");
+        }
         const Status status = system(L).m_scene.setParent(e, parent, scene::kNullEntity, true);
         if (!status) luaL_errorL(L, "%s", status.error().message.c_str());
         return 0;
@@ -1337,7 +1353,15 @@ struct Bindings {
 
     // Components scripts may not add or remove: they change who plays and what runs.
     static bool lockedComponent(std::string_view name) {
-        return name == "Scripts" || name == "Player" || name == "PrefabInstance";
+        return name == "Scripts" || name == "Player" || name == "PrefabInstance" || name == "Service" ||
+               name == "ModuleScript";
+    }
+    // The Atmosphere service (World.atmosphere) takes and loses only its darkness.
+    static void checkServiceComponent(lua_State* L, ScriptSystem& s, scene::Entity e, std::string_view component,
+                                      const char* what) {
+        if (s.m_scene.tryGet<scene::Service>(e) != nullptr && component != "Lighting") {
+            luaL_errorL(L, "%s: the Atmosphere has only its darkness (Lighting)", what);
+        }
     }
     static int entityAddComponent(lua_State* L) {
         requireAuthority(L, "Entity:addComponent");
@@ -1346,6 +1370,7 @@ struct Bindings {
         const scene::ComponentInfo& info = checkComponentName(L, 2);
         const std::string name(info.name);
         if (lockedComponent(info.name)) luaL_errorL(L, "addComponent: scripts cannot add %s", name.c_str());
+        checkServiceComponent(L, s, e, info.name, "addComponent");
         if (info.has(s.m_scene, e)) {
             lua_pushboolean(L, 0);
             return 1;
@@ -1366,6 +1391,7 @@ struct Bindings {
         ScriptSystem& s = system(L);
         const scene::ComponentInfo& info = checkComponentName(L, 2);
         const std::string name(info.name);
+        checkServiceComponent(L, s, e, info.name, "removeComponent");
         if (lockedComponent(info.name) || info.name == "Transform") {
             luaL_errorL(L, "removeComponent: scripts cannot remove %s", name.c_str());
         }
@@ -1895,6 +1921,12 @@ const Binding kBindings[] = {
     {{"World", "find", K::Function, A::Everywhere, "World.find(name: string): Entity?",
       "The first entity with this name (in hierarchy order), or nil.", false, true},
      &Bindings::worldFind},
+    {{"World", "atmosphere", K::Function, A::Everywhere, "World.atmosphere(): Entity?",
+      "The Atmosphere service (docs/game-structure.md), whose darkness scripts can read and change: "
+      "`World.atmosphere():set(\"Lighting\", \"ambient\", \"#202040\")`, or tween \"Lighting.ambient\" for a "
+      "sunset. It cannot be destroyed or moved, and takes no other component. nil in a scene without services.",
+      false, true},
+     &Bindings::worldAtmosphere},
     {{"World", "findById", K::Function, A::Everywhere, "World.findById(id: string): Entity?",
       "The entity with this id, or nil.", false, true},
      &Bindings::worldFindById},
@@ -1915,9 +1947,10 @@ const Binding kBindings[] = {
      &Bindings::worldSetTile},
     {{"World", "spawn", K::Function, A::AuthorityOnly,
       "World.spawn(prefab: string, position: vector?, parent: Entity?): Entity",
-      "Creates a copy of a prefab (by its name in the project) and returns its root. It is placed at `position` "
-      "(world; default: the parent's position, or [0, 0]), under `parent` if given. The entities exist at once; "
-      "their scripts start at the next tick. At most 1000 entities can be spawned per tick."},
+      "Creates a copy of an object in Shared or Server Vault, or else of a prefab (by its name in the Explorer or "
+      "the project), in the level and returns its root. It is placed at `position` (world; default: the parent's "
+      "position, or [0, 0]), under `parent` if given. The entities exist at once; their scripts start at the next "
+      "tick. At most 1000 entities can be spawned per tick."},
      &Bindings::worldSpawn},
 
     // Input: named actions from the project's input settings.
@@ -2225,10 +2258,11 @@ void Bindings::registerApi(lua_State* L, ScriptSystem& s) {
     lua_setuserdatametatable(L, kEntityTag);
 }
 
-void ScriptSystem::pushEntity(lua_State* L, scene::Entity entity) {
-    // Services (World, Shared, Server Scripts, ...) are not entities to scripts:
-    // so `entity.parent` is nil at the top of a service, and none can be moved or destroyed.
-    if (m_scene.tryGet<scene::Service>(entity) != nullptr) {
+void ScriptSystem::pushEntity(lua_State* L, scene::Entity entity, bool service) {
+    // Services (World, Shared, Server Scripts, ...) are not entities to scripts
+    // (but the Atmosphere through World.atmosphere): so `entity.parent` is nil at
+    // the top of a service, and none can be moved or destroyed.
+    if (!service && m_scene.tryGet<scene::Service>(entity) != nullptr) {
         lua_pushnil(L);
         return;
     }

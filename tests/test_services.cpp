@@ -522,6 +522,16 @@ TEST_CASE("Services in Studio: rules from the Toolbox go into Server Scripts; mo
     const auto inserted = must(editor::insertLibraryObject(*project, doc, library, rulesIndex, {0, 0}));
     REQUIRE(inserted.size() == 1);
     CHECK(serviceOf(doc.scene(), inserted.front()) == ServiceKind::ServerScripts);
+    // The Darkness object becomes the Atmosphere's darkness.
+    std::size_t darknessIndex = 0;
+    for (std::size_t i = 0; i < library.manifest().objects.size(); ++i) {
+        if (library.manifest().objects[i].name == "Darkness") darknessIndex = i;
+    }
+    const auto dark = must(editor::insertLibraryObject(*project, doc, library, darknessIndex, {0, 0}));
+    REQUIRE(dark.size() == 1);
+    CHECK(dark.front() == findService(doc.scene(), ServiceKind::Atmosphere));
+    CHECK(doc.scene().tryGet<Lighting>(dark.front()) != nullptr);
+    CHECK(doc.scene().findByName("Darkness").isNull());
 
     // A module script made from its template, and a behaviour that requires it.
     const auto utils = must(project->createScript("Utils", editor::ScriptTemplate::Module));
@@ -546,4 +556,66 @@ TEST_CASE("Services in Studio: rules from the Toolbox go into Server Scripts; mo
     const editor::ScriptInfo* broken = project->scriptInfo(utils);
     REQUIRE(broken != nullptr);
     CHECK(contains(broken->error, "must end with `return` and one value"));
+}
+
+TEST_CASE("Module scripts: the guide's example runs") {
+    // docs/game-structure.md#module-scripts-and-require
+    LogLines logs;
+    Place place;
+    const auto maths = place.script("scripts/maths.luau", R"lua(
+        local Maths = {}
+        function Maths.clamp(value, low, high)
+            return math.max(low, math.min(high, value))
+        end
+        function Maths.distance(a, b)
+            return vector.magnitude(a - b)
+        end
+        return Maths
+    )lua");
+    const auto speed = place.script("scripts/speed.luau", R"lua(
+        local Maths = require("Maths")
+        local Speed = { properties = { speed = 80 } }
+        function Speed:Tick(dt)
+            self.speed = Maths.clamp(self.speed + 10 * dt, 0, 200)
+        end
+        function Speed:Start()
+            print("distance", Maths.distance(Vec2(0, 0), Vec2(3, 4)), "clamped", Maths.clamp(500, 0, 200))
+        end
+        return Speed
+    )lua");
+    place.module("Maths", maths, place.service(ServiceKind::Shared));
+    place.entity("Runner", kNullEntity, speed);
+    auto session = place.start();
+    for (int i = 0; i < 10; ++i) session->tick({});
+    CHECK(session->state().scriptErrors == 0);
+    CHECK(logs.has("distance\t5\tclamped\t200"));
+}
+
+TEST_CASE("Services: scripts change the darkness through World.atmosphere, and nothing else of it") {
+    LogLines logs;
+    Place place;
+    place.scene.set(place.service(ServiceKind::Atmosphere), Lighting{});
+    place.entity("Sky", kNullEntity, place.script("scripts/sky.luau", R"lua(
+        local Sky = {}
+        function Sky:Start()
+            local air = World.atmosphere()
+            print("atmosphere", air.name, air.parent == nil)
+            air:set("Lighting", "ambient", "#202040")
+            print("destroy", pcall(function() air:destroy() end))
+            print("sprite", pcall(function() air:addComponent("Sprite") end))
+            print("move", pcall(function() self.entity:setParent(air) end))
+        end
+        return Sky
+    )lua"));
+    auto session = place.start();
+    session->tick({});
+    const Entity air = findService(session->scene(), ServiceKind::Atmosphere);
+    REQUIRE_FALSE(air.isNull());
+    CHECK(session->scene().get<Lighting>(air).ambient == Color{0x20, 0x20, 0x40, 0xff});
+    CHECK(logs.has("atmosphere\tAtmosphere\ttrue"));
+    CHECK(logs.has("destroy\tfalse"));
+    CHECK(logs.has("services cannot be destroyed"));
+    CHECK(logs.has("the Atmosphere has only its darkness"));
+    CHECK(logs.has("services stay where they are"));
+    CHECK(session->state().scriptErrors == 0);
 }

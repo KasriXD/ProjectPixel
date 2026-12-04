@@ -210,7 +210,8 @@ private:
     [[nodiscard]] std::string currentScriptName() const;
 
     // Used by the bindings (Bindings is a friend).
-    void pushEntity(lua_State* L, scene::Entity entity);
+    // Pushes nil for a service unless `service` (World.atmosphere).
+    void pushEntity(lua_State* L, scene::Entity entity, bool service = false);
     void pushEventValue(lua_State* L, const EventValue& value);
 
     scene::Scene& m_scene;

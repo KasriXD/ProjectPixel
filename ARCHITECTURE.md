@@ -1,6 +1,6 @@
 # Architecture
 
-This describes the system **as it exists now** (v0.21.0). Planned parts are
+This describes the system **as it exists now** (v0.22.0). Planned parts are
 marked as such. Decisions and their alternatives are recorded in
 [docs/adr/](docs/adr/).
 
@@ -148,6 +148,14 @@ Applications compose modules:
   The script editor's text, editing rules, Luau colours and suggestions are
   `editor::code` (no UI, unit tested); Studio's `CodeEditorView` draws them
   ([ADR 0046](docs/adr/0046-own-code-editor.md)).
+
+**Game tree.** Every scene has eight service entities (World, Atmosphere,
+Shared, Server Scripts, Server Vault, Audio, Teams, Chat; `scene/Services.hpp`).
+The World's entities are the scene's ordinary top-level ones; when a game
+starts, `runtime::takeStorage` takes what Shared and Server Vault hold out of
+the world (servers and clients alike), and snapshots leave out Server
+Scripts. Module scripts are entities with a `ModuleScript` component;
+`require(name)` finds them by name ([ADR 0047](docs/adr/0047-game-structure.md)).
 
 ## Key boundaries
 
