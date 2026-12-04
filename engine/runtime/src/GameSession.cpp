@@ -150,8 +150,20 @@ GameSession::GameSession(const project::ProjectManifest& project, Scene scene)
     }
 }
 
+// What the player's client scripts see of a session played alone.
+struct LocalClient final : ClientContext {
+    explicit LocalClient(GameSession& s) : session(s) {}
+    [[nodiscard]] Entity localPlayer() const override { return session.player(); }
+    [[nodiscard]] bool loaded() const override { return true; }
+    [[nodiscard]] int score() const override { return session.state().score; }
+    void clientScriptError(const scripting::ScriptError& error) override { errors.push_back(error); }
+    GameSession& session;
+    std::vector<scripting::ScriptError> errors; // reported by the session as its own
+};
+
 GameSession::~GameSession() {
     // Scripts reference the scene; release them first.
+    m_client.reset();
     m_scripts.reset();
 }
 
@@ -173,9 +185,20 @@ Result<std::unique_ptr<GameSession>> GameSession::create(const project::ProjectM
     }
     Scene& sc = session->m_scene;
     // Module scripts are found wherever they are, before Shared and Server Vault leave the world.
-    auto modules = scene::moduleScripts(sc);
+    auto modules = scene::moduleScripts(sc, scene::ModuleScope::Server);
     if (!modules) return modules.error();
+    auto clientModules = scene::moduleScripts(sc, scene::ModuleScope::Client);
+    if (!clientModules) return clientModules.error();
     session->m_storage = takeStorage(sc);
+    if (options.multiplayer) {
+        // A server has no player's own items: each player's computer has them (docs/client-scripts.md).
+        for (const auto kind : {scene::ServiceKind::LoadsFirst, scene::ServiceKind::PlayerSetup,
+                                scene::ServiceKind::PlayerScreen}) {
+            const Entity service = scene::findService(sc, kind);
+            if (service.isNull()) continue;
+            for (const Entity child : sc.children(service)) sc.destroyEntity(child);
+        }
+    }
     if (!sc.settings().music.isNil()) {
         session->m_state.music = MusicState{sc.settings().music, sc.settings().musicVolume, 0.0f};
     }
@@ -185,9 +208,21 @@ Result<std::unique_ptr<GameSession>> GameSession::create(const project::ProjectM
     }
     reg.each<Player, Transform>([&sc](Entity e, Player& player, Transform&) { player.spawnPoint = sc.worldPosition(e); });
     if (!options.multiplayer) {
-        // Playing alone, PlayerJoined runs once for each character at the start.
+        // Playing alone, PlayerJoined runs once for each character at the start;
+        // characters without a team join the auto-assign team with the fewest (docs/teams.md).
+        const auto teamList = scene::teams(sc);
+        std::vector<int> counts(teamList.size(), 0);
         for (const Entity e : sc.entities()) {
-            if (sc.tryGet<Player>(e) != nullptr) {
+            if (const auto* p = sc.tryGet<Player>(e)) {
+                for (std::size_t i = 0; i < teamList.size(); ++i) counts[i] += teamList[i].name == p->team ? 1 : 0;
+            }
+        }
+        for (const Entity e : sc.entities()) {
+            if (auto* p = sc.tryGet<Player>(e)) {
+                if (p->team.empty() && !teamList.empty()) {
+                    p->team = scene::pickTeam(teamList, counts);
+                    for (std::size_t i = 0; i < teamList.size(); ++i) counts[i] += teamList[i].name == p->team ? 1 : 0;
+                }
                 session->m_pendingJoins.push_back(e);
                 session->setCharacterAvatar(e, options.localAvatar);
             }
@@ -210,9 +245,15 @@ Result<std::unique_ptr<GameSession>> GameSession::create(const project::ProjectM
     scriptOptions.limits = options.scriptLimits;
     scriptOptions.seed = options.seed;
     scriptOptions.modules = std::move(modules.value());
-    auto system = scripting::ScriptSystem::create(session->m_scene, std::move(scripts), *session, scriptOptions);
+    auto system = scripting::ScriptSystem::create(session->m_scene, scripts, *session, scriptOptions);
     if (!system) return system.error();
     session->m_scripts = std::move(system.value());
+    if (!options.multiplayer && ClientScripts::present(session->m_scene)) {
+        if (auto started = session->startClientScripts(project, scripts, options, std::move(clientModules.value()));
+            !started) {
+            return started.error();
+        }
+    }
 
     session->buildStaticCollision();
     session->updateMovingSolids();
@@ -255,6 +296,70 @@ void GameSession::setCharacterAvatar(Entity character, std::string_view look) {
     }
 }
 
+Status GameSession::startClientScripts(const project::ProjectManifest& project,
+                                       std::shared_ptr<const scripting::ScriptLibrary> scripts,
+                                       const SessionOptions& options, scene::ModuleTable modules) {
+    m_localClient = std::make_unique<LocalClient>(*this);
+    ClientScriptsOptions clientOptions;
+    clientOptions.limits = options.scriptLimits;
+    clientOptions.seed = options.seed ^ 0x5eedc11e47ull;
+    clientOptions.modules = std::move(modules);
+    auto client = ClientScripts::create(m_scene, project, std::move(scripts), *m_localClient, clientOptions);
+    if (!client) return client.error();
+    m_client = std::move(client.value());
+    return {};
+}
+
+std::string GameSession::teamForNewPlayer() const {
+    const auto teamList = scene::teams(m_scene);
+    if (teamList.empty()) return {};
+    std::vector<int> counts(teamList.size(), 0);
+    for (const PlayerSlot& p : m_players) {
+        const auto* player = m_scene.isAlive(p.character) ? m_scene.tryGet<Player>(p.character) : nullptr;
+        if (player == nullptr) continue;
+        for (std::size_t i = 0; i < teamList.size(); ++i) counts[i] += teamList[i].name == player->team ? 1 : 0;
+    }
+    return scene::pickTeam(teamList, counts);
+}
+
+void GameSession::receiveFromPlayer(PlayerId id, scripting::RemoteMessage message) {
+    const Entity character = characterOf(id);
+    if (character.isNull()) return;
+    if (const std::string problem = scripting::checkRemoteMessage(message); !problem.empty()) {
+        log::warn("Player {} sent a message the game cannot take: {}", id, problem);
+        return;
+    }
+    m_fromPlayers.emplace_back(character, std::move(message));
+}
+
+std::vector<PlayerMessage> GameSession::takeMessagesToPlayers() { return std::exchange(m_toPlayers, {}); }
+
+Status GameSession::sendToPlayers(Entity player, scripting::RemoteMessage message) {
+    if (!m_multiplayer) {
+        // Playing alone every character is this computer's.
+        if (m_client) m_client->receive(std::move(message));
+        return {};
+    }
+    PlayerId to = kNoPlayer;
+    if (!player.isNull()) {
+        const auto* p = m_scene.tryGet<Player>(player);
+        if (p == nullptr || p->owner == kNoPlayer) {
+            return makeError(ErrorCode::InvalidArgument, "that character has no player");
+        }
+        to = p->owner;
+    }
+    m_toPlayers.push_back({to, std::move(message)});
+    return {};
+}
+
+void GameSession::deliverPlayerMessages() {
+    if (m_fromPlayers.empty()) return;
+    auto messages = std::exchange(m_fromPlayers, {});
+    for (auto& [character, message] : messages) {
+        if (m_scene.isAlive(character)) m_scripts->deliverFromPlayer(character, std::move(message));
+    }
+}
+
 Result<Entity> GameSession::addPlayer(PlayerId id, std::string name, PlayerData data, std::string account,
                                       std::string avatarLook) {
     if (!m_multiplayer) return makeError(ErrorCode::InvalidArgument, "Players can only be added in multiplayer");
@@ -272,8 +377,21 @@ Result<Entity> GameSession::addPlayer(PlayerId id, std::string name, PlayerData 
     m_store->playerJoined(slot.account);
     if (!m_templates.entries.empty()) {
         // Players take turns over the templates, so several Player entities
-        // in a scene are several spawn points.
-        const auto& entry = m_templates.entries[static_cast<std::size_t>(id - 1) % m_templates.entries.size()];
+        // in a scene are several spawn points; a team's players over that
+        // team's templates, else those for anyone (docs/teams.md).
+        const std::string team = teamForNewPlayer();
+        std::vector<std::size_t> choices;
+        for (const bool exact : {true, false}) {
+            for (std::size_t i = 0; i < m_templates.entries.size(); ++i) {
+                const std::string& own = m_templates.scene.get<Player>(m_templates.entries[i].root).team;
+                if (exact ? (!team.empty() && own == team) : own.empty()) choices.push_back(i);
+            }
+            if (!choices.empty()) break;
+        }
+        if (choices.empty()) {
+            for (std::size_t i = 0; i < m_templates.entries.size(); ++i) choices.push_back(i);
+        }
+        const auto& entry = m_templates.entries[choices[static_cast<std::size_t>(id - 1) % choices.size()]];
         const Entity c =
             m_scene.copySubtree(m_templates.scene, entry.root, [id](const Guid& g) { return characterId(g, id); });
         if (c.isNull()) return makeError(ErrorCode::InvalidData, "Could not create a character for player {}", id);
@@ -291,6 +409,8 @@ Result<Entity> GameSession::addPlayer(PlayerId id, std::string name, PlayerData 
         player.owner = id;
         player.name = slot.name;
         player.spawnPoint = spawn;
+        player.team = team;
+        slot.spawnTeam = team;
         setCharacterAvatar(c, avatarLook);
         m_scripts->entityCreated(c);
         m_pendingJoins.push_back(c);
@@ -387,6 +507,7 @@ void GameSession::tick(const InputFrame& input) {
         flushPhase();
     }
     deliverPurchases();
+    deliverPlayerMessages();
     m_promptsThisTick = 0;
     m_scripts->tick(m_dt);
     flushPhase();
@@ -400,6 +521,13 @@ void GameSession::tick(const InputFrame& input) {
     updateKillPlane();
     updateAnimations();
     updateCameras();
+    if (m_client) {
+        // The player's client scripts see the world as it is after this tick;
+        // what they send the server arrives in the next.
+        m_client->tick(input, m_dt);
+        for (auto& message : m_client->takeOutgoing()) m_fromPlayers.emplace_back(player(), std::move(message));
+        for (const auto& error : std::exchange(m_localClient->errors, {})) scriptError(error);
+    }
     ++m_tick;
 }
 
@@ -806,6 +934,17 @@ bool GameSession::respawnPlayer(Entity e) {
     auto& reg = m_scene.registry();
     auto* player = reg.tryGet<Player>(e);
     if (player == nullptr || reg.tryGet<Transform>(e) == nullptr) return false;
+    // A player who changed teams starts at their new team's start (docs/teams.md).
+    for (PlayerSlot& slot : m_players) {
+        if (slot.character != e || slot.spawnTeam == player->team) continue;
+        slot.spawnTeam = player->team;
+        for (const auto& entry : m_templates.entries) {
+            if (!player->team.empty() && m_templates.scene.get<Player>(entry.root).team == player->team) {
+                player->spawnPoint = freeSpawnPoint(e, entry.spawn);
+                break;
+            }
+        }
+    }
     m_scene.setWorldPosition(e, player->spawnPoint);
     resetMotion(reg.tryGet<KinematicBody>(e), reg.tryGet<PlatformerController>(e));
     ++m_state.respawns;

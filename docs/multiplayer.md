@@ -96,12 +96,16 @@ a `Player` component is a template: everyone who joins gets their own copy
 of it (with its children and scripts), placed where the template stands.
 Put several Player entities in a scene to have several spawn points;
 players take turns over them. Players who share a spawn point are placed
-side by side. Each character is moved by its own player's keys. Alone, the
-same scene plays exactly as before.
+side by side. With [teams](teams.md), a Player entity whose team is set is a
+start for that team's players. Each character is moved by its own player's
+keys. Alone, the same scene plays exactly as before.
 
-**Scripts run on the server.** Every behaviour runs once, on the server,
-for everybody; there is no client-side scripting yet. Things that already
-work for any player:
+**Scripts run on the server.** Every behaviour of the World and every
+script in Server Scripts runs once, on the server, for everybody. Scripts
+in Player Screen, Player Setup and Loads First are
+[client scripts](client-scripts.md): they run on each player's computer,
+change only that player's own items, and talk to the server's scripts with
+messages. Things that work for any player:
 
 - triggers report every player: a coin collected by anyone disappears for
   everyone, `other:hasComponent("Player")` is true for every character;
@@ -205,7 +209,11 @@ merged (presses are kept) to catch up.
 take what Shared and Server Vault hold out of the level, the same way, so
 they start from the same world ([game-structure.md](game-structure.md)).
 Snapshots leave out what Server Scripts holds: players' computers never see
-the server's scripts.
+the server's scripts. The server's session has no player's own items (Player
+Screen, Player Setup, Loads First): each player's computer keeps its own, and
+network ids are given only to what is sent, so a player whose download has
+no server scripts ([client-scripts.md](client-scripts.md#what-players-download))
+has the same world as the server.
 
 **Snapshots.** After a tick the server captures the replicated components
 of every entity (`net/Replication.cpp`: which components and fields replicate
@@ -243,9 +251,9 @@ and under 2 kB/s back.
 ### Protocol
 
 Messages start with a type byte; numbers are little-endian, most are
-variable-length (`net/Bytes.hpp`). Protocol version 4 (`net/Protocol.hpp`;
+variable-length (`net/Bytes.hpp`). Protocol version 7 (`net/Protocol.hpp`;
 version 3 is the [encrypted](#encryption) one, version 4 adds sounds and
-music):
+music, 6 the store, 7 client scripts' messages):
 
 | Message | Direction | Delivery | Content |
 |---|---|---|---|
@@ -259,6 +267,8 @@ music):
 | StorePrompt | server -> client | reliable | a purchase question: id, product, name, description, price, kind, test (version 6, [store.md](store.md)) |
 | StoreAnswer | client -> server | reliable | the player's yes or no to their own open question (version 6) |
 | StoreResult | server -> client | reliable | how it ended, with a text for the player (version 6) |
+| ToServer | client -> server | reliable | a client script's message: name (1-64 bytes) and one value (nil, number, boolean, string up to 1000 bytes, vector); at most 30 a second are heard (version 7, [client-scripts.md](client-scripts.md)) |
+| ToPlayer | server -> client | reliable | a server script's message to this player, the same shape (version 7) |
 
 The game hash covers the engine and protocol versions, the replication
 format, the project id, tick rate, input actions and the initial scene
@@ -344,8 +354,8 @@ server's (`--udp` uses real sockets instead of the simulation).
 - Score and objective are shared; per-player values are kept with saved
   data (`Data.get` / `Data.set`), which only platform servers store between
   visits.
-- No client-side scripts, no messages from client scripts to server
-  scripts (like Roblox RemoteEvents) yet: clients only send input.
+- Client scripts send the server only messages (and input); they cannot
+  spawn items or play sounds ([client-scripts.md](client-scripts.md#limitations)).
 - Every client receives every entity; very large levels will need interest
   management.
 - Players do not collide with each other.

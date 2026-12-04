@@ -31,9 +31,23 @@ std::string defaultName(EntityPreset preset) {
         case EntityPreset::Camera: return "Camera";
         case EntityPreset::Text: return "Text";
         case EntityPreset::SoundSource: return "Sound";
+        case EntityPreset::Panel: return "Panel";
+        case EntityPreset::Bar: return "Bar";
+        case EntityPreset::Button: return "Button";
+        case EntityPreset::Team: return "Team";
     }
     return "Entity";
 }
+
+// Names and colours for new teams, in order.
+struct TeamPreset {
+    std::string_view name;
+    Color color;
+};
+constexpr TeamPreset kTeamPresets[] = {
+    {"Red", {230, 70, 70, 255}},     {"Blue", {70, 130, 235, 255}},  {"Green", {80, 200, 100, 255}},
+    {"Yellow", {240, 200, 60, 255}}, {"Orange", {245, 145, 50, 255}}, {"Purple", {170, 100, 230, 255}},
+};
 
 // Cameras that follow nothing yet follow `player`.
 void followNewPlayer(Scene& scene, Entity player) {
@@ -90,6 +104,10 @@ std::string_view presetName(EntityPreset preset) {
         case EntityPreset::Camera: return "Camera";
         case EntityPreset::Text: return "Text";
         case EntityPreset::SoundSource: return "Sound Source";
+        case EntityPreset::Panel: return "Panel";
+        case EntityPreset::Bar: return "Bar";
+        case EntityPreset::Button: return "Button";
+        case EntityPreset::Team: return "Team";
     }
     return "Entity";
 }
@@ -303,15 +321,34 @@ std::string SceneDocument::uniqueName(std::string_view wanted) const {
 Entity SceneDocument::createEntity(EntityPreset preset, std::string name, Entity parent, Vec2 position,
                                    assets::AssetId texture) {
     AutoEdit edit(*this, std::format("Create {}", presetName(preset)));
+    Color teamColor = kTeamPresets[0].color;
+    if (preset == EntityPreset::Team) {
+        // Teams live in Teams; a new one takes the first colour no team has.
+        parent = scene::findService(m_scene, scene::ServiceKind::Teams);
+        if (parent.isNull()) return kNullEntity;
+        if (name.empty()) {
+            name = "Team";
+            for (const TeamPreset& t : kTeamPresets) {
+                if (m_scene.findByName(std::string(t.name)).isNull()) {
+                    name = std::string(t.name);
+                    teamColor = t.color;
+                    break;
+                }
+            }
+        }
+    }
     parent = worldAsTop(m_scene, parent);
     const Entity e = m_scene.createEntity(uniqueName(name.empty() ? defaultName(preset) : name), parent);
     if (e.isNull()) return e;
-    if (preset != EntityPreset::Group) {
+    // Screen items in Player Screen or Loads First go near the top-left corner of the screen.
+    const scene::ServiceKind where = serviceUnder(m_scene, parent);
+    const bool onScreen = where == scene::ServiceKind::PlayerScreen || where == scene::ServiceKind::LoadsFirst;
+    if (preset != EntityPreset::Group && preset != EntityPreset::Team) {
         Transform t;
-        t.position = position;
+        t.position = onScreen ? Vec2{8.0f, 8.0f} : position;
         m_scene.set(e, t);
         // `position` is in world space.
-        if (!parent.isNull()) m_scene.setWorldPosition(e, position);
+        if (!parent.isNull() && !onScreen) m_scene.setWorldPosition(e, position);
     }
     switch (preset) {
         case EntityPreset::Empty:
@@ -389,6 +426,7 @@ Entity SceneDocument::createEntity(EntityPreset preset, std::string name, Entity
             Text text;
             text.text = "Text";
             text.font = texture;
+            text.screen = onScreen;
             m_scene.set(e, text);
             break;
         }
@@ -396,6 +434,24 @@ Entity SceneDocument::createEntity(EntityPreset preset, std::string name, Entity
             AudioSource source;
             source.sound = texture;
             m_scene.set(e, source);
+            break;
+        }
+        case EntityPreset::Panel: m_scene.set(e, Panel{}); break;
+        case EntityPreset::Bar: {
+            Bar bar;
+            bar.screen = onScreen;
+            if (onScreen) {
+                bar.anchor = "top-left";
+                bar.size = {80.0f, 8.0f};
+            }
+            m_scene.set(e, bar);
+            break;
+        }
+        case EntityPreset::Button: m_scene.set(e, Button{}); break;
+        case EntityPreset::Team: {
+            Team team;
+            team.color = teamColor;
+            m_scene.set(e, team);
             break;
         }
     }
@@ -597,10 +653,27 @@ Status SceneDocument::canAddComponent(Entity entity, const ComponentInfo& compon
     if (component.name == "ModuleScript" && hasComponents) {
         return makeError(ErrorCode::InvalidArgument, "A module script is an entity of its own, without other components");
     }
-    if (scene::serviceOf(m_scene, entity) == scene::ServiceKind::ServerScripts && component.name != "Scripts" &&
-        component.name != "ModuleScript") {
+    const scene::ServiceKind where = scene::serviceOf(m_scene, entity);
+    const auto in = [&](std::initializer_list<std::string_view> names) {
+        return std::find(names.begin(), names.end(), component.name) != names.end();
+    };
+    if (where == scene::ServiceKind::ServerScripts && !in({"Scripts", "ModuleScript"})) {
         return makeError(ErrorCode::InvalidArgument,
                          "Server Scripts holds scripts, module scripts and folders (put objects in Server Vault)");
+    }
+    if (where == scene::ServiceKind::PlayerSetup && !in({"Scripts", "ModuleScript"})) {
+        return makeError(ErrorCode::InvalidArgument, "Player Setup holds client scripts, module scripts and folders");
+    }
+    if ((where == scene::ServiceKind::PlayerScreen || where == scene::ServiceKind::LoadsFirst) &&
+        !in({"Transform", "Text", "Panel", "Bar", "Button", "Tags", "Scripts", "ModuleScript"})) {
+        return makeError(ErrorCode::InvalidArgument, "{} holds screen items (texts, panels, bars, buttons) and scripts",
+                         scene::serviceInfo(where).label);
+    }
+    if (where == scene::ServiceKind::Teams) {
+        return makeError(ErrorCode::InvalidArgument, "A team has only its Team component");
+    }
+    if (component.name == "Team") {
+        return makeError(ErrorCode::InvalidArgument, "Teams are made in the Teams service (right-click it: Create > Team)");
     }
     return {};
 }

@@ -41,6 +41,16 @@ bool readInto(const SceneReplica& replica, const EntityState& entity, std::strin
 
 } // namespace
 
+// What the client scripts see of the game: this player's character, and
+// whether the game has loaded.
+struct GameClient::ScriptContext final : runtime::ClientContext {
+    explicit ScriptContext(GameClient& c) : client(c) {}
+    [[nodiscard]] Entity localPlayer() const override { return client.character(); }
+    [[nodiscard]] bool loaded() const override { return client.loaded(); }
+    [[nodiscard]] int score() const override { return client.game().score; }
+    GameClient& client;
+};
+
 GameClient::GameClient(const runtime::LoadedGame& game, std::unique_ptr<INetEndpoint> endpoint,
                        const ClientOptions& options)
     : m_loaded(game),
@@ -56,7 +66,12 @@ GameClient::GameClient(const runtime::LoadedGame& game, std::unique_ptr<INetEndp
       m_latest(prepare(game)),
       m_latestReplica(m_latest) {}
 
-GameClient::~GameClient() { disconnect(); }
+GameClient::~GameClient() {
+    disconnect();
+    m_clientScripts.reset(); // before the view they hold handles into
+}
+
+bool GameClient::loaded() const { return m_status == Status::Playing && m_viewApplied; }
 
 Result<std::unique_ptr<GameClient>> GameClient::create(const runtime::LoadedGame& game,
                                                        std::unique_ptr<INetEndpoint> endpoint,
@@ -70,6 +85,18 @@ Result<std::unique_ptr<GameClient>> GameClient::create(const runtime::LoadedGame
     client->m_contentHash = net::contentHash(game.manifest, client->m_initial);
     client->rebuildCollision();
     runtime::updateCameras(client->m_view, client->m_worldBounds, client->m_viewSize);
+    if (runtime::ClientScripts::present(client->m_view)) {
+        // The module scripts are found before Shared leaves the world (as the session does).
+        auto modules = scene::moduleScripts(game.startScene, scene::ModuleScope::Client);
+        if (!modules) return modules.error();
+        client->m_scriptContext = std::make_unique<ScriptContext>(*client);
+        runtime::ClientScriptsOptions scriptOptions;
+        scriptOptions.modules = std::move(modules.value());
+        auto scripts = runtime::ClientScripts::create(client->m_view, game.manifest, game.scripts,
+                                                      *client->m_scriptContext, scriptOptions);
+        if (!scripts) return scripts.error();
+        client->m_clientScripts = std::move(scripts.value());
+    }
     return client;
 }
 
@@ -166,6 +193,11 @@ void GameClient::handleMessage(const std::vector<std::uint8_t>& data, double now
             break;
         case MessageType::StoreResult:
             if (auto m = decodeStoreResult(data); m && m_storeResults.size() < 8) m_storeResults.push_back(std::move(*m));
+            break;
+        case MessageType::ToPlayer:
+            if (auto m = decodeScriptMessage(data, MessageType::ToPlayer); m && m_clientScripts) {
+                m_clientScripts->receive(std::move(*m));
+            }
             break;
         default: break;
     }
@@ -411,12 +443,24 @@ void GameClient::step(Predicted& p, const runtime::InputFrame& input) const {
 }
 
 void GameClient::tick(const runtime::InputFrame& input) {
-    if (m_status != Status::Playing) return;
-    ++m_sequence;
-    m_pending.push_back({m_sequence, input});
-    while (m_pending.size() > kMaxPendingInputs) m_pending.pop_front();
-    sendInputs();
-    if (m_predicted) step(*m_predicted, input);
+    if (m_status == Status::Playing) {
+        ++m_sequence;
+        m_pending.push_back({m_sequence, input});
+        while (m_pending.size() > kMaxPendingInputs) m_pending.pop_front();
+        sendInputs();
+        if (m_predicted) step(*m_predicted, input);
+    }
+    if (!m_clientScripts || m_status == Status::Disconnected) return;
+    m_clientScripts->tick(m_status == Status::Playing ? input : runtime::InputFrame{}, 1.0f / static_cast<float>(m_tickRate));
+    for (auto& message : m_clientScripts->takeOutgoing()) {
+        if (m_unsentMessages.size() < 64) m_unsentMessages.push_back(std::move(message));
+    }
+    if (m_status != Status::Playing || m_unsentMessages.empty()) return;
+    for (const auto& message : m_unsentMessages) {
+        (void)m_endpoint->send(m_server, Delivery::Reliable, encodeScriptMessage(MessageType::ToServer, message));
+    }
+    m_unsentMessages.clear();
+    m_endpoint->flush();
 }
 
 void GameClient::sendInputs() {
@@ -436,6 +480,7 @@ void GameClient::updateView(double now) {
     const double dt = m_lastViewTime < 0.0 ? 0.0 : std::max(0.0, now - m_lastViewTime);
     m_lastViewTime = now;
     if (m_states.empty()) return;
+    m_viewApplied = true;
 
     const double delayTicks = m_options.interpolationDelaySeconds >= 0.0
                                   ? m_options.interpolationDelaySeconds * m_tickRate

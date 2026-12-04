@@ -1,5 +1,6 @@
 #pragma once
 
+#include "px/scripting/ScriptHost.hpp"
 #include "px/core/Result.hpp"
 #include "px/net/Bytes.hpp"
 #include "px/runtime/GameSession.hpp"
@@ -19,7 +20,8 @@ namespace px::net {
 
 inline constexpr std::uint32_t kProtocolMagic = 0x31584E50; // "PNX1" in memory order
 // 2: Hello carries a connect token; 3: encrypted (Secure.hpp); 4: sounds and music; 5: avatars (Hello carries the look)
-inline constexpr std::uint16_t kProtocolVersion = 6;
+// 6: the store; 7: client scripts' messages (docs/client-scripts.md)
+inline constexpr std::uint16_t kProtocolVersion = 7;
 inline constexpr std::uint16_t kDefaultPort = 7777;
 
 // Clients only ever send small messages; anything larger is refused.
@@ -33,6 +35,7 @@ enum class MessageType : std::uint8_t {
     Input = 2,   // unreliable: my recent input frames, the newest snapshot I have
     Goodbye = 3, // reliable: I am leaving
     StoreAnswer = 4, // reliable: yes or no to a question about buying (docs/store.md)
+    ToServer = 5,    // reliable: a message from my client scripts (Events.toServer)
     // server -> client
     Welcome = 16,  // reliable: you are player N
     Reject = 17,   // reliable, then disconnect: why you cannot play
@@ -40,6 +43,7 @@ enum class MessageType : std::uint8_t {
     Sounds = 19,   // reliable: sounds the server's scripts started for you in one tick
     StorePrompt = 20, // reliable: do you want to buy this? (the player's program asks, not the game)
     StoreResult = 21, // reliable: how a purchase you answered yes to ended
+    ToPlayer = 22,    // reliable: a message from the server's scripts (Events.toPlayer, Events.toAllPlayers)
 };
 
 // Why the server ended (or refused) a connection. Also the transport's
@@ -146,6 +150,8 @@ struct SnapshotHeader {
 [[nodiscard]] std::vector<std::uint8_t> encode(const SoundsMessage& m);
 [[nodiscard]] std::vector<std::uint8_t> encode(const StorePromptMessage& m);
 [[nodiscard]] std::vector<std::uint8_t> encode(const StoreAnswerMessage& m);
+// A script message (MessageType::ToServer or ToPlayer).
+[[nodiscard]] std::vector<std::uint8_t> encodeScriptMessage(MessageType type, const scripting::RemoteMessage& m);
 [[nodiscard]] std::vector<std::uint8_t> encode(const StoreResultMessage& m);
 // Writes the type byte and header; the caller appends the body.
 void writeSnapshotHeader(ByteWriter& w, const SnapshotHeader& h);
@@ -160,6 +166,8 @@ void writeSnapshotHeader(ByteWriter& w, const SnapshotHeader& h);
 [[nodiscard]] Result<SoundsMessage> decodeSounds(std::span<const std::uint8_t> data);
 [[nodiscard]] Result<StorePromptMessage> decodeStorePrompt(std::span<const std::uint8_t> data);
 [[nodiscard]] Result<StoreAnswerMessage> decodeStoreAnswer(std::span<const std::uint8_t> data);
+// Also checks the limits (scripting::checkRemoteMessage).
+[[nodiscard]] Result<scripting::RemoteMessage> decodeScriptMessage(std::span<const std::uint8_t> data, MessageType type);
 [[nodiscard]] Result<StoreResultMessage> decodeStoreResult(std::span<const std::uint8_t> data);
 // Reads the type byte and header; `reader` is left at the body.
 [[nodiscard]] Result<SnapshotHeader> readSnapshotHeader(ByteReader& reader);

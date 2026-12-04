@@ -6,6 +6,7 @@
 #include "px/project/SceneFormat.hpp"
 #include "px/runtime/GameLoader.hpp"
 #include "px/runtime/GameSession.hpp"
+#include "px/scene/Services.hpp"
 #include "px/scripting/ApiReference.hpp"
 #include "px/scripting/ScriptLibrary.hpp"
 #include "px/scripting/ScriptSystem.hpp"
@@ -755,52 +756,93 @@ TEST_CASE("print output is limited per tick") {
     CHECK(capture.contains("further output is dropped"));
 }
 
-TEST_CASE("Client realm: authority-only API is absent and entity state is read-only") {
+TEST_CASE("Client realm: authority-only API is absent; client scripts change only their own items") {
     Scene scene;
-    const Entity e = scene.createEntity("Thing");
-    scene.set(e, Transform{{4, 5}});
+    scene::ensureServices(scene);
+    const Entity thing = scene.createEntity("Thing");
+    scene.set(thing, Transform{{4, 5}});
+    const Entity rules = scene.createEntity("Rules", scene::findService(scene, scene::ServiceKind::ServerScripts));
+    const Entity label = scene.createEntity("Label", scene::findService(scene, scene::ServiceKind::PlayerScreen));
+    scene.set(label, Transform{{8, 8}});
+    scene.set(label, Text{});
     auto library = std::make_shared<scripting::ScriptLibrary>();
     const assets::AssetId id{Guid(7, 7)};
+    const assets::AssetId serverId{Guid(7, 8)};
     REQUIRE(library
                 ->add(id, "scripts/client.luau", R"lua(
         local C = {}
         function C:Start()
-            print(Game.addScore == nil, Game.setObjective == nil, Game.completeLevel == nil, Game.getScore ~= nil)
-            print(self.entity.position.x, self.entity.name)
-            print(pcall(function() self.entity.position = Vec2(0, 0) end))
-            print(pcall(function() self.entity:destroy() end))
+            print(Game.addScore == nil, Game.setObjective == nil, Game.completeLevel == nil, Game.getScore ~= nil,
+                  Players.localPlayer ~= nil, Events.toServer ~= nil, Events.onPlayer == nil, Events.toPlayer == nil)
+            local thing = World.find("Thing")
+            print(thing.position.x, thing.name, World.find("Rules") == nil, self.entity.name)
+            print(pcall(function() thing.position = Vec2(0, 0) end))
+            print(pcall(function() thing:destroy() end))
+            print(pcall(function() Tween.to(thing, {position = Vec2(0, 0)}, 1) end))
+            print(pcall(function() thing:set("Transform", "rotation", 1) end))
+            self.entity.text = "Coins: 3"
+            self.entity.visible = false
+            Tween.to(self.entity, {position = Vec2(20, 8)}, 1)
+            print(pcall(function() self.entity:setParent(nil) end))
+            self.entity:destroy()
         end
         return C
     )lua")
                 .ok());
-    scene.set(e, Scripts{{AttachedScript{id, {}}}});
-    FakeHost host;
+    REQUIRE(library->add(serverId, "scripts/server.luau", R"lua(
+        local S = {}
+        function S:Start() print("server", World.find("Label") == nil, World.find("Thing") ~= nil) end
+        return S
+    )lua").ok());
+    scene.set(label, Scripts{{AttachedScript{id, {}}}});
+    scene.set(rules, Scripts{{AttachedScript{serverId, {}}}});
+    FakeHost clientHost;
     scripting::ScriptSystemOptions options;
     options.realm = scripting::Realm::Client;
-    auto system = scripting::ScriptSystem::create(scene, library, host, options);
-    REQUIRE(system.ok());
-    system.value()->start();
-    REQUIRE(host.logs.size() == 4);
-    CHECK(host.logs[0] == "true\ttrue\ttrue\ttrue");
-    CHECK(host.logs[1] == "4\tThing");
-    CHECK(contains(host.logs[2], "client scripts cannot change entity state"));
-    CHECK(contains(host.logs[3], "only available to authority (server) scripts"));
-    CHECK(host.destroyRequests == 0);
-    CHECK(need(scene.tryGet<Transform>(e)).position == Vec2{4, 5});
+    auto client = scripting::ScriptSystem::create(scene, library, clientHost, options);
+    REQUIRE(client.ok());
+    CHECK_FALSE(client.value()->hasScript(rules)); // server scripts never run on a player's computer
+    CHECK(client.value()->hasScript(label));
+    client.value()->start();
+    REQUIRE(clientHost.logs.size() == 7);
+    CHECK(clientHost.logs[0] == "true\ttrue\ttrue\ttrue\ttrue\ttrue\ttrue\ttrue");
+    CHECK(clientHost.logs[1] == "4\tThing\ttrue\tLabel");
+    for (std::size_t i = 2; i <= 5; ++i) {
+        CHECK(contains(clientHost.logs[i], "client scripts change only their own items"));
+    }
+    CHECK(contains(clientHost.logs[6], "client scripts cannot put their items in the World"));
+    CHECK(clientHost.destroyRequests == 1); // its own label
+    CHECK(need(scene.tryGet<Transform>(thing)).position == Vec2{4, 5});
+    CHECK(need(scene.tryGet<Text>(label)).text == "Coins: 3");
+    CHECK_FALSE(need(scene.tryGet<Text>(label)).visible);
 
-    // The reference marks the same functions as authority-only.
+    // Server scripts do not see the player's own items, nor run their scripts.
+    FakeHost serverHost;
+    auto server = scripting::ScriptSystem::create(scene, library, serverHost);
+    REQUIRE(server.ok());
+    CHECK_FALSE(server.value()->hasScript(label));
+    server.value()->start();
+    REQUIRE(serverHost.logs.size() == 1);
+    CHECK(serverHost.logs[0] == "server\ttrue\ttrue");
+
+    // The reference marks the same functions.
     int authorityOnly = 0;
+    int clientOnly = 0;
+    int ownOnClient = 0;
     for (const auto& m : scripting::apiReference()) {
         if (m.availability == scripting::ApiAvailability::AuthorityOnly) ++authorityOnly;
+        if (m.availability == scripting::ApiAvailability::ClientOnly) ++clientOnly;
+        if (m.availability == scripting::ApiAvailability::OwnOnClient) ++ownOnClient;
     }
-    CHECK(authorityOnly == 36); // addScore, setObjective, completeLevel, spawn, destroy, setParent, respawn,
-                                // playAnimation, Data.get, Data.set, Data.increment, Leaderboard.submit,
-                                // Leaderboard.best, Leaderboard.rank, Leaderboard.top, Store.prompt,
-                                // Store.owns, Store.price, the Purchased event, Sound.play,
-                                // Sound.playAt, Sound.playFor, Sound.playMusic, Sound.playMusicFor,
-                                // Sound.stopMusic, Sound.music, playSound, World.setTile, set,
-                                // addComponent, removeComponent, applyImpulse, Tween.to, Tween.cancel,
-                                // Tween.isPlaying, emit
+    CHECK(authorityOnly == 32); // addScore, setObjective, completeLevel, spawn, respawn, playAnimation, Data.get,
+                                // Data.set, Data.increment, Leaderboard.submit, Leaderboard.best,
+                                // Leaderboard.rank, Leaderboard.top, Store.prompt, Store.owns, Store.price,
+                                // the Purchased event, Sound.play, Sound.playAt, Sound.playFor,
+                                // Sound.playMusic, Sound.playMusicFor, Sound.stopMusic, Sound.music,
+                                // playSound, World.setTile, addComponent, removeComponent, applyImpulse,
+                                // Events.toPlayer, Events.toAllPlayers, Events.onPlayer
+    CHECK(clientOnly == 3);     // Players.localPlayer, Events.toServer, Events.onServer
+    CHECK(ownOnClient == 6);    // destroy, setParent, set, emit, Tween.to, Tween.cancel
 }
 
 TEST_CASE("math.random is deterministic per session seed") {
@@ -1038,7 +1080,7 @@ TEST_CASE("Scene format 1 Collectible components migrate to tags with a warning"
     REQUIRE(warnings.size() == 1);
     CHECK(contains(warnings[0], "old.scene.json: scene format 1 -> 2: 1 Collectible component(s) were converted"));
     // Saving writes the current version.
-    CHECK(contains(project::serializeScene(scene.value()), "\"formatVersion\": 4"));
+    CHECK(contains(project::serializeScene(scene.value()), "\"formatVersion\": 5"));
 }
 
 TEST_CASE("Projects requiring a newer scripting API are refused") {

@@ -5,7 +5,20 @@ Status key: **Done** (implemented and verified), **Partial**, **Planned**.
 
 ## Current focus
 
-Milestones 0-22 are done. Milestone 22 (game structure) made every level a
+Milestones 0-23 are done. Milestone 23 (client scripts and players) added
+**client scripts**: scripts in **Player Screen** (each player's own screen),
+**Player Setup** and **Loads First** (the loading screen) that run on each
+player's own computer. They see the level but change only that player's own
+items, and talk to the server's scripts with **messages**
+(`Events.toServer`, `Events.toPlayer`, `Events.toAllPlayers`), limited in
+size and rate; the line is enforced the same way alone, in Studio and
+online. **Teams** (a name, a colour, auto-assign) put joining players on the
+smallest team and spawn them at their team's start. The platform now gives
+players a **download without the server's scripts**; the full game goes only
+to its servers and its owner. Next, in the order agreed with the founder:
+Milestone 24 (text chat).
+
+Milestone 22 (game structure) made every level a
 **tree of services** under our own names, with their own icons: **World**
 (the level), **Atmosphere** (background and darkness), **Shared** and
 **Server Vault** (objects and module scripts kept out of the level, copied in
@@ -14,8 +27,7 @@ with `World.spawn`; the Vault's never sent to players while they play),
 music from the start), and **Teams** and **Chat** for the next milestones.
 **Module scripts** share code with `require("Name")`. Old projects are
 converted when opened; the examples' rules are in Server Scripts and their
-music in Audio. Next, in the order agreed with the founder: Milestone 23
-(client scripts and players).
+music in Audio.
 
 Milestone 21 (script editor 2.0) replaced the
 plain Script panel with a **code editor**: Luau in colour, **suggestions
@@ -1125,11 +1137,54 @@ problem, fixed: the Enter that confirmed the name was also typed into the
 script that opened. In CI run 47245821237 (all 14 jobs); CI made the release
 v0.22.0. Not yet used on the founder's Windows PC.
 
+## Milestone 23: Client scripts and players (**Done**)
+
+Scripts on each player's computer with a clear safety boundary
+([ADR 0048](docs/adr/0048-client-scripts.md); guides:
+[client scripts](docs/client-scripts.md), [teams](docs/teams.md)).
+
+- [x] Services Loads First, Player Screen and Player Setup (screen items,
+      client scripts, module scripts), and Teams with Team items; scene
+      format 5
+- [x] The safety line: client scripts see the level but change only the
+      player's own items; server scripts never see them; functions marked
+      server, client, all, or all (client: own items) in the API reference
+- [x] Client scripts run alone (after each tick, over the session's scene)
+      and online (over the client's view): Loads First's at once, Player
+      Setup's and Player Screen's once the game has loaded;
+      `Players.localPlayer()`, `Game.isLoaded()`, PlayerJoined and
+      PlayerLeft in client scripts
+- [x] Messages: `Events.toServer` / `Events.onPlayer`, `Events.toPlayer` /
+      `Events.toAllPlayers` / `Events.onServer`; one simple value, names up
+      to 64 characters, strings up to 1000 bytes, 30 a second from a
+      player and 60 to each player; new protocol messages (version 7)
+- [x] The loading screen (Loads First) shows online until the game has
+      loaded; the player's screen after
+- [x] Teams: auto-assign to the smallest team, team starts (`Player.team` on
+      a template), `player.team`, `Teams.getAll`, `Teams.color`,
+      `Teams.players`; replicated to players
+- [x] The players' download: the checker makes a copy without the server's
+      scripts (`--player-output`), the platform keeps both, join tickets name
+      the players' copy and the full one goes only to the owner; both copies
+      have the same content hash
+- [x] Studio: icons and menus for the new services (*Client Script...*,
+      Text, Panel, Bar, Button, Team), Properties pages, a team list for a
+      Player's team, a client script template, scripts on the player's items
+      checked as client scripts, where each function works in the API panel;
+      `entity.visible` for panels, bars and buttons
+
+Verified: on Linux (all tests, also under ASan+UBSan; client scripts alone
+and with a server and two players over the loopback network; a player with
+the players' download joining a server running the full game; the platform
+handing out the players' copy and refusing the full one to others; the
+guides' examples run as tests). Studio driven with real clicks and keys
+under Xvfb: a team made with *New Team*, a client script made from Player
+Setup's menu (checked as a client script), and Play showing the player's
+team and the coins a server script sent. Not yet used on the founder's
+Windows PC.
+
 ## Next milestones (order agreed with the founder)
 
-23. **Client scripts and players**: scripts that run on each player's
-    computer with a clear safety boundary; Player Screen, Player Setup
-    (character and player scripts), Loads First; teams.
 24. **Text chat**: in games, with the word filter, mute, report and the
     creator's settings.
 
@@ -1147,10 +1202,11 @@ mostly early teens and adults; children play only family-friendly games).
    and play from PCs, phones' browsers and the Android app, from their home
    networks, and fix what they hit. Before chat: text filtering and
    moderation tools.
-2. **Client-side behaviours before more visual effects**: decorative motion
-   (the drifting clouds) currently runs on the server and is replicated
-   (about 60 bytes per snapshot for 8 clouds). Client-realm behaviours
-   (ADR 0011) would run it locally for free.
+2. **Client scripts that make their own items**: client scripts cannot
+   create items or play sounds yet (ADR 0048). With local spawning, the
+   decorative motion that runs on the server today (the drifting clouds,
+   about 60 bytes per snapshot for 8 clouds) could run on each player's
+   computer for free.
 3. **Keep the browser and mobile builds in CI**: they catch regressions on
    every change; download size (compression, `-Oz`) is the next browser
    item.

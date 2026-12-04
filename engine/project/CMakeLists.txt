@@ -6,6 +6,7 @@ px_add_module(project
         src/LibraryFormat.cpp
         src/TemplateFormat.cpp
         src/Package.cpp
+        src/PlayerPackage.cpp
         src/Prefab.cpp
         src/ProjectFormat.cpp
         src/SceneFormat.cpp

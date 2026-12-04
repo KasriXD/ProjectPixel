@@ -1,6 +1,7 @@
 #include "px/scripting/ScriptSystem.hpp"
 
 #include "Internal.hpp"
+#include "px/scene/Services.hpp"
 
 #include <lua.h>
 #include <lualib.h>
@@ -63,17 +64,86 @@ Result<std::unique_ptr<ScriptSystem>> ScriptSystem::create(scene::Scene& scene,
 
     // Instances are created in hierarchy order, then attachment order; this
     // is also the order in which their handlers run. (The list is copied:
-    // module code runs while instances are created.)
-    const std::vector<Entity> entities = scene.entities();
+    // module code runs while instances are created.) A client system goes
+    // through Loads First, then Player Setup and Player Screen.
+    std::vector<Entity> entities;
+    if (options.realm == Realm::Authority) {
+        entities = scene.entities();
+    } else {
+        for (const auto kind : {scene::ServiceKind::LoadsFirst, scene::ServiceKind::PlayerSetup,
+                                scene::ServiceKind::PlayerScreen}) {
+            const Entity service = scene::findService(scene, kind);
+            if (service.isNull()) continue;
+            for (const Entity e : scene.subtree(service)) {
+                if (e != service) entities.push_back(e);
+            }
+        }
+    }
     for (const Entity e : entities) {
         const auto* scripts = scene.tryGet<scene::Scripts>(e);
-        if (scripts == nullptr) continue;
+        if (scripts == nullptr || !system->runs(e)) continue;
         const std::vector<scene::AttachedScript> items = scripts->items;
         for (const auto& attached : items) {
             if (auto status = system->createInstance(e, attached); !status) return status.error();
         }
     }
     return system;
+}
+
+bool ScriptSystem::canSee(Entity entity) const {
+    const scene::ServiceKind kind = scene::serviceOf(m_scene, entity);
+    return m_options.realm == Realm::Authority ? !scene::isClientService(kind) : !scene::isServerOnly(kind);
+}
+
+bool ScriptSystem::canChange(Entity entity) const {
+    if (m_options.realm == Realm::Authority) return canSee(entity);
+    return scene::isClientService(scene::serviceOf(m_scene, entity)) && !scene::isService(m_scene, entity);
+}
+
+bool ScriptSystem::runs(Entity entity) const {
+    const scene::ServiceKind kind = scene::serviceOf(m_scene, entity);
+    if (m_options.realm == Realm::Authority) return !scene::isClientService(kind);
+    if (kind == scene::ServiceKind::LoadsFirst) return true;
+    return m_options.playerScripts && (kind == scene::ServiceKind::PlayerSetup || kind == scene::ServiceKind::PlayerScreen);
+}
+
+void ScriptSystem::startPlayerScripts() {
+    if (m_options.realm != Realm::Client || m_options.playerScripts) return;
+    m_options.playerScripts = true;
+    for (const auto kind : {scene::ServiceKind::PlayerSetup, scene::ServiceKind::PlayerScreen}) {
+        const Entity service = scene::findService(m_scene, kind);
+        if (service.isNull()) continue;
+        for (const Entity child : m_scene.children(service)) entityCreated(child);
+    }
+}
+
+void ScriptSystem::deliverFromPlayer(Entity character, RemoteMessage message) {
+    if (m_options.realm != Realm::Authority) return;
+    EventValue value;
+    if (message.value) std::visit([&](const auto& v) { value = v; }, *message.value);
+    m_eventQueue.push_back({std::move(message.name), std::move(value), EventSource::Player, character});
+}
+
+void ScriptSystem::deliverFromServer(RemoteMessage message) {
+    if (m_options.realm != Realm::Client) return;
+    EventValue value;
+    if (message.value) std::visit([&](const auto& v) { value = v; }, *message.value);
+    m_eventQueue.push_back({std::move(message.name), std::move(value), EventSource::Server, {}});
+}
+
+std::string checkRemoteMessage(const RemoteMessage& message) {
+    if (message.name.empty() || message.name.size() > kRemoteNameMax) {
+        return std::format("message names are 1 to {} characters", kRemoteNameMax);
+    }
+    if (message.value) {
+        if (const auto* text = std::get_if<std::string>(&*message.value); text != nullptr && text->size() > kRemoteStringMax) {
+            return std::format("a message's text is at most {} bytes (this one is {})", kRemoteStringMax, text->size());
+        }
+        if (const auto* number = std::get_if<double>(&*message.value); number != nullptr && !std::isfinite(*number)) {
+            return "a message's number must be finite";
+        }
+    }
+    return {};
 }
 
 namespace {
@@ -99,7 +169,7 @@ struct NullHost final : IScriptHost {
 
 Result<BehaviourDescription> ScriptSystem::describe(std::shared_ptr<const ScriptLibrary> library,
                                                      assets::AssetId script, const ScriptLimits& limits,
-                                                     const ModuleList& modules) {
+                                                     const ModuleList& modules, Realm realm) {
     if (!library) return makeError(ErrorCode::NotFound, "No scripts are loaded");
     const CompiledScript* compiled = library->find(script);
     if (compiled == nullptr) return makeError(ErrorCode::NotFound, "Script {} is not loaded", script.toString());
@@ -108,6 +178,7 @@ Result<BehaviourDescription> ScriptSystem::describe(std::shared_ptr<const Script
     ScriptSystemOptions options;
     options.limits = limits;
     options.modules = modules;
+    options.realm = realm;
     auto system = create(empty, library, host, options);
     if (!system) return system.error();
     auto index = system.value()->loadBehaviour(*compiled);
@@ -456,7 +527,7 @@ void ScriptSystem::entityDestroyed(Entity entity) {
 }
 
 void ScriptSystem::entityCreated(Entity root) {
-    if (!m_scene.isAlive(root)) return;
+    if (!m_scene.isAlive(root) || !runs(root)) return;
     for (const Entity e : m_scene.subtree(root)) {
         const auto* scripts = m_scene.tryGet<scene::Scripts>(e);
         if (scripts == nullptr || !instancesOf(e).empty()) continue;
@@ -518,11 +589,14 @@ bool ScriptSystem::deliverEvents() {
                 }
             },
             event.value);
-        m_host.scriptEvent(event.name, valueText);
+        const char* prefix = event.source == EventSource::Player   ? "from a player: "
+                             : event.source == EventSource::Server ? "from the server: "
+                                                                   : "";
+        m_host.scriptEvent(prefix + event.name, valueText);
 
         std::vector<int> ids;
         for (const Listener& l : m_listeners) {
-            if (l.event == event.name) ids.push_back(l.id);
+            if (l.event == event.name && l.source == event.source) ids.push_back(l.id);
         }
         for (const int id : ids) {
             const auto it = std::find_if(m_listeners.begin(), m_listeners.end(),
@@ -544,6 +618,16 @@ bool ScriptSystem::deliverEvents() {
             const std::string script = it->script;
             m_currentInstance = owner;
             const ScriptVm::CallResult result = m_vm->call(functionRef, [&](lua_State* L) {
+                if (event.source == EventSource::Player) {
+                    // The player's character (nil once it has gone), then the value.
+                    if (m_scene.isAlive(event.from)) {
+                        pushEntity(L, event.from);
+                    } else {
+                        lua_pushnil(L);
+                    }
+                    pushEventValue(L, event.value);
+                    return 2;
+                }
                 pushEventValue(L, event.value);
                 return 1;
             });

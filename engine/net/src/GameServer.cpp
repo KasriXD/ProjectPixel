@@ -156,6 +156,7 @@ void GameServer::tick() {
 
     sendSounds();
     sendStore();
+    sendScriptMessages();
     saveChangedData(false);
     if (m_session->tickCount() % static_cast<std::uint64_t>(m_options.snapshotInterval) == 0) sendSnapshots();
     m_endpoint->flush();
@@ -247,6 +248,8 @@ void GameServer::handleMessage(Client& client, const std::vector<std::uint8_t>& 
         handleInput(client, data);
     } else if (type == MessageType::StoreAnswer && client.joined) {
         handleStoreAnswer(client, data);
+    } else if (type == MessageType::ToServer && client.joined) {
+        handleToServer(client, data);
     } else if (type == MessageType::Goodbye) {
         const PeerId peer = client.peer;
         m_endpoint->disconnect(peer, static_cast<std::uint32_t>(DisconnectReason::Left));
@@ -445,6 +448,41 @@ void GameServer::handleStoreAnswer(Client& client, const std::vector<std::uint8_
     // Only their own open questions count; anything else is ignored.
     if (!m_session->answerPurchase(client.player, answer->prompt, answer->yes)) return;
     log::info("{} answered {} to a purchase", client.name, answer->yes ? "yes" : "no");
+}
+
+// A message from a player's client scripts (docs/client-scripts.md). Their
+// program keeps to the limits; a changed one that sends more is not heard.
+void GameServer::handleToServer(Client& client, const std::vector<std::uint8_t>& data) {
+    auto message = decodeScriptMessage(data, MessageType::ToServer);
+    if (!message) {
+        reject(client, DisconnectReason::BadMessage, message.error().message);
+        return;
+    }
+    const auto window = static_cast<std::uint64_t>(std::max(1, m_tickRate));
+    if (m_ticksRun - client.messageWindowTick >= window) {
+        client.messageWindowTick = m_ticksRun;
+        client.messagesInWindow = 0;
+    }
+    if (++client.messagesInWindow > scripting::kClientMessagesPerSecond) {
+        if (client.messagesInWindow == scripting::kClientMessagesPerSecond + 1) {
+            log::warn("Player '{}' sent more than {} script messages in a second; the rest are dropped", client.name,
+                      scripting::kClientMessagesPerSecond);
+        }
+        return;
+    }
+    m_session->receiveFromPlayer(client.player, std::move(message.value()));
+}
+
+// Messages the server's scripts sent go to the player concerned, or to everyone.
+void GameServer::sendScriptMessages() {
+    for (const runtime::PlayerMessage& m : m_session->takeMessagesToPlayers()) {
+        const auto bytes = encodeScriptMessage(MessageType::ToPlayer, m.message);
+        for (const auto& [peer, c] : m_clients) {
+            if (c.joined && (m.to == runtime::kNoPlayer || c.player == m.to)) {
+                (void)m_endpoint->send(peer, Delivery::Reliable, bytes);
+            }
+        }
+    }
 }
 
 // Questions scripts asked and how purchases ended go to the player concerned.

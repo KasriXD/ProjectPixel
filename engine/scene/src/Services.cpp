@@ -16,6 +16,9 @@ constexpr std::array<ServiceInfo, kServiceCount> kServices = {{
     {ServiceKind::World, "world", "World", "The level: everything in it is drawn and simulated.", serviceId(1)},
     {ServiceKind::Atmosphere, "atmosphere", "Atmosphere", "The background colour and the darkness of the level.",
      serviceId(2)},
+    {ServiceKind::LoadsFirst, "loadsFirst", "Loads First",
+     "The loading screen, and client scripts that run first on each player's computer while the game loads.",
+     serviceId(9)},
     {ServiceKind::Shared, "shared", "Shared",
      "Objects and module scripts for the server and the players' computers; not in the world until a script "
      "copies them there with World.spawn.",
@@ -26,20 +29,31 @@ constexpr std::array<ServiceInfo, kServiceCount> kServices = {{
     {ServiceKind::ServerVault, "serverVault", "Server Vault",
      "Objects and module scripts only the server has; not in the world until a script copies them there.",
      serviceId(5)},
+    {ServiceKind::PlayerScreen, "playerScreen", "Player Screen",
+     "Each player's own screen: texts, panels, bars and buttons, and the client scripts that run them.",
+     serviceId(10)},
+    {ServiceKind::PlayerSetup, "playerSetup", "Player Setup",
+     "Client scripts that run on each player's computer when they join, and module scripts for them.",
+     serviceId(11)},
     {ServiceKind::Audio, "audio", "Audio", "The music that plays from the start.", serviceId(6)},
-    {ServiceKind::Teams, "teams", "Teams", "Teams of players (they arrive in Milestone 23).", serviceId(7)},
+    {ServiceKind::Teams, "teams", "Teams", "The teams players are put on when they join.", serviceId(7)},
     {ServiceKind::Chat, "chat", "Chat", "Text chat in the game (it arrives in Milestone 24).", serviceId(8)},
 }};
 
-bool onlyScriptComponents(const Scene& scene, Entity e, std::string* other) {
+bool onlyComponents(const Scene& scene, Entity e, std::initializer_list<std::string_view> allowed,
+                    std::string* other) {
     bool ok = true;
     forEachComponent(scene, e, [&](const ComponentInfo& c, const void*) {
-        if (c.name == "Scripts" || c.name == "ModuleScript") return;
+        if (std::find(allowed.begin(), allowed.end(), c.name) != allowed.end()) return;
         if (ok && other != nullptr) *other = std::string(c.name);
         ok = false;
     });
     return ok;
 }
+
+constexpr std::initializer_list<std::string_view> kScriptItems = {"Scripts", "ModuleScript"};
+constexpr std::initializer_list<std::string_view> kScreenItems = {"Transform", "Text",    "Panel",       "Bar",
+                                                                  "Button",    "Tags",    "Scripts",     "ModuleScript"};
 
 std::string nameOf(const Scene& scene, Entity e) {
     const auto* info = scene.tryGet<EntityInfo>(e);
@@ -118,11 +132,14 @@ bool ensureServices(Scene& scene) {
     return changed;
 }
 
-WorldFilter::WorldFilter(const Scene& scene) {
+WorldFilter::WorldFilter(const Scene& scene, ScreenItems screen) {
+    const ServiceIndex index(scene);
+    const ServiceKind shown = screen == ScreenItems::PlayerScreen    ? ServiceKind::PlayerScreen
+                              : screen == ScreenItems::LoadingScreen ? ServiceKind::LoadsFirst
+                                                                     : ServiceKind::World;
     for (const Entity e : scene.entities()) {
-        const Entity parent = scene.parent(e);
-        const bool parentHidden = !parent.isNull() && parent.index < m_hidden.size() && m_hidden[parent.index] != 0;
-        const bool hidden = parentHidden || isService(scene, e);
+        const ServiceKind kind = index.serviceOf(e);
+        const bool hidden = index.isService(e) || (kind != ServiceKind::World && kind != shown);
         if (!hidden) continue;
         if (e.index >= m_hidden.size()) m_hidden.resize(e.index + 1, 0);
         m_hidden[e.index] = 1;
@@ -130,41 +147,100 @@ WorldFilter::WorldFilter(const Scene& scene) {
     }
 }
 
-bool canHold(const Scene& scene, ServiceKind service, Entity entity, std::string* why) {
+namespace {
+
+// Whether `service` takes `e` itself (its components, not its children).
+bool takes(const Scene& scene, ServiceKind service, Entity e, std::string* why) {
     const auto refuse = [&](std::string message) {
         if (why != nullptr) *why = std::move(message);
         return false;
     };
-    for (const Entity e : scene.subtree(entity)) {
-        if (isService(scene, e)) return refuse("services stay where they are");
-    }
+    std::string other;
     switch (service) {
         case ServiceKind::World:
         case ServiceKind::Shared:
         case ServiceKind::ServerVault: return true;
         case ServiceKind::ServerScripts:
-            for (const Entity e : scene.subtree(entity)) {
-                std::string other;
-                if (!onlyScriptComponents(scene, e, &other)) {
-                    return refuse(std::format("Server Scripts holds scripts, module scripts and folders: '{}' has "
-                                              "a {} (put objects in Server Vault)",
-                                              nameOf(scene, e), other));
-                }
-            }
-            return true;
+            if (onlyComponents(scene, e, kScriptItems, &other)) return true;
+            return refuse(std::format("Server Scripts holds scripts, module scripts and folders: '{}' has a {} "
+                                      "(put objects in Server Vault)",
+                                      nameOf(scene, e), other));
+        case ServiceKind::PlayerSetup:
+            if (onlyComponents(scene, e, kScriptItems, &other)) return true;
+            return refuse(std::format("Player Setup holds client scripts, module scripts and folders: '{}' has a {}",
+                                      nameOf(scene, e), other));
+        case ServiceKind::PlayerScreen:
+        case ServiceKind::LoadsFirst:
+            if (onlyComponents(scene, e, kScreenItems, &other)) return true;
+            return refuse(std::format("{} holds screen items (texts, panels, bars, buttons), scripts and folders: "
+                                      "'{}' has a {}",
+                                      serviceInfo(service).label, nameOf(scene, e), other));
+        case ServiceKind::Teams:
+            if (scene.tryGet<Team>(e) != nullptr && onlyComponents(scene, e, {"Team"}, &other)) return true;
+            return refuse(std::format("Teams holds teams (an item with a Team and nothing else): '{}' {}",
+                                      nameOf(scene, e),
+                                      other.empty() ? std::string("has no Team") : std::format("has a {}", other)));
         case ServiceKind::Atmosphere:
         case ServiceKind::Audio:
-        case ServiceKind::Teams:
-        case ServiceKind::Chat:
-            return refuse(std::format("{} holds settings, not entities", serviceInfo(service).label));
+        case ServiceKind::Chat: return refuse(std::format("{} holds settings, not entities", serviceInfo(service).label));
     }
     return refuse("unknown service");
+}
+
+} // namespace
+
+bool isClientService(ServiceKind kind) {
+    return kind == ServiceKind::LoadsFirst || kind == ServiceKind::PlayerScreen || kind == ServiceKind::PlayerSetup;
+}
+
+bool isServerOnly(ServiceKind kind) { return kind == ServiceKind::ServerScripts || kind == ServiceKind::ServerVault; }
+
+ServiceIndex::ServiceIndex(const Scene& scene) {
+    // Parents come before their children in scene.entities().
+    for (const Entity e : scene.entities()) {
+        const Entity parent = scene.parent(e);
+        std::uint8_t value = 0; // the World
+        if (parent.isNull()) {
+            if (const auto kind = serviceKindOf(scene, e)) value = static_cast<std::uint8_t>(*kind) | 0x80;
+        } else if (parent.index < m_kind.size()) {
+            value = m_kind[parent.index] & 0x7f;
+        }
+        if (value == 0) continue;
+        if (e.index >= m_kind.size()) m_kind.resize(e.index + 1, 0);
+        m_kind[e.index] = value;
+    }
+}
+
+bool canHold(const Scene& scene, ServiceKind service, Entity entity, std::string* why) {
+    for (const Entity e : scene.subtree(entity)) {
+        if (isService(scene, e)) {
+            if (why != nullptr) *why = "services stay where they are";
+            return false;
+        }
+    }
+    if (service == ServiceKind::Teams && scene.hasChildren(entity)) {
+        if (why != nullptr) *why = "a team holds nothing";
+        return false;
+    }
+    for (const Entity e : scene.subtree(entity)) {
+        if (!takes(scene, service, e, why)) return false;
+    }
+    if (service != ServiceKind::Teams) {
+        for (const Entity e : scene.subtree(entity)) {
+            if (scene.tryGet<Team>(e) != nullptr) {
+                if (why != nullptr) *why = std::format("'{}' is a team: teams go in Teams", nameOf(scene, e));
+                return false;
+            }
+        }
+    }
+    return true;
 }
 
 std::vector<PlaceProblem> placeProblems(const Scene& scene) {
     std::vector<PlaceProblem> out;
     std::array<int, kServiceCount> seen{};
     std::vector<std::pair<std::string, Entity>> modules;
+    std::vector<std::string> teamNames;
     for (const Entity e : scene.entities()) {
         if (const auto* service = scene.tryGet<Service>(e)) {
             const auto kind = parseServiceKind(service->kind);
@@ -183,24 +259,36 @@ std::vector<PlaceProblem> placeProblems(const Scene& scene) {
                 out.push_back({e, std::format("the {} service cannot have a {}", info.label, c.name)});
             });
             const bool holdsNothing = *kind == ServiceKind::World || *kind == ServiceKind::Atmosphere ||
-                                      *kind == ServiceKind::Audio || *kind == ServiceKind::Teams ||
-                                      *kind == ServiceKind::Chat;
+                                      *kind == ServiceKind::Audio || *kind == ServiceKind::Chat;
             if (holdsNothing && scene.hasChildren(e)) {
                 out.push_back({e, *kind == ServiceKind::World
                                       ? std::string("the World entity holds nothing: the World's entities are at "
                                                     "the top level")
                                       : std::format("{} holds settings, not entities", info.label)});
-            }
-            if (*kind == ServiceKind::ServerScripts) {
+            } else if (!holdsNothing) {
                 for (const Entity child : scene.subtree(e)) {
                     if (child == e) continue;
-                    std::string other;
-                    if (!onlyScriptComponents(scene, child, &other)) {
-                        out.push_back({child, std::format("Server Scripts holds scripts, module scripts and folders: "
-                                                          "'{}' has a {} (put objects in Server Vault)",
-                                                          nameOf(scene, child), other)});
+                    std::string why;
+                    if (!takes(scene, *kind, child, &why)) out.push_back({child, why});
+                    if (*kind == ServiceKind::Teams && scene.parent(child) != e) {
+                        out.push_back({child, std::format("a team holds nothing: '{}' is inside a team",
+                                                          nameOf(scene, child))});
                     }
                 }
+            }
+        }
+        if (scene.tryGet<Team>(e) != nullptr) {
+            const Entity parent = scene.parent(e);
+            if (parent.isNull() || serviceKindOf(scene, parent) != ServiceKind::Teams) {
+                out.push_back({e, std::format("'{}' has a Team: teams go in Teams", nameOf(scene, e))});
+            } else {
+                const auto& name = scene.get<EntityInfo>(e).name;
+                if (name.empty()) out.push_back({e, "a team needs a name"});
+                const auto twin = std::find(teamNames.begin(), teamNames.end(), name);
+                if (twin != teamNames.end() && !name.empty()) {
+                    out.push_back({e, std::format("two teams are called '{}'; rename one", name)});
+                }
+                teamNames.push_back(name);
             }
         }
         if (scene.tryGet<ModuleScript>(e) != nullptr) {
@@ -229,7 +317,8 @@ std::vector<PlaceProblem> placeProblems(const Scene& scene) {
     return out;
 }
 
-Result<ModuleTable> moduleScripts(const Scene& scene) {
+Result<ModuleTable> moduleScripts(const Scene& scene, ModuleScope scope) {
+    const ServiceIndex index(scene);
     ModuleTable table;
     for (const Entity e : scene.entities()) {
         const auto* module = scene.tryGet<ModuleScript>(e);
@@ -239,9 +328,38 @@ Result<ModuleTable> moduleScripts(const Scene& scene) {
             return makeError(ErrorCode::InvalidData,
                              "Two module scripts are called '{}'; rename one (require finds them by name)", name);
         }
+        const ServiceKind kind = index.serviceOf(e);
+        if (scope == ModuleScope::Server && isClientService(kind)) continue;
+        if (scope == ModuleScope::Client && isServerOnly(kind)) continue;
         table.emplace_back(name, module->script);
     }
     return table;
+}
+
+std::vector<TeamInfo> teams(const Scene& scene) {
+    std::vector<TeamInfo> out;
+    const Entity service = findService(scene, ServiceKind::Teams);
+    if (service.isNull()) return out;
+    for (const Entity e : scene.children(service)) {
+        const auto* team = scene.tryGet<Team>(e);
+        if (team == nullptr) continue;
+        out.push_back({scene.get<EntityInfo>(e).name, team->color, team->autoAssign, e});
+    }
+    return out;
+}
+
+std::string pickTeam(const std::vector<TeamInfo>& teams, const std::vector<int>& counts) {
+    std::string best;
+    int bestCount = 0;
+    for (std::size_t i = 0; i < teams.size(); ++i) {
+        if (!teams[i].autoAssign) continue;
+        const int count = i < counts.size() ? counts[i] : 0;
+        if (best.empty() || count < bestCount) {
+            best = teams[i].name;
+            bestCount = count;
+        }
+    }
+    return best;
 }
 
 } // namespace px::scene

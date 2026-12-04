@@ -117,6 +117,31 @@ return {1}
                        displayName, identifier);
 }
 
+std::string clientScriptTemplate(std::string_view displayName, const std::string& identifier) {
+    return std::format(R"lua(-- {0}: a client script. It runs on each player's own computer and can
+-- change only that player's screen and setup items; it sees the world but
+-- cannot change it. Talk to the server with Events.toServer and
+-- Events.onServer. Guide: docs/client-scripts.md
+
+local {1} = {{}}
+
+function {1}:Start()
+    -- Runs once on the player's computer: Players.localPlayer() is your character.
+    Events.onServer("message", function(text)
+        -- The server sent this player a message: Events.toPlayer(player, "message", text)
+        print(text)
+    end)
+end
+
+function {1}:Tick(dt)
+    -- Runs every frame on the player's computer.
+end
+
+return {1}
+)lua",
+                       displayName, identifier);
+}
+
 std::string moduleTemplate(std::string_view displayName, const std::string& identifier) {
     return std::format(R"lua(-- {0}: code that scripts share. A script gets the table below with
 --     local {1} = require("{0}")
@@ -605,6 +630,7 @@ Result<assets::AssetId> EditorProject::createScript(std::string_view name, Scrip
     const std::string identifier = toIdentifier(name);
     const std::string text = kind == ScriptTemplate::Module   ? moduleTemplate(name, identifier)
                              : kind == ScriptTemplate::Server ? serverScriptTemplate(name, identifier)
+                             : kind == ScriptTemplate::Client ? clientScriptTemplate(name, identifier)
                                                               : scriptTemplate(name, identifier);
     if (auto written = m_files.writeText(path.value(), text); !written) {
         return written.error();
@@ -1132,8 +1158,11 @@ ScriptInfo EditorProject::describeScript(const assets::AssetEntry& entry) const 
                                std::format("local _ = require({})\nreturn {{}}\n", luauString(module->first)));
         }
         // Each script is described in its own sandbox, so one broken script
-        // does not hide the others.
-        auto described = scripting::ScriptSystem::describe(library, describedId, {}, m_modules);
+        // does not hide the others; client scripts as client scripts.
+        const bool client = m_clientScripts.contains(entry.id);
+        const scripting::ModuleList& modules = client ? m_clientModules : (m_serverModules ? *m_serverModules : m_modules);
+        auto described = scripting::ScriptSystem::describe(library, describedId, {}, modules,
+                                                           client ? scripting::Realm::Client : scripting::Realm::Authority);
         if (described) {
             info.behaviour = std::move(described.value());
         } else {
@@ -1155,6 +1184,15 @@ void EditorProject::refreshScripts() {
 void EditorProject::setModules(scripting::ModuleList modules) {
     if (modules == m_modules) return;
     m_modules = std::move(modules);
+    m_scriptsStale = true;
+}
+
+void EditorProject::setClientScripts(std::set<assets::AssetId> scripts, scripting::ModuleList clientModules,
+                                     scripting::ModuleList serverModules) {
+    if (scripts == m_clientScripts && clientModules == m_clientModules && m_serverModules == serverModules) return;
+    m_clientScripts = std::move(scripts);
+    m_clientModules = std::move(clientModules);
+    m_serverModules = std::move(serverModules);
     m_scriptsStale = true;
 }
 

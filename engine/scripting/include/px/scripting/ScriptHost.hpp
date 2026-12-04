@@ -25,6 +25,22 @@ struct LeaderboardRow {
 };
 
 // A sound a script plays (Sound.play and friends, docs/audio.md).
+// A message between a player's computer and the server (Events.toServer,
+// Events.toPlayer; docs/client-scripts.md): a name and one simple value.
+struct RemoteMessage {
+    std::string name;
+    std::optional<scene::ScriptValue> value; // nil when empty
+};
+// Limits on remote messages. A name is 1 to 64 characters, a string value at
+// most 1000 bytes; a player's computer sends at most 30 a second, the server
+// each player at most 60 a second.
+inline constexpr std::size_t kRemoteNameMax = 64;
+inline constexpr std::size_t kRemoteStringMax = 1000;
+inline constexpr int kClientMessagesPerSecond = 30;
+inline constexpr int kServerMessagesPerSecond = 60;
+// Checks a message that arrived from elsewhere (an empty string when it is fine).
+[[nodiscard]] std::string checkRemoteMessage(const RemoteMessage& message);
+
 struct SoundRequest {
     assets::AssetId sound;
     float volume = 1.0f;
@@ -188,6 +204,21 @@ public:
     }
     // Everyone's music now (nil: none).
     [[nodiscard]] virtual assets::AssetId music() const { return {}; }
+
+    // --- Client scripts (docs/client-scripts.md) ------------------------------------------
+    // The character of the player whose computer runs these client scripts.
+    [[nodiscard]] virtual scene::Entity localPlayer() const { return scene::kNullEntity; }
+    // Whether the game has loaded on this computer (always true on the server).
+    [[nodiscard]] virtual bool gameLoaded() const { return true; }
+    // Client realm: a message to the server's scripts (Events.toServer).
+    [[nodiscard]] virtual Status sendToServer(RemoteMessage /*message*/) {
+        return makeError(ErrorCode::Unsupported, "there is no server to send to here");
+    }
+    // Authority realm: a message to one player's client scripts (`player`: the
+    // character), or to every player's (kNullEntity).
+    [[nodiscard]] virtual Status sendToPlayers(scene::Entity /*player*/, RemoteMessage /*message*/) {
+        return makeError(ErrorCode::Unsupported, "there are no players' computers to send to here");
+    }
 
     // --- Reporting --------------------------------------------------------------
     virtual void scriptLog(log::Level level, std::string_view script, std::string_view message) = 0;

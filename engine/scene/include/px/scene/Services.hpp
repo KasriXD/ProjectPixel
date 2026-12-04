@@ -1,6 +1,7 @@
 #pragma once
 
 #include "px/assets/AssetId.hpp"
+#include "px/core/Color.hpp"
 #include "px/core/Guid.hpp"
 #include "px/core/Result.hpp"
 #include "px/scene/Scene.hpp"
@@ -20,6 +21,8 @@
 //  World          the level: every top-level entity that is not a service is
 //                 in the World (the World entity itself has no children)
 //  Atmosphere     the background colour and the darkness (a Lighting component)
+//  Loads First    the loading screen and the client scripts that run first, on
+//                 each player's computer, while the game loads
 //  Shared         objects and module scripts for the server and the players'
 //                 computers; not in the world (scripts copy objects out with
 //                 World.spawn)
@@ -27,12 +30,33 @@
 //                 scripts and folders; never sent to players
 //  Server Vault   objects and module scripts only the server has; not in the
 //                 world, never sent to players
+//  Player Screen  each player's own screen: texts, panels, bars and buttons,
+//                 and the client scripts that run them
+//  Player Setup   client scripts (and module scripts) that run on each
+//                 player's computer when they join
 //  Audio          the music that plays from the start
-//  Teams, Chat    reserved for teams (Milestone 23) and chat (Milestone 24)
+//  Teams          the teams players are put on
+//  Chat           reserved for text chat (Milestone 24)
+//
+// Client services (Loads First, Player Screen, Player Setup) are each player's
+// own: their scripts run on that player's computer, see the World but change
+// only these items, and the server never has them (docs/client-scripts.md).
 namespace px::scene {
 
-enum class ServiceKind : std::uint8_t { World, Atmosphere, Shared, ServerScripts, ServerVault, Audio, Teams, Chat };
-inline constexpr std::size_t kServiceCount = 8;
+enum class ServiceKind : std::uint8_t {
+    World,
+    Atmosphere,
+    LoadsFirst,
+    Shared,
+    ServerScripts,
+    ServerVault,
+    PlayerScreen,
+    PlayerSetup,
+    Audio,
+    Teams,
+    Chat
+};
+inline constexpr std::size_t kServiceCount = 11;
 
 struct ServiceInfo {
     ServiceKind kind;
@@ -61,11 +85,45 @@ struct ServiceInfo {
 // anything. Scene files get this when they are read.
 bool ensureServices(Scene& scene);
 
+// Client services: what they hold is each player's own and runs on the
+// player's computer (Loads First, Player Screen, Player Setup).
+[[nodiscard]] bool isClientService(ServiceKind kind);
+// Services only the server has: Server Scripts and Server Vault.
+[[nodiscard]] bool isServerOnly(ServiceKind kind);
+
+// Which service each entity is in, worked out in one pass over the scene.
+class ServiceIndex {
+public:
+    explicit ServiceIndex(const Scene& scene);
+    // The service the entity is in: its top-level ancestor's (or its own, for
+    // a service); the World for everything else.
+    [[nodiscard]] ServiceKind serviceOf(Entity entity) const {
+        return entity.index < m_kind.size() ? static_cast<ServiceKind>(m_kind[entity.index] & 0x7f)
+                                            : ServiceKind::World;
+    }
+    // Whether the entity is a service's own entity.
+    [[nodiscard]] bool isService(Entity entity) const {
+        return entity.index < m_kind.size() && (m_kind[entity.index] & 0x80) != 0;
+    }
+    // Inside a service (not the service's own entity) other than the World.
+    [[nodiscard]] bool inside(Entity entity, ServiceKind kind) const {
+        return !isService(entity) && serviceOf(entity) == kind && kind != ServiceKind::World;
+    }
+
+private:
+    std::vector<std::uint8_t> m_kind; // by entity index: the kind, 0x80 for the service itself
+};
+
+// Screen items that are drawn as well as the world (their buttons pressed):
+// a player's own screen, or the loading screen while the game loads.
+enum class ScreenItems : std::uint8_t { None, PlayerScreen, LoadingScreen };
+
 // Which entities are in the world (drawn, simulated): those that are not inside
-// a service other than the World. Built in one pass over the scene.
+// a service other than the World, plus the screen items asked for. Built in one
+// pass over the scene.
 class WorldFilter {
 public:
-    explicit WorldFilter(const Scene& scene);
+    explicit WorldFilter(const Scene& scene, ScreenItems screen = ScreenItems::None);
     [[nodiscard]] bool inWorld(Entity entity) const {
         return entity.index >= m_hidden.size() || m_hidden[entity.index] == 0;
     }
@@ -76,9 +134,12 @@ private:
     bool m_anyHidden = false;
 };
 
-// Whether an entity may be put into a service: the World takes anything;
-// Shared and Server Vault anything but services; Server Scripts only scripts,
-// module scripts and folders; the others nothing. `why` explains a refusal.
+// Whether an entity may be put into a service: the World, Shared and Server
+// Vault take anything but services; Server Scripts and Player Setup only
+// scripts, module scripts and folders; Player Screen and Loads First screen
+// items (texts, panels, bars, buttons), scripts, module scripts and folders;
+// Teams only teams (an entity with a Team and nothing else); the others
+// nothing. `why` explains a refusal.
 [[nodiscard]] bool canHold(const Scene& scene, ServiceKind service, Entity entity, std::string* why = nullptr);
 
 // A rule of the game tree that the scene breaks.
@@ -88,14 +149,29 @@ struct PlaceProblem {
 };
 // Problems a scene loader rejects: a service twice or not at the top level,
 // components on a service (other than Atmosphere's Lighting), things in the
-// World entity or in a service that holds nothing, things in Server Scripts
-// that are not scripts, module scripts without a name, two module scripts
-// with the same name, a module script entity with other components.
+// World entity or in a service that holds nothing, things in a service that
+// it does not take (canHold), module scripts without a name, two module
+// scripts with the same name, a module script entity with other components,
+// a Team outside Teams, teams without a name or with the same name.
 [[nodiscard]] std::vector<PlaceProblem> placeProblems(const Scene& scene);
 
 // The scene's module scripts: name -> script, in hierarchy order. Fails when
-// two have the same name.
+// two have the same name. Server scripts can require those that are not in a
+// client service; client scripts those that are not in a server-only service.
+enum class ModuleScope : std::uint8_t { All, Server, Client };
 using ModuleTable = std::vector<std::pair<std::string, assets::AssetId>>;
-[[nodiscard]] Result<ModuleTable> moduleScripts(const Scene& scene);
+[[nodiscard]] Result<ModuleTable> moduleScripts(const Scene& scene, ModuleScope scope = ModuleScope::All);
+
+// The scene's teams (the Team items in Teams), in tree order.
+struct TeamInfo {
+    std::string name;
+    Color color;
+    bool autoAssign = true;
+    Entity entity;
+};
+[[nodiscard]] std::vector<TeamInfo> teams(const Scene& scene);
+// The auto-assign team with the fewest players (`counts` by team, same order as
+// `teams`); the first one wins a tie. Empty when there is no auto-assign team.
+[[nodiscard]] std::string pickTeam(const std::vector<TeamInfo>& teams, const std::vector<int>& counts);
 
 } // namespace px::scene

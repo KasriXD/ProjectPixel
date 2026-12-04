@@ -323,9 +323,12 @@ struct Accounts {
                 if (!owned.text(1).empty()) pictures.push_back(owned.text(1));
             }
             for (const std::int64_t g : games) {
-                auto hashes = c.db().prepare("SELECT DISTINCT package_hash FROM versions WHERE game_id = ?1");
+                auto hashes = c.db().prepare("SELECT package_hash, player_package_hash FROM versions WHERE game_id = ?1");
                 hashes.bind(1, g);
-                while (hashes.step()) packages.push_back(hashes.text(0));
+                while (hashes.step()) {
+                    packages.push_back(hashes.text(0));
+                    if (!hashes.text(1).empty()) packages.push_back(hashes.text(1));
+                }
                 for (const char* sql : {"DELETE FROM player_data WHERE game_id = ?1",
                                         "DELETE FROM leaderboard_scores WHERE game_id = ?1",
                                         "DELETE FROM play_history WHERE game_id = ?1",
@@ -382,7 +385,7 @@ struct Accounts {
         std::lock_guard files(c.fileRemovalMutex());
         for (const auto& hash : packages) {
             std::lock_guard lock(c.dbMutex());
-            auto used = c.db().prepare("SELECT COUNT(*) FROM versions WHERE package_hash = ?1");
+            auto used = c.db().prepare("SELECT COUNT(*) FROM versions WHERE package_hash = ?1 OR player_package_hash = ?1");
             used.bind(1, hash);
             if (used.step() && used.integer(0) == 0) std::filesystem::remove(c.packagePath(hash), ec);
         }

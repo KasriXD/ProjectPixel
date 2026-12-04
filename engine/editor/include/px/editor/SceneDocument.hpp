@@ -30,6 +30,10 @@ enum class EntityPreset {
     Camera,     // Transform + Camera (follows the player if there is one)
     Text,       // Transform + Text (the asset given is its font)
     SoundSource, // Transform + AudioSource (the asset given is its sound)
+    Panel,      // Transform + Panel (a box on the screen)
+    Bar,        // Transform + Bar
+    Button,     // Transform + Button (on the screen)
+    Team,       // a Team, always in the Teams service, named after a free colour
 };
 [[nodiscard]] std::string_view presetName(EntityPreset preset);
 

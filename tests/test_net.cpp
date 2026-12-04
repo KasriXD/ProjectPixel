@@ -340,7 +340,7 @@ TEST_CASE("Net: world deltas reproduce the current state from any baseline") {
     scene.destroyEntity(scene.findByName("Group")); // with its child
     const Entity fresh = scene.createEntity("Fresh");
     scene.set(fresh, Transform{{5, 5}});
-    scene.set(fresh, Player{{5, 5}, 2, "Bo"});
+    scene.set(fresh, Player{{5, 5}, 2, "Bo", ""});
     const Entity freshChild = scene.createEntity("FreshChild", fresh);
     scene.set(freshChild, Sprite{});
     (void)scene.setParent(scene.findByName("Coin"), fresh);
@@ -384,7 +384,7 @@ TEST_CASE("Net: a client's scene replica follows the world states") {
     s.destroyEntity(s.findByName("Group"));
     const Entity fresh = s.createEntity("Hero");
     s.set(fresh, Transform{{70, 20}});
-    s.set(fresh, Player{{70, 20}, 1, "Ada"});
+    s.set(fresh, Player{{70, 20}, 1, "Ada", ""});
     const Entity hat = s.createEntity("Hat", fresh);
     s.set(hat, Transform{{0, -8}});
     s.get<Text>(s.findByName("Label")).text = "Score: 1";

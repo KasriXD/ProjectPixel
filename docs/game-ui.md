@@ -23,9 +23,13 @@ Panels, bars and buttons are placed like texts:
   corner; `bottom-right` with (-8, -8) is 8 pixels in from the bottom-right
   corner. They stay put when the camera moves, and are never darkened by
   Lighting.
+- **In Player Screen** (the service in the Explorer): every player gets their
+  own copy, drawn over the level, and [client scripts](client-scripts.md) on
+  their computer change it. This is the place for a player's own screen.
+  Texts, panels, bars and buttons in **Loads First** are the loading screen.
 - **Inside a player's character** (as a child of the Player entity), screen
   things are that player's own: only they see them (and only they can press
-  those buttons) in multiplayer.
+  those buttons) in multiplayer; the server's scripts change them.
 - **In the world** (`screen` off): the thing sits at the entity with its
   anchor point there, moving with it. A Bar's **offset** puts it above a head:
   (0, -14).

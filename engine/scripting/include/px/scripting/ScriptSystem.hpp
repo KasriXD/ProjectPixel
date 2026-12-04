@@ -46,6 +46,9 @@ struct ScriptSystemOptions {
     ScriptLimits limits;
     std::uint64_t seed = 1; // seeds math.random; same seed, same numbers
     ModuleList modules;     // for require(name)
+    // Client realm: run Player Setup's and Player Screen's scripts from the
+    // start (false: only Loads First's, until startPlayerScripts()).
+    bool playerScripts = true;
 };
 
 // What a behaviour declares, for tools such as Studio's inspector.
@@ -77,6 +80,12 @@ struct ScriptStats {
 //    (a player's character); their Start runs in the next start().
 //  * playerJoined/playerLeft: delivered to every started instance.
 // A runtime error disables only the failing instance; the game continues.
+//
+// Realms (docs/client-scripts.md): an authority system runs the scripts of the
+// World and Server Scripts and its scripts see everything but the client
+// services. A client system runs the scripts of Loads First, then Player Setup
+// and Player Screen; its scripts see everything but the server-only services
+// and change only the client services' items.
 class ScriptSystem {
 public:
     [[nodiscard]] static Result<std::unique_ptr<ScriptSystem>> create(scene::Scene& scene,
@@ -89,11 +98,13 @@ public:
     // Loads one behaviour in a throwaway sandbox (its top-level code runs,
     // under the usual limits, against an empty scene) and reports what it
     // declares. Errors are the same as when a game loads the script.
-    // `modules` are those require can find (the open scene's).
+    // `modules` are those require can find (the open scene's); `realm` is
+    // where the script runs (client scripts get the client functions).
     [[nodiscard]] static Result<BehaviourDescription> describe(std::shared_ptr<const ScriptLibrary> library,
                                                                assets::AssetId script,
                                                                const ScriptLimits& limits = {},
-                                                               const ModuleList& modules = {});
+                                                               const ModuleList& modules = {},
+                                                               Realm realm = Realm::Authority);
     ScriptSystem& operator=(const ScriptSystem&) = delete;
 
     void beginTick();             // resets per-tick budgets
@@ -113,8 +124,22 @@ public:
     // Purchased(character, product) for every started instance: the player bought a
     // product (docs/store.md).
     void purchased(scene::Entity character, const std::string& product);
-    // Delivers queued custom events (Events.emit). Returns true if any were delivered.
+    // Delivers queued custom events (Events.emit) and messages from the other
+    // side. Returns true if any were delivered.
     bool deliverEvents();
+    // A message from a player's client scripts (authority: Events.onPlayer) or
+    // from the server (client: Events.onServer), queued for deliverEvents().
+    void deliverFromPlayer(scene::Entity character, RemoteMessage message);
+    void deliverFromServer(RemoteMessage message);
+    // Client realm: runs Player Setup's and Player Screen's scripts (when the
+    // game has loaded); their Start runs in the next start().
+    void startPlayerScripts();
+    [[nodiscard]] bool playerScriptsStarted() const { return m_options.playerScripts; }
+    // Whether this system's scripts see an entity, and may change it.
+    [[nodiscard]] bool canSee(scene::Entity entity) const;
+    [[nodiscard]] bool canChange(scene::Entity entity) const;
+    // Whether this system runs the scripts on an entity.
+    [[nodiscard]] bool runs(scene::Entity entity) const;
 
     [[nodiscard]] bool hasScript(scene::Entity entity) const;
     [[nodiscard]] ScriptStats stats() const;
@@ -141,12 +166,17 @@ private:
         bool destroyed = false;
     };
     using EventValue = std::variant<std::monostate, double, bool, std::string, Vec2, scene::Entity>;
+    // Where an event comes from: this system's scripts, a player's computer, the server.
+    enum class EventSource : std::uint8_t { Local, Player, Server };
     struct QueuedEvent {
         std::string name;
         EventValue value;
+        EventSource source = EventSource::Local;
+        scene::Entity from; // EventSource::Player: the character
     };
     struct Listener {
         int id = 0;
+        EventSource source = EventSource::Local;
         std::string event;
         int functionRef = 0;
         int ownerInstance = -1; // -1: registered by module code, lives for the session
@@ -228,6 +258,11 @@ private:
     std::vector<QueuedEvent> m_eventQueue;
     std::vector<Listener> m_listeners;
     int m_nextListenerId = 1;
+    // Remote messages sent in the current second (rate limits): to the server,
+    // or to each player (by character; kNullEntity counts toward everyone).
+    double m_remoteWindow = -1.0;
+    int m_sentToServer = 0;
+    std::vector<std::pair<scene::Entity, int>> m_sentToPlayers;
     std::vector<Tween> m_tweens;
     int m_nextTweenId = 1;
     int m_entityMethodsRef = 0;

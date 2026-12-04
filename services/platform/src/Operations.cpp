@@ -116,7 +116,8 @@ bool linkOrCopy(const std::filesystem::path& from, const std::filesystem::path& 
 // Files a database refers to, relative to the data folder.
 std::vector<std::filesystem::path> referencedFiles(Database& db) {
     std::vector<std::filesystem::path> out;
-    auto packages = db.prepare("SELECT DISTINCT package_hash FROM versions");
+    auto packages = db.prepare(
+        "SELECT package_hash FROM versions UNION SELECT player_package_hash FROM versions WHERE player_package_hash <> ''");
     while (packages.step()) {
         const std::string hash = packages.text(0);
         if (hash.size() < 2) continue;

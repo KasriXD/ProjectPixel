@@ -354,22 +354,24 @@ struct PlatformService::Impl : PlatformService::Context {
         if (!name) throw std::runtime_error(name.error().message);
         const auto uploadFile = tmpDir / (name.value() + ".upload.pxpkg");
         const auto checked = tmpDir / (name.value() + ".checked.pxpkg");
+        const auto forPlayers = tmpDir / (name.value() + ".player.pxpkg");
         struct Cleanup {
-            std::filesystem::path a, b;
+            std::filesystem::path a, b, c;
             ~Cleanup() {
                 std::error_code e;
                 std::filesystem::remove(a, e);
                 std::filesystem::remove(b, e);
+                std::filesystem::remove(c, e);
             }
-        } cleanup{uploadFile, checked};
+        } cleanup{uploadFile, checked, forPlayers};
         {
             std::ofstream out(uploadFile, std::ios::binary | std::ios::trunc);
             out.write(upload.data(), static_cast<std::streamsize>(upload.size()));
             if (!out) throw std::runtime_error("cannot write the upload");
         }
         ProcessOptions options;
-        options.args = {"--check-package", uploadFile.string(), "--output", checked.string(), "--ticks",
-                        std::to_string(s.m_config.checkTicks)};
+        options.args = {"--check-package", uploadFile.string(), "--output",      checked.string(),
+                        "--player-output", forPlayers.string(), "--ticks", std::to_string(s.m_config.checkTicks)};
         if (s.m_config.sandbox) options.args.push_back("--sandbox");
         options.memoryLimitMiB = s.m_config.checkMemoryMiB;
         options.cpuLimitSeconds = static_cast<int>(s.m_config.checkTimeoutSeconds) + 5;
@@ -392,19 +394,26 @@ struct PlatformService::Impl : PlatformService::Context {
         }
         auto report = online::reportFromJson(run->output);
         if (!report) throw std::runtime_error(report.error().message);
-        auto read = readLocalFile(checked);
-        if (!read || read->empty()) throw std::runtime_error("the checker wrote no package");
-        const std::vector<std::uint8_t>& bytes = read.value();
-        const std::string hash = crypto::toHex(crypto::hash256(bytes));
-        const auto stored = packagePath(hash);
-        if (!std::filesystem::exists(stored, ec)) {
-            std::filesystem::create_directories(stored.parent_path(), ec);
-            std::filesystem::rename(checked, stored, ec);
-            if (ec) {
-                std::filesystem::copy_file(checked, stored, std::filesystem::copy_options::overwrite_existing, ec);
-                if (ec) throw std::runtime_error("cannot store the package: " + ec.message());
+        // The full package is for the game's servers; players download the
+        // one without the server's scripts.
+        const auto store = [&](const std::filesystem::path& file) {
+            auto read = readLocalFile(file);
+            if (!read || read->empty()) throw std::runtime_error("the checker wrote no package");
+            const std::string hash = crypto::toHex(crypto::hash256(read.value()));
+            const auto stored = packagePath(hash);
+            std::error_code e;
+            if (!std::filesystem::exists(stored, e)) {
+                std::filesystem::create_directories(stored.parent_path(), e);
+                std::filesystem::rename(file, stored, e);
+                if (e) {
+                    std::filesystem::copy_file(file, stored, std::filesystem::copy_options::overwrite_existing, e);
+                    if (e) throw std::runtime_error("cannot store the package: " + e.message());
+                }
             }
-        }
+            return std::pair{hash, read->size()};
+        };
+        const auto [hash, size] = store(checked);
+        const auto playerHash = store(forPlayers).first;
 
         std::lock_guard lock(s.m_dbMutex);
         Database::Transaction tx(db());
@@ -414,25 +423,27 @@ struct PlatformService::Impl : PlatformService::Context {
         const int number = static_cast<int>(next.integer(0));
         auto st = db().prepare(
             "INSERT INTO versions (game_id, number, package_hash, bytes, notes, engine_version, script_errors, report, "
-            "created, leaderboards, products) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11)");
+            "created, leaderboards, products, player_package_hash) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, "
+            "?11, ?12)");
         st.bind(1, id)
             .bind(2, number)
             .bind(3, hash)
-            .bind(4, static_cast<std::int64_t>(bytes.size()))
+            .bind(4, static_cast<std::int64_t>(size))
             .bind(5, notes)
             .bind(6, std::string(version::string))
             .bind(7, report->scriptErrors)
             .bind(8, run->output)
             .bind(9, now())
             .bind(10, online::leaderboardsToJson(report->leaderboards))
-            .bind(11, online::productsToJson(report->products));
+            .bind(11, online::productsToJson(report->products))
+            .bind(12, playerHash);
         st.run();
         auto upd = db().prepare("UPDATE games SET latest_version = ?1, game_type = ?2, updated = ?3 WHERE id = ?4");
         upd.bind(1, number).bind(2, report->gameType).bind(3, now()).bind(4, id);
         upd.run();
         tx.commit();
-        log::info("'{}' published version {} of game {} ({} bytes, {})", by, number, id, bytes.size(), hash);
-        online::VersionInfo v{number, hash, bytes.size(), notes, std::string(version::string), report->scriptErrors, now()};
+        log::info("'{}' published version {} of game {} ({} bytes, {})", by, number, id, size, hash);
+        online::VersionInfo v{number, hash, size, notes, std::string(version::string), report->scriptErrors, now()};
         return {{"version", v}, {"report", json::parse(run->output)}};
     }
 
@@ -565,14 +576,26 @@ struct PlatformService::Impl : PlatformService::Context {
         const auto viewer = currentUser(req);
         bool allowed = false;
         {
+            // Players get a version's players' package. The full one, with the
+            // server's scripts, goes only to the game's owner (and moderators),
+            // unless the version has no players' package (published before 0.23).
             std::lock_guard lock(s.m_dbMutex);
-            auto st = db().prepare("SELECT DISTINCT game_id FROM versions WHERE package_hash = ?1");
+            auto st = db().prepare(
+                "SELECT game_id, package_hash = ?1, player_package_hash FROM versions WHERE package_hash = ?1 OR "
+                "player_package_hash = ?1");
             st.bind(1, hash);
-            std::vector<std::int64_t> games;
-            while (st.step()) games.push_back(st.integer(0));
-            for (const std::int64_t g : games) {
-                auto row = gameById(g);
-                if (row && mayView(viewer, *row)) allowed = true;
+            struct Use {
+                std::int64_t game;
+                bool full;
+                bool split;
+            };
+            std::vector<Use> uses;
+            while (st.step()) uses.push_back({st.integer(0), st.integer(1) != 0, !st.text(2).empty()});
+            for (const Use& use : uses) {
+                auto row = gameById(use.game);
+                if (!row || !mayView(viewer, *row)) continue;
+                const bool owner = viewer && (viewer->admin() || row->info.ownerId == viewer->id);
+                if (!use.full || !use.split || owner) allowed = true;
             }
         }
         const auto file = packagePath(hash);
@@ -968,6 +991,20 @@ void PlatformService::migrate() {
     if (version < 6) migrateTo6();
     if (version < 7) migrateTo7();
     if (version < 8) migrateTo8();
+    if (version < 9) migrateTo9();
+}
+
+// Version 9 (0.23.0, client scripts): each version's players' download, the
+// package without the server's scripts (docs/client-scripts.md). Empty for
+// versions published before: players get the full package.
+void PlatformService::migrateTo9() {
+    m_db->exec(R"SQL(
+BEGIN;
+ALTER TABLE versions ADD COLUMN player_package_hash TEXT NOT NULL DEFAULT '';
+CREATE INDEX versions_player_hash ON versions(player_package_hash);
+PRAGMA user_version = 9;
+COMMIT;
+)SQL");
 }
 
 void PlatformService::migrateTo1() {

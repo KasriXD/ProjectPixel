@@ -314,7 +314,7 @@ Rect placeBox(const Scene& scene, Entity entity, Vec2 size, std::string_view anc
 
 std::string buttonActionAt(const Scene& scene, const Camera2D& camera, Vec2 point, const SceneRenderOptions& options) {
     const Button* best = nullptr;
-    const WorldFilter world(scene);
+    const WorldFilter world(scene, options.screenItems);
     for (const Entity e : scene.entities()) {
         if (!world.inWorld(e)) continue;
         const auto* b = scene.tryGet<Button>(e);
@@ -380,8 +380,8 @@ SceneRenderStats renderScene(const Scene& scene, const Camera2D& camera, IRender
     std::vector<DrawItem> overlay; // world UI: above the world and its darkness, below the screen
     std::vector<DrawItem> screen;
     items.reserve(scene.entityCount());
-    // Only the world is drawn: not what Shared, Server Scripts and Server Vault hold.
-    const WorldFilter world(scene);
+    // Only the world is drawn (and the screen asked for): not what Shared, Server Scripts and Server Vault hold.
+    const WorldFilter world(scene, options.screenItems);
     for (const Entity e : scene.entities()) {
         if (!world.inWorld(e)) continue;
         const auto* map = scene.tryGet<Tilemap>(e);

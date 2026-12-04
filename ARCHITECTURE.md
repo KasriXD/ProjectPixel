@@ -1,6 +1,6 @@
 # Architecture
 
-This describes the system **as it exists now** (v0.22.0). Planned parts are
+This describes the system **as it exists now** (v0.23.0). Planned parts are
 marked as such. Decisions and their alternatives are recorded in
 [docs/adr/](docs/adr/).
 
@@ -149,13 +149,26 @@ Applications compose modules:
   `editor::code` (no UI, unit tested); Studio's `CodeEditorView` draws them
   ([ADR 0046](docs/adr/0046-own-code-editor.md)).
 
-**Game tree.** Every scene has eight service entities (World, Atmosphere,
-Shared, Server Scripts, Server Vault, Audio, Teams, Chat; `scene/Services.hpp`).
-The World's entities are the scene's ordinary top-level ones; when a game
-starts, `runtime::takeStorage` takes what Shared and Server Vault hold out of
-the world (servers and clients alike), and snapshots leave out Server
-Scripts. Module scripts are entities with a `ModuleScript` component;
+**Game tree.** Every scene has eleven service entities (World, Atmosphere,
+Loads First, Shared, Server Scripts, Server Vault, Player Screen, Player
+Setup, Audio, Teams, Chat; `scene/Services.hpp`). The World's entities are
+the scene's ordinary top-level ones; when a game starts,
+`runtime::takeStorage` takes what Shared and Server Vault hold out of the
+world (servers and clients alike), and snapshots leave out Server Scripts.
+Module scripts are entities with a `ModuleScript` component;
 `require(name)` finds them by name ([ADR 0047](docs/adr/0047-game-structure.md)).
+
+**Client scripts.** Loads First, Player Setup and Player Screen hold each
+player's own items. A `ScriptSystem` with the client realm runs their
+scripts (`runtime::ClientScripts`): in a single-player `GameSession` over
+its scene after each tick, in a `GameClient` over its view. Which entities
+each realm sees and changes is decided in one place
+(`ScriptSystem::canSee` / `canChange`); the server's session drops the
+client items and replication neither sends them nor numbers them. The two
+sides exchange `RemoteMessage`s (protocol `ToServer` / `ToPlayer`), limited
+in size and rate. `project::playerPackage` makes the players' download
+without server code; the platform keeps it beside the full package
+([ADR 0048](docs/adr/0048-client-scripts.md)).
 
 ## Key boundaries
 

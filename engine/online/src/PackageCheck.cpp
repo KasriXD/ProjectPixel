@@ -33,6 +33,16 @@ Result<std::vector<std::uint8_t>> reencodePng(const project::PackageFile& file) 
 }
 } // namespace
 
+Result<project::Package> makePlayerPackage(const project::Package& checked) {
+    auto player = project::playerPackage(checked);
+    if (!player) return player.error();
+    auto files = player->toFileSystem();
+    if (auto game = runtime::loadGame(*files); !game) {
+        return makeError(ErrorCode::InvalidData, "The players' copy of the game does not load: {}", game.error().message);
+    }
+    return player;
+}
+
 Result<PackageReport> checkPackage(project::Package& package, const PackageCheckOptions& options) {
     PackageReport report;
     auto files = package.toFileSystem();

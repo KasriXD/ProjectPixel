@@ -14,7 +14,7 @@
 // Scene files ("*.scene.json"). Format reference: docs/project-format.md.
 namespace px::project {
 
-inline constexpr int kSceneFormatVersion = 4;
+inline constexpr int kSceneFormatVersion = 5;
 
 inline constexpr std::size_t kMaxEntitiesPerScene = 100000;
 

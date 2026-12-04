@@ -107,8 +107,8 @@ TEST_CASE("Services: every scene gets them, in order, after the World's entities
     const Entity group = scene.createEntity("Group");
     scene.createEntity("Child", group);
     CHECK(ensureServices(scene));
-    CHECK(topNames(scene) == std::vector<std::string>{"Hero", "Group", "World", "Atmosphere", "Shared", "Server Scripts",
-                                                       "Server Vault", "Audio", "Teams", "Chat"});
+    CHECK(topNames(scene) == std::vector<std::string>{"Hero", "Group", "World", "Atmosphere", "Loads First", "Shared", "Server Scripts", "Server Vault",
+                                                       "Player Screen", "Player Setup", "Audio", "Teams", "Chat"});
     CHECK_FALSE(ensureServices(scene)); // nothing more to do
     CHECK(placeProblems(scene).empty());
     // The same ids in every scene; what each is.
@@ -125,8 +125,8 @@ TEST_CASE("Services: every scene gets them, in order, after the World's entities
     const Entity stray = scene.createEntity("Stray", findService(scene, ServiceKind::World));
     CHECK(ensureServices(scene));
     CHECK(scene.parent(stray).isNull());
-    CHECK(topNames(scene) == std::vector<std::string>{"Hero", "Group", "Stray", "Late", "World", "Atmosphere", "Shared",
-                                                       "Server Scripts", "Server Vault", "Audio", "Teams", "Chat"});
+    CHECK(topNames(scene) == std::vector<std::string>{"Hero", "Group", "Stray", "Late", "World", "Atmosphere", "Loads First", "Shared", "Server Scripts", "Server Vault",
+                                                       "Player Screen", "Player Setup", "Audio", "Teams", "Chat"});
 }
 
 TEST_CASE("Services: what each may hold, and the rules a scene file must keep") {
@@ -163,7 +163,9 @@ TEST_CASE("Services: what each may hold, and the rules a scene file must keep") 
     REQUIRE(scene.setParent(crate, place.service(ServiceKind::ServerVault)).ok());
     CHECK(placeProblems(scene).empty());
     REQUIRE(scene.setParent(folder, place.service(ServiceKind::Teams)).ok());
-    CHECK(problemWith("Teams holds settings, not entities"));
+    CHECK(problemWith("Teams holds teams (an item with a Team and nothing else): 'Folder' has no Team"));
+    REQUIRE(scene.setParent(folder, place.service(ServiceKind::Audio)).ok());
+    CHECK(problemWith("Audio holds settings, not entities"));
     REQUIRE(scene.setParent(folder, kNullEntity).ok());
     scene.set(place.service(ServiceKind::Shared), Sprite{});
     CHECK(problemWith("the Shared service cannot have a Sprite"));
@@ -206,10 +208,10 @@ TEST_CASE("Services: old scene files get them; files keep the rules; prefabs and
         ]})";
     auto old = project::parseScene(version3, "old.scene.json");
     REQUIRE_MESSAGE(old.ok(), (old.ok() ? "" : old.error().message));
-    CHECK(topNames(old.value()) == std::vector<std::string>{"Hero", "Rules", "World", "Atmosphere", "Shared",
-                                                             "Server Scripts", "Server Vault", "Audio", "Teams", "Chat"});
+    CHECK(topNames(old.value()) == std::vector<std::string>{"Hero", "Rules", "World", "Atmosphere", "Loads First", "Shared", "Server Scripts", "Server Vault",
+                                                       "Player Screen", "Player Setup", "Audio", "Teams", "Chat"});
     const std::string saved = project::serializeScene(old.value());
-    CHECK(contains(saved, "\"formatVersion\": 4"));
+    CHECK(contains(saved, "\"formatVersion\": 5"));
     auto again = project::parseScene(saved, "saved.scene.json");
     REQUIRE(again.ok());
     CHECK(project::serializeScene(again.value()) == saved);
@@ -618,4 +620,157 @@ TEST_CASE("Services: scripts change the darkness through World.atmosphere, and n
     CHECK(logs.has("the Atmosphere has only its darkness"));
     CHECK(logs.has("services stay where they are"));
     CHECK(session->state().scriptErrors == 0);
+}
+
+TEST_CASE("Client services: what Player Screen, Player Setup, Loads First and Teams hold") {
+    Place place;
+    Scene& scene = place.scene;
+    CHECK(isClientService(ServiceKind::PlayerScreen));
+    CHECK(isClientService(ServiceKind::PlayerSetup));
+    CHECK(isClientService(ServiceKind::LoadsFirst));
+    CHECK_FALSE(isClientService(ServiceKind::Shared));
+    CHECK(isServerOnly(ServiceKind::ServerScripts));
+    CHECK(isServerOnly(ServiceKind::ServerVault));
+    CHECK_FALSE(isServerOnly(ServiceKind::Shared));
+    CHECK(parseServiceKind("playerScreen") == ServiceKind::PlayerScreen);
+    CHECK(serviceInfo(ServiceKind::LoadsFirst).label == "Loads First");
+
+    // Screen items, scripts and folders go on the player's screen; sprites do not.
+    const Entity label = scene.createEntity("Coins");
+    scene.set(label, Transform{});
+    scene.set(label, Text{});
+    const Entity bar = scene.createEntity("Health");
+    scene.set(bar, Transform{});
+    scene.set(bar, Bar{});
+    const Entity crate = scene.createEntity("Crate");
+    scene.set(crate, Transform{});
+    scene.set(crate, Sprite{});
+    const Entity folder = scene.createEntity("Folder");
+    std::string why;
+    CHECK(canHold(scene, ServiceKind::PlayerScreen, label));
+    CHECK(canHold(scene, ServiceKind::LoadsFirst, bar));
+    CHECK(canHold(scene, ServiceKind::PlayerScreen, folder));
+    CHECK_FALSE(canHold(scene, ServiceKind::PlayerScreen, crate, &why));
+    CHECK(why == "Player Screen holds screen items (texts, panels, bars, buttons), scripts and folders: 'Crate' has "
+                 "a Sprite");
+    CHECK_FALSE(canHold(scene, ServiceKind::PlayerSetup, label, &why));
+    CHECK(why == "Player Setup holds client scripts, module scripts and folders: 'Coins' has a Transform");
+    CHECK(canHold(scene, ServiceKind::PlayerSetup, folder));
+
+    // Teams take teams only, with nothing inside, and teams go nowhere else.
+    const Entity red = scene.createEntity("Red");
+    scene.set(red, Team{});
+    CHECK(canHold(scene, ServiceKind::Teams, red));
+    CHECK_FALSE(canHold(scene, ServiceKind::Teams, folder, &why));
+    CHECK(why == "Teams holds teams (an item with a Team and nothing else): 'Folder' has no Team");
+    CHECK_FALSE(canHold(scene, ServiceKind::World, red, &why));
+    CHECK(why == "'Red' is a team: teams go in Teams");
+    const auto problemWith = [&](std::string_view text) {
+        for (const auto& p : placeProblems(scene)) {
+            if (p.message == text) return true;
+        }
+        return false;
+    };
+    CHECK(problemWith("'Red' has a Team: teams go in Teams"));
+    REQUIRE(scene.setParent(red, place.service(ServiceKind::Teams)).ok());
+    CHECK_FALSE(problemWith("'Red' has a Team: teams go in Teams"));
+    const Entity twin = scene.createEntity("Red", place.service(ServiceKind::Teams));
+    scene.set(twin, Team{});
+    CHECK(problemWith("two teams are called 'Red'; rename one"));
+    scene.get<EntityInfo>(twin).name = "Blue";
+    scene.get<Team>(twin).autoAssign = false;
+    REQUIRE(scene.setParent(label, place.service(ServiceKind::PlayerScreen)).ok());
+    REQUIRE(scene.setParent(bar, place.service(ServiceKind::LoadsFirst)).ok());
+    REQUIRE(scene.setParent(folder, place.service(ServiceKind::PlayerSetup)).ok());
+    CHECK(placeProblems(scene).empty());
+    REQUIRE(scene.setParent(crate, place.service(ServiceKind::PlayerScreen)).ok());
+    CHECK(problemWith("Player Screen holds screen items (texts, panels, bars, buttons), scripts and folders: 'Crate' "
+                      "has a Sprite"));
+    scene.destroyEntity(crate);
+
+    // The teams, in order, and who a new player joins.
+    const auto list = teams(scene);
+    REQUIRE(list.size() == 2);
+    CHECK(list[0].name == "Red");
+    CHECK(list[1].name == "Blue");
+    CHECK_FALSE(list[1].autoAssign);
+    CHECK(pickTeam(list, {3, 0}) == "Red"); // Blue does not take players by itself
+    scene.get<Team>(twin).autoAssign = true;
+    CHECK(pickTeam(teams(scene), {3, 0}) == "Blue");
+    CHECK(pickTeam(teams(scene), {1, 1}) == "Red"); // a tie goes to the first
+    CHECK(pickTeam({}, {}).empty());
+
+    // Which service each entity is in; what is drawn as well as the world.
+    const ServiceIndex index(scene);
+    CHECK(index.serviceOf(label) == ServiceKind::PlayerScreen);
+    CHECK(index.inside(label, ServiceKind::PlayerScreen));
+    CHECK(index.isService(place.service(ServiceKind::PlayerScreen)));
+    CHECK_FALSE(index.inside(place.service(ServiceKind::PlayerScreen), ServiceKind::PlayerScreen));
+    const Entity hero = scene.createEntity("Hero");
+    CHECK(index.serviceOf(red) == ServiceKind::Teams);
+    CHECK_FALSE(WorldFilter(scene).inWorld(label));
+    CHECK(WorldFilter(scene, ScreenItems::PlayerScreen).inWorld(label));
+    CHECK_FALSE(WorldFilter(scene, ScreenItems::PlayerScreen).inWorld(bar));
+    CHECK(WorldFilter(scene, ScreenItems::LoadingScreen).inWorld(bar));
+    CHECK_FALSE(WorldFilter(scene, ScreenItems::LoadingScreen).inWorld(label));
+    CHECK_FALSE(WorldFilter(scene, ScreenItems::PlayerScreen).inWorld(place.service(ServiceKind::PlayerScreen)));
+    CHECK(WorldFilter(scene, ScreenItems::PlayerScreen).inWorld(hero));
+    CHECK(ServiceIndex(scene).serviceOf(hero) == ServiceKind::World);
+
+    // Module scripts each side can require.
+    const auto source = place.script("m.luau", "return {}");
+    place.module("Both", source, place.service(ServiceKind::Shared));
+    place.module("ServerOnly", source, place.service(ServiceKind::ServerScripts));
+    place.module("ClientOnly", source, place.service(ServiceKind::PlayerSetup));
+    const auto names = [&](ModuleScope scope) {
+        std::vector<std::string> out;
+        const auto table = moduleScripts(scene, scope);
+        for (const auto& [name, id] : table.value()) out.push_back(name);
+        return out;
+    };
+    CHECK(names(ModuleScope::All) == std::vector<std::string>{"Both", "ServerOnly", "ClientOnly"});
+    CHECK(names(ModuleScope::Server) == std::vector<std::string>{"Both", "ServerOnly"});
+    CHECK(names(ModuleScope::Client) == std::vector<std::string>{"Both", "ClientOnly"});
+
+    // The file keeps all of it.
+    ensureServices(scene); // puts Hero before the services, as reading a file does
+    const std::string saved = project::serializeScene(scene);
+    auto loaded = project::parseScene(saved, "teams.scene.json");
+    REQUIRE_MESSAGE(loaded.ok(), (loaded.ok() ? "" : loaded.error().message));
+    CHECK(project::serializeScene(loaded.value()) == saved);
+    CHECK(teams(loaded.value()).size() == 2);
+}
+
+TEST_CASE("Client services in Studio: new items, teams and client scripts go where they belong") {
+    Place place;
+    editor::SceneDocument doc(assets::AssetId{Guid(1, 2)}, std::move(place.scene));
+    const Scene& scene = doc.scene();
+    const Entity screen = findService(scene, ServiceKind::PlayerScreen);
+    const Entity text = doc.createEntity(editor::EntityPreset::Text, {}, screen, {500.0f, 300.0f});
+    REQUIRE_FALSE(text.isNull());
+    CHECK(scene.get<Text>(text).screen);
+    CHECK(scene.get<Transform>(text).position == Vec2{8.0f, 8.0f});
+    const Entity button = doc.createEntity(editor::EntityPreset::Button, {}, screen);
+    CHECK(scene.tryGet<Button>(button) != nullptr);
+    // A team goes into Teams wherever it was asked for, named after a free colour.
+    const Entity first = doc.createEntity(editor::EntityPreset::Team);
+    const Entity second = doc.createEntity(editor::EntityPreset::Team, {}, screen);
+    CHECK(scene.parent(first) == findService(scene, ServiceKind::Teams));
+    CHECK(scene.parent(second) == findService(scene, ServiceKind::Teams));
+    CHECK(scene.get<EntityInfo>(first).name == "Red");
+    CHECK(scene.get<EntityInfo>(second).name == "Blue");
+    CHECK(scene.get<Team>(second).color == Color{70, 130, 235, 255});
+    CHECK(placeProblems(scene).empty());
+    // Sprites cannot be moved onto the player's screen, nor added there; teams are made only in Teams.
+    const Entity sprite = doc.createEntity(editor::EntityPreset::Sprite);
+    CHECK_FALSE(doc.setParent(sprite, screen).ok());
+    CHECK_FALSE(doc.canAddComponent(text, *findComponentType("Sprite")).ok());
+    CHECK(doc.canAddComponent(text, *findComponentType("Tags")).ok());
+    CHECK_FALSE(doc.canAddComponent(sprite, *findComponentType("Team")).ok());
+    CHECK_FALSE(doc.canAddComponent(first, *findComponentType("Transform")).ok());
+    const Entity setup = findService(scene, ServiceKind::PlayerSetup);
+    const Entity folder = doc.createEntity(editor::EntityPreset::Group, {}, setup);
+    CHECK(scene.parent(folder) == setup);
+    CHECK_FALSE(doc.canAddComponent(folder, *findComponentType("Transform")).ok());
+    CHECK(doc.canAddComponent(folder, *findComponentType("Scripts")).ok());
 }

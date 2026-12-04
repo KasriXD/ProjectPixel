@@ -199,6 +199,9 @@ struct Player {
     Vec2 spawnPoint{};             // runtime: captured from Transform at session start
     int owner = 0;                 // runtime: id of the controlling player in multiplayer (0: the local player)
     std::string name;              // runtime: that player's display name
+    // The team (docs/teams.md): on a character, the team its player is on; on a
+    // multiplayer template, the team whose players spawn from it ("" for anyone).
+    std::string team;
 };
 
 // Scene camera. Follows an entity (by stable id) if `follow` is set.
@@ -246,6 +249,13 @@ struct Service {
 // name of the entity that has this component.
 struct ModuleScript {
     assets::AssetId script;
+};
+
+// A team of players (docs/teams.md): an item in the Teams service, whose name
+// is the team's name.
+struct Team {
+    Color color{230, 70, 70, 255};
+    bool autoAssign = true; // players who join go to the auto-assign team with the fewest players
 };
 
 // Plays a sound from the entity while `playing` is true: the loop of a

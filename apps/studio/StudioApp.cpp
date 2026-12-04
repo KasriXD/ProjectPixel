@@ -25,6 +25,7 @@
 #include <imgui_stdlib.h>
 
 #include <algorithm>
+#include <set>
 #include <cctype>
 #include <cmath>
 #include <format>
@@ -917,10 +918,12 @@ void StudioApp::drawEntityMenu(scene::Entity entity) { m_hierarchy->drawEntityMe
 
 scene::Entity StudioApp::createScriptItem(scene::Entity parent, const std::string& name, bool module) {
     if (!m_document || !m_project || m_play) return scene::kNullEntity;
-    const bool server = !parent.isNull() &&
-                        scene::serviceOf(m_document->scene(), parent) == scene::ServiceKind::ServerScripts;
-    const auto kind = module ? editor::ScriptTemplate::Module
-                             : (server ? editor::ScriptTemplate::Server : editor::ScriptTemplate::Behaviour);
+    const scene::ServiceKind where =
+        parent.isNull() ? scene::ServiceKind::World : scene::serviceOf(m_document->scene(), parent);
+    const auto kind = module                                      ? editor::ScriptTemplate::Module
+                      : where == scene::ServiceKind::ServerScripts ? editor::ScriptTemplate::Server
+                      : scene::isClientService(where)              ? editor::ScriptTemplate::Client
+                                                                   : editor::ScriptTemplate::Behaviour;
     auto script = m_project->createScript(name, kind);
     if (!script) {
         notify(script.error().message, true);
@@ -1214,6 +1217,20 @@ StudioApp::Status StudioApp::iterate() {
             }
         }
         m_project->setModules(std::move(modules));
+        // Scripts on the player's own items are checked as client scripts (docs/client-scripts.md).
+        const scene::Scene& sc = m_document->scene();
+        const scene::ServiceIndex index(sc);
+        std::set<assets::AssetId> client;
+        for (const scene::Entity e : sc.entities()) {
+            const auto* scripts = sc.tryGet<scene::Scripts>(e);
+            if (scripts == nullptr || !scene::isClientService(index.serviceOf(e))) continue;
+            for (const auto& attached : scripts->items) client.insert(attached.script);
+        }
+        const auto table = [&](scene::ModuleScope scope) {
+            auto found = scene::moduleScripts(sc, scope);
+            return found ? scripting::ModuleList(found->begin(), found->end()) : scripting::ModuleList{};
+        };
+        m_project->setClientScripts(std::move(client), table(scene::ModuleScope::Client), table(scene::ModuleScope::Server));
     }
     advancePlay(elapsed);
     m_multiplayer.update();

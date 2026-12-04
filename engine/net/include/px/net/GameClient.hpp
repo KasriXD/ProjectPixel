@@ -6,6 +6,7 @@
 #include "px/net/Replication.hpp"
 #include "px/net/Transport.hpp"
 #include "px/physics/CollisionWorld.hpp"
+#include "px/runtime/ClientScripts.hpp"
 #include "px/runtime/GameLoader.hpp"
 #include "px/runtime/Movement.hpp"
 
@@ -66,8 +67,16 @@ public:
     // Reads the network. `now` is a monotonic time in seconds.
     void receive(double now);
     // One client tick (1 / tickRate s): sends `input` and predicts the own
-    // character. Does nothing until the server has let us in.
+    // character, then runs the client scripts. Until the server has let us
+    // in it only runs the client scripts (Loads First's: the loading screen).
     void tick(const runtime::InputFrame& input);
+    // Whether the game has loaded: the server let us in and sent the world.
+    // Until then the loading screen (Loads First) shows instead of the
+    // player's screen (docs/client-scripts.md).
+    [[nodiscard]] bool loaded() const;
+    // The client scripts (Loads First, Player Setup, Player Screen), nullptr
+    // when the game has none.
+    [[nodiscard]] runtime::ClientScripts* clientScripts() { return m_clientScripts.get(); }
     // Brings view() up to date for drawing at time `now`.
     void updateView(double now);
     // Says goodbye to the server.
@@ -193,6 +202,14 @@ private:
     std::vector<runtime::SoundEvent> m_dueSounds;
     std::vector<StorePromptMessage> m_storePrompts;
     std::vector<StoreResultMessage> m_storeResults;
+
+    // Client scripts (docs/client-scripts.md) over view(), and messages to the
+    // server that wait until we have joined.
+    struct ScriptContext;
+    std::unique_ptr<ScriptContext> m_scriptContext;
+    std::unique_ptr<runtime::ClientScripts> m_clientScripts;
+    std::vector<scripting::RemoteMessage> m_unsentMessages;
+    bool m_viewApplied = false; // view() has shown the world at least once
 
     ClientStats m_stats;
     std::vector<NetEvent> m_events;

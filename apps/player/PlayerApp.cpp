@@ -697,6 +697,9 @@ void PlayerApp::reload() {
 render::SceneRenderOptions PlayerApp::uiOptions() {
     render::SceneRenderOptions options;
     options.viewer = networked() ? static_cast<int>(m_net->player()) : 0;
+    // Online, the loading screen (Loads First) shows until the game has loaded.
+    options.screenItems = networked() && !m_net->loaded() ? scene::ScreenItems::LoadingScreen
+                                                          : scene::ScreenItems::PlayerScreen;
     return options;
 }
 
@@ -758,8 +761,12 @@ runtime::InputFrame PlayerApp::nextInput() {
 void PlayerApp::runTick() {
     if (networked()) {
         if (m_hostServer) m_hostServer->tick();
-        // Input (and a scripted route) starts once the server has let us in.
-        if (m_net->status() != net::GameClient::Status::Playing) return;
+        // Input (and a scripted route) starts once the server has let us in;
+        // until then only the loading screen's scripts run (Loads First).
+        if (m_net->status() != net::GameClient::Status::Playing) {
+            m_net->tick({});
+            return;
+        }
         m_net->tick(nextInput());
         ++m_netTicks;
         return;
@@ -871,6 +878,7 @@ void PlayerApp::drawFrame() {
     drawing.fonts = m_fonts.get();
     drawing.avatars = m_avatars.get();
     drawing.viewer = networked() ? static_cast<int>(m_net->player()) : 0;
+    drawing.screenItems = uiOptions().screenItems;
     drawing.particles = &m_particles;
     drawing.time = m_effectsTime;
     if (!m_menuOpen && !m_storeAsk) {

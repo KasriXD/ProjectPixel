@@ -1,6 +1,6 @@
 {
   "format": "px.scene",
-  "formatVersion": 4,
+  "formatVersion": 5,
   "name": "Level 1",
   "settings": {
     "backgroundColor": "#9bd4f0",
@@ -1422,7 +1422,9 @@
           "coyoteTime": 0.08,
           "jumpBufferTime": 0.1
         },
-        "Player": {},
+        "Player": {
+          "team": ""
+        },
         "Scripts": [
           {
             "script": "6e53734d-90bb-5b1c-91a1-ea27e5731b40",
@@ -1448,6 +1450,15 @@
       "components": {
         "Service": {
           "kind": "atmosphere"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000009",
+      "name": "Loads First",
+      "components": {
+        "Service": {
+          "kind": "loadsFirst"
         }
       }
     },
@@ -1499,6 +1510,24 @@
       "components": {
         "Service": {
           "kind": "serverVault"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-00000000000a",
+      "name": "Player Screen",
+      "components": {
+        "Service": {
+          "kind": "playerScreen"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-00000000000b",
+      "name": "Player Setup",
+      "components": {
+        "Service": {
+          "kind": "playerSetup"
         }
       }
     },

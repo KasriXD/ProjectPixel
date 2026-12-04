@@ -73,24 +73,50 @@ void HierarchyPanel::askScriptName(Entity parent, bool module, const Scene& scen
     m_openNewScript = true;
     m_newScriptModule = module;
     m_newScriptParent = parent.isNull() ? Guid{} : scene.get<EntityInfo>(parent).id;
-    m_newScriptName = module ? "Utils" : (serviceOf(scene, parent) == ServiceKind::ServerScripts ? "Game Rules" : "Script");
+    const ServiceKind where = parent.isNull() ? ServiceKind::World : serviceOf(scene, parent);
+    m_newScriptName = module                                 ? "Utils"
+                      : where == ServiceKind::ServerScripts  ? "Game Rules"
+                      : where == ServiceKind::PlayerScreen   ? "Screen Script"
+                      : where == ServiceKind::LoadsFirst     ? "Loading Script"
+                      : where == ServiceKind::PlayerSetup    ? "Player Script"
+                                                             : "Script";
 }
 
 // What can be made inside `parent` (an entity in, or the root of, the service `where`).
 void HierarchyPanel::drawCreateItems(StudioApp& app, Entity parent, ServiceKind where) {
     const Scene& scene = *app.activeScene();
+    if (where == ServiceKind::Teams) {
+        if (ImGui::MenuItem("Team")) createUnder(app, editor::EntityPreset::Team, parent);
+        ui::tooltip("A team players can be on. Its name is the team's name; pick its colour in Properties.");
+        return;
+    }
     if (where == ServiceKind::ServerScripts) {
         if (ImGui::MenuItem("Script...")) askScriptName(parent, false, scene);
         ui::tooltip("A script that runs on the server when the game starts. Players never get it.");
     }
-    if (where == ServiceKind::ServerScripts || where == ServiceKind::Shared || where == ServiceKind::ServerVault) {
+    const bool client = isClientService(where);
+    if (client) {
+        if (ImGui::MenuItem("Client Script...")) askScriptName(parent, false, scene);
+        ui::tooltip(where == ServiceKind::LoadsFirst
+                        ? "A script that runs first on each player's computer, while the game loads."
+                        : "A script that runs on each player's computer. It can change only this player's "
+                          "screen and setup items.");
+    }
+    if (where != ServiceKind::World) {
         if (ImGui::MenuItem("Module Script...")) askScriptName(parent, true, scene);
         ui::tooltip("Code that scripts share: they get what it returns with require(\"Name\").");
         if (ImGui::MenuItem("Folder")) createUnder(app, editor::EntityPreset::Group, parent);
         ui::tooltip("A folder to keep things in order.");
     }
-    if (where == ServiceKind::ServerScripts) return;
+    if (where == ServiceKind::ServerScripts || where == ServiceKind::PlayerSetup) return;
     if (where != ServiceKind::World) ImGui::Separator();
+    if (where == ServiceKind::PlayerScreen || where == ServiceKind::LoadsFirst) {
+        for (const auto preset : {editor::EntityPreset::Text, editor::EntityPreset::Panel, editor::EntityPreset::Bar,
+                                  editor::EntityPreset::Button}) {
+            if (ImGui::MenuItem(std::string(editor::presetName(preset)).c_str())) createUnder(app, preset, parent);
+        }
+        return;
+    }
     for (const auto preset : kPresets) {
         if (ImGui::MenuItem(std::string(editor::presetName(preset)).c_str())) createUnder(app, preset, parent);
     }
@@ -104,9 +130,13 @@ void HierarchyPanel::drawServiceMenu(StudioApp& app, Entity service, ServiceKind
     ImGui::Separator();
     switch (kind) {
         case ServiceKind::World:
+        case ServiceKind::LoadsFirst:
         case ServiceKind::Shared:
         case ServiceKind::ServerScripts:
         case ServiceKind::ServerVault:
+        case ServiceKind::PlayerScreen:
+        case ServiceKind::PlayerSetup:
+        case ServiceKind::Teams:
             if (ImGui::BeginMenu("Create", editable)) {
                 drawCreateItems(app, kind == ServiceKind::World ? kNullEntity : service, kind);
                 ImGui::EndMenu();
@@ -130,7 +160,6 @@ void HierarchyPanel::drawServiceMenu(StudioApp& app, Entity service, ServiceKind
             break;
         }
         case ServiceKind::Audio: ImGui::TextDisabled("Choose the music in Properties."); break;
-        case ServiceKind::Teams: ImGui::TextDisabled("Teams arrive in Milestone 23."); break;
         case ServiceKind::Chat: ImGui::TextDisabled("Chat arrives in Milestone 24."); break;
     }
 }
@@ -215,8 +244,17 @@ void HierarchyPanel::drawDialogs(StudioApp& app) {
         m_openNewScript = false;
     }
     if (!ImGui::BeginPopupModal("New Script##explorer", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) return;
-    ImGui::TextUnformatted(m_newScriptModule ? "A module script: code other scripts get with require(\"Name\")."
-                                             : "A script; in Server Scripts it runs on the server when the game starts.");
+    const char* what = "A script; in Server Scripts it runs on the server when the game starts.";
+    if (m_newScriptModule) {
+        what = "A module script: code other scripts get with require(\"Name\").";
+    } else if (const Scene* scene = app.activeScene(); scene != nullptr) {
+        const Entity parent = scene->findById(m_newScriptParent);
+        if (!parent.isNull() && isClientService(serviceOf(*scene, parent))) {
+            what = "A client script: it runs on each player's own computer and changes only their screen and setup "
+                   "items.";
+        }
+    }
+    ImGui::TextUnformatted(what);
     if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 18.0f);
     const bool enter = ImGui::InputText("Name##newscript", &m_newScriptName, ImGuiInputTextFlags_EnterReturnsTrue);

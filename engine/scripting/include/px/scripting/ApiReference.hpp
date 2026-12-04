@@ -26,6 +26,8 @@ enum class ApiKind {
 enum class ApiAvailability {
     Everywhere,    // authority and client VMs
     AuthorityOnly, // only where game state is decided (local session, server)
+    ClientOnly,    // only client scripts (Loads First, Player Setup, Player Screen)
+    OwnOnClient,   // authority; client scripts only on their own items (docs/client-scripts.md)
 };
 
 struct ApiMember {

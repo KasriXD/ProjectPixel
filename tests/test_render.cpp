@@ -323,7 +323,7 @@ TEST_CASE("Text rendering: world texts by layer, screen texts on top, each HUD o
 
     const Entity mine = scene.createEntity("Mine");
     scene.set(mine, Transform{{0, 0}});
-    scene.set(mine, Player{{}, 1, "Ada"});
+    scene.set(mine, Player{{}, 1, "Ada", ""});
     const Entity hud = scene.createEntity("Score", mine);
     scene.set(hud, Transform{{-4, 4}});
     Text score;
@@ -335,7 +335,7 @@ TEST_CASE("Text rendering: world texts by layer, screen texts on top, each HUD o
     scene.set(hud, score);
     const Entity theirs = scene.createEntity("Theirs");
     scene.set(theirs, Transform{});
-    scene.set(theirs, Player{{}, 2, "Bo"});
+    scene.set(theirs, Player{{}, 2, "Bo", ""});
     const Entity theirHud = scene.createEntity("Their score", theirs);
     scene.set(theirHud, Transform{});
     scene.set(theirHud, score);

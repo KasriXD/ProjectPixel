@@ -234,8 +234,10 @@ void InspectorPanel::drawService(StudioApp& app, Scene& scene, Entity entity, Se
     const auto newButtons = [&](bool scripts) {
         ImGui::BeginDisabled(app.playing());
         if (scripts) {
-            if (ImGui::Button("New Script...")) app.askNewScript(entity, false);
-            ui::tooltip("A script here runs on the server when the game starts");
+            const bool client = isClientService(kind);
+            if (ImGui::Button(client ? "New Client Script..." : "New Script...")) app.askNewScript(entity, false);
+            ui::tooltip(client ? "A script here runs on each player's own computer"
+                               : "A script here runs on the server when the game starts");
             ImGui::SameLine();
         }
         if (ImGui::Button("New Module Script...")) app.askNewScript(entity, true);
@@ -338,12 +340,55 @@ void InspectorPanel::drawService(StudioApp& app, Scene& scene, Entity entity, Se
             count(held);
             newButtons(false);
             break;
-        case ServiceKind::Teams: note("Teams of players arrive in Milestone 23."); break;
+        case ServiceKind::LoadsFirst:
+            note("The loading screen: texts, panels and bars here are shown while the game loads on a player's "
+                 "computer, and hidden once it has. Client scripts here run first, before any other client script.");
+            count(held);
+            newButtons(true);
+            break;
+        case ServiceKind::PlayerScreen:
+            note("Each player's own screen: every player gets a copy of the texts, panels, bars and buttons here. "
+                 "Client scripts here run on that player's computer and can change only these items and Player "
+                 "Setup's. Server scripts cannot see them: send them a message with Events.toPlayer.");
+            count(held);
+            newButtons(true);
+            break;
+        case ServiceKind::PlayerSetup:
+            note("Client scripts here run on each player's computer when they join: Players.localPlayer() is their "
+                 "character. They see the world but cannot change it; they talk to the server with "
+                 "Events.toServer.");
+            count(held);
+            newButtons(true);
+            break;
+        case ServiceKind::Teams: {
+            const auto list = scene::teams(scene);
+            if (list.empty()) {
+                note("No teams: everyone plays on their own. Add a team and players who join are put on the "
+                     "auto-assign team with the fewest players.");
+            } else {
+                note("Players who join go to the auto-assign team with the fewest players. A Player entity whose "
+                     "team is set is where that team's players spawn.");
+                for (const auto& t : list) {
+                    ImGui::ColorButton(("##team" + t.name).c_str(), ui::toImVec4(t.color),
+                                       ImGuiColorEditFlags_NoTooltip, ImVec2(12, 12));
+                    ImGui::SameLine();
+                    ImGui::Text("%s%s", t.name.c_str(), t.autoAssign ? "" : "  (not auto-assign)");
+                }
+            }
+            ImGui::BeginDisabled(app.playing());
+            if (ImGui::Button("New Team") && app.document() != nullptr) {
+                (void)app.document()->createEntity(editor::EntityPreset::Team);
+            }
+            ImGui::EndDisabled();
+            break;
+        }
         case ServiceKind::Chat: note("Text chat arrives in Milestone 24, with its settings here."); break;
     }
     ImGui::Spacing();
-    if (ImGui::SmallButton("Open the guide")) app.openGuide("game-structure");
-    ui::tooltip("The services, module scripts and require, explained (docs/game-structure.md)");
+    const bool clientGuide = isClientService(kind) || kind == ServiceKind::Teams;
+    if (ImGui::SmallButton("Open the guide")) app.openGuide(clientGuide ? "client-scripts" : "game-structure");
+    ui::tooltip(clientGuide ? "Client scripts, the player's screen and teams, explained (docs/client-scripts.md)"
+                            : "The services, module scripts and require, explained (docs/game-structure.md)");
 }
 
 void InspectorPanel::drawEntity(StudioApp& app, Scene& scene, Entity entity) {
@@ -651,7 +696,29 @@ bool InspectorPanel::drawField(StudioApp& app, Scene& scene, const ComponentInfo
         }
         case FieldKind::String: {
             std::string v = f.ref<std::string>(data);
-            if (!f.choices.empty()) {
+            if (info.name == "Player" && f.name == "team") {
+                // One of the teams in Teams (docs/teams.md).
+                bool picked = false;
+                if (ImGui::BeginCombo("##v", v.empty() ? "None" : v.c_str())) {
+                    if (ImGui::Selectable("None", v.empty()) && !v.empty()) {
+                        v.clear();
+                        picked = true;
+                    }
+                    for (const auto& team : scene::teams(scene)) {
+                        const bool selected = team.name == v;
+                        ImGui::PushStyleColor(ImGuiCol_Text, ui::toImVec4(team.color));
+                        ImGui::Bullet();
+                        ImGui::PopStyleColor();
+                        ImGui::SameLine();
+                        if (ImGui::Selectable(team.name.c_str(), selected) && !selected) {
+                            v = team.name;
+                            picked = true;
+                        }
+                    }
+                    ImGui::EndCombo();
+                }
+                changed = m_edit.commit(picked, undoLabel, [&] { f.ref<std::string>(data) = v; });
+            } else if (!f.choices.empty()) {
                 // One of a few words (an anchor, an alignment): a list to pick from.
                 bool picked = false;
                 if (ImGui::BeginCombo("##v", v.c_str())) {

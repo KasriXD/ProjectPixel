@@ -7,6 +7,8 @@
 #include "px/net/Transport.hpp"
 
 #include <algorithm>
+#include <cmath>
+#include <bit>
 #include <format>
 
 namespace px::net {
@@ -143,6 +145,8 @@ std::optional<MessageType> messageType(std::span<const std::uint8_t> data) {
         case MessageType::Snapshot:
         case MessageType::Sounds:
         case MessageType::StoreAnswer:
+        case MessageType::ToServer:
+        case MessageType::ToPlayer:
         case MessageType::StorePrompt:
         case MessageType::StoreResult: return static_cast<MessageType>(data[0]);
     }
@@ -218,6 +222,57 @@ std::vector<std::uint8_t> encode(const StoreAnswerMessage& m) {
     w.varint(m.prompt);
     w.boolean(m.yes);
     return std::move(w.data());
+}
+
+std::vector<std::uint8_t> encodeScriptMessage(MessageType type, const scripting::RemoteMessage& m) {
+    ByteWriter w = start(type);
+    w.string(m.name);
+    if (!m.value) {
+        w.u8(0);
+    } else if (const auto* number = std::get_if<double>(&*m.value)) {
+        w.u8(1);
+        w.u64(std::bit_cast<std::uint64_t>(*number));
+    } else if (const auto* flag = std::get_if<bool>(&*m.value)) {
+        w.u8(2);
+        w.boolean(*flag);
+    } else if (const auto* text = std::get_if<std::string>(&*m.value)) {
+        w.u8(3);
+        w.string(*text);
+    } else if (const auto* v = std::get_if<Vec2>(&*m.value)) {
+        w.u8(4);
+        w.f32(v->x);
+        w.f32(v->y);
+    }
+    return std::move(w.data());
+}
+
+Result<scripting::RemoteMessage> decodeScriptMessage(std::span<const std::uint8_t> data, MessageType type) {
+    auto r = open(data, type);
+    if (!r) return malformed("script message");
+    scripting::RemoteMessage m;
+    m.name = r->string(scripting::kRemoteNameMax);
+    switch (r->u8()) {
+        case 0: break;
+        case 1: m.value = std::bit_cast<double>(r->u64()); break;
+        case 2: m.value = r->boolean(); break;
+        case 3: m.value = r->string(scripting::kRemoteStringMax); break;
+        case 4: {
+            const float x = r->f32();
+            const float y = r->f32();
+            m.value = Vec2{x, y};
+            break;
+        }
+        default: r->fail();
+    }
+    if (!r->ok() || !r->atEnd()) return malformed("script message");
+    if (const std::string problem = scripting::checkRemoteMessage(m); !problem.empty()) {
+        return makeError(ErrorCode::InvalidData, "Script message: {}", problem);
+    }
+    if (const auto* v = m.value ? std::get_if<Vec2>(&*m.value) : nullptr;
+        v != nullptr && (!std::isfinite(v->x) || !std::isfinite(v->y))) {
+        return makeError(ErrorCode::InvalidData, "Script message: a vector must be finite");
+    }
+    return m;
 }
 
 std::vector<std::uint8_t> encode(const StoreResultMessage& m) {

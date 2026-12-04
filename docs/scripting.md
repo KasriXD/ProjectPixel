@@ -239,38 +239,35 @@ Scripts run in a **realm**:
 
 - **Authority**: where game state is decided: the session when playing
   alone, the server (`px-server`, or a player's `--host` window) in
-  multiplayer. Every behaviour of a game runs here.
-- **Client**: a player's machine, for presentation only. Clients run no
-  behaviours yet; they send input and show what the server replicates
-  ([multiplayer.md](multiplayer.md)).
+  multiplayer. The World's behaviours and the scripts in Server Scripts run
+  here.
+- **Client**: each player's own computer. The scripts in Player Screen,
+  Player Setup and Loads First run here
+  ([client-scripts.md](client-scripts.md)): they see the level but change
+  only that player's own items, and talk to the server with messages.
 
-Every API member is marked *all* or *authority* in
-[scripting-api.md](scripting-api.md). Authority-only functions are **not
-registered at all** in client VMs, and client scripts cannot assign entity
-properties. This is enforced and tested now (a client-realm VM is created
-in the tests), so content written today does not accidentally rely on
-client-side authority.
+Every API member is marked *all*, *authority*, *client* or *all (client: own
+items)* in [scripting-api.md](scripting-api.md). Functions a realm may not
+use are **not registered at all** there, and every write is checked: client
+scripts change only their own items, and server scripts never see them. The
+line is the same playing alone, in Studio and online.
 
-| Today | Realm | Why |
+| | Realm | Why |
 |---|---|---|
-| `Game.addScore`, `Game.setObjective`, `Game.completeLevel` | authority only | score, objectives and progress are trusted state |
-| `entity:destroy()`, `entity:respawn()`, assigning `entity.position` etc. | authority only | entity state is replicated from the server |
-| queries (`World.find`, `entity.position`, `Game.getScore`, `Game.getObjective`, `Input.isDown`) | all | reading is safe; on clients they read replicated state |
-| `Events.emit/on/off` | all | each VM has its own event bus; events never cross the network implicitly |
+| `Game.addScore`, `Game.setObjective`, `Game.completeLevel`, `Data`, `Store`, `World.spawn`, `Sound` | authority only | score, saved data, purchases and the level are trusted state |
+| `entity:destroy()`, `entity:set(...)`, assigning `entity.position` etc., `Tween.to` | all (client: own items) | the level's state comes from the server; a player's own screen is theirs |
+| `Players.localPlayer()`, `Events.toServer`, `Events.onServer` | client only | a player's computer and its link to the server |
+| `Events.toPlayer`, `Events.toAllPlayers`, `Events.onPlayer` | authority only | the server's link to the players' computers |
+| queries (`World.find`, `entity.position`, `Game.getScore`, `Input.isDown`, `Teams.getAll`) | all | reading is safe; on clients they read what the server sent |
+| `Events.emit/on/off` | all | each VM has its own event bus; only `toServer` / `toPlayer` cross between them |
 
 Players: each player's character is an entity with a `Player` component.
 `Players.getAll()` lists them, `entity.playerName` and `entity.playerId`
-say who controls one, `Input.isDown(action, player)` reads one player's
-input (without `player`: any player's), and `PlayerJoined`/`PlayerLeft`
-announce arrivals. Playing alone, the same calls see the one local player.
-See [multiplayer.md](multiplayer.md#making-games-for-several-players).
-
-Planned (not implemented): a per-script setting for where a behaviour runs
-(`server`, `client`, `both`), explicit network messages (client-to-server
-*requests* that the server validates, like Roblox RemoteEvents), and
-client-local presentation entities. Event values are already restricted to
-serializable types so that events can later cross the network without
-changing the API.
+say who controls one, `entity.team` which [team](teams.md) they are on,
+`Input.isDown(action, player)` reads one player's input (without `player`:
+any player's), and `PlayerJoined`/`PlayerLeft` announce arrivals. Playing
+alone, the same calls see the one local player. See
+[multiplayer.md](multiplayer.md#making-games-for-several-players).
 
 ## API versioning
 

@@ -130,7 +130,7 @@ texture asset with their letters.
 ```json
 {
   "format": "px.scene",
-  "formatVersion": 4,
+  "formatVersion": 5,
   "name": "Level 1",
   "settings": { "backgroundColor": "#9bd4f0", "killPlaneY": 264, "music": "054111fa-...", "musicVolume": 0.6 },
   "entities": [
@@ -168,8 +168,9 @@ texture asset with their letters.
 }
 ```
 
-(The other services, Atmosphere, Server Scripts, Server Vault, Audio, Teams
-and Chat, are written the same way; the example is shortened.)
+(The other services, Atmosphere, Loads First, Server Scripts, Server Vault,
+Player Screen, Player Setup, Audio, Teams and Chat, are written the same
+way; the example is shortened.)
 
 | Field | Required | Meaning |
 |---|---|---|
@@ -180,21 +181,30 @@ and Chat, are written the same way; the example is shortened.)
 | `settings.musicVolume` | no | its volume, 0 to 1 (default 1; written with `music`) |
 | `entities` | yes | at most 100 000 entities, see below |
 
-**Services** ([game-structure.md](game-structure.md)). Every scene has eight
+**Services** ([game-structure.md](game-structure.md)). Every scene has eleven
 top-level entities with a `Service` component, written after the other
 top-level entities, in this order and with these fixed ids: World (`…-000000000001`),
-Atmosphere (2), Shared (3), Server Scripts (4), Server Vault (5), Audio (6),
-Teams (7) and Chat (8), each `50585345-5256-4943-4500-00000000000N`. The
-loader adds missing ones and puts them in order, and refuses a scene that
-breaks the tree's rules:
+Atmosphere (2), Loads First (9), Shared (3), Server Scripts (4), Server Vault
+(5), Player Screen (10), Player Setup (11), Audio (6), Teams (7) and Chat
+(8), each `50585345-5256-4943-4500-0000000000NN` (the number in hexadecimal:
+9 is `09`, 10 is `0a`, 11 is `0b`). Their `kind`s are `world`, `atmosphere`,
+`loadsFirst`, `shared`, `serverScripts`, `serverVault`, `playerScreen`,
+`playerSetup`, `audio`, `teams` and `chat`. The loader adds missing ones and
+puts them in order, and refuses a scene that breaks the tree's rules:
 
 - each service once, at the top level, named as above, without components
   (but Atmosphere may have the `Lighting` that darkens the level);
 - the World entity has no children: the World's entities are the scene's
   other top-level entities;
-- Atmosphere, Audio, Teams and Chat have no children;
-- what is in Server Scripts has only `Scripts` or `ModuleScript` components
-  (or none: folders);
+- Atmosphere, Audio and Chat have no children;
+- what is in Server Scripts and Player Setup has only `Scripts` or
+  `ModuleScript` components (or none: folders);
+- what is in Player Screen and Loads First has only `Transform`, `Text`,
+  `Panel`, `Bar`, `Button`, `Tags`, `Scripts` or `ModuleScript` components
+  ([client-scripts.md](client-scripts.md));
+- Teams holds only teams: children with a `Team` component and nothing else,
+  each with a name of its own; a `Team` anywhere else is refused
+  ([teams.md](teams.md));
 - a `ModuleScript` entity has no other component and a name, unique among the
   scene's module scripts (`require` finds them by name).
 
@@ -293,6 +303,7 @@ nothing else stored in the scene.
 | 2 | 0.2 | Added `Script` and `Tags`. Removed `Collectible`: collecting is now scripted | `Collectible { kind }` becomes a `kind` tag; `value` is dropped. A warning tells the creator to add a script (see the example's `coin.luau`) |
 | 3 | 0.3 | Entity `parent` (hierarchy). `Script` replaced by `Scripts`, a list, so an entity can have several behaviours | `"Script": {...}` becomes `"Scripts": [{...}]`; behaviour is unchanged |
 | 4 | 0.22 | Services (`Service` component), module scripts (`ModuleScript`), `settings.music` and `settings.musicVolume` | The services are added after the other entities, which stay in the World; nothing else changes |
+| 5 | 0.23 | Services Loads First, Player Screen and Player Setup; teams (`Team` component, `Player.team`) | The new services are added; nothing else changes |
 
 | Prefab format | Engine | Change | Migration |
 |---|---|---|---|

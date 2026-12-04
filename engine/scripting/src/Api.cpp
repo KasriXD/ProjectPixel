@@ -131,6 +131,23 @@ struct Bindings {
             luaL_errorL(L, "%s is only available to authority (server) scripts", what);
         }
     }
+    static void requireClient(lua_State* L, const char* what) {
+        if (system(L).realm() != Realm::Client) {
+            luaL_errorL(L, "%s is only available to client scripts (in Player Screen, Player Setup or Loads First)",
+                        what);
+        }
+    }
+    // The client side of the boundary (docs/client-scripts.md): client scripts
+    // change only their own items.
+    static void checkChangeable(lua_State* L, scene::Entity e, const char* what) {
+        ScriptSystem& s = system(L);
+        if (s.canChange(e)) return;
+        const auto* info = s.m_scene.tryGet<scene::EntityInfo>(e);
+        luaL_errorL(L,
+                    "%s: client scripts change only their own items (in Player Screen, Player Setup or Loads "
+                    "First), and '%s' is not one; ask the server's scripts with Events.toServer",
+                    what, info != nullptr ? info->name.c_str() : "?");
+    }
 
     static int checkAction(lua_State* L, int idx) {
         const char* name = luaL_checkstring(L, idx);
@@ -217,6 +234,10 @@ struct Bindings {
         system(L).m_host.completeLevel(std::string(text, len));
         return 0;
     }
+    static int gameIsLoaded(lua_State* L) {
+        lua_pushboolean(L, system(L).m_host.gameLoaded());
+        return 1;
+    }
     static int gameTime(lua_State* L) {
         lua_pushnumber(L, system(L).m_host.timeSeconds());
         return 1;
@@ -231,10 +252,11 @@ struct Bindings {
     static int worldFind(lua_State* L) {
         const char* name = luaL_checkstring(L, 1);
         ScriptSystem& s = system(L);
-        // Services are not entities to scripts: the first entity of that name that is not one.
+        // Services are not entities to scripts: the first entity of that name that is not one
+        // (and that this side sees).
         for (const scene::Entity e : s.m_scene.entities()) {
             const auto& info = s.m_scene.get<scene::EntityInfo>(e);
-            if (info.name != name || s.m_scene.tryGet<scene::Service>(e) != nullptr) continue;
+            if (info.name != name || s.m_scene.tryGet<scene::Service>(e) != nullptr || !s.canSee(e)) continue;
             s.pushEntity(L, e);
             return 1;
         }
@@ -348,7 +370,7 @@ struct Bindings {
         int n = 0;
         for (const scene::Entity e : s.m_scene.entities()) {
             const auto* tags = s.m_scene.tryGet<scene::Tags>(e);
-            if (tags == nullptr || !tags->has(tag)) continue;
+            if (tags == nullptr || !tags->has(tag) || !s.canSee(e)) continue;
             s.pushEntity(L, e);
             lua_rawseti(L, -2, ++n);
         }
@@ -616,6 +638,60 @@ struct Bindings {
         }
         return 1;
     }
+    static int playersLocalPlayer(lua_State* L) {
+        requireClient(L, "Players.localPlayer");
+        ScriptSystem& s = system(L);
+        const scene::Entity e = s.m_host.localPlayer();
+        if (e.isNull() || !s.m_scene.isAlive(e)) {
+            lua_pushnil(L);
+        } else {
+            s.pushEntity(L, e);
+        }
+        return 1;
+    }
+
+    // --- Teams (docs/teams.md) -------------------------------------------------------------
+
+    static int teamsGetAll(lua_State* L) {
+        const auto list = scene::teams(system(L).m_scene);
+        lua_createtable(L, static_cast<int>(list.size()), 0);
+        int n = 0;
+        for (const auto& t : list) {
+            lua_pushlstring(L, t.name.data(), t.name.size());
+            lua_rawseti(L, -2, ++n);
+        }
+        return 1;
+    }
+    static const scene::TeamInfo* checkTeam(lua_State* L, int idx, const std::vector<scene::TeamInfo>& list) {
+        const std::string name = luaL_checkstring(L, idx);
+        for (const auto& t : list) {
+            if (t.name == name) return &t;
+        }
+        std::vector<std::string> names;
+        for (const auto& t : list) names.push_back(t.name);
+        const std::string hint = suggestName(name, names);
+        luaL_errorL(L, "there is no team called '%s'%s", name.c_str(), hint.c_str());
+    }
+    static int teamsColor(lua_State* L) {
+        const auto list = scene::teams(system(L).m_scene);
+        pushColor(L, checkTeam(L, 1, list)->color);
+        return 1;
+    }
+    static int teamsPlayers(lua_State* L) {
+        ScriptSystem& s = system(L);
+        const auto list = scene::teams(s.m_scene);
+        const std::string name = checkTeam(L, 1, list)->name;
+        lua_createtable(L, 0, 0);
+        int n = 0;
+        for (const scene::Entity e : s.m_scene.entities()) {
+            const auto* player = s.m_scene.tryGet<scene::Player>(e);
+            if (player == nullptr || player->team != name || !s.canSee(e)) continue;
+            s.pushEntity(L, e);
+            lua_rawseti(L, -2, ++n);
+        }
+        return 1;
+    }
+
     static int playersCount(lua_State* L) {
         lua_pushnumber(L, static_cast<double>(system(L).m_scene.registry().count<scene::Player>()));
         return 1;
@@ -843,7 +919,7 @@ struct Bindings {
         if (s.m_eventQueue.size() >= maxQueued) {
             luaL_errorL(L, "too many events queued this tick (limit %d)", static_cast<int>(maxQueued));
         }
-        s.m_eventQueue.push_back({std::move(name), std::move(value)});
+        s.m_eventQueue.push_back({std::move(name), std::move(value), ScriptSystem::EventSource::Local, {}});
         return 0;
     }
 
@@ -862,6 +938,123 @@ struct Bindings {
         s.m_listeners.push_back(std::move(listener));
         lua_pushinteger(L, s.m_listeners.back().id);
         return 1;
+    }
+
+    // --- Messages between the server and players' computers (docs/client-scripts.md) --------
+
+    static RemoteMessage checkRemote(lua_State* L, int nameIdx, int valueIdx) {
+        RemoteMessage message;
+        checkEventName(L, nameIdx, message.name);
+        switch (lua_type(L, valueIdx)) {
+            case LUA_TNONE:
+            case LUA_TNIL: break;
+            case LUA_TNUMBER: message.value = checkFinite(L, valueIdx); break;
+            case LUA_TBOOLEAN: message.value = lua_toboolean(L, valueIdx) != 0; break;
+            case LUA_TSTRING: {
+                size_t length = 0;
+                const char* text = lua_tolstring(L, valueIdx, &length);
+                if (length > kRemoteStringMax) {
+                    luaL_argerrorL(L, valueIdx, "a message's text is at most 1000 bytes");
+                }
+                message.value = std::string(text, length);
+                break;
+            }
+            case LUA_TVECTOR: {
+                const float* v = lua_tovector(L, valueIdx);
+                message.value = Vec2{v[0], v[1]};
+                break;
+            }
+            default:
+                luaL_argerrorL(L, valueIdx,
+                               "a message carries nil, a number, a boolean, a string or a vector (to point at an "
+                               "entity, send its id and use World.findById)");
+        }
+        return message;
+    }
+    // Counts a message toward this second's limit; false when it is over.
+    static bool countRemote(ScriptSystem& s, scene::Entity to) {
+        const double now = s.m_host.timeSeconds();
+        if (s.m_remoteWindow < 0.0 || now - s.m_remoteWindow >= 1.0 || now < s.m_remoteWindow) {
+            s.m_remoteWindow = now;
+            s.m_sentToServer = 0;
+            s.m_sentToPlayers.clear();
+        }
+        if (s.realm() == Realm::Client) return ++s.m_sentToServer <= kClientMessagesPerSecond;
+        // Per player: what was sent to them plus what was sent to everyone.
+        const auto countFor = [&](scene::Entity who) -> int& {
+            for (auto& [entity, count] : s.m_sentToPlayers) {
+                if (entity == who) return count;
+            }
+            return s.m_sentToPlayers.emplace_back(who, 0).second;
+        };
+        ++countFor(to);
+        const int everyone = countFor(scene::kNullEntity);
+        int most = 0;
+        if (to.isNull()) {
+            for (const auto& [entity, count] : s.m_sentToPlayers) {
+                if (!entity.isNull()) most = std::max(most, count);
+            }
+        }
+        return (to.isNull() ? everyone + most : everyone + countFor(to)) <= kServerMessagesPerSecond;
+    }
+    static int listenRemote(lua_State* L, ScriptSystem::EventSource source) {
+        std::string name;
+        checkEventName(L, 1, name);
+        luaL_checktype(L, 2, LUA_TFUNCTION);
+        ScriptSystem& s = system(L);
+        if (s.m_listeners.size() >= 100000) luaL_errorL(L, "too many event listeners");
+        ScriptSystem::Listener listener;
+        listener.id = s.m_nextListenerId++;
+        listener.source = source;
+        listener.event = std::move(name);
+        listener.functionRef = lua_ref(L, 2);
+        listener.ownerInstance = s.m_currentInstance;
+        listener.script = s.currentScriptName();
+        s.m_listeners.push_back(std::move(listener));
+        lua_pushinteger(L, s.m_listeners.back().id);
+        return 1;
+    }
+    static int eventsToServer(lua_State* L) {
+        requireClient(L, "Events.toServer");
+        RemoteMessage message = checkRemote(L, 1, 2);
+        ScriptSystem& s = system(L);
+        if (!countRemote(s, scene::kNullEntity)) {
+            luaL_errorL(L, "Events.toServer: a player's computer sends at most %d messages a second",
+                        kClientMessagesPerSecond);
+        }
+        if (const Status sent = s.m_host.sendToServer(std::move(message)); !sent) {
+            luaL_errorL(L, "Events.toServer: %s", sent.error().message.c_str());
+        }
+        return 0;
+    }
+    static int eventsOnServer(lua_State* L) {
+        requireClient(L, "Events.onServer");
+        return listenRemote(L, ScriptSystem::EventSource::Server);
+    }
+    static int eventsOnPlayer(lua_State* L) {
+        requireAuthority(L, "Events.onPlayer");
+        return listenRemote(L, ScriptSystem::EventSource::Player);
+    }
+    static int sendToPlayers(lua_State* L, scene::Entity player, int nameIdx, const char* what) {
+        RemoteMessage message = checkRemote(L, nameIdx, nameIdx + 1);
+        ScriptSystem& s = system(L);
+        if (!countRemote(s, player)) {
+            luaL_errorL(L, "%s: the server sends each player at most %d messages a second", what,
+                        kServerMessagesPerSecond);
+        }
+        if (const Status sent = s.m_host.sendToPlayers(player, std::move(message)); !sent) {
+            luaL_errorL(L, "%s: %s", what, sent.error().message.c_str());
+        }
+        return 0;
+    }
+    static int eventsToPlayer(lua_State* L) {
+        requireAuthority(L, "Events.toPlayer");
+        const scene::Entity player = checkPlayer(L, 1);
+        return sendToPlayers(L, player, 2, "Events.toPlayer");
+    }
+    static int eventsToAllPlayers(lua_State* L) {
+        requireAuthority(L, "Events.toAllPlayers");
+        return sendToPlayers(L, scene::kNullEntity, 1, "Events.toAllPlayers");
     }
 
     static int eventsOff(lua_State* L) {
@@ -944,21 +1137,48 @@ struct Bindings {
     static void getOnGround(lua_State* L, ScriptSystem& s, scene::Entity e) {
         lua_pushboolean(L, need<scene::KinematicBody>(L, s, e, "KinematicBody").onGround);
     }
+    // The first of Sprite, Text, Panel, Bar and Button the entity has.
+    static bool* visibleFlag(ScriptSystem& s, scene::Entity e) {
+        if (auto* c = s.m_scene.tryGet<scene::Sprite>(e)) return &c->visible;
+        if (auto* c = s.m_scene.tryGet<scene::Text>(e)) return &c->visible;
+        if (auto* c = s.m_scene.tryGet<scene::Panel>(e)) return &c->visible;
+        if (auto* c = s.m_scene.tryGet<scene::Bar>(e)) return &c->visible;
+        if (auto* c = s.m_scene.tryGet<scene::Button>(e)) return &c->visible;
+        return nullptr;
+    }
     static void getVisible(lua_State* L, ScriptSystem& s, scene::Entity e) {
-        if (const auto* text = s.m_scene.tryGet<scene::Text>(e); text != nullptr && s.m_scene.tryGet<scene::Sprite>(e) == nullptr) {
-            lua_pushboolean(L, text->visible);
-            return;
-        }
-        lua_pushboolean(L, need<scene::Sprite>(L, s, e, "Sprite").visible);
+        const bool* flag = visibleFlag(s, e);
+        if (flag == nullptr) (void)need<scene::Sprite>(L, s, e, "Sprite, Text, Panel, Bar or Button");
+        lua_pushboolean(L, flag != nullptr && *flag);
     }
     static void setVisible(lua_State* L, ScriptSystem& s, scene::Entity e, int idx) {
         luaL_checktype(L, idx, LUA_TBOOLEAN);
         const bool visible = lua_toboolean(L, idx) != 0;
-        auto* sprite = s.m_scene.tryGet<scene::Sprite>(e);
-        auto* text = s.m_scene.tryGet<scene::Text>(e);
-        if (sprite == nullptr && text == nullptr) (void)need<scene::Sprite>(L, s, e, "Sprite or Text");
-        if (sprite != nullptr) sprite->visible = visible;
-        if (text != nullptr) text->visible = visible;
+        if (visibleFlag(s, e) == nullptr) (void)need<scene::Sprite>(L, s, e, "Sprite, Text, Panel, Bar or Button");
+        if (auto* c = s.m_scene.tryGet<scene::Sprite>(e)) c->visible = visible;
+        if (auto* c = s.m_scene.tryGet<scene::Text>(e)) c->visible = visible;
+        if (auto* c = s.m_scene.tryGet<scene::Panel>(e)) c->visible = visible;
+        if (auto* c = s.m_scene.tryGet<scene::Bar>(e)) c->visible = visible;
+        if (auto* c = s.m_scene.tryGet<scene::Button>(e)) c->visible = visible;
+    }
+    // entity.team: the character's team (docs/teams.md).
+    static void getTeam(lua_State* L, ScriptSystem& s, scene::Entity e) {
+        const std::string& team = need<scene::Player>(L, s, e, "Player").team;
+        lua_pushlstring(L, team.data(), team.size());
+    }
+    static void setTeam(lua_State* L, ScriptSystem& s, scene::Entity e, int idx) {
+        const std::string team = luaL_checkstring(L, idx);
+        auto& player = need<scene::Player>(L, s, e, "Player");
+        if (!team.empty()) {
+            const auto list = scene::teams(s.m_scene);
+            if (std::none_of(list.begin(), list.end(), [&](const scene::TeamInfo& t) { return t.name == team; })) {
+                std::vector<std::string> names;
+                for (const auto& t : list) names.push_back(t.name);
+                const std::string hint = suggestName(team, names);
+                luaL_errorL(L, "there is no team called '%s'%s", team.c_str(), hint.c_str());
+            }
+        }
+        player.team = team;
     }
     static void getText(lua_State* L, ScriptSystem& s, scene::Entity e) {
         const std::string& text = need<scene::Text>(L, s, e, "Text").text;
@@ -1041,8 +1261,8 @@ struct Bindings {
         return 1;
     }
     static int entityDestroy(lua_State* L) {
-        requireAuthority(L, "Entity:destroy");
         const scene::Entity e = checkLiveEntity(L, 1);
+        checkChangeable(L, e, "Entity:destroy");
         if (system(L).m_scene.tryGet<scene::Service>(e) != nullptr) luaL_errorL(L, "services cannot be destroyed");
         system(L).m_host.requestDestroy(e);
         return 0;
@@ -1076,12 +1296,19 @@ struct Bindings {
         return 1;
     }
     static int entitySetParent(lua_State* L) {
-        requireAuthority(L, "Entity:setParent");
         const scene::Entity e = checkLiveEntity(L, 1);
         const scene::Entity parent = lua_isnoneornil(L, 2) ? scene::kNullEntity : checkLiveEntity(L, 2);
         const auto& sc = system(L).m_scene;
         if (sc.tryGet<scene::Service>(e) != nullptr || (!parent.isNull() && sc.tryGet<scene::Service>(parent) != nullptr)) {
             luaL_errorL(L, "services stay where they are, and hold nothing scripts put in them");
+        }
+        checkChangeable(L, e, "Entity:setParent");
+        if (system(L).realm() == Realm::Client) {
+            // A client's items stay among its items (nil would put one in the World).
+            if (parent.isNull()) {
+                luaL_errorL(L, "Entity:setParent: client scripts cannot put their items in the World");
+            }
+            checkChangeable(L, parent, "Entity:setParent");
         }
         const Status status = system(L).m_scene.setParent(e, parent, scene::kNullEntity, true);
         if (!status) luaL_errorL(L, "%s", status.error().message.c_str());
@@ -1340,8 +1567,8 @@ struct Bindings {
         return 1;
     }
     static int entitySet(lua_State* L) {
-        requireAuthority(L, "Entity:set");
         const scene::Entity e = checkLiveEntity(L, 1);
+        checkChangeable(L, e, "Entity:set");
         ScriptSystem& s = system(L);
         const scene::ComponentInfo& info = checkComponentName(L, 2);
         const scene::FieldInfo& f = checkFieldName(L, info, 3);
@@ -1502,8 +1729,8 @@ struct Bindings {
     }
 
     static int entityEmit(lua_State* L) {
-        requireAuthority(L, "Entity:emit");
         const scene::Entity e = checkLiveEntity(L, 1);
+        checkChangeable(L, e, "Entity:emit");
         const double count = lua_isnoneornil(L, 2) ? 10.0 : checkFinite(L, 2);
         if (count != std::floor(count) || count < 1.0 || count > 500.0) {
             luaL_argerrorL(L, 2, "count must be a whole number from 1 to 500");
@@ -1616,8 +1843,8 @@ struct Bindings {
     }
 
     static int tweenTo(lua_State* L) {
-        requireAuthority(L, "Tween.to");
         const scene::Entity e = checkLiveEntity(L, 1);
+        checkChangeable(L, e, "Tween.to");
         luaL_checktype(L, 2, LUA_TTABLE);
         const double seconds = checkFinite(L, 3);
         if (seconds < 0.0 || seconds > 3600.0) luaL_argerrorL(L, 3, "seconds must be 0 to 3600");
@@ -1694,8 +1921,7 @@ struct Bindings {
     }
 
     static int tweenCancel(lua_State* L) {
-        requireAuthority(L, "Tween.cancel");
-        ScriptSystem& s = system(L);
+        ScriptSystem& s = system(L); // each side cancels only its own tweens
         int cancelled = 0;
         if (lua_isnumber(L, 1)) {
             const int id = lua_tointeger(L, 1);
@@ -1745,6 +1971,9 @@ struct Bindings {
             if (b->info.availability == ApiAvailability::AuthorityOnly && s.realm() != Realm::Authority) {
                 luaL_errorL(L, "Entity:%s is only available to authority (server) scripts", key);
             }
+            if (b->info.availability == ApiAvailability::ClientOnly && s.realm() != Realm::Client) {
+                luaL_errorL(L, "Entity:%s is only available to client scripts", key);
+            }
             lua_getref(L, s.m_entityMethodsRef);
             lua_rawgetfield(L, -1, key);
             return 1;
@@ -1768,10 +1997,16 @@ struct Bindings {
         if (b->info.kind != ApiKind::Property || !b->info.writable || b->set == nullptr) {
             luaL_errorL(L, "Entity.%s is read-only", key);
         }
-        if (s.realm() != Realm::Authority) {
-            luaL_errorL(L, "client scripts cannot change entity state (Entity.%s); the authority decides it", key);
-        }
         if (!s.m_scene.isAlive(e)) luaL_errorL(L, "cannot set '%s': this entity has been destroyed", key);
+        if (b->info.availability == ApiAvailability::AuthorityOnly) requireAuthority(L, ("Entity." + std::string(key)).c_str());
+        if (!s.canChange(e)) {
+            const auto* info = s.m_scene.tryGet<scene::EntityInfo>(e);
+            luaL_errorL(L,
+                        "cannot set Entity.%s: client scripts change only their own items (in Player Screen, "
+                        "Player Setup or Loads First), and '%s' is not one; ask the server's scripts with "
+                        "Events.toServer",
+                        key, info != nullptr ? info->name.c_str() : "?");
+        }
         b->set(L, s, e, 3);
         return 0;
     }
@@ -1839,7 +2074,7 @@ const Binding kBindings[] = {
      &Bindings::physicsFindPath},
 
     // Tween: values that change smoothly over time.
-    {{"Tween", "to", K::Function, A::AuthorityOnly,
+    {{"Tween", "to", K::Function, A::OwnOnClient,
       "Tween.to(entity: Entity, goals: table, seconds: number, options: table?): number",
       "Changes values smoothly to the goals over `seconds`, e.g. `Tween.to(door, {position = Vec2(0, -32)}, 0.5)`. "
       "Goals: position (in the world), localPosition, rotation, scale, tint, alpha (0-1, Sprite or Text), "
@@ -1849,11 +2084,11 @@ const Binding kBindings[] = {
       "forever), yoyo (every other run goes back), done (a function called with the entity when it ends). A new "
       "tween of the same value replaces the old one. Returns its id. At most 4096 at once."},
      &Bindings::tweenTo},
-    {{"Tween", "cancel", K::Function, A::AuthorityOnly, "Tween.cancel(tween: any): number",
+    {{"Tween", "cancel", K::Function, A::OwnOnClient, "Tween.cancel(tween: any): number",
       "Stops a tween (by its id) or every tween of an entity where they are; done is not called. Returns how "
       "many stopped."},
      &Bindings::tweenCancel},
-    {{"Tween", "isPlaying", K::Function, A::AuthorityOnly, "Tween.isPlaying(id: number): boolean",
+    {{"Tween", "isPlaying", K::Function, A::Everywhere, "Tween.isPlaying(id: number): boolean",
       "Whether the tween is still running (or waiting for its delay).", false, true},
      &Bindings::tweenIsPlaying},
 
@@ -1910,6 +2145,11 @@ const Binding kBindings[] = {
     {{"Game", "completeLevel", K::Function, A::AuthorityOnly, "Game.completeLevel(message: string?)",
       "Ends the level successfully and shows the message."},
      &Bindings::gameCompleteLevel},
+    {{"Game", "isLoaded", K::Function, A::Everywhere, "Game.isLoaded(): boolean",
+      "Whether the game has loaded on this computer (always true for server scripts). The loading screen "
+      "(Loads First) shows until it has.",
+      false, true},
+     &Bindings::gameIsLoaded},
     {{"Game", "time", K::Function, A::Everywhere, "Game.time(): number",
       "Simulated seconds since the session started (deterministic; not the wall clock).", false, true},
      &Bindings::gameTime},
@@ -1969,6 +2209,21 @@ const Binding kBindings[] = {
     {{"Players", "count", K::Function, A::Everywhere, "Players.count(): number",
       "How many player characters there are.", false, true},
      &Bindings::playersCount},
+    {{"Players", "localPlayer", K::Function, A::ClientOnly, "Players.localPlayer(): Entity?",
+      "The character of the player whose computer runs this client script (nil until it has spawned).", false,
+      true},
+     &Bindings::playersLocalPlayer},
+
+    // Teams (docs/teams.md).
+    {{"Teams", "getAll", K::Function, A::Everywhere, "Teams.getAll(): {string}",
+      "The names of the teams in Teams, in order.", false, true},
+     &Bindings::teamsGetAll},
+    {{"Teams", "color", K::Function, A::Everywhere, "Teams.color(team: string): string",
+      "A team's colour, as \"#rrggbbaa\".", false, true},
+     &Bindings::teamsColor},
+    {{"Teams", "players", K::Function, A::Everywhere, "Teams.players(team: string): {Entity}",
+      "The characters of the players on a team.", false, true},
+     &Bindings::teamsPlayers},
 
     // Data: saved player data.
     {{"Data", "get", K::Function, A::AuthorityOnly, "Data.get(player: Entity, key: string): any?",
@@ -2058,8 +2313,29 @@ const Binding kBindings[] = {
       "entity is destroyed or its script fails."},
      &Bindings::eventsOn},
     {{"Events", "off", K::Function, A::Everywhere, "Events.off(id: number): boolean",
-      "Removes a listener. Returns false if it did not exist."},
+      "Removes a listener (of Events.on, Events.onServer or Events.onPlayer). Returns false if it did not exist."},
      &Bindings::eventsOff},
+    {{"Events", "toServer", K::Function, A::ClientOnly, "Events.toServer(name: string, value: any?)",
+      "Sends a message to the server's scripts (Events.onPlayer gets it with this player's character). It "
+      "arrives on the server's next tick."},
+     &Bindings::eventsToServer},
+    {{"Events", "onServer", K::Function, A::ClientOnly,
+      "Events.onServer(name: string, handler: (value: any?) -> ()): number",
+      "Calls `handler` with each message of that name the server sends this player (Events.toPlayer, "
+      "Events.toAllPlayers). Returns an id for Events.off."},
+     &Bindings::eventsOnServer},
+    {{"Events", "toPlayer", K::Function, A::AuthorityOnly, "Events.toPlayer(player: Entity, name: string, value: any?)",
+      "Sends a message to one player's client scripts (Events.onServer)."},
+     &Bindings::eventsToPlayer},
+    {{"Events", "toAllPlayers", K::Function, A::AuthorityOnly, "Events.toAllPlayers(name: string, value: any?)",
+      "Sends a message to every player's client scripts (Events.onServer)."},
+     &Bindings::eventsToAllPlayers},
+    {{"Events", "onPlayer", K::Function, A::AuthorityOnly,
+      "Events.onPlayer(name: string, handler: (player: Entity, value: any?) -> ()): number",
+      "Calls `handler` with the sender's character and the value of each message of that name a player's client "
+      "scripts send (Events.toServer). Check what players send: a changed client can send anything. Returns an "
+      "id for Events.off."},
+     &Bindings::eventsOnPlayer},
 
     // Entity: handles to scene entities.
     {{"Entity", "id", K::Property, A::Everywhere, "entity.id: string", "Stable unique id (from the scene file).",
@@ -2093,7 +2369,7 @@ const Binding kBindings[] = {
       "True if the body is standing on something (KinematicBody).", false, true},
      nullptr, &Bindings::getOnGround},
     {{"Entity", "visible", K::Property, A::Everywhere, "entity.visible: boolean",
-      "Whether the entity is drawn (its Sprite and its Text).",
+      "Whether the entity is drawn (its Sprite, Text, Panel, Bar or Button).",
       true, true}, nullptr, &Bindings::getVisible, &Bindings::setVisible},
     {{"Entity", "flipX", K::Property, A::Everywhere, "entity.flipX: boolean", "Mirrors the Sprite horizontally.",
       true, true}, nullptr, &Bindings::getFlipX, &Bindings::setFlipX},
@@ -2117,6 +2393,11 @@ const Binding kBindings[] = {
     {{"Entity", "playerName", K::Property, A::Everywhere, "entity.playerName: string",
       "The name of the player controlling this character (playing alone: the character's name).", false, true},
      nullptr, &Bindings::getPlayerName, nullptr},
+    {{"Entity", "team", K::Property, A::Everywhere, "entity.team: string",
+      "The team this character's player is on (a team's name; \"\" for none). Server scripts can change it; "
+      "the character respawns at its new team's start when it next respawns.",
+      true, true},
+     nullptr, &Bindings::getTeam, &Bindings::setTeam},
     {{"Entity", "playerId", K::Property, A::Everywhere, "entity.playerId: number",
       "The id of the player controlling this character in multiplayer (1, 2, ...; 0 when playing alone).",
       false, true},
@@ -2124,7 +2405,7 @@ const Binding kBindings[] = {
     {{"Entity", "isValid", K::Method, A::Everywhere, "entity:isValid(): boolean",
       "False once the entity has been destroyed. Other members raise an error on destroyed entities.", false,
       true}, &Bindings::entityIsValid},
-    {{"Entity", "destroy", K::Method, A::AuthorityOnly, "entity:destroy()",
+    {{"Entity", "destroy", K::Method, A::OwnOnClient, "entity:destroy()",
       "Removes the entity and its children at the end of the current phase (after the running handlers)."},
      &Bindings::entityDestroy},
     {{"Entity", "respawn", K::Method, A::AuthorityOnly, "entity:respawn()",
@@ -2137,7 +2418,7 @@ const Binding kBindings[] = {
     {{"Entity", "hasComponent", K::Method, A::Everywhere, "entity:hasComponent(name: string): boolean",
       "True if the entity has the named component, e.g. \"Player\" (see docs/components.md).", false, true},
      &Bindings::entityHasComponent},
-    {{"Entity", "emit", K::Method, A::AuthorityOnly, "entity:emit(count: number?)",
+    {{"Entity", "emit", K::Method, A::OwnOnClient, "entity:emit(count: number?)",
       "A burst of `count` particles (default 10, at most 500) from the entity's ParticleEmitter, even when it is "
       "not emitting: an explosion, a puff of dust, coins sparkling."},
      &Bindings::entityEmit},
@@ -2150,7 +2431,7 @@ const Binding kBindings[] = {
       "colours (\"#rrggbbaa\"), assets (by name), entities and lists of text. "
       "E.g. `entity:get(\"Light\", \"radius\")`.", false, true},
      &Bindings::entityGet},
-    {{"Entity", "set", K::Method, A::AuthorityOnly, "entity:set(component: string, field: string, value: any)",
+    {{"Entity", "set", K::Method, A::OwnOnClient, "entity:set(component: string, field: string, value: any)",
       "Changes any field of a component by name, checked like a scene file (ranges, choices, lengths). Assets "
       "are given by name. E.g. `entity:set(\"Sprite\", \"tint\", \"#ff0000\")`."},
      &Bindings::entitySet},
@@ -2173,7 +2454,7 @@ const Binding kBindings[] = {
     {{"Entity", "getChildren", K::Method, A::Everywhere, "entity:getChildren(): {Entity}",
       "The entity's direct children, in hierarchy order.", false, true},
      &Bindings::entityGetChildren},
-    {{"Entity", "setParent", K::Method, A::AuthorityOnly, "entity:setParent(parent: Entity?)",
+    {{"Entity", "setParent", K::Method, A::OwnOnClient, "entity:setParent(parent: Entity?)",
       "Moves the entity (with its children) under another entity, or to the top level with nil. It stays where "
       "it is in the world. Errors if the parent is the entity itself or one of its descendants."},
      &Bindings::entitySetParent},
@@ -2205,12 +2486,18 @@ std::vector<std::string> Bindings::entityMemberNames() {
 void Bindings::registerApi(lua_State* L, ScriptSystem& s) {
     const bool authority = s.realm() == Realm::Authority;
     const auto available = [authority](const Binding& b) {
-        return authority || b.info.availability == ApiAvailability::Everywhere;
+        switch (b.info.availability) {
+            case ApiAvailability::Everywhere:
+            case ApiAvailability::OwnOnClient: return true;
+            case ApiAvailability::AuthorityOnly: return authority;
+            case ApiAvailability::ClientOnly: return !authority;
+        }
+        return false;
     };
 
     // Globals and library tables.
-    for (const char* group : {"Game", "World", "Input", "Players", "Data", "Leaderboard", "Store", "Sound", "Events",
-                              "Tween", "Physics"}) {
+    for (const char* group : {"Game", "World", "Input", "Players", "Teams", "Data", "Leaderboard", "Store", "Sound",
+                              "Events", "Tween", "Physics"}) {
         lua_createtable(L, 0, 8);
         for (const Binding& b : kBindings) {
             if (b.info.group != group || b.function == nullptr || !available(b)) continue;
@@ -2263,6 +2550,13 @@ void ScriptSystem::pushEntity(lua_State* L, scene::Entity entity, bool service) 
     // (but the Atmosphere through World.atmosphere): so `entity.parent` is nil at
     // the top of a service, and none can be moved or destroyed.
     if (!service && m_scene.tryGet<scene::Service>(entity) != nullptr) {
+        lua_pushnil(L);
+        return;
+    }
+    // Each side sees only its part of the game tree (docs/client-scripts.md):
+    // server scripts never get a player's own items, client scripts never get
+    // what only the server has.
+    if (!service && m_scene.isAlive(entity) && !canSee(entity)) {
         lua_pushnil(L);
         return;
     }
@@ -2410,6 +2704,18 @@ std::span<const ApiMember> apiReference() {
     return members;
 }
 
+namespace {
+const char* availabilityText(ApiAvailability availability) {
+    switch (availability) {
+        case ApiAvailability::Everywhere: return "all";
+        case ApiAvailability::AuthorityOnly: return "authority";
+        case ApiAvailability::ClientOnly: return "client";
+        case ApiAvailability::OwnOnClient: return "all (client: own items)";
+    }
+    return "?";
+}
+} // namespace
+
 std::string generateApiReferenceMarkdown() {
     std::string md;
     md += "# Scripting API reference (version 1)\n\n";
@@ -2418,8 +2724,11 @@ std::string generateApiReferenceMarkdown() {
           "     file differs from the generated text. -->\n\n";
     md += "Guide and examples: [scripting.md](scripting.md). *Available in*: **all** means authority and "
           "client scripts; **authority** means only where game state is decided (single-player session, "
-          "server). *Pure* members have no side effects (data nodes in visual scripting).\n";
-    const char* groups[] = {"Lifecycle", "Globals",     "Game",  "World",  "Input",  "Players", "Data",
+          "server: the scripts of the World and Server Scripts); **client** means only client scripts (Loads "
+          "First, Player Setup, Player Screen: [client-scripts.md](client-scripts.md)); **all (client: own "
+          "items)** means client scripts may use it only on their own items. *Pure* members have no side "
+          "effects (data nodes in visual scripting).\n";
+    const char* groups[] = {"Lifecycle", "Globals", "Game",   "World",   "Input", "Players", "Teams", "Data",
                             "Leaderboard", "Store", "Sound", "Events", "Physics", "Tween", "Entity"};
     const char* intro[] = {
         "Functions a behaviour table may define. The engine calls them; see the lifecycle rules in scripting.md.",
@@ -2429,6 +2738,8 @@ std::string generateApiReferenceMarkdown() {
         "Input actions defined in the project's `input.actions`.",
         "The people playing. Each has a character: a copy of the scene's Player entity in multiplayer, the "
         "scene's Player entity when playing alone.",
+        "Teams of players: the teams in the Teams service, by name (docs/teams.md). A character's team is "
+        "`entity.team`.",
         "Saved player data: values kept for each player between visits (docs/platform.md#saved-player-data). "
         "Loaded before PlayerJoined, saved while they play and when they leave.",
         "Leaderboards declared in project.json (`leaderboards`): each player's best score, shared between "
@@ -2440,14 +2751,18 @@ std::string generateApiReferenceMarkdown() {
         "Volume 1 (the default) plays a sound as recorded, up to 4; pitch is 0.25..4 (2 is an octave up and twice as fast). "
         "At most 32 sounds start per tick; more are an error. In multiplayer every player hears them "
         "unless they are played for one player.",
-        "Custom events between scripts. Values must be serializable.",
+        "Custom events between scripts, and messages between the server and the players' computers "
+        "(docs/client-scripts.md). Values must be serializable; a message to or from a player's computer carries "
+        "one nil, number, boolean, string (up to 1000 bytes) or vector, and its name is 1 to 64 characters. A "
+        "player's computer sends at most 30 a second; the server each player at most 60.",
         "Questions about the world: what a line hits, what is in an area (docs/physics.md). PhysicsBody "
         "components fall, slide, bounce and are pushed by the engine itself.",
         "Tweens change values smoothly over time: doors that slide, coins that bob, text that fades. They advance "
         "with the simulation (deterministic) before Tick, so what they change replicates like any other change.",
         "An `Entity` is a handle to a scene entity. Properties need the named component; accessing a "
-        "destroyed entity is an error except `isValid()`. Writable properties can only be assigned by "
-        "authority scripts.",
+        "destroyed entity is an error except `isValid()`. Authority scripts assign writable properties of "
+        "anything they see; client scripts only those of their own items (Player Screen, Player Setup, Loads "
+        "First).",
     };
     for (std::size_t g = 0; g < std::size(groups); ++g) {
         md += std::format("\n## {}\n\n{}\n\n", groups[g], intro[g]);
@@ -2458,7 +2773,7 @@ std::string generateApiReferenceMarkdown() {
             if (b.info.kind == ApiKind::Property) kind += b.info.writable ? " (read/write)" : " (read-only)";
             if (b.info.pure) kind += ", pure";
             md += std::format("| `{}` | {} | {} | {} |\n", b.info.signature, kind,
-                              b.info.availability == ApiAvailability::Everywhere ? "all" : "authority",
+                              availabilityText(b.info.availability),
                               b.info.description);
         }
     }

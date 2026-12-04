@@ -89,14 +89,33 @@ TEST_CASE("Platform: publishing checks the game, versions it and lists it") {
     CHECK(p.client().games({"zzz"})->empty());
     CHECK(p.client().games({"%"})->empty()); // LIKE wildcards are literal
 
-    // Anyone can download it; it is the checked, re-encoded package.
-    auto bytes = p.client().downloadPackage(listed->front().packageHash);
+    // The full, checked package (with the server's scripts) is the owner's
+    // and the servers'; players download the copy without server scripts
+    // that their join ticket names (docs/client-scripts.md).
+    CHECK_FALSE(p.client().downloadPackage(listed->front().packageHash).ok());
+    CHECK_FALSE(bo.downloadPackage(listed->front().packageHash).ok());
+    auto bytes = ada.downloadPackage(listed->front().packageHash);
     REQUIRE(bytes.ok());
     auto decoded = project::decodePackage(bytes.value());
     REQUIRE(decoded.ok());
     auto fs = decoded->toFileSystem();
     CHECK(runtime::loadGame(*fs).ok());
     CHECK_FALSE(p.client().downloadPackage(std::string(64, '0')).ok());
+    auto ticket = bo.join(game->id);
+    REQUIRE_MESSAGE(ticket.ok(), (ticket.ok() ? "" : ticket.error().message));
+    CHECK(ticket->packageHash != listed->front().packageHash);
+    auto forPlayers = bo.downloadPackage(ticket->packageHash);
+    REQUIRE(forPlayers.ok());
+    auto playerPackage = project::decodePackage(forPlayers.value());
+    REQUIRE(playerPackage.ok());
+    std::size_t fullScripts = 0;
+    std::size_t playerScripts = 0;
+    for (const auto& f : decoded->files) fullScripts += f.path.ends_with(".luau") ? 1 : 0;
+    for (const auto& f : playerPackage->files) playerScripts += f.path.ends_with(".luau") ? 1 : 0;
+    CHECK(fullScripts > 0);
+    CHECK(playerScripts == 0); // the example's scripts all run on the server
+    auto playerFs = playerPackage->toFileSystem();
+    CHECK(runtime::loadGame(*playerFs).ok());
 
     // Only the owner publishes and sees versions.
     CHECK(bo.publish(game->id, package).error().code == ErrorCode::NotFound);
@@ -153,8 +172,11 @@ TEST_CASE("Platform: private and unlisted games") {
     CHECK(bo.game(unlisted->id).ok());
     CHECK(ada.game(secret->id).ok());
     CHECK(bo.join(secret->id).error().code == ErrorCode::NotFound);
-    // The package of a private game is not downloadable by others.
-    CHECK(p.client().downloadPackage(v->packageHash).ok()); // it is also the unlisted game's package
+    // The full package (with the server's scripts) goes only to its owner,
+    // even though it is also the unlisted game's package.
+    CHECK_FALSE(p.client().downloadPackage(v->packageHash).ok());
+    CHECK_FALSE(bo.downloadPackage(v->packageHash).ok());
+    CHECK(ada.downloadPackage(v->packageHash).ok());
 }
 
 TEST_CASE("Platform: reports, moderation and the audit log") {

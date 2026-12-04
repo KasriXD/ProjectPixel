@@ -2,6 +2,7 @@
 # the dedicated server. It must never depend on graphics, windowing or audio.
 px_add_module(runtime
     SOURCES
+        src/ClientScripts.cpp
         src/GameLoader.cpp
         src/GameSession.cpp
         src/Input.cpp

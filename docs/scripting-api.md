@@ -4,7 +4,7 @@
      Do not edit by hand: the test "API reference document is up to date" fails if this
      file differs from the generated text. -->
 
-Guide and examples: [scripting.md](scripting.md). *Available in*: **all** means authority and client scripts; **authority** means only where game state is decided (single-player session, server). *Pure* members have no side effects (data nodes in visual scripting).
+Guide and examples: [scripting.md](scripting.md). *Available in*: **all** means authority and client scripts; **authority** means only where game state is decided (single-player session, server: the scripts of the World and Server Scripts); **client** means only client scripts (Loads First, Player Setup, Player Screen: [client-scripts.md](client-scripts.md)); **all (client: own items)** means client scripts may use it only on their own items. *Pure* members have no side effects (data nodes in visual scripting).
 
 ## Lifecycle
 
@@ -43,6 +43,7 @@ Game state. Changes are authoritative and, in multiplayer, will be replicated to
 | `Game.getObjective(): string` | function, pure | all | The objective line currently shown on the HUD (empty if none). |
 | `Game.setObjective(text: string)` | function | authority | Sets the objective line shown on the HUD (at most 200 characters). |
 | `Game.completeLevel(message: string?)` | function | authority | Ends the level successfully and shows the message. |
+| `Game.isLoaded(): boolean` | function, pure | all | Whether the game has loaded on this computer (always true for server scripts). The loading screen (Loads First) shows until it has. |
 | `Game.time(): number` | function, pure | all | Simulated seconds since the session started (deterministic; not the wall clock). |
 | `Game.tickCount(): number` | function, pure | all | Number of ticks simulated so far. |
 
@@ -78,6 +79,17 @@ The people playing. Each has a character: a copy of the scene's Player entity in
 |---|---|---|---|
 | `Players.getAll(): {Entity}` | function, pure | all | Every player character (entities with a Player component), in the order they joined. |
 | `Players.count(): number` | function, pure | all | How many player characters there are. |
+| `Players.localPlayer(): Entity?` | function, pure | client | The character of the player whose computer runs this client script (nil until it has spawned). |
+
+## Teams
+
+Teams of players: the teams in the Teams service, by name (docs/teams.md). A character's team is `entity.team`.
+
+| Member | Kind | Available in | Description |
+|---|---|---|---|
+| `Teams.getAll(): {string}` | function, pure | all | The names of the teams in Teams, in order. |
+| `Teams.color(team: string): string` | function, pure | all | A team's colour, as "#rrggbbaa". |
+| `Teams.players(team: string): {Entity}` | function, pure | all | The characters of the players on a team. |
 
 ## Data
 
@@ -126,13 +138,18 @@ Sound effects and music (docs/audio.md). Sounds are named by their asset name, a
 
 ## Events
 
-Custom events between scripts. Values must be serializable.
+Custom events between scripts, and messages between the server and the players' computers (docs/client-scripts.md). Values must be serializable; a message to or from a player's computer carries one nil, number, boolean, string (up to 1000 bytes) or vector, and its name is 1 to 64 characters. A player's computer sends at most 30 a second; the server each player at most 60.
 
 | Member | Kind | Available in | Description |
 |---|---|---|---|
 | `Events.emit(name: string, value: any?)` | function | all | Queues an event. Listeners run after the current phase, in registration order. value must be nil, number, boolean, string, vector or Entity. |
 | `Events.on(name: string, handler: (value: any?) -> ()): number` | function | all | Registers a listener and returns its id. Listeners registered by a behaviour are removed when its entity is destroyed or its script fails. |
-| `Events.off(id: number): boolean` | function | all | Removes a listener. Returns false if it did not exist. |
+| `Events.off(id: number): boolean` | function | all | Removes a listener (of Events.on, Events.onServer or Events.onPlayer). Returns false if it did not exist. |
+| `Events.toServer(name: string, value: any?)` | function | client | Sends a message to the server's scripts (Events.onPlayer gets it with this player's character). It arrives on the server's next tick. |
+| `Events.onServer(name: string, handler: (value: any?) -> ()): number` | function | client | Calls `handler` with each message of that name the server sends this player (Events.toPlayer, Events.toAllPlayers). Returns an id for Events.off. |
+| `Events.toPlayer(player: Entity, name: string, value: any?)` | function | authority | Sends a message to one player's client scripts (Events.onServer). |
+| `Events.toAllPlayers(name: string, value: any?)` | function | authority | Sends a message to every player's client scripts (Events.onServer). |
+| `Events.onPlayer(name: string, handler: (player: Entity, value: any?) -> ()): number` | function | authority | Calls `handler` with the sender's character and the value of each message of that name a player's client scripts send (Events.toServer). Check what players send: a changed client can send anything. Returns an id for Events.off. |
 
 ## Physics
 
@@ -150,13 +167,13 @@ Tweens change values smoothly over time: doors that slide, coins that bob, text 
 
 | Member | Kind | Available in | Description |
 |---|---|---|---|
-| `Tween.to(entity: Entity, goals: table, seconds: number, options: table?): number` | function | authority | Changes values smoothly to the goals over `seconds`, e.g. `Tween.to(door, {position = Vec2(0, -32)}, 0.5)`. Goals: position (in the world), localPosition, rotation, scale, tint, alpha (0-1, Sprite or Text), textColor, or "Component.field" for any number, vector or colour field ("Light.radius"). Options: easing (linear, inQuad, outQuad (default), inOutQuad, inCubic, outCubic, inOutCubic, inSine, outSine, inOutSine, inBack, outBack, inOutBack, outBounce, outElastic), delay (seconds), loops (more runs; -1 forever), yoyo (every other run goes back), done (a function called with the entity when it ends). A new tween of the same value replaces the old one. Returns its id. At most 4096 at once. |
-| `Tween.cancel(tween: any): number` | function | authority | Stops a tween (by its id) or every tween of an entity where they are; done is not called. Returns how many stopped. |
-| `Tween.isPlaying(id: number): boolean` | function, pure | authority | Whether the tween is still running (or waiting for its delay). |
+| `Tween.to(entity: Entity, goals: table, seconds: number, options: table?): number` | function | all (client: own items) | Changes values smoothly to the goals over `seconds`, e.g. `Tween.to(door, {position = Vec2(0, -32)}, 0.5)`. Goals: position (in the world), localPosition, rotation, scale, tint, alpha (0-1, Sprite or Text), textColor, or "Component.field" for any number, vector or colour field ("Light.radius"). Options: easing (linear, inQuad, outQuad (default), inOutQuad, inCubic, outCubic, inOutCubic, inSine, outSine, inOutSine, inBack, outBack, inOutBack, outBounce, outElastic), delay (seconds), loops (more runs; -1 forever), yoyo (every other run goes back), done (a function called with the entity when it ends). A new tween of the same value replaces the old one. Returns its id. At most 4096 at once. |
+| `Tween.cancel(tween: any): number` | function | all (client: own items) | Stops a tween (by its id) or every tween of an entity where they are; done is not called. Returns how many stopped. |
+| `Tween.isPlaying(id: number): boolean` | function, pure | all | Whether the tween is still running (or waiting for its delay). |
 
 ## Entity
 
-An `Entity` is a handle to a scene entity. Properties need the named component; accessing a destroyed entity is an error except `isValid()`. Writable properties can only be assigned by authority scripts.
+An `Entity` is a handle to a scene entity. Properties need the named component; accessing a destroyed entity is an error except `isValid()`. Authority scripts assign writable properties of anything they see; client scripts only those of their own items (Player Screen, Player Setup, Loads First).
 
 | Member | Kind | Available in | Description |
 |---|---|---|---|
@@ -170,7 +187,7 @@ An `Entity` is a handle to a scene entity. Properties need the named component; 
 | `entity.parent: Entity?` | property (read-only), pure | all | The parent entity, or nil for top-level entities. Change it with setParent. |
 | `entity.velocity: vector` | property (read/write), pure | all | Velocity in units per second (KinematicBody). |
 | `entity.onGround: boolean` | property (read-only), pure | all | True if the body is standing on something (KinematicBody). |
-| `entity.visible: boolean` | property (read/write), pure | all | Whether the entity is drawn (its Sprite and its Text). |
+| `entity.visible: boolean` | property (read/write), pure | all | Whether the entity is drawn (its Sprite, Text, Panel, Bar or Button). |
 | `entity.flipX: boolean` | property (read/write), pure | all | Mirrors the Sprite horizontally. |
 | `entity.text: string` | property (read/write), pure | all | What the entity's Text says. Assign to change it (at most 2000 bytes), e.g. `self.entity.text = "Coins: " .. coins`. |
 | `entity.textColor: string` | property (read/write), pure | all | The colour of the Text as "#rrggbbaa"; assign "#rrggbb" or "#rrggbbaa". |
@@ -178,19 +195,20 @@ An `Entity` is a handle to a scene entity. Properties need the named component; 
 | `entity.animation: string` | property (read-only), pure | all | Asset name of the animation clip the Animator is playing (empty if none). |
 | `entity.spawnPoint: vector` | property (read/write), pure | all | Where a Player respawns (its starting position unless changed). Set it in a checkpoint to make the player come back there. |
 | `entity.playerName: string` | property (read-only), pure | all | The name of the player controlling this character (playing alone: the character's name). |
+| `entity.team: string` | property (read/write), pure | all | The team this character's player is on (a team's name; "" for none). Server scripts can change it; the character respawns at its new team's start when it next respawns. |
 | `entity.playerId: number` | property (read-only), pure | all | The id of the player controlling this character in multiplayer (1, 2, ...; 0 when playing alone). |
 | `entity:isValid(): boolean` | method, pure | all | False once the entity has been destroyed. Other members raise an error on destroyed entities. |
-| `entity:destroy()` | method | authority | Removes the entity and its children at the end of the current phase (after the running handlers). |
+| `entity:destroy()` | method | all (client: own items) | Removes the entity and its children at the end of the current phase (after the running handlers). |
 | `entity:respawn()` | method | authority | Sends a Player back to its spawn point and stops it, as when it falls off the level (counts as a respawn). Use it for hazards and enemies. Errors for entities without a Player component. |
 | `entity:hasTag(tag: string): boolean` | method, pure | all | True if the entity's Tags component contains the tag. |
 | `entity:hasComponent(name: string): boolean` | method, pure | all | True if the entity has the named component, e.g. "Player" (see docs/components.md). |
-| `entity:emit(count: number?)` | method | authority | A burst of `count` particles (default 10, at most 500) from the entity's ParticleEmitter, even when it is not emitting: an explosion, a puff of dust, coins sparkling. |
+| `entity:emit(count: number?)` | method | all (client: own items) | A burst of `count` particles (default 10, at most 500) from the entity's ParticleEmitter, even when it is not emitting: an explosion, a puff of dust, coins sparkling. |
 | `entity:applyImpulse(impulse: vector)` | method | authority | Pushes a PhysicsBody (its velocity changes by impulse / mass) or a character's KinematicBody (by impulse: knock-back, launch pads). Y points down: Vec2(0, -300) throws it up. |
 | `entity:get(component: string, field: string): any` | method, pure | all | Reads any field of a component by name, as in docs/components.md: numbers, booleans, text, vectors, colours ("#rrggbbaa"), assets (by name), entities and lists of text. E.g. `entity:get("Light", "radius")`. |
-| `entity:set(component: string, field: string, value: any)` | method | authority | Changes any field of a component by name, checked like a scene file (ranges, choices, lengths). Assets are given by name. E.g. `entity:set("Sprite", "tint", "#ff0000")`. |
+| `entity:set(component: string, field: string, value: any)` | method | all (client: own items) | Changes any field of a component by name, checked like a scene file (ranges, choices, lengths). Assets are given by name. E.g. `entity:set("Sprite", "tint", "#ff0000")`. |
 | `entity:addComponent(component: string): boolean` | method | authority | Adds a component with its default values (and any it needs). False if the entity has it already. Not Scripts, Player or PrefabInstance. |
 | `entity:removeComponent(component: string): boolean` | method | authority | Removes a component. False if the entity does not have it; an error if another component needs it. Not Transform, Scripts, Player or PrefabInstance. |
 | `entity:playAnimation(name: string?)` | method | authority | Plays the animation clip with this asset name from its start (needs an Animator). A looping clip plays until another is chosen; a clip that does not loop plays once, then the Animator chooses again (idle, run, ...). nil goes back to the automatic choice at once. |
 | `entity:playSound(name: string, volume: number?, pitch: number?)` | method | authority | Plays a sound from the entity, following it while it plays (louder on screen, panned to its side). |
 | `entity:getChildren(): {Entity}` | method, pure | all | The entity's direct children, in hierarchy order. |
-| `entity:setParent(parent: Entity?)` | method | authority | Moves the entity (with its children) under another entity, or to the top level with nil. It stays where it is in the world. Errors if the parent is the entity itself or one of its descendants. |
+| `entity:setParent(parent: Entity?)` | method | all (client: own items) | Moves the entity (with its children) under another entity, or to the top level with nil. It stays where it is in the world. Errors if the parent is the entity itself or one of its descendants. |

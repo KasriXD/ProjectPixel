@@ -365,10 +365,25 @@ std::span<const ReplicatedComponent> replicatedComponents() {
     return components;
 }
 
+namespace {
+// Whether the server sends an entity to players: not Server Scripts' contents
+// (docs/game-structure.md), nor each player's own items (Loads First, Player
+// Setup, Player Screen: docs/client-scripts.md). The players' download leaves
+// the server's out, so ids are given only to what is sent.
+bool sentToPlayers(const scene::ServiceIndex& index, Entity e) {
+    if (index.isService(e)) return true;
+    const scene::ServiceKind kind = index.serviceOf(e);
+    return kind != scene::ServiceKind::ServerScripts && !scene::isClientService(kind);
+}
+} // namespace
+
 void NetIdMap::assignInitial(const Scene& scene) {
     m_ids.clear();
     m_next = 1;
-    for (const Entity e : scene.entities()) (void)idFor(scene.get<EntityInfo>(e).id);
+    const scene::ServiceIndex index(scene);
+    for (const Entity e : scene.entities()) {
+        if (sentToPlayers(index, e)) (void)idFor(scene.get<EntityInfo>(e).id);
+    }
 }
 
 NetId NetIdMap::idFor(const Guid& guid) {
@@ -388,10 +403,12 @@ WorldState captureWorld(const Scene& scene, NetIdMap& ids, std::uint32_t tick) {
     world.entities.reserve(scene.entityCount());
     const auto comps = replicatedComponents();
     ByteWriter w;
-    // Server Scripts' contents are never sent to players (docs/game-structure.md).
-    const Entity serverScripts = scene::findService(scene, scene::ServiceKind::ServerScripts);
+    // Server Scripts' contents are never sent to players (docs/game-structure.md),
+    // and each player has their own items (Loads First, Player Setup, Player
+    // Screen: docs/client-scripts.md).
+    const scene::ServiceIndex index(scene);
     for (const Entity e : scene.entities()) {
-        if (!serverScripts.isNull() && scene.isAncestor(serverScripts, e)) continue;
+        if (!sentToPlayers(index, e)) continue;
         const EntityInfo& info = scene.get<EntityInfo>(e);
         EntityState s;
         s.id = ids.idFor(info.id);
@@ -640,7 +657,12 @@ std::uint64_t contentHash(const project::ProjectManifest& manifest, const WorldS
 // --- SceneReplica ---------------------------------------------------------------------------
 
 SceneReplica::SceneReplica(Scene& scene) : m_scene(scene) {
-    for (const Entity e : scene.entities()) m_initial.emplace(scene.get<EntityInfo>(e).id, e);
+    // The player's own items (docs/client-scripts.md) are theirs: the server never sends them.
+    const scene::ServiceIndex index(scene);
+    for (const Entity e : scene.entities()) {
+        if (!index.isService(e) && scene::isClientService(index.serviceOf(e))) continue;
+        m_initial.emplace(scene.get<EntityInfo>(e).id, e);
+    }
 }
 
 Entity SceneReplica::entityOf(NetId id) const {

@@ -156,7 +156,9 @@ Runtime: `facing` (Last direction moved in.)
 
 *Gameplay.* Marks the player character; it respawns at its start position after falling below the kill plane. In multiplayer every player who joins gets a copy of it.
 
-No saved fields: `{}`.
+| Field | Type | Default | Allowed values | Description |
+|---|---|---|---|---|
+| `team` | text | "" |  | The team this character is on (a team in Teams; empty: none). In multiplayer, players on that team spawn from this character; empty: anyone does. |
 
 Runtime: `spawnPoint` (Where the player respawns (its position when the game started).), `owner` (In multiplayer, the id of the player controlling this character (0 when playing alone).), `name` (In multiplayer, the controlling player's name.)
 
@@ -351,11 +353,11 @@ Runtime: `emitted` (Particles asked for by entity:emit so far.)
 
 ## Service
 
-*General.* Marks one of the scene's services: World, Atmosphere, Shared, Server Scripts, Server Vault, Audio, Teams and Chat (docs/game-structure.md). Studio keeps them; they cannot be added, moved or removed.
+*General.* Marks one of the scene's services: World, Atmosphere, Loads First, Shared, Server Scripts, Server Vault, Player Screen, Player Setup, Audio, Teams and Chat (docs/game-structure.md). Studio keeps them; they cannot be added, moved or removed.
 
 | Field | Type | Default | Allowed values | Description |
 |---|---|---|---|---|
-| `kind` | text | required | `world`, `atmosphere`, `shared`, `serverScripts`, `serverVault`, `audio`, `teams`, `chat` | Which service this is. |
+| `kind` | text | required | `world`, `atmosphere`, `loadsFirst`, `shared`, `serverScripts`, `serverVault`, `playerScreen`, `playerSetup`, `audio`, `teams`, `chat` | Which service this is. |
 
 ## ModuleScript
 
@@ -364,3 +366,12 @@ Runtime: `emitted` (Particles asked for by entity:emit so far.)
 | Field | Type | Default | Allowed values | Description |
 |---|---|---|---|---|
 | `script` | asset | required | a script asset | The Luau file whose code this module runs. Other scripts get what it returns with require("<this entity's name>"). |
+
+## Team
+
+*Gameplay.* A team of players, in the Teams service; the entity's name is the team's name (docs/teams.md).
+
+| Field | Type | Default | Allowed values | Description |
+|---|---|---|---|---|
+| `color` | colour | #e64646 |  | The team's colour: name tags and lists show it. |
+| `autoAssign` | boolean | true |  | Players who join are put on the auto-assign team with the fewest players. |

@@ -51,4 +51,13 @@ struct Package {
 [[nodiscard]] Result<Package> readPackageFile(const std::filesystem::path& file);
 [[nodiscard]] Status writePackageFile(const std::filesystem::path& file, const Package& package);
 
+// The players' download (docs/client-scripts.md): the game without what only
+// the server needs. Scenes lose what Server Scripts and Server Vault hold and
+// the scripts of everything outside the client services (the World's and
+// Shared's behaviours run on the server); prefabs lose their scripts (only
+// the server spawns them); scripts and visual scripts nothing left uses go.
+// Module scripts that are left stay. Players see the same world: a server
+// running the full package lets in clients with this one.
+[[nodiscard]] Result<Package> playerPackage(const Package& full);
+
 } // namespace px::project

@@ -159,6 +159,7 @@ const char* entityIcon(const scene::Scene& scene, scene::Entity e) {
     using namespace scene;
     if (const auto kind = serviceKindOf(scene, e)) return serviceIcon(*kind);
     if (scene.tryGet<ModuleScript>(e) != nullptr) return "module";
+    if (scene.tryGet<Team>(e) != nullptr) return "team";
     // The most telling component first.
     if (scene.tryGet<Player>(e) != nullptr) return scene.tryGet<Avatar>(e) != nullptr ? "avatar" : "player";
     if (scene.tryGet<Camera>(e) != nullptr) return "camera";
@@ -189,6 +190,9 @@ const char* serviceIcon(scene::ServiceKind kind) {
         case scene::ServiceKind::Audio: return "music";
         case scene::ServiceKind::Teams: return "teams";
         case scene::ServiceKind::Chat: return "chat";
+        case scene::ServiceKind::LoadsFirst: return "loading";
+        case scene::ServiceKind::PlayerScreen: return "screen";
+        case scene::ServiceKind::PlayerSetup: return "setup";
     }
     return "folder";
 }

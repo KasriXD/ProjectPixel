@@ -90,8 +90,14 @@ void migrateScene2To3(Json& root, std::vector<std::string>&) {
 // services, and every entity stays where it was, in the World.
 void migrateScene3To4(Json&, std::vector<std::string>&) {}
 
+// Version 4 -> 5: the client services (Loads First, Player Screen, Player
+// Setup), teams (the Team component, Player.team). Nothing in the file
+// changes: readScene adds the new services.
+void migrateScene4To5(Json&, std::vector<std::string>&) {}
+
 // Scene format migrations: kSceneMigrations[i] upgrades version i+1 to i+2.
-constexpr std::array<detail::Migration, 3> kSceneMigrations{&migrateScene1To2, &migrateScene2To3, &migrateScene3To4};
+constexpr std::array<detail::Migration, 4> kSceneMigrations{&migrateScene1To2, &migrateScene2To3, &migrateScene3To4,
+                                                            &migrateScene4To5};
 
 // --- Tilemap rows -------------------------------------------------------------
 // Each row is a string of whitespace-separated tokens: "." for empty or a

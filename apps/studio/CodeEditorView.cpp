@@ -1133,6 +1133,16 @@ void CodeEditorView::drawApiPanel(ImFont* mono, ImVec2 size) {
                 ImGui::PushTextWrapPos(ImGui::GetFontSize() * 30.0f);
                 ImGui::TextColored(ui::codeColor(), "%.*s", static_cast<int>(m.signature.size()), m.signature.data());
                 ImGui::TextUnformatted(m.description.data(), m.description.data() + m.description.size());
+                switch (m.availability) {
+                    case scripting::ApiAvailability::AuthorityOnly: ImGui::TextDisabled("Server scripts only."); break;
+                    case scripting::ApiAvailability::ClientOnly:
+                        ImGui::TextDisabled("Client scripts only (Player Screen, Player Setup, Loads First).");
+                        break;
+                    case scripting::ApiAvailability::OwnOnClient:
+                        ImGui::TextDisabled("Client scripts use it only on their own items.");
+                        break;
+                    case scripting::ApiAvailability::Everywhere: break;
+                }
                 ImGui::TextDisabled("Double-click to put it in the script.");
                 ImGui::PopTextWrapPos();
                 ImGui::EndTooltip();

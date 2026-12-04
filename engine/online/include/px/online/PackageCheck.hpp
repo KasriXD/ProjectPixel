@@ -48,6 +48,10 @@ struct PackageReport {
 // Fails if anything does not load.
 [[nodiscard]] Result<PackageReport> checkPackage(project::Package& package, const PackageCheckOptions& options = {});
 
+// The players' download of a checked package (project::playerPackage),
+// loaded once to be sure it plays. The platform hands this one to players.
+[[nodiscard]] Result<project::Package> makePlayerPackage(const project::Package& checked);
+
 [[nodiscard]] std::string reportToJson(const PackageReport& report);
 // Leaderboard declarations as the platform stores them per version.
 [[nodiscard]] std::string leaderboardsToJson(const std::vector<project::LeaderboardDef>& boards);

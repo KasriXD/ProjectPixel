@@ -1,6 +1,6 @@
 {
   "format": "px.scene",
-  "formatVersion": 4,
+  "formatVersion": 5,
   "name": "Garden",
   "settings": {
     "backgroundColor": "#3e8e41",
@@ -1025,7 +1025,9 @@
           "acceleration": 900,
           "deceleration": 1200
         },
-        "Player": {}
+        "Player": {
+          "team": ""
+        }
       }
     },
     {
@@ -1043,6 +1045,15 @@
       "components": {
         "Service": {
           "kind": "atmosphere"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000009",
+      "name": "Loads First",
+      "components": {
+        "Service": {
+          "kind": "loadsFirst"
         }
       }
     },
@@ -1096,6 +1107,24 @@
       "components": {
         "Service": {
           "kind": "serverVault"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-00000000000a",
+      "name": "Player Screen",
+      "components": {
+        "Service": {
+          "kind": "playerScreen"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-00000000000b",
+      "name": "Player Setup",
+      "components": {
+        "Service": {
+          "kind": "playerSetup"
         }
       }
     },

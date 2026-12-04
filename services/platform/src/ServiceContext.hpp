@@ -397,9 +397,15 @@ struct PlatformService::Context {
         auto nonce = crypto::randomToken(16);
         if (!nonce) throw std::runtime_error(nonce.error().message);
         token.nonce = nonce.value();
+        // Players download the version's package without the server's scripts
+        // (docs/client-scripts.md); versions published before it have only the full one.
+        std::string download = packageHash;
         {
             std::lock_guard lock(s.m_dbMutex);
             token.avatar = accountLook(*this, user.id);
+            auto st = db().prepare("SELECT player_package_hash FROM versions WHERE game_id = ?1 AND number = ?2");
+            st.bind(1, gameId).bind(2, version);
+            if (st.step() && !st.text(0).empty()) download = st.text(0);
         }
         online::JoinTicket ticket;
         ticket.token = net::signConnectToken(token, s.m_key);
@@ -408,7 +414,7 @@ struct PlatformService::Context {
         ticket.session = seat.session;
         ticket.expires = token.expires;
         ticket.version = version;
-        ticket.packageHash = packageHash;
+        ticket.packageHash = download;
         ticket.webSocket = seat.webSocket;
         ticket.serverKey = seat.serverKey;
         std::lock_guard lock(s.m_dbMutex);

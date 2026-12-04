@@ -7,9 +7,10 @@ the game. Scripts can share code through **module scripts** and `require`.
 
 ![The game tree in Studio's Explorer, with Server Scripts selected](images/game-tree.png)
 
-Status: implemented in Milestone 22 (version 0.22). Verified on Linux (unit
-tests, the examples and templates played to the end, Studio driven with the
-mouse and keyboard) and in CI on Windows and macOS.
+Status: implemented in Milestone 22 (version 0.22); Loads First, Player
+Screen, Player Setup and Teams in Milestone 23 (version 0.23). Verified on
+Linux (unit tests, the examples and templates played to the end, Studio
+driven with the mouse and keyboard) and in CI on Windows and macOS.
 
 ## The services
 
@@ -17,17 +18,21 @@ mouse and keyboard) and in CI on Windows and macOS.
 |---|---|---|
 | **World** | The level: everything you place in the Scene view. | Drawn and simulated; its scripts run. |
 | **Atmosphere** | Settings: the background colour and the darkness (lights show where it is dark). | The level is drawn with them. |
+| **Loads First** | The loading screen (texts, panels, bars), and client scripts. | Each player's computer runs its scripts first and shows it until the game has loaded ([client-scripts.md](client-scripts.md#the-loading-screen)). |
 | **Shared** | Objects and module scripts for the server and the players' computers. | Not in the level: a script puts a copy in with `World.spawn("Name")`. Its module scripts can be required by every script. |
 | **Server Scripts** | Scripts, module scripts and folders. | Its scripts run on the server when the game starts (playing alone: on your computer). Never sent to players. |
 | **Server Vault** | Objects and module scripts only the server has. | Not in the level, never sent to players; server scripts put copies in with `World.spawn`. |
+| **Player Screen** | Each player's own screen: texts, panels, bars and buttons, and client scripts. | Every player gets a copy, drawn over the level; its scripts run on that player's computer ([client-scripts.md](client-scripts.md)). |
+| **Player Setup** | Client scripts, module scripts and folders. | Its scripts run on each player's computer when they join. |
 | **Audio** | Settings: the music that plays from the start, and how loud. | It plays for everyone, looping. |
-| **Teams** | Teams of players. | Arrives in Milestone 23. |
+| **Teams** | Teams of players: a name and a colour each. | Players who join are put on the team with the fewest players ([teams.md](teams.md)). |
 | **Chat** | Text chat and its settings. | Arrives in Milestone 24. |
 
 Services cannot be deleted, renamed, moved or copied, and each holds only what
 it should: Studio refuses a sprite in Server Scripts (*put objects in Server
-Vault*), and anything at all in Atmosphere, Audio, Teams and Chat, which keep
-settings: click one in the Explorer to change them in Properties.
+Vault*) or on the Player Screen, anything but teams in Teams, and anything at
+all in Atmosphere, Audio and Chat, which keep settings: click one in the
+Explorer to change them in Properties.
 
 The World is the level as it always was: its entities are the scene's
 top-level entities. Projects made before version 0.22 open with everything
@@ -36,7 +41,7 @@ in the World and the other services empty, and are saved in the new format
 
 ## Scripts in the tree
 
-There are three ways a script runs:
+There are four ways a script runs:
 
 - **On an entity** (a behaviour; [scripting.md](scripting.md#behaviours-and-instances)):
   *Add Script* in Properties. It runs for that entity: a coin, a door, an
@@ -47,9 +52,13 @@ There are three ways a script runs:
   is written like a behaviour (`Start`, `Tick`, `PlayerJoined`, ...) and its
   `self.entity` is its item in the tree. The Toolbox's rules (*Collect-All
   Rules*) go there by themselves.
-- **As a module script**: right-click Shared (or Server Scripts, or Server
-  Vault), *Create > Module Script...*. It is not run by itself: other scripts
-  ask for it with `require`.
+- **On each player's computer** (a client script): right-click Player
+  Screen, Player Setup or Loads First, *Create > Client Script...*. It sees
+  the level but changes only that player's own items, and talks to the
+  server's scripts with messages ([client-scripts.md](client-scripts.md)).
+- **As a module script**: right-click Shared (or Server Scripts, Server
+  Vault, Player Setup...), *Create > Module Script...*. It is not run by
+  itself: other scripts ask for it with `require`.
 
 Double-click a script or module script in the Explorer to open it in the
 [script editor](studio.md#the-script-editor).
@@ -103,10 +112,11 @@ return Speed
   scripts. A module script's status line says whether it compiles and
   returns a value.
 
-Where a module script lives decides who may use it. Today every script runs
-on the server, so all of them can be required everywhere; when scripts run
-on the players' computers (Milestone 23), those can require only the module
-scripts in Shared.
+Where a module script lives decides who may use it. Server scripts can
+require every module script but those on the player's side (Loads First,
+Player Setup, Player Screen); client scripts every module script but those
+in Server Scripts and Server Vault, which players never get. Code both sides
+use goes in Shared.
 
 ## Objects in Shared and Server Vault
 
@@ -144,15 +154,19 @@ the Scene view (drag one into the World to see and move it, and back).
 ## Order
 
 When the game starts, the World's scripts start first, in the order of the
-Explorer, then those in Server Scripts.
+Explorer, then those in Server Scripts. On each player's computer, Loads
+First's scripts start first; once the game has loaded, Player Setup's, then
+Player Screen's.
 
 ## Limitations
 
 - Each scene (level) has its own services; the game has one tree per scene.
-- The game's download still contains what Server Scripts and Server Vault
-  hold (it is never sent while playing); from Milestone 23 the players'
-  download leaves it out.
+- The players' download from the platform leaves out what Server Scripts
+  and Server Vault hold and the scripts of the World and Shared (they run on
+  the server); a game file you share yourself (`--pack`) still has
+  everything.
 - `require` takes a name (text), not a path or an entity.
-- Teams and Chat are only places in the tree until their milestones.
+- Chat is only a place in the tree until Milestone 24.
 
-Design and rationale: [ADR 0047](adr/0047-game-structure.md).
+Design and rationale: [ADR 0047](adr/0047-game-structure.md) and, for the
+player's side, [ADR 0048](adr/0048-client-scripts.md).

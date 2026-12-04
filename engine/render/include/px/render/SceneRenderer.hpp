@@ -7,6 +7,7 @@
 #include "px/render/Text.hpp"
 #include "px/render/TextureCache.hpp"
 #include "px/scene/Scene.hpp"
+#include "px/scene/Services.hpp"
 
 #include <optional>
 #include <string>
@@ -47,6 +48,10 @@ struct SceneRenderOptions {
     // pressed looks; `pointerDown` while it is pressed.
     std::optional<Vec2> pointer;
     bool pointerDown = false;
+    // Screen items drawn (and buttons pressed) as well as the world: the
+    // player's own screen (Player Screen), or the loading screen (Loads First)
+    // while the game loads (docs/client-scripts.md).
+    scene::ScreenItems screenItems = scene::ScreenItems::PlayerScreen;
 };
 
 // Builds a camera from the scene's first Camera component (or a default

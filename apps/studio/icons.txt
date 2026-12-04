@@ -61,3 +61,7 @@ music
 teams
 chat
 module
+loading
+screen
+setup
+team

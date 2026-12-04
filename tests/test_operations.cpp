@@ -143,7 +143,7 @@ TEST_CASE("Operations: backups while running, and restoring one") {
     auto backups = platform::listBackups(p.dir / "backups");
     REQUIRE(backups.size() == 1);
     const platform::BackupInfo first = backups.front(); // (a copy: the list is read again below)
-    CHECK(first.files == 2); // the package and the picture
+    CHECK(first.files == 3); // the package, the players' package and the picture
     CHECK(first.missing.empty());
     CHECK(first.schemaVersion >= 3);
     const std::filesystem::path folder = first.folder;
@@ -177,7 +177,7 @@ TEST_CASE("Operations: backups while running, and restoring one") {
     REQUIRE_MESSAGE(restored.ok(), (restored.ok() ? "" : restored.error().message));
     CHECK(restored->accounts == 2);
     CHECK(restored->games == 1);
-    CHECK(restored->files == 2);
+    CHECK(restored->files == 3);
     CHECK(restored->missing.empty());
 
     platform::ServiceConfig config;

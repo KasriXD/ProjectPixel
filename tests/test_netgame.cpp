@@ -11,6 +11,10 @@
 #include "px/net/Loopback.hpp"
 #include "px/runtime/GameLoader.hpp"
 #include "px/runtime/InputScript.hpp"
+#include "px/project/Package.hpp"
+#include "px/project/SceneFormat.hpp"
+#include <filesystem>
+#include "px/scene/Services.hpp"
 
 #include <cmath>
 #include <fstream>
@@ -590,4 +594,205 @@ TEST_CASE("Netgame: the store asks the player over the network; their yes runs P
     CHECK(results[0].ok);
     CHECK(results[0].text == "Test purchase: VIP (nothing was charged).");
     CHECK(bob.takeStoreResults().empty());
+}
+
+TEST_CASE("Netgame: client scripts run on each player's computer; teams; messages both ways; the loading screen") {
+    runtime::LoadedGame game = loadExample("topdown");
+    auto scripts = std::make_shared<scripting::ScriptLibrary>(*game.scripts);
+    const auto add = [&](std::uint64_t n, const std::string& path, std::string_view source) {
+        const assets::AssetId id{Guid(0x5c11, n)};
+        if (auto ok = scripts->add(id, path, source); !ok) throw std::runtime_error(ok.error().message);
+        return id;
+    };
+    const auto rules = add(1, "scripts/rules.luau", R"lua(
+        local R = {}
+        function R:Start()
+            Events.onPlayer("hello", function(player, text)
+                Events.toPlayer(player, "welcome", player.team .. " " .. text)
+                Events.toAllPlayers("joined", player.playerName)
+            end)
+        end
+        return R
+    )lua");
+    const auto status = add(2, "scripts/status.luau", R"lua(
+        local S = {}
+        function S:Start()
+            self.joined = 0
+            Events.onServer("welcome", function(text) self.entity.text = "Team " .. text end)
+            Events.onServer("joined", function(name) self.joined = self.joined + 1 end)
+            Events.toServer("hello", Players.localPlayer().playerName)
+        end
+        function S:Tick() if self.joined >= 2 then self.entity.visible = false end end
+        return S
+    )lua");
+    const auto loader = add(3, "scripts/loader.luau", R"lua(
+        local L = {}
+        function L:Start() self.entity.text = "Loading... " .. tostring(Game.isLoaded()) end
+        return L
+    )lua");
+    game.scripts = scripts;
+    Scene& sc = game.startScene;
+    for (const char* name : {"Red", "Blue"}) {
+        const Entity team = sc.createEntity(name, findService(sc, ServiceKind::Teams));
+        sc.set(team, Team{});
+    }
+    const Entity rulesItem = sc.createEntity("Rules", findService(sc, ServiceKind::ServerScripts));
+    sc.set(rulesItem, Scripts{{AttachedScript{rules, {}}}});
+    const auto screenText = [&](const char* name, ServiceKind where, assets::AssetId script) {
+        const Entity e = sc.createEntity(name, findService(sc, where));
+        sc.set(e, Transform{{8, 8}});
+        Text text;
+        text.screen = true;
+        sc.set(e, text);
+        sc.set(e, Scripts{{AttachedScript{script, {}}}});
+    };
+    screenText("Status", ServiceKind::PlayerScreen, status);
+    screenText("Loading", ServiceKind::LoadsFirst, loader);
+
+    Harness h(game);
+    GameClient& ada = h.addClient("Ada");
+    GameClient& bo = h.addClient("Bo");
+    // The server has no player's own items; each player's computer runs them.
+    const Scene& server = h.server->session().scene();
+    CHECK_FALSE(server.hasChildren(findService(server, ServiceKind::PlayerScreen)));
+    CHECK(server.findByName("Status").isNull());
+    REQUIRE(ada.clientScripts() != nullptr);
+    h.step();
+    // While it connects, only the loading screen runs.
+    CHECK_FALSE(ada.loaded());
+    CHECK(ada.view().get<Text>(ada.view().findByName("Loading")).text == "Loading... false");
+    CHECK(ada.view().get<Text>(ada.view().findByName("Status")).text != "Team Red Ada");
+    h.runUntilPlaying();
+    h.run(20);
+    CHECK(ada.loaded());
+    const Entity adaStatus = ada.view().findByName("Status");
+    const Entity boStatus = bo.view().findByName("Status");
+    REQUIRE_FALSE(adaStatus.isNull());
+    REQUIRE_FALSE(boStatus.isNull());
+    CHECK(ada.view().get<Text>(adaStatus).text == "Team Red Ada");
+    CHECK(bo.view().get<Text>(boStatus).text == "Team Blue Bo");
+    // Both heard both joins (toAllPlayers) and hid their status.
+    CHECK_FALSE(ada.view().get<Text>(adaStatus).visible);
+    CHECK_FALSE(bo.view().get<Text>(boStatus).visible);
+    // Teams reach the players' views with the characters.
+    const Entity adaCharacter = ada.character();
+    REQUIRE_FALSE(adaCharacter.isNull());
+    CHECK(ada.view().get<Player>(adaCharacter).team == "Red");
+    CHECK(h.server->session().state().scriptErrors == 0);
+    CHECK(ada.clientScripts()->errorCount() == 0);
+}
+
+TEST_CASE("Netgame: script messages on the wire keep to their limits") {
+    scripting::RemoteMessage m{"score", scene::ScriptValue{Vec2{1.5f, -2.0f}}};
+    auto back = decodeScriptMessage(encodeScriptMessage(MessageType::ToPlayer, m), MessageType::ToPlayer);
+    REQUIRE(back.ok());
+    CHECK(back->name == "score");
+    CHECK(std::get<Vec2>(*back->value) == Vec2{1.5f, -2.0f});
+    for (const scene::ScriptValue& v : {scene::ScriptValue{2.25}, scene::ScriptValue{true}, scene::ScriptValue{std::string("hi")}}) {
+        auto again = decodeScriptMessage(encodeScriptMessage(MessageType::ToServer, {"x", v}), MessageType::ToServer);
+        REQUIRE(again.ok());
+        CHECK(*again->value == v);
+    }
+    auto empty = decodeScriptMessage(encodeScriptMessage(MessageType::ToServer, {"ping", std::nullopt}), MessageType::ToServer);
+    REQUIRE(empty.ok());
+    CHECK_FALSE(empty->value.has_value());
+    // Too long a text, or the wrong direction, is refused.
+    const auto tooLong = encodeScriptMessage(MessageType::ToServer, {"x", scene::ScriptValue{std::string(1001, 'a')}});
+    CHECK_FALSE(decodeScriptMessage(tooLong, MessageType::ToServer).ok());
+    CHECK_FALSE(decodeScriptMessage(encodeScriptMessage(MessageType::ToServer, m), MessageType::ToPlayer).ok());
+    auto nan = encodeScriptMessage(MessageType::ToServer, {"x", scene::ScriptValue{std::nan("")}});
+    CHECK_FALSE(decodeScriptMessage(nan, MessageType::ToServer).ok());
+}
+
+TEST_CASE("Netgame: the players' download has no server scripts, and its players join a server with the full game") {
+    // A game folder: the top-down example plus a server script, a server-only
+    // object with a script, and a client script on the player's screen.
+    const std::filesystem::path dir = std::filesystem::temp_directory_path() / "px_player_package";
+    std::filesystem::remove_all(dir);
+    std::filesystem::copy(std::string(PX_EXAMPLES_DIR) + "/topdown", dir, std::filesystem::copy_options::recursive);
+    auto full = project::collectPackage(dir);
+    REQUIRE(full.ok());
+    runtime::LoadedGame fullGame;
+    {
+        auto files = full->toFileSystem();
+        auto manifest = project::loadProjectManifest(*files);
+        REQUIRE(manifest.ok());
+        const auto addScript = [&](std::uint64_t n, const std::string& path, std::string_view source) {
+            const assets::AssetId id{Guid(0x9a11, n)};
+            REQUIRE(manifest->assets.add({id, assets::AssetType::Script, path.substr(8, path.size() - 13), path,
+                                          assets::TextureFilter::Nearest}).ok());
+            REQUIRE(files->writeText(path, std::string(source)).ok());
+            return id;
+        };
+        const auto secret = addScript(1, "scripts/secret.luau", R"lua(
+            local S = {}
+            function S:Start() Events.onPlayer("hi", function(p) Events.toPlayer(p, "answer", "the secret is 42") end) end
+            return S
+        )lua");
+        const auto vaultScript = addScript(2, "scripts/vault_thing.luau", "return {}");
+        const auto screen = addScript(3, "scripts/screen.luau", R"lua(
+            local S = {}
+            function S:Start()
+                Events.onServer("answer", function(text) self.entity.text = text end)
+                Events.toServer("hi")
+            end
+            return S
+        )lua");
+        auto scene = project::loadScene(*files, manifest.value(), manifest->startScene);
+        REQUIRE(scene.ok());
+        Scene& sc = scene.value();
+        const Entity rules = sc.createEntity("Secret Rules", findService(sc, ServiceKind::ServerScripts));
+        sc.set(rules, Scripts{{AttachedScript{secret, {}}}});
+        const Entity thing = sc.createEntity("Vault Thing", findService(sc, ServiceKind::ServerVault));
+        sc.set(thing, Scripts{{AttachedScript{vaultScript, {}}}});
+        const Entity label = sc.createEntity("Answer", findService(sc, ServiceKind::PlayerScreen));
+        sc.set(label, Transform{{8, 8}});
+        Text text;
+        text.screen = true;
+        sc.set(label, text);
+        sc.set(label, Scripts{{AttachedScript{screen, {}}}});
+        const auto* sceneEntry = manifest->assets.find(manifest->startScene);
+        REQUIRE(sceneEntry != nullptr);
+        REQUIRE(files->writeText(sceneEntry->path, project::serializeScene(sc)).ok());
+        REQUIRE(files->writeText("project.json", project::serializeProjectManifest(manifest.value())).ok());
+        full = project::collectPackage(*files);
+        REQUIRE(full.ok());
+        auto loaded = runtime::loadGame(*files);
+        REQUIRE_MESSAGE(loaded.ok(), (loaded.ok() ? "" : loaded.error().message));
+        fullGame = std::move(loaded.value());
+    }
+    auto player = project::playerPackage(full.value());
+    REQUIRE_MESSAGE(player.ok(), (player.ok() ? "" : player.error().message));
+    // Server code is gone: its files, and every trace of it in the scene.
+    CHECK(full->find("scripts/secret.luau") != nullptr);
+    CHECK(player->find("scripts/secret.luau") == nullptr);
+    CHECK(player->find("scripts/vault_thing.luau") == nullptr);
+    CHECK(player->find("scripts/screen.luau") != nullptr);
+    std::size_t serverScriptsBefore = 0;
+    for (const auto& f : full->files) serverScriptsBefore += f.path.ends_with(".luau") ? 1 : 0;
+    std::size_t scriptsAfter = 0;
+    for (const auto& f : player->files) scriptsAfter += f.path.ends_with(".luau") ? 1 : 0;
+    CHECK(scriptsAfter == 1); // the example's World scripts run on the server too
+    CHECK(serverScriptsBefore > 3);
+    std::string allText;
+    for (const auto& f : player->files) {
+        if (f.path.ends_with(".json")) allText.append(f.data.begin(), f.data.end());
+    }
+    CHECK(allText.find("Secret Rules") == std::string::npos);
+    CHECK(allText.find("Vault Thing") == std::string::npos);
+    CHECK(allText.find("secret.luau") == std::string::npos);
+    auto playerFiles = player->toFileSystem();
+    auto playerGame = runtime::loadGame(*playerFiles);
+    REQUIRE_MESSAGE(playerGame.ok(), (playerGame.ok() ? "" : playerGame.error().message));
+
+    // The players' copy shows the same world: it joins a server running the full game.
+    Harness h(std::move(fullGame));
+    GameClient& ada = h.addClient("Ada", {}, &playerGame.value());
+    h.runUntilPlaying();
+    h.run(20);
+    const Entity answer = ada.view().findByName("Answer");
+    REQUIRE_FALSE(answer.isNull());
+    CHECK(ada.view().get<Text>(answer).text == "the secret is 42");
+    CHECK(ada.view().findByName("Secret Rules").isNull());
+    std::filesystem::remove_all(dir);
 }

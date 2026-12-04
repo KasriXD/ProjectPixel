@@ -110,6 +110,9 @@ private:
         std::uint64_t stalls = 0;
         std::size_t bufferTarget = 0;      // frames kept ahead; grows when input arrives unevenly
         std::uint64_t lastStallTick = 0;
+        // Script messages (Events.toServer) in the current second.
+        std::uint64_t messageWindowTick = 0;
+        int messagesInWindow = 0;
     };
 
     GameServer(const runtime::LoadedGame& game, std::unique_ptr<INetEndpoint> endpoint, const ServerOptions& options);
@@ -118,6 +121,8 @@ private:
     void receive();
     void handleMessage(Client& client, const std::vector<std::uint8_t>& data);
     void handleStoreAnswer(Client& client, const std::vector<std::uint8_t>& data);
+    void handleToServer(Client& client, const std::vector<std::uint8_t>& data);
+    void sendScriptMessages();
     void sendStore();
     void handleHello(Client& client, const std::vector<std::uint8_t>& data);
     void handleInput(Client& client, const std::vector<std::uint8_t>& data);

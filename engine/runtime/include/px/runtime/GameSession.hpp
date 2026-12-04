@@ -6,6 +6,7 @@
 #include "px/project/Animation.hpp"
 #include "px/project/Prefab.hpp"
 #include "px/project/Project.hpp"
+#include "px/runtime/ClientScripts.hpp"
 #include "px/runtime/Input.hpp"
 #include "px/runtime/Leaderboards.hpp"
 #include "px/runtime/Store.hpp"
@@ -120,7 +121,18 @@ struct PlayerSlot {
     std::string account;            // leaderboard identity: the platform account, else the name
     std::optional<MusicState> music; // their own music instead of everyone's (Sound.playMusicFor)
     std::string avatar{};           // their look (docs/avatars.md); empty: the game's
+    std::string spawnTeam{};        // the team whose start they spawned at (docs/teams.md)
 };
+
+// A message from the server's scripts to a player's client scripts
+// (Events.toPlayer, Events.toAllPlayers; docs/client-scripts.md).
+struct PlayerMessage {
+    PlayerId to = kNoPlayer; // kNoPlayer: every player
+    scripting::RemoteMessage message;
+};
+
+class ClientScripts;
+struct LocalClient;
 
 // A question for a player (Store.prompt): the program running the game shows
 // it, with the price, and passes the answer to answerPurchase.
@@ -235,6 +247,17 @@ public:
     [[nodiscard]] std::vector<PurchaseNotice> takePurchaseNotices();
     [[nodiscard]] const std::shared_ptr<IStore>& store() const { return m_store; }
 
+    // --- Client scripts (docs/client-scripts.md) ---------------------------------------------
+    // Multiplayer: a message from a player's client scripts (Events.toServer),
+    // delivered to the server's scripts in the next tick. Messages that break
+    // the limits (scripting::checkRemoteMessage) are dropped.
+    void receiveFromPlayer(PlayerId id, scripting::RemoteMessage message);
+    // Multiplayer: messages for the players' client scripts since the last call.
+    [[nodiscard]] std::vector<PlayerMessage> takeMessagesToPlayers();
+    // Playing alone: the player's client scripts, which run in each tick
+    // after the world has moved (nullptr when the game has none).
+    [[nodiscard]] ClientScripts* clientScripts() { return m_client.get(); }
+
     [[nodiscard]] scene::Scene& scene() { return m_scene; }
     [[nodiscard]] const scene::Scene& scene() const { return m_scene; }
     [[nodiscard]] const project::PrefabLibrary* prefabs() const { return m_prefabs.get(); }
@@ -270,6 +293,12 @@ private:
 
     void buildStaticCollision();
     void deliverPlayerChanges();
+    void deliverPlayerMessages();
+    // Multiplayer: the team a joining player is put on, and the template they spawn from.
+    [[nodiscard]] std::string teamForNewPlayer() const;
+    [[nodiscard]] Status startClientScripts(const project::ProjectManifest& project,
+                                            std::shared_ptr<const scripting::ScriptLibrary> scripts,
+                                            const SessionOptions& options, scene::ModuleTable modules);
     [[nodiscard]] Vec2 freeSpawnPoint(scene::Entity character, Vec2 wanted) const;
     [[nodiscard]] const InputFrame& inputFor(scene::Entity entity) const;
     void flushPhase();
@@ -350,6 +379,7 @@ private:
     Status playSound(const scripting::SoundRequest& request) override;
     Status playMusic(scene::Entity player, assets::AssetId sound, float volume, float fadeSeconds) override;
     assets::AssetId music() const override { return m_state.music.sound; }
+    Status sendToPlayers(scene::Entity player, scripting::RemoteMessage message) override;
     void scriptLog(log::Level level, std::string_view script, std::string_view message) override;
     void scriptError(const scripting::ScriptError& error) override;
     void scriptEvent(std::string_view name, std::string_view valueText) override;
@@ -411,6 +441,11 @@ private:
     std::vector<NamedAsset> m_namedAssets; // every asset of the project, for scripts
     std::optional<MusicState> m_localMusic; // playing alone: Sound.playMusicFor the local character
     std::unique_ptr<scripting::ScriptSystem> m_scripts;
+    // Playing alone: the player's client scripts and what they see of the session.
+    std::unique_ptr<LocalClient> m_localClient;
+    std::unique_ptr<ClientScripts> m_client;
+    std::vector<std::pair<scene::Entity, scripting::RemoteMessage>> m_fromPlayers; // for the next tick
+    std::vector<PlayerMessage> m_toPlayers;
     std::vector<scene::Entity> m_pendingDestroy;
     std::shared_ptr<const project::PrefabLibrary> m_prefabs;
     std::shared_ptr<const project::AnimationLibrary> m_animations;

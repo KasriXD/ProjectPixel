@@ -249,6 +249,9 @@ struct Tables {
                                        "playing alone).")
             .withFlags(kFieldRuntime),
         field<&Player::name>("name", "In multiplayer, the controlling player's name.").withFlags(kFieldRuntime),
+        field<&Player::team>("team", "The team this character is on (a team in Teams; empty: none). In "
+                                     "multiplayer, players on that team spawn from this character; empty: anyone "
+                                     "does."),
     };
     std::vector<FieldInfo> camera{
         field<&Camera::follow>("follow", "Entity to keep in the centre of the view (none: the camera's own "
@@ -293,8 +296,9 @@ struct Tables {
             .withFlags(kFieldRuntime),
         field<&Animator::time>("time", "Seconds into the current clip.").withFlags(kFieldRuntime),
     };
-    std::vector<std::string_view> serviceKinds{"world",       "atmosphere", "shared", "serverScripts",
-                                               "serverVault", "audio",      "teams",  "chat"};
+    std::vector<std::string_view> serviceKinds{"world",        "atmosphere",  "loadsFirst",  "shared",
+                                               "serverScripts", "serverVault", "playerScreen", "playerSetup",
+                                               "audio",        "teams",       "chat"};
     std::vector<FieldInfo> service{
         field<&Service::kind>("kind", "Which service this is.").withChoices(serviceKinds).withFlags(kFieldRequired),
     };
@@ -303,6 +307,11 @@ struct Tables {
                                                "it returns with require(\"<this entity's name>\").")
             .ofAsset(assets::AssetType::Script)
             .withFlags(kFieldRequired),
+    };
+    std::vector<FieldInfo> team{
+        field<&Team::color>("color", "The team's colour: name tags and lists show it."),
+        field<&Team::autoAssign>("autoAssign", "Players who join are put on the auto-assign team with the fewest "
+                                               "players."),
     };
     std::vector<FieldInfo> prefabInstance{
         field<&PrefabInstance::prefab>("prefab", "The prefab this entity and its children were made from.")
@@ -584,14 +593,18 @@ struct Tables {
                                       "removing it unlinks the copy.",
                                       prefabInstance),
             component<Service>("Service", "General",
-                               "Marks one of the scene's services: World, Atmosphere, Shared, Server Scripts, Server "
-                               "Vault, Audio, Teams and Chat (docs/game-structure.md). Studio keeps them; they cannot "
-                               "be added, moved or removed.",
+                               "Marks one of the scene's services: World, Atmosphere, Loads First, Shared, Server "
+                               "Scripts, Server Vault, Player Screen, Player Setup, Audio, Teams and Chat "
+                               "(docs/game-structure.md). Studio keeps them; they cannot be added, moved or removed.",
                                service),
             component<ModuleScript>("ModuleScript", "Scripting",
                                     "Code that scripts share: require(\"Name\") runs the module's script once and "
                                     "gives every script what it returned. Name is this entity's name.",
                                     moduleScript),
+            component<Team>("Team", "Gameplay",
+                            "A team of players, in the Teams service; the entity's name is the team's name "
+                            "(docs/teams.md).",
+                            team),
         };
     }
 };

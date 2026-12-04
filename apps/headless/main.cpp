@@ -75,6 +75,7 @@ struct Options {
     std::string packTo;       // --pack FILE: write the project as a game package
     std::string checkPackage; // --check-package FILE: validate an uploaded package (platform)
     std::string checkOutput;  // --output FILE: the checked package, images re-encoded
+    std::string playerOutput; // --player-output FILE: the players' download (no server scripts)
     std::string checkThumbnail; // --check-thumbnail FILE: make a 320x180 PNG of a picture (platform)
     bool sandbox = false;       // --sandbox: checks run locked down once the files are open
     std::string thumbnail;      // --thumbnail FILE: with --publish, the game's picture
@@ -133,7 +134,7 @@ void printUsage() {
                  "                                            (server and clients in one process; client 1\n"
                  "                                             plays the input script)\n"
                  "       px-headless <project-dir> --pack FILE.pxpkg   (write the game as a package)\n"
-                 "       px-headless --check-package FILE.pxpkg [--output FILE] [--ticks N]\n"
+                 "       px-headless --check-package FILE.pxpkg [--output FILE] [--player-output FILE] [--ticks N]\n"
                  "       px-headless --check-thumbnail PICTURE --output FILE.png   (the platform's thumbnail check)\n"
                  "                                            (the platform's upload check; prints a report)\n"
                  "       px-headless <project-dir or FILE.pxpkg> ...   (packages run like project folders)\n"
@@ -267,6 +268,8 @@ std::optional<Options> parseArgs(int argc, char** argv) {
             if (!take(o.checkPackage)) return std::nullopt;
         } else if (arg == "--output") {
             if (!take(o.checkOutput)) return std::nullopt;
+        } else if (arg == "--player-output") {
+            if (!take(o.playerOutput)) return std::nullopt;
         } else if (arg == "--check-thumbnail") {
             if (!take(o.checkThumbnail)) return std::nullopt;
         } else if (arg == "--audio-out") {
@@ -381,6 +384,16 @@ int checkPackageCommand(const Options& o) {
             return 1;
         }
     }
+    // Opened before the sandbox closes the file system, like --output.
+    std::FILE* playerOut = nullptr;
+    if (!o.playerOutput.empty()) {
+        playerOut = std::fopen(o.playerOutput.c_str(), "wb");
+        if (playerOut == nullptr) {
+            std::fprintf(stderr, "cannot write %s\n", o.playerOutput.c_str());
+            if (out != nullptr) std::fclose(out);
+            return 1;
+        }
+    }
     if (!enterCheckSandbox(o)) return 1;
     auto package = project::decodePackage(bytes.value());
     if (!package) {
@@ -399,6 +412,18 @@ int checkPackageCommand(const Options& o) {
     if (out != nullptr && !writeAll(out, project::encodePackage(package.value()))) {
         std::fprintf(stderr, "cannot write %s\n", o.checkOutput.c_str());
         return 1;
+    }
+    if (playerOut != nullptr) {
+        auto player = online::makePlayerPackage(package.value());
+        if (!player) {
+            std::fprintf(stderr, "%s\n", player.error().message.c_str());
+            std::fclose(playerOut);
+            return 1;
+        }
+        if (!writeAll(playerOut, project::encodePackage(player.value()))) {
+            std::fprintf(stderr, "cannot write %s\n", o.playerOutput.c_str());
+            return 1;
+        }
     }
     const std::string json = online::reportToJson(report.value());
     std::printf("%s\n", json.c_str());

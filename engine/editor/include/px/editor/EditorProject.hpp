@@ -49,6 +49,7 @@ enum class ScriptTemplate {
     Behaviour, // attached to entities: properties, Start, Tick
     Server,    // in Server Scripts: Start and PlayerJoined
     Module,    // a module script: a table of functions for require
+    Client,    // in Player Screen, Player Setup or Loads First: runs on each player's computer
 };
 
 struct NewProjectOptions {
@@ -195,6 +196,12 @@ public:
     // The open scene's module scripts (scene::moduleScripts), which scripts may
     // require; when they change, every script is checked again.
     void setModules(scripting::ModuleList modules);
+    // Where the scene's scripts run (docs/client-scripts.md): scripts on the
+    // client services' items are checked as client scripts, with the module
+    // scripts client scripts can require; the others with the server's.
+    void setClientScripts(std::set<assets::AssetId> scripts, scripting::ModuleList clientModules,
+                          scripting::ModuleList serverModules);
+    [[nodiscard]] bool isClientScript(assets::AssetId id) const { return m_clientScripts.contains(id); }
     [[nodiscard]] const scripting::ModuleList& modules() const { return m_modules; }
     // True (once) if a script file was changed by another program since the
     // last refresh; the next scriptInfo() call recompiles.
@@ -226,6 +233,9 @@ private:
     std::map<assets::AssetId, std::filesystem::file_time_type> m_scriptTimes;
     std::set<assets::AssetId> m_staleScripts; // changed since last described
     scripting::ModuleList m_modules;
+    std::set<assets::AssetId> m_clientScripts;
+    scripting::ModuleList m_clientModules;
+    std::optional<scripting::ModuleList> m_serverModules; // until set: m_modules
     bool m_scriptsStale = true;               // everything must be described again
 };
 
