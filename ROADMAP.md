@@ -1233,8 +1233,10 @@ with a phone number arrived hidden, a quick phrase sent with Tab, Up/Down
 and Enter, a name clicked to report (a note came back) and to mute (the
 next line did not show). Studio: the chat setting changed with a click
 (written to project.json, and removed again at the default), and in Play a
-chat command typed into Output answered by a server script. Not yet used on
-the founder's Windows PC.
+chat command typed into Output answered by a server script. In CI run
+47308410457 (all 14 jobs; the iOS simulator job passed on its second
+attempt after a cold simulator timed out on the first); CI made the release
+v0.24.0. Not yet used on the founder's Windows PC.
 
 ## Next milestones
 
