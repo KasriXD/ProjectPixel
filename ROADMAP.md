@@ -1122,7 +1122,8 @@ under Xvfb: a module script made from Shared's menu, a server script from
 Server Scripts' menu typing `require("Maths")`, saved, played, printing what
 the module returned; Delete on a service refused). Driving it found one
 problem, fixed: the Enter that confirmed the name was also typed into the
-script that opened.
+script that opened. In CI run 47245821237 (all 14 jobs); CI made the release
+v0.22.0. Not yet used on the founder's Windows PC.
 
 ## Next milestones (order agreed with the founder)
 
