@@ -13,8 +13,9 @@ as the game server heard it, to the platform's moderators), and blocks
 from the platform kept apart. The creator chooses on the Chat service's page
 what players may say: anything, **quick phrases only** (the safe choice for
 young players) or nothing. Server scripts speak and hear with `Chat.send`,
-`Chat.sendTo` and `Chat.onMessage`. The milestones agreed with the founder
-are all done; what comes next is to be agreed (voice chat stays on hold).
+`Chat.sendTo` and `Chat.onMessage`. Next: the plan for the ultimate 2D
+platform (Milestones 25 to 82, below), starting with Milestone 25 (phones
+play online).
 
 Milestone 23 (client scripts and players) added
 **client scripts**: scripts in **Player Screen** (each player's own screen),
@@ -1238,32 +1239,245 @@ chat command typed into Output answered by a server script. In CI run
 attempt after a cold simulator timed out on the first); CI made the release
 v0.24.0. Not yet used on the founder's Windows PC.
 
-## Next milestones
+## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
 
-The milestones agreed with the founder are done. Voice chat is held back to
-be discussed later (the audience is everyone, mostly early teens and adults;
-children play only family-friendly games). Candidates are in the
-recommendations below.
+The founder's goal: Project Pixel can make **every kind of 2D game, and some
+2.5D**, not only pixel games: the kinds of games on Steam's most popular 2D
+lists (Terraria, Stardew Valley, Hollow Knight, Celeste, Undertale, Vampire
+Survivors, Balatro, RimWorld, Cuphead, Age of Empires II...), on **phones as
+well as computers**, with a stronger website. Launch (real servers, real
+money) waits until this list is done.
+
+**Founder decisions (2026-12-05)**
+
+- Games are made for the Project Pixel platform and played on it; there is
+  no export to stand-alone apps. **Creators own the IP of their games**: they
+  may make the same game with the same assets in any other engine.
+- Mobile is most players: every milestone works on phones.
+- Launch, voice chat, and making games on a phone or in a browser are on
+  hold.
+- Out of reach by choice: games whose core is a special engine of its own
+  (Noita's every-pixel simulation, Factorio's scale) and true 3D
+  (Inscryption); the 2.5D milestones cover fake depth only.
+
+**Rules for every milestone**
+
+1. It works on phones (Android and iPhone) as well as on computers, or it is
+   not done.
+2. Pixel games stay a first-class mode: nothing that works today gets worse.
+3. Each feature comes with Studio tools, docs, tests and an example.
+4. The test games (Milestone 30) keep passing, and get the new feature where
+   it fits.
+5. Verified as before: all tests, ASan+UBSan, the Windows build, real-input
+   runs, CI; then the concise report.
+
+One milestone per "next milestone". Website milestones (W) come between the
+engine ones.
+
+### Mobile
+
+25. **Phones play online**: the Android and iPhone apps join platform and
+    local games from the launcher (with a server list on the phone); online
+    play tested between an emulated phone and a computer; reconnecting after
+    the app goes to the background or the network changes; chat on phones.
+26. **Touch controls 2.0**: bigger, clearer buttons; a virtual joystick;
+    players move and resize the controls (kept per game); creators place
+    their own on-screen buttons in Studio; vibration; game controllers on
+    phones.
+27. **Every screen shape**: notches and safe areas, tall and wide phones,
+    tablets, portrait or landscape chosen per game, the HUD and menus
+    scaling to the screen; Studio previews of phone screens.
+28. **Fast on cheap phones**: frame pacing, lower frame rates when nothing
+    moves, battery, memory and download-size budgets, a performance test on
+    an emulated low-end phone in CI.
+29. **(W) The website on phones**: every page works on a phone screen;
+    signing in and typing on phones; the launcher on small screens; an
+    Android test app the founder installs on his phone.
+
+### Measuring
+
+30. **Test games**: four small games that become permanent checks (also on
+    phones): a smooth high-resolution platformer, a top-down shooter with
+    rotating sprites, a physics puzzle and an isometric game. Each is built
+    as far as the engine allows today; what they cannot do yet is written
+    down and fed into the milestones below.
+
+### Drawing
+
+31. **GPU renderer**: drawing through SDL3's GPU interface (Vulkan, Metal,
+    Direct3D 12) with the current renderer kept as the fallback for old
+    phones and browsers; pixel games look exactly the same (compared
+    picture by picture in CI).
+32. **Any resolution, smooth movement**: a smooth high-resolution mode beside
+    the pixel-perfect one; smooth scaling and filtering; positions between
+    pixels; smooth rotation and scaling; sharp on high-DPI screens.
+33. **Cameras, layers and parallax**: camera zoom and rotation, several
+    cameras, camera shake and follow settings, drawing layers, parallax
+    backgrounds, draw-order control.
+34. **Shaders and screen effects**: custom shaders per sprite (a small shader
+    language that works on every GPU), blend modes, screen effects (glow,
+    colour grading, blur, distortion, retro screen), previewed in Studio.
+35. **(W) Communities 2.0**: replies, pictures, links that open, reactions,
+    mentions; groups for players and creators.
+36. **Lighting 2.0**: soft lights and shadows, shadow-casting objects, normal
+    maps (lighting that follows the shape of a drawing), coloured light at
+    high resolution.
+37. **Fonts and rich text**: normal font files (TTF/OTF) at any size, every
+    writing system (including Chinese, Japanese, Korean, Arabic), rich text
+    (colours, bold, icons inside text), text effects (wave, shake, typing
+    out).
+
+### Physics
+
+38. **Real physics**: a proven physics library (most likely Box2D) with
+    circles, polygons, capsules and slopes; rigid bodies that stack, roll and
+    bounce; friction and bounciness; triggers and raycasts for every shape;
+    the existing controllers keep working.
+39. **Joints, ropes and ragdolls**: hinges, springs, sliders, welds, chains
+    and ropes; ragdoll characters (People Playground, Stick Fight).
+40. **Physics characters and multiplayer**: platformer and top-down
+    controllers on slopes, one-way platforms and moving platforms; prediction
+    in multiplayer with the new physics; editing collision shapes in Studio.
+41. **(W) Messages 2.0**: messages that arrive instantly, group chats, safe
+    limits for who may message whom.
+
+### Animation and assets
+
+42. **Sprite sheets and animation timeline**: importing and slicing sheets,
+    packing atlases, a timeline in Studio, events on frames, smooth
+    transitions between animations.
+43. **Skeletal animation**: bones, cutout and mesh animation, an animation
+    editor in Studio, blending between animations (Darkest Dungeon, Castle
+    Crashers, Hollow Knight style).
+44. **Big art and video**: loading art when it is needed, very large
+    hand-drawn animations (Cuphead), memory budgets for phones, video for
+    cutscenes and intros.
+45. **Importing from art tools**: Aseprite files, layered images, tilesets
+    and levels from Tiled and LDtk, more sound formats.
+
+### Game systems
+
+46. **Game UI 1: layouts**: rows, columns, grids and anchors; scaling from
+    phones to monitors; themes; scrolling lists; text input; a UI editor in
+    Studio; client scripts that create their own items and play sounds (the
+    gap left in ADR 0048).
+47. **(W) Search and discovery**: searching people, games and communities by
+    any part of the name; genres and tags; better charts and recommendations;
+    play time counted.
+48. **Game UI 2: interaction**: drag and drop, cards and hands, tooltips,
+    inventory grids, menus that work with touch, mouse, keyboard and
+    controllers, animated UI (Balatro, Slay the Spire, Papers, Please).
+49. **Dialogue and story**: dialogue trees, choices, story variables,
+    portraits, typed-out text, a dialogue editor in Studio (Undertale, Omori,
+    To the Moon).
+50. **Cutscenes and timelines**: timelines that move cameras and characters,
+    play dialogue and music, and can be skipped.
+51. **RPG toolkit**: turn-based battles, stats, items and equipment, shops,
+    quests, as ready-made modules creators can change.
+52. **Saves 2.0**: save slots, autosave, large saves, save files that survive
+    game updates, saves kept on the platform for every device.
+53. **(W) Game pages and profiles**: screenshots, video, update notes,
+    creator pages, richer profiles.
+54. **Path-finding**: grid paths, navigation areas for free movement, flow
+    fields for crowds, shown in Studio (Age of Empires II, Plants vs.
+    Zombies, Bloons TD 6).
+55. **AI behaviours**: state machines and behaviour trees, steering, seeing
+    and hearing, in scripts and visual scripts (RimWorld colonists, enemies).
+
+### Scale
+
+56. **Thousands of objects**: a fast path for many simple objects (bullets,
+    enemies, pickups), drawing them in batches, a Vampire Survivors-sized
+    test.
+57. **Built-in systems for heavy logic**: engine systems scripts set up and
+    the engine runs (spawners, projectiles, timers, grid simulations,
+    growth and day cycles), faster calls between scripts and the engine
+    (RimWorld, Oxygen Not Included, Stardew Valley).
+58. **Profiler**: frame time, memory, scripts, network and drawing graphs in
+    Studio, also for a game running on a phone.
+59. **(W) Achievements and badges**: games award badges; profiles and game
+    pages show them.
+60. **Huge worlds**: tilemaps in chunks loaded around the players, no world
+    size limit, chunks saved and sent as needed.
+61. **Diggable and buildable worlds**: digging and placing tiles while
+    playing, with light and collision following, sent cheaply to every
+    player (Terraria, Starbound).
+62. **2.5D part 1: depth**: sorting by depth, isometric tilemaps painted in
+    Studio, height levels, several floors (Project Zomboid, Don't Starve).
+63. **2.5D part 2: fake 3D**: stacked sprites, upright sprites in a tilted
+    world, perspective floors, height-aware lighting (Cult of the Lamb, Dave
+    the Diver looks).
+64. **(W) Moderation 2.0**: a moderator dashboard with queues, history of
+    actions, appeals, word lists in more languages, checking pictures.
+
+### Multiplayer and input
+
+65. **Couch co-op**: several players on one computer or phone with
+    controllers, joining with a button, split screen (Castle Crashers,
+    Cuphead, BattleBlock Theater).
+66. **Couch co-op online**: players sharing a screen joining online games
+    together.
+67. **Strategy multiplayer**: a lockstep mode where every computer runs the
+    same simulation, for hundreds of units (Age of Empires II).
+68. **Bigger servers**: more players per server, sending each player only
+    what is near them, less data for phones.
+69. **(W) Creators' rights**: terms that say creators own their games' IP,
+    how others may use what is shared, and a process for reporting stolen
+    work.
+
+### Audio
+
+70. **Audio 2.0**: a mixer with groups, effects (echo, filters), sounds that
+    come from where things are, lowering music under speech.
+71. **Music and rhythm**: layered music that changes with the game, a beat
+    clock for rhythm games, sound timed to the frame, latency calibration
+    (Geometry Dash).
+
+### Creators' tools
+
+72. **Level editors in games**: a kit for games to let players build, save
+    and share levels on the platform (Geometry Dash, BattleBlock Theater).
+73. **Visual scripting 2.0**: every new system usable from visual scripts.
+74. **(W) Creator analytics**: plays, play time, players who come back, store
+    income, per game.
+75. **Studio polish 1**: speed with big projects, undo everywhere, editing
+    many things at once, search everywhere, shortcuts.
+76. **Studio polish 2**: tutorials and a guided first game inside Studio.
+77. **Genre templates**: a template for each family of games on the list:
+    HD platformer, roguelike shooter, RPG with dialogue, card game, tower
+    defence, colony sim, farming sim, beat 'em up, rhythm game, survival
+    sandbox.
+78. **(W) Asset library**: creators share and reuse art, sounds and module
+    scripts on the platform, with credit and licences.
+
+### Stability and reach
+
+79. **Stability**: crash reports (the player chooses to send), safe saving
+    everywhere, recovery after a Studio crash, fuzz tests for files and
+    network messages.
+80. **Translations**: the apps, Studio and website in more languages
+    (starting with Swedish), and string tables so games can be translated.
+81. **Accessibility**: remappable controls, text size, colour-blind modes,
+    subtitles, less motion.
+
+### The check
+
+82. **The list check**: a small playable slice in the style of each family
+    of games on the founder's list, made only with Studio and scripts,
+    playable on phones and computers. What still cannot be made becomes the
+    next list.
 
 ---
 
 ## Recommended adjustments
 
-1. **Next: a real server and real people.** Put the platform on a small
-   VPS with a DNS name using `deploy/compose.yaml`, connect a mail service,
-   point Prometheus (or any uptime checker) at it, copy backups off the
-   machine, then let a few people make accounts, add each other as friends
-   and play from PCs, phones' browsers and the Android app, from their home
-   networks, and fix what they hit. With chat in games, someone should
-   watch the reports (the website's moderation page) from the first day.
-2. **Client scripts that make their own items**: client scripts cannot
-   create items or play sounds yet (ADR 0048). With local spawning, the
-   decorative motion that runs on the server today (the drifting clouds,
-   about 60 bytes per snapshot for 8 clouds) could run on each player's
-   computer for free.
-3. **Keep the browser and mobile builds in CI**: they catch regressions on
+1. **Launch is on hold** (founder, 2026-12-05) until the list above is done.
+   When it comes: a small VPS with `deploy/compose.yaml`, a mail service,
+   uptime checks, backups off the machine, a few real people, and someone
+   watching the reports from the first day.
+2. **Keep the browser and mobile builds in CI**: they catch regressions on
    every change; download size (compression, `-Oz`) is the next browser
    item.
-4. **Keep the simulation deterministic** (fixed ticks, input frames, no
+3. **Keep the simulation deterministic** (fixed ticks, input frames, no
    wall-clock reads in gameplay). It is already tested and makes replays,
    automated playtests and server reconciliation much easier.
