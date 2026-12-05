@@ -65,6 +65,7 @@ TEST_CASE("LAN: questions are padded, answers never longer, and both are checked
     info.serverName = std::string(200, 'n');               // cut to the limit
     info.gameTitle = "Sk\xC3\xA5" + std::string(100, 'x'); // cut at a whole character
     info.engineVersion = version::string;
+    info.port = 7790;
     info.players = 3;
     info.maxPlayers = 8;
     info.shared = true;
@@ -81,6 +82,7 @@ TEST_CASE("LAN: questions are padded, answers never longer, and both are checked
     CHECK(decoded->second.serverName.size() == kMaxLanNameLength);
     CHECK(decoded->second.gameTitle.size() <= kMaxLanTitleLength);
     CHECK(decoded->second.gameTitle.starts_with("Sk\xC3\xA5"));
+    CHECK(decoded->second.port == 7790);
     CHECK(decoded->second.players == 3);
     CHECK(decoded->second.maxPlayers == 8);
     CHECK(decoded->second.shared);
@@ -197,6 +199,7 @@ TEST_CASE("LAN: a server answers on its game port; the search finds it, with its
     CHECK(found.info.serverName == "Ada's game");
     CHECK(found.info.gameTitle == game.manifest.name);
     CHECK(found.info.maxPlayers == 6);
+    CHECK(found.info.port == port); // listenUdp tells the beacon its port
     CHECK(found.info.players == 0);
     CHECK(found.info.shared);
     CHECK(found.info.packageBytes == shared->bytes.size());

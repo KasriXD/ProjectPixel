@@ -993,7 +993,8 @@ void Launcher::joinNetworkGame(const std::string& address, const std::string& se
 void Launcher::pollLan() {
     const bool wanted = m_lanShown || m_pendingLan >= 0;
     m_lanShown = false;
-    if (!wanted || m_lanUnavailable) return;
+    m_lanActive = wanted && !m_lanUnavailable;
+    if (!m_lanActive) return;
     const double now = nowSeconds();
     if (!m_lan) {
         auto search = net::LanSearch::create();
@@ -1102,7 +1103,7 @@ Launcher::Status Launcher::iterate() {
     if (m_launch) return Status::Play;
     if (m_me && !m_test && now - m_socialAt > kSocialPollSeconds) refreshSocial();
     if (m_page == Page::Friends && m_addFriend != m_searched && now - m_searchAt > kSearchDelaySeconds) searchPeople();
-    if (m_me && m_page == Page::Game && now - m_serversAt > kServersRefreshSeconds) refreshServers();
+    if (m_me && !m_test && m_page == Page::Game && now - m_serversAt > kServersRefreshSeconds) refreshServers();
     pollLan();
 
     ImGui_ImplSDLRenderer3_NewFrame();
@@ -1123,7 +1124,7 @@ Launcher::Status Launcher::iterate() {
         // A frame counts once nothing is loading: the result does not depend
         // on how fast the platform answers.
         // (and the network search has had a moment to hear from games on this computer).
-        const bool lanSettled = !m_lan || (!m_lan->sending() && now - m_lanSince > 0.5);
+        const bool lanSettled = !m_lanActive || !m_lan || (!m_lan->sending() && now - m_lanSince > 0.5);
         if (m_jobs.empty() && !m_launch && m_pendingLan < 0 && lanSettled) ++m_frame;
         if (m_frame >= m_base.frames) {
             Status status = Status::Quit;

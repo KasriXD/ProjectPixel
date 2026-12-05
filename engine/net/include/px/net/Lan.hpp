@@ -47,6 +47,7 @@ struct LanGameInfo {
     std::string gameTitle;
     std::string engineVersion;
     std::uint16_t protocol = kProtocolVersion;
+    std::uint16_t port = 0;         // the game port (set by listenUdp)
     std::uint16_t players = 0;
     std::uint16_t maxPlayers = 0;
     bool shared = false;            // gives its game to players who do not have it
@@ -75,7 +76,8 @@ struct LanGameInfo {
 class LanBeacon {
 public:
     LanBeacon();
-    void set(LanGameInfo info); // keeps the beacon's serverId
+    void set(LanGameInfo info); // keeps the beacon's serverId (and port, when info has none)
+    void setPort(std::uint16_t port);
     void setPlayers(std::size_t players);
     [[nodiscard]] LanGameInfo info() const;
     // The answer to a datagram from `fromIpv4` received at `now` (seconds),
@@ -142,6 +144,7 @@ private:
         std::uint32_t ip = 0; // host byte order
         std::uint16_t port = 0;
         bool broadcast = false;
+        double askedAt = -1.0; // when the question went out this round
     };
     struct Found {
         LanGame game;
@@ -158,7 +161,6 @@ private:
     std::size_t m_next = 0;
     std::uint64_t m_nonce = 0;
     int m_round = 0;
-    std::vector<std::pair<Target, double>> m_sent; // when each target was asked this round
     std::vector<Found> m_found;
     std::vector<LanGame> m_games;
 };

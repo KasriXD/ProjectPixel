@@ -207,6 +207,7 @@ private:
     std::unique_ptr<net::LanSearch> m_lan;
     bool m_lanUnavailable = false;
     bool m_lanShown = false;      // the list was drawn in the last frame
+    bool m_lanActive = false;     // the search runs (the list is on screen, or --open lan:N waits)
     double m_lanAt = -1.0e9;      // the last round of questions
     double m_lanSince = -1.0;     // when the search started (tests wait for its first answers)
     std::string m_joinAddress;

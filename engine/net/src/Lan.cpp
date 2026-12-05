@@ -86,6 +86,7 @@ std::vector<std::uint8_t> encodeLanAnswer(std::uint64_t nonce, const LanGameInfo
     w.string(utf8::truncate(info.gameTitle, kMaxLanTitleLength));
     w.string(utf8::truncate(info.engineVersion, kMaxEngineVersionLength));
     w.u16(info.protocol);
+    w.u16(info.port);
     w.u16(info.players);
     w.u16(info.maxPlayers);
     w.boolean(info.shared);
@@ -109,6 +110,7 @@ Result<std::pair<std::uint64_t, LanGameInfo>> decodeLanAnswer(std::span<const st
     info.gameTitle = r.string(kMaxLanTitleLength);
     info.engineVersion = r.string(kMaxEngineVersionLength);
     info.protocol = r.u16();
+    info.port = r.u16();
     info.players = r.u16();
     info.maxPlayers = r.u16();
     info.shared = r.boolean();
@@ -142,7 +144,13 @@ LanBeacon::LanBeacon() { m_info.serverId = randomU64(); }
 void LanBeacon::set(LanGameInfo info) {
     std::lock_guard lock(m_mutex);
     info.serverId = m_info.serverId;
+    if (info.port == 0) info.port = m_info.port;
     m_info = std::move(info);
+}
+
+void LanBeacon::setPort(std::uint16_t port) {
+    std::lock_guard lock(m_mutex);
+    m_info.port = port;
 }
 
 void LanBeacon::setPlayers(std::size_t players) {
@@ -277,11 +285,10 @@ LanSearch::~LanSearch() {
 
 void LanSearch::planRound(bool sweep) {
     m_targets.clear();
-    m_sent.clear();
     m_next = 0;
     std::set<std::pair<std::uint32_t, std::uint16_t>> seen;
     const auto add = [this, &seen](std::uint32_t ip, std::uint16_t port, bool broadcast) {
-        if (seen.insert({ip, port}).second) m_targets.push_back({ip, port, broadcast});
+        if (seen.insert({ip, port}).second) m_targets.push_back({ip, port, broadcast, -1.0});
     };
     const auto ports = [this](std::uint16_t count) {
         std::vector<std::uint16_t> p;
@@ -336,18 +343,22 @@ void LanSearch::start(double now, bool sweep) {
 
 void LanSearch::poll(double now) {
     if (m_socket == -1) return;
-    const auto query = encodeLanQuery(m_nonce);
-    ENetBuffer buffer;
-    buffer.data = const_cast<std::uint8_t*>(query.data());
-    buffer.dataLength = query.size();
     for (int i = 0; i < m_options.questionsPerPoll && m_next < m_targets.size(); ++i, ++m_next) {
-        const Target& t = m_targets[m_next];
+        Target& t = m_targets[m_next];
+        // Each question says which address it went to (the round's random
+        // high half, the target's index below): an answer that comes back
+        // through address translation (an emulator's network) still names
+        // the address that reaches the server.
+        const auto query = encodeLanQuery((m_nonce & 0xFFFFFFFF00000000ull) | static_cast<std::uint32_t>(m_next));
+        ENetBuffer buffer;
+        buffer.data = const_cast<std::uint8_t*>(query.data());
+        buffer.dataLength = query.size();
         ENetAddress to{};
         to.host = ENET_HOST_TO_NET_32(t.ip);
         to.port = t.port;
         // Errors (no route, a refused broadcast) are expected and ignored.
         (void)enet_socket_send(toSocket(m_socket), &to, &buffer, 1);
-        m_sent.push_back({t, now});
+        t.askedAt = now;
     }
     receive(now);
 }
@@ -363,19 +374,18 @@ void LanSearch::receive(double now) {
         const int n = enet_socket_receive(toSocket(m_socket), &from, &buffer, 1);
         if (n <= 0) break;
         auto decoded = decodeLanAnswer({data.data(), static_cast<std::size_t>(n)});
-        if (!decoded || decoded->first != m_nonce) continue;
+        if (!decoded || (decoded->first >> 32) != (m_nonce >> 32)) continue;
+        const auto index = static_cast<std::size_t>(decoded->first & 0xFFFFFFFFu);
+        if (index >= m_targets.size() || m_targets[index].askedAt < 0.0) continue;
+        const Target& asked = m_targets[index];
         LanGame game;
-        const std::uint32_t ip = ENET_NET_TO_HOST_32(from.host);
-        game.host = ipv4Text(ip);
-        game.port = from.port;
         game.info = std::move(decoded->second);
+        // The address asked, unless it was a broadcast: then where the answer came from.
+        const std::uint32_t ip = asked.broadcast ? ENET_NET_TO_HOST_32(from.host) : asked.ip;
+        game.host = ipv4Text(ip);
+        game.port = asked.broadcast ? (game.info.port != 0 ? game.info.port : from.port) : asked.port;
         game.thisComputer = (ip >> 24) == 127;
-        // The time since the question that reached it (a broadcast, or the address itself).
-        double asked = now;
-        for (const auto& [t, at] : m_sent) {
-            if (t.port == from.port && (t.ip == ip || t.broadcast)) asked = std::min(asked, at);
-        }
-        game.pingMs = std::max(0.0, (now - asked) * 1000.0);
+        game.pingMs = std::max(0.0, (now - asked.askedAt) * 1000.0);
         // One server reached at two addresses is one game; this computer's address wins.
         auto it = std::find_if(m_found.begin(), m_found.end(), [&](const Found& f) {
             return f.game.info.serverId == game.info.serverId && f.game.port == game.port;

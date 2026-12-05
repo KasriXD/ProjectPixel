@@ -238,6 +238,7 @@ Result<std::unique_ptr<INetEndpoint>> listenUdp(std::uint16_t port, std::size_t 
     if (host == nullptr) {
         return makeError(ErrorCode::IoError, "Could not listen on UDP port {} (is another server using it?)", port);
     }
+    if (lan) lan->setPort(port);
     return std::unique_ptr<INetEndpoint>(std::make_unique<UdpEndpoint>(host, true, std::move(lan)));
 }
 
