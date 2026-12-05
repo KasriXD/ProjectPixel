@@ -1307,7 +1307,9 @@ for a search whose list had left the screen. In CI run 47481481415 (all 14
 jobs) the emulated Android phone got the game from 10.0.2.2:7777 and played
 with the desktop bot, then joined server 1 at 10.0.2.2:28400; the
 simulated iPhone did both at 127.0.0.1. The first run had already made the
-release v0.25.0 (from the commit before the fixes), so 0.25.1 carries them.
+release v0.25.0 (from the commit before the fixes), so 0.25.1 carries them:
+CI run 47483377770 (all 14 jobs, the phone checks again included) made the
+release v0.25.1.
 The MinGW build compiles (`-Werror`); Wine fails to start any program in
 this container, so the Windows tests ran only in CI (Visual Studio). Not
 yet tried on a real phone or real Wi-Fi.
