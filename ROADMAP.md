@@ -1357,6 +1357,24 @@ and resuming; chat with the phone's keyboard
       the background and 12 s in airplane mode, the iOS simulator 15 s
       behind another app, each back in its place
 
+Verified: on Linux (all tests, also under ASan+UBSan, including the
+real-UDP reconnect test; the Windows build with MinGW). Under Xvfb with real
+input: a touch-mode player tapped Chat, typed with the box at the top and
+tapped Send (the server got the line); a player frozen for 12 s came back
+to its place ("came back after 12 s"), and with the server frozen for 8 s
+the window showed *Connection lost, reconnecting* and got back in; in
+Studio's 2-player test, F4 in window P1 showed `P1 (AWAY)` and "P1 stepped
+away" in the other window, and F6 had P1 back in its place in 0.2 s. In CI
+run 47549305600 (which made the release v0.26.0) the Android emulator's
+keyboard chat reached the server ("Keeper: hello from android"), the phone
+came back 7 s after leaving the background and reconnected 10 s after
+airplane mode (2 tries); the simulated iPhone was not suspended behind the
+other app, so it stayed connected, shown as away and then back. The same
+run's macOS job failed the reconnect test: in 12 s of silence the slow
+runner's server had not yet given up on the connection, so the bot now
+stays silent for 20 s; CI run 47551398462 passed all 14 jobs. Not yet
+tried on a real phone.
+
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
 
 The founder's goal: Project Pixel can make **every kind of 2D game, and some
