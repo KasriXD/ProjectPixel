@@ -169,6 +169,7 @@ open.
 | **Output** | Log messages, script output and errors. Double-click an error with a file and line to open the script there. Repeated messages are folded. While the game plays, chat lines show here, and the *Say in chat* box says something in the game's chat (for testing chat commands, [chat](chat.md)). |
 | **Script** | The code editor for `.luau` files: colours, suggestions while typing, errors at their line, find and replace, and the API beside it ([below](#the-script-editor)). |
 | **Project Settings** | Name, start scene, virtual resolution, background colour, input actions and keys, and the **Store**: what the game sells for Pixels ([store.md](store.md)) (File > Project Settings). In **Play**, purchases are tests: a window asks, nothing is charged. |
+| **Touch Controls** | Where the joystick and the buttons go on phones and tablets, which buttons there are, their labels and sizes in millimetres: drag them in a preview of the game's screen (File > Touch Controls, or *Touch* in the ribbon's Project group; [input-devices.md](input-devices.md#your-layout)). |
 
 **Lights** (next to the grid options, or *View > Lighting*) shows or hides the
 darkness of a Lighting component while you edit; particles play in the Scene

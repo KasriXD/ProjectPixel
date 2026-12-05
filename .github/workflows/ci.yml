@@ -670,7 +670,7 @@ jobs:
           python3 -c "import PIL" 2> /dev/null ||
             python3 -m pip install --break-system-packages --quiet pillow > /dev/null 2>&1 || true
           for shot in android-run/android-launcher.png android-run/android-game.png android-run/android-menu.png \
-                      android-run/android-joystick.png \
+                      android-run/android-joystick.png android-run/android-layout.png \
                       android-run/android-lan-list.png android-run/android-lan-game.png android-run/android-chat-keyboard.png \
                       android-run/android-reconnected.png android-run/android-platform-game.png; do
             if [ -f "$shot" ]; then echo "== $shot"; python3 tools/browser/ascii_screenshot.py "$shot" || true; fi

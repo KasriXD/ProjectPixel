@@ -5,19 +5,16 @@ Status key: **Done** (implemented and verified), **Partial**, **Planned**.
 
 ## Current focus
 
-Milestones 0-27 are done. Milestone 27 (touch controls: built in) gave
-phones a **floating joystick** that appears where the left thumb lands
-(fixed and D-pad are settings), round buttons **sized in millimetres**
-(about 12 mm, the first 15 mm, a 24 mm joystick; small, medium, large) that
-light up and give a tap of vibration when pressed, and **analog movement**:
-input frames carry how far the stick is pushed (protocol 11), the built-in
-controllers walk slower on a gentle push and top-down games move at any
-angle; scripts read `Input.moveVector`. **`Input.vibrate`** makes the
-player's phone (Android's vibrator, the iPhone's Core Haptics) or gamepad
-vibrate, from server or client scripts. **Gamepads on phones**: the left
-stick is analog, touch controls step aside while one is used, a notice
-says when one connects. Studio's multiplayer test can show the touch
-controls (*Touch*). Next: Milestone 28 (touch controls: your layout).
+Milestones 0-28 are done. Milestone 28 (touch controls: your layout)
+lets **creators place the controls in Studio** (File > Touch Controls: drag
+the joystick and the buttons in a preview of the game's screen as on a
+phone or tablet, choose up to 8 buttons with labels and sizes in
+millimetres, or turn the built-in controls off for a game that draws its
+own; kept in project.json) and **players move and resize them for
+themselves** (the menu's "Move touch controls...": drag, pinch or
+SMALLER/BIGGER, RESET, DONE; kept per game, on top of the creator's
+layout). A joystick moved to the right starts under the right thumb. Next:
+Milestone 29 (every screen shape).
 
 ## Blockers and open items
 
@@ -1264,6 +1261,46 @@ vibration and the jump button's tap ran Android's vibrator for the app
 (`dumpsys vibrator_manager`). Not yet tried on a real phone; the iPhone's
 vibration cannot be felt in the simulator (it has no motor).
 
+## Milestone 28: Touch controls: your layout (**Done**)
+
+Players move and resize the controls (kept per game); creators place their
+own on-screen buttons in Studio ([ADR 0053](docs/adr/0053-touch-layouts.md);
+guide: [input devices](docs/input-devices.md#your-layout)).
+
+- [x] One layout shape, `project::TouchSettings`: show or not, the
+      joystick's place (a share of the screen) and width (mm), up to 8
+      buttons with action, label, place and width; anything unset is
+      automatic. `runtime::TouchControls` resolves player > creator >
+      automatic and keeps every control on the screen
+- [x] The creator's layout in project.json (`settings.touchControls`,
+      written only when changed, checked on load)
+- [x] Studio: File > Touch Controls (and *Touch* in the ribbon): a preview
+      laid out by the player's own code, as on a phone or tablet, with the
+      floating, fixed or D-pad joystick; drag to place, width in mm or
+      automatic, "Place automatically", choose the buttons and labels,
+      "Show touch controls" off for games with their own buttons (the pause
+      button stays); Project Settings no longer overwrites it
+- [x] The player: "Move touch controls..." in the menu: drag a control,
+      pinch it or SMALLER/BIGGER, its size in mm, RESET (the game's layout),
+      DONE or back (kept); paused alone, standing still online; kept in
+      `touch-layouts/<game id>.json`
+- [x] A joystick moved to the right half starts under the right thumb
+- [x] The platformer example makes its jump button 17 mm
+- [x] Tests: layouts (creator, player, automatic, on the screen, the
+      right-hand joystick, finding controls, hidden controls), project.json
+      and the player's file; Studio's smoke test drags the jump button in
+      Touch Controls; the Android emulator moves the jump button in the menu,
+      and after a new start it is there
+
+Verified: on Linux (all tests, also under ASan+UBSan; the Windows build
+with MinGW). Under Xvfb with real input: in the player (`--touch`, the mouse
+as a finger) the menu's "Move touch controls..." opened the editor, JUMP
+was dragged to the middle and made bigger twice, the joystick dragged up,
+DONE kept `touch-layouts/<id>.json` and a new start showed them there. In
+Studio, File > Touch Controls showed the preview; dragging JUMP to the
+middle, a 15 mm width and the label "UP" were saved in project.json, and
+the player showed "UP" there. CI: (to be recorded).
+
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
 
 The founder's goal: Project Pixel can make **every kind of 2D game, and some
@@ -1314,7 +1351,7 @@ engine ones.
     keyboard.
 27. (**Done**) **Touch controls: built in**: a virtual joystick, bigger and clearer
     buttons, vibration, game controllers on phones.
-28. **Touch controls: your layout**: players move and resize the controls
+28. (**Done**) **Touch controls: your layout**: players move and resize the controls
     (kept per game); creators place their own on-screen buttons in Studio.
 29. **Every screen shape**: notches and safe areas, tall and wide phones,
     tablets, portrait or landscape chosen per game.

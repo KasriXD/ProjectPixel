@@ -443,6 +443,7 @@ Result<std::unique_ptr<PlayerApp>> PlayerApp::create(PlayerOptions options, std:
         app->m_settingsFile = std::filesystem::path(prefs) / "settings.txt";
         SDL_free(const_cast<char*>(prefs));
         app->m_settings = PlayerSettings::load(app->m_settingsFile);
+        app->loadTouchLayout(app->m_settingsFile.parent_path());
     }
     app->m_savedTouch = app->m_settings.touch;
     if (app->m_options.touch) app->m_settings.touch = TouchMode::On;
@@ -770,7 +771,7 @@ std::uint32_t PlayerApp::buttonActions(const std::vector<Vec2>& points) {
 
 runtime::InputFrame PlayerApp::nextInput() {
     if (m_scriptPlayer) return m_scriptPlayer->next();
-    if (m_menuOpen || m_storeAsk || m_chatOpen || m_chatPick) {
+    if (m_menuOpen || m_storeAsk || m_chatOpen || m_chatPick || m_layoutEditing) {
         // Nothing pressed in the menu (or a question about buying) reaches the game,
         // not even after it closes.
         m_platform->clearPressedKeys();
@@ -884,7 +885,7 @@ PlayerApp::Status PlayerApp::iterate() {
     // of speed; online the server's clock rules, so ticks follow real time.
     int steps = m_deterministic && !networked() ? 1 : m_clock.advance(elapsed);
     // Playing alone, the menu (and a question about buying) pauses the game.
-    if ((m_menuOpen || m_storeAsk) && !networked()) steps = 0;
+    if ((m_menuOpen || m_storeAsk || m_layoutEditing) && !networked()) steps = 0;
     if (networked()) {
         m_net->receive(now);
         updateReconnect(now);
@@ -902,7 +903,7 @@ PlayerApp::Status PlayerApp::iterate() {
     if (networked()) m_net->updateView(now);
     collectChat(now);
     // Effects follow the game: frozen while it is paused, one tick a frame in deterministic runs.
-    const bool paused = (m_menuOpen || m_storeAsk) && !networked();
+    const bool paused = (m_menuOpen || m_storeAsk || m_layoutEditing) && !networked();
     m_effectsDt = paused ? 0.0 : (m_deterministic && !networked() ? steps * m_session->fixedDelta() : elapsed);
     m_effectsTime += m_effectsDt;
     collectStore(now);
@@ -978,7 +979,7 @@ void PlayerApp::drawFrame() {
     drawHud();
     if (networked() && m_net->status() != net::GameClient::Status::Playing) drawConnectionStatus();
     if (m_showDebug) drawDebugInfo();
-    if (touchVisible() && !m_menuOpen && !m_chatOpen) drawTouchControls();
+    if (touchVisible() && !m_menuOpen && !m_chatOpen && !m_layoutEditing) drawTouchControls();
     if (!m_menuOpen) drawChat();
     if (m_settings.showFps) {
         const std::string fps = std::format("{:.0f} FPS", m_fps);
@@ -999,6 +1000,7 @@ void PlayerApp::drawFrame() {
         renderer.drawRect(box, kHudText);
         renderer.drawDebugText({box.x + 6, box.y + 4}, text, colors::white);
     }
+    if (m_layoutEditing) drawLayoutEdit();
     if (m_menuOpen) drawMenu();
 
     const bool lastFrame = m_options.frames > 0 && m_frame + 1 >= m_options.frames;
@@ -1029,7 +1031,9 @@ void PlayerApp::drawHud() {
         const bool padInUse = m_platform->gamepadCount() > 0 && m_platform->lastPadUse() > m_platform->lastTouchUse();
         std::string hint;
         float y = height - 14;
-        if (touchVisible()) {
+        if (m_layoutEditing) {
+            // The layout's own hints are at the top.
+        } else if (touchVisible()) {
             // The floating joystick shows only faintly until a thumb lands.
             if (m_touch.style() == runtime::TouchStyle::FloatingStick && m_touch.stick().shown) {
                 hint = "THUMB ON THE LEFT TO MOVE";
@@ -1360,6 +1364,10 @@ PlayerApp::Status PlayerApp::handleEvent(const SDL_Event& event) {
             case SDL_SCANCODE_ESCAPE:
             case SDL_SCANCODE_AC_BACK: // Android's back button
                 if (networked() && m_net->status() == net::GameClient::Status::Disconnected) return Status::Success;
+                if (m_layoutEditing) {
+                    finishLayoutEdit(); // back: done, kept
+                    break;
+                }
                 if (m_inviteOpen) {
                     m_inviteOpen = false; // back to the menu
                     break;
@@ -1449,6 +1457,8 @@ void PlayerApp::layoutTouchControls() {
                                                                   : 1.0f;
     m_touchDensity = m_platform ? m_platform->virtualPixelsPerMm() : 0.0f;
     layout.pixelsPerMm = m_touchDensity;
+    layout.game = &m_game.manifest.settings.touch;
+    layout.player = &m_touchMine;
     m_touch = runtime::TouchControls(m_actions, {static_cast<float>(res.x), static_cast<float>(res.y)}, layout);
     if (m_touchDensity > 0.0f) {
         log::info("Touch controls: {:.1f} virtual pixels a millimetre, joystick {}, size {}", m_touchDensity,
@@ -1505,6 +1515,7 @@ std::vector<PlayerApp::MenuItem> PlayerApp::menuItems() const {
                                 MenuItem::Effects, MenuItem::Vsync,   MenuItem::FrameLimit,
                                 MenuItem::Scaling, MenuItem::ShowFps, MenuItem::Touch,
                                 MenuItem::Stick,   MenuItem::ControlSize, MenuItem::Vibration};
+    if (canEditLayout()) items.push_back(MenuItem::EditLayout);
     if (canInvite()) items.push_back(MenuItem::Invite);
     items.push_back(MenuItem::Quit);
     return items;
@@ -1591,6 +1602,9 @@ void PlayerApp::menuChange(int delta) {
         case MenuItem::ControlSize:
             m_settings.controlSize = static_cast<ControlSize>((static_cast<int>(m_settings.controlSize) + step + 3) % 3);
             break;
+        case MenuItem::EditLayout:
+            if (delta == 0) startLayoutEdit();
+            return;
         case MenuItem::Vibration:
             m_settings.vibration = !m_settings.vibration;
             if (m_settings.vibration) m_platform->vibrate(0.5f, 0.08f); // so the player feels what it is
@@ -1694,6 +1708,10 @@ void PlayerApp::applySettings() {
 }
 
 void PlayerApp::handleMenuInput() {
+    if (m_layoutEditing) {
+        handleLayoutEdit();
+        return;
+    }
     if (m_storeAsk && !m_menuOpen) {
         handleStoreInput();
         return;
@@ -1798,7 +1816,7 @@ void PlayerApp::drawTouchControls() {
     const runtime::TouchControls::Stick stick = m_touch.stick();
     if (stick.shown && m_shapes) {
         // The base and the knob; faint while no thumb is on them.
-        const bool on = stick.active;
+        const bool on = stick.active || m_layoutEditing; // fully shown while being moved
         m_shapes->circle(stick.base, stick.radius, Color{16, 16, 28, static_cast<std::uint8_t>(on ? 120 : 70)},
                          Color{255, 255, 255, static_cast<std::uint8_t>(on ? 210 : 110)});
         m_shapes->circle(stick.knob, stick.knobRadius, Color{255, 255, 255, static_cast<std::uint8_t>(on ? 190 : 90)},
@@ -1869,6 +1887,7 @@ void PlayerApp::drawMenu() {
             case MenuItem::Vibration:
                 items.push_back(std::format("VIBRATION: {}", m_settings.vibration ? "ON" : "OFF"));
                 break;
+            case MenuItem::EditLayout: items.emplace_back("MOVE TOUCH CONTROLS..."); break;
             case MenuItem::Invite: items.emplace_back("INVITE A FRIEND"); break;
             case MenuItem::Quit:
                 items.emplace_back(networked() ? "LEAVE THE GAME" : m_options.fromLauncher ? "BACK TO GAMES" : "QUIT");

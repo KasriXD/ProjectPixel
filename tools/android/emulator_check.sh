@@ -8,9 +8,10 @@
 #  3. a test run (--launcher --open local:0 --frames N) plays the game, goes
 #     back to the launcher in the same window and ends by itself.
 #  4. touch controls: a thumb on the left pushes the joystick, the jump button
-#     is pressed and (with a vibrator) vibrates.
+#     is pressed and (with a vibrator) vibrates; the jump button moved in the
+#     menu's "Move touch controls..." is there again after a new start.
 # Screenshots: android-launcher.png, android-game.png, android-menu.png,
-# android-joystick.png; logs in OUT_DIR.
+# android-joystick.png, android-layout.png; logs in OUT_DIR.
 #   tools/android/emulator_check.sh pixel-player.apk OUT_DIR
 set -u
 apk=$1
@@ -145,6 +146,39 @@ else
 fi
 echo "touch controls: the joystick moved the player, the jump button was pressed, $vibrated"
 
+# Your layout (docs/input-devices.md#your-layout): the menu's "Move touch
+# controls...", the jump button dragged up and left, back to keep it; the
+# next start puts it there again.
+adb shell input keyevent KEYCODE_BACK # the menu
+sleep 1
+adb shell input keyevent KEYCODE_DPAD_UP # from Resume up to Quit,
+sleep 0.5
+adb shell input keyevent KEYCODE_DPAD_UP # then "Move touch controls..."
+sleep 0.5
+adb shell input keyevent KEYCODE_ENTER
+sleep 1
+adb shell input swipe "$bx" "$by" $((bx - w / 5)) $((by - h / 4)) 1200
+sleep 1
+adb exec-out screencap -p > "$out/android-layout.png"
+adb shell input keyevent KEYCODE_BACK # done: kept
+sleep 1.5
+adb logcat -d -s SDL:V SDL/APP:V > "$out/android-log-layout.txt"
+if ! grep -q "Touch layout kept for this game (1 changed)" "$out/android-log-layout.txt"; then
+  grep -E "Menu|Moving touch|Touch layout" "$out/android-log-layout.txt" | tail -8
+  echo "FAILED: moving the jump button in the menu's \"Move touch controls...\" was not kept"
+  exit 1
+fi
+start --open local:0
+wait_for "Touch controls on the screen" 60
+again=$(adb logcat -d -s SDL/APP:I | grep "Touch controls on the screen" | tail -1)
+moved=$(echo "$again" | sed -E 's/.*first button at (-?[0-9]+),(-?[0-9]+).*/\1 \2/')
+read -r mx my <<< "$moved"
+echo "jump button: at $bx,$by, moved to $mx,$my; after a new start"
+if ! adb logcat -d -s SDL/APP:I | grep -q "your layout for this game" || [ $((bx - mx)) -lt $((w / 8)) ]; then
+  echo "FAILED: the moved jump button was not where it was put after a new start"
+  exit 1
+fi
+
 # The round trip, in one window: launcher -> game (300 ticks) -> launcher -> quit.
 start --launcher --open local:0 --frames 300
 wait_for "Launcher finished" 90
@@ -155,4 +189,4 @@ if ! grep -q "Launcher finished" "$out/android-log-roundtrip.txt" || ! grep -q "
   system_log
   exit 1
 fi
-echo "PASSED: three starts opened the launcher (the activity was created again in $recreated of them); it started the game on this device, whose back button opened the menu; touch: the joystick and jump button worked, $vibrated; a game went back to the launcher in the same window"
+echo "PASSED: three starts opened the launcher (the activity was created again in $recreated of them); it started the game on this device, whose back button opened the menu; touch: the joystick and jump button worked, $vibrated, a moved button stayed moved; a game went back to the launcher in the same window"

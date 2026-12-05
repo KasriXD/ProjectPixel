@@ -148,6 +148,24 @@ private:
     [[nodiscard]] bool platformConnection() const;
     void drawDebugInfo();
     void drawTouchControls();
+    // Changing where the touch controls are (docs/input-devices.md#your-layout),
+    // kept per game in the preferences folder (PlayerTouchLayout.cpp).
+    void loadTouchLayout(const std::filesystem::path& prefs);
+    void saveTouchLayout();
+    void startLayoutEdit();
+    void finishLayoutEdit();
+    void handleLayoutEdit();
+    void drawLayoutEdit();
+    struct LayoutTool {
+        std::string label;
+        Rect area;
+        bool enabled = true;
+    };
+    [[nodiscard]] std::vector<LayoutTool> layoutTools() const;
+    void moveControl(const std::string& id, Vec2 centre);
+    void resizeControl(const std::string& id, float mm);
+    [[nodiscard]] float controlMm(const std::string& id) const;
+    [[nodiscard]] bool canEditLayout() const;
     // Touch controls laid out for the screen (again when its density or the settings change).
     void layoutTouchControls();
     // Gamepads coming and going, and vibrations the game asked for.
@@ -188,7 +206,7 @@ private:
     void menuChange(int delta); // left/right or activate (0)
     enum class MenuItem {
         Resume, Volume, Music, Effects, Vsync, FrameLimit, Scaling, ShowFps, Touch, Stick, ControlSize, Vibration,
-        Invite, Quit
+        EditLayout, Invite, Quit
     };
     [[nodiscard]] int menuShownRows() const; // rows that fit on the screen (the menu scrolls)
     [[nodiscard]] int firstMenuRow() const;
@@ -291,6 +309,17 @@ private:
     bool m_stickLogged = false;
     bool m_tapLogged = false;
     bool m_touchPlaceLogged = false;
+    project::TouchSettings m_touchMine;      // this player's layout for this game
+    std::filesystem::path m_touchLayoutFile; // empty: not kept (runs with --frames)
+    bool m_layoutEditing = false;
+    std::string m_layoutSelected;            // a control's id (TouchControls::controlAt)
+    struct LayoutDrag {
+        std::uint64_t finger = 0;
+        Vec2 grab; // from the finger to the control's centre
+    };
+    std::optional<LayoutDrag> m_layoutDrag;
+    std::optional<std::pair<float, float>> m_layoutPinch; // fingers' distance and the size when it began
+    std::vector<std::uint64_t> m_layoutSeen;
     float m_lastVibrationStrength = 0.0f;
     bool m_menuOpen = false;
     int m_menuItem = 0;

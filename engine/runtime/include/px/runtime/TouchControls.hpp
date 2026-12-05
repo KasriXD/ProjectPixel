@@ -1,6 +1,7 @@
 #pragma once
 
 #include "px/core/Math.hpp"
+#include "px/project/Project.hpp"
 #include "px/runtime/Input.hpp"
 
 #include <cstdint>
@@ -26,6 +27,7 @@ enum class TouchStyle {
 
 struct TouchButton {
     std::string label;          // "JUMP", or an arrow
+    std::string action;         // the action's name (empty for the direction pad's arrows)
     std::uint32_t actions = 0;  // bit mask
     Rect area;                  // what is drawn (a circle in this square when round)
     bool round = false;
@@ -39,7 +41,15 @@ struct TouchLayout {
     // sizes follow the screen's height).
     float pixelsPerMm = 0.0f;
     float scale = 1.0f; // the player's size choice: 0.8 small, 1 medium, 1.25 large
+    // Where the controls go (docs/input-devices.md#your-layout): the creator's
+    // layout (project settings) and the player's own changes for this game.
+    const project::TouchSettings* game = nullptr;
+    const project::TouchSettings* player = nullptr;
 };
+
+// The id of the joystick (or direction pad) among the controls; buttons go by
+// their action's name.
+inline constexpr std::string_view kStickControl = "@stick";
 
 // What a finger is (for the controls' tests and the player's tap feedback).
 struct TouchFinger {
@@ -87,6 +97,19 @@ public:
     // Where a thumb landing starts the floating joystick.
     [[nodiscard]] const Rect& stickZone() const { return m_stickZone; }
     [[nodiscard]] TouchStyle style() const { return m_style; }
+    // For changing the layout: which control is at a point (kStickControl or
+    // a button's action), and where one is and how big (pixels).
+    struct Control {
+        std::string id;
+        Vec2 centre;
+        float width = 0.0f;
+        float height = 0.0f;
+    };
+    [[nodiscard]] std::optional<std::string> controlAt(Vec2 p) const;
+    [[nodiscard]] std::optional<Control> control(std::string_view id) const;
+    // How many pixels make a millimetre of the controls (the size setting included).
+    [[nodiscard]] float pixelsPerMm() const { return m_perMm; }
+    [[nodiscard]] Vec2 screen() const { return m_screen; }
     // Buttons that a finger pressed since the last update (for a tap of vibration).
     [[nodiscard]] std::uint32_t newlyPressed() const { return m_held & ~m_previousButtons & m_buttonMask; }
 
@@ -100,6 +123,9 @@ private:
     Rect m_pause;
     Vec2 m_screen;
     Vec2 m_padCenter;    // the direction pad, or the joystick's resting place
+    Vec2 m_padHalf;      // half its width and height
+    bool m_hasMoves = false;
+    float m_perMm = 1.0f;
     float m_padRadius = 0.0f;
     float m_stickRadius = 0.0f;
     Rect m_stickZone;

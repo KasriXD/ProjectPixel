@@ -54,6 +54,7 @@ class TilesetEditorPanel;
 class GraphEditorPanel;
 class PlatformPanel;
 class ProjectSettingsPanel;
+class TouchControlsPanel;
 class ToolboxPanel;
 
 struct StudioOptions {
@@ -147,6 +148,7 @@ public:
     int paintTile = 0;              // tile index used by the paint tool
     bool gameCameraInPlay = true;   // viewport shows the game camera while playing
     bool showProjectSettings = false;
+    bool showTouchControls = false;
     bool showDemoWindow = false;
     bool entityShortcuts = false;   // the focused panel wants Delete, Ctrl+D, Ctrl+C/V
     // Where new entities appear: the centre of the scene view, on the grid.
@@ -373,6 +375,7 @@ private:
     std::shared_ptr<runtime::PlayerData> m_playerData; // saved data while testing, kept between plays
     std::shared_ptr<const project::TilesetLibrary> m_tilesets; // cache; reset when tilesets change
     std::unique_ptr<ProjectSettingsPanel> m_projectSettings;
+    std::unique_ptr<TouchControlsPanel> m_touchControls;
     std::unique_ptr<ToolboxPanel> m_toolbox;
 
     struct Toast {

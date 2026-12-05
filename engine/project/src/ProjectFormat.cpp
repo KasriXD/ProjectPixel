@@ -33,6 +33,76 @@ bool isValidActionName(std::string_view name) {
     return true;
 }
 
+TouchSettings readTouch(const Json& j, const std::string& path) {
+    TouchSettings touch;
+    ObjectReader r(j, path);
+    r.optional("show", touch.show);
+    const auto readAt = [](ObjectReader& o, Vec2& at) {
+        if (o.optional("at", at) && (at.x < 0.0f || at.x > 1.0f || at.y < 0.0f || at.y > 1.0f)) {
+            fail(detail::childPath(o.path(), "at"), "a share of the screen: [0..1, 0..1]");
+        }
+    };
+    if (const Json* stick = r.find("stick")) {
+        ObjectReader s(*stick, detail::childPath(path, "stick"));
+        readAt(s, touch.stickAt);
+        if (s.optional("size", touch.stickMm) &&
+            !(touch.stickMm >= kMinTouchStickMm && touch.stickMm <= kMaxTouchStickMm)) {
+            fail(detail::childPath(s.path(), "size"),
+                 std::format("millimetres, {} to {}", kMinTouchStickMm, kMaxTouchStickMm));
+        }
+        s.finish();
+    }
+    if (const Json* buttons = r.find("buttons")) {
+        const std::string buttonsPath = detail::childPath(path, "buttons");
+        if (!buttons->is_array()) fail(buttonsPath, "expected a list of buttons");
+        if (buttons->size() > kMaxTouchButtons) fail(buttonsPath, std::format("at most {} buttons", kMaxTouchButtons));
+        for (std::size_t i = 0; i < buttons->size(); ++i) {
+            ObjectReader b((*buttons)[i], std::format("{}[{}]", buttonsPath, i));
+            TouchButtonDef def;
+            b.required("action", def.action);
+            if (!isValidActionName(def.action)) fail(detail::childPath(b.path(), "action"), "not an action name");
+            b.optional("label", def.label);
+            if (def.label.size() > kMaxTouchLabel) {
+                fail(detail::childPath(b.path(), "label"), std::format("at most {} letters", kMaxTouchLabel));
+            }
+            readAt(b, def.at);
+            if (b.optional("size", def.sizeMm) &&
+                !(def.sizeMm >= kMinTouchButtonMm && def.sizeMm <= kMaxTouchButtonMm)) {
+                fail(detail::childPath(b.path(), "size"),
+                     std::format("millimetres, {} to {}", kMinTouchButtonMm, kMaxTouchButtonMm));
+            }
+            for (const auto& other : touch.buttons) {
+                if (other.action == def.action) fail(b.path(), std::format("'{}' has a button already", def.action));
+            }
+            b.finish();
+            touch.buttons.push_back(std::move(def));
+        }
+    }
+    r.finish();
+    return touch;
+}
+
+Json touchToJson(const TouchSettings& t) {
+    Json out = Json::object();
+    if (!t.show) out["show"] = false;
+    Json stick = Json::object();
+    if (t.stickAt.x >= 0.0f) stick["at"] = detail::toJson(t.stickAt);
+    if (t.stickMm > 0.0f) stick["size"] = detail::toJson(t.stickMm);
+    if (!stick.empty()) out["stick"] = std::move(stick);
+    if (!t.buttons.empty()) {
+        Json buttons = Json::array();
+        for (const auto& b : t.buttons) {
+            Json button{{"action", b.action}};
+            if (!b.label.empty()) button["label"] = b.label;
+            if (b.at.x >= 0.0f) button["at"] = detail::toJson(b.at);
+            if (b.sizeMm > 0.0f) button["size"] = detail::toJson(b.sizeMm);
+            buttons.push_back(std::move(button));
+        }
+        out["buttons"] = std::move(buttons);
+    }
+    return out;
+}
+
 ProjectSettings readSettings(const Json& j, const std::string& path) {
     ProjectSettings settings;
     ObjectReader r(j, path);
@@ -119,6 +189,7 @@ ProjectSettings readSettings(const Json& j, const std::string& path) {
         }
         cr.finish();
     }
+    if (const Json* touch = r.find("touchControls")) settings.touch = readTouch(*touch, detail::childPath(path, "touchControls"));
     r.finish();
     return settings;
 }
@@ -369,6 +440,26 @@ Result<ProjectManifest> parseProjectManifest(std::string_view json, std::string_
     }
 }
 
+Result<TouchSettings> parseTouchLayout(std::string_view json, std::string_view sourceName) {
+    try {
+        const Json root = detail::parseJsonText(json);
+        ObjectReader r(root, "");
+        std::string format;
+        r.required("format", format);
+        if (format != "px.touchLayout") fail("format", "expected \"px.touchLayout\"");
+        TouchSettings layout;
+        if (const Json* l = r.find("layout")) layout = readTouch(*l, "layout");
+        r.finish();
+        return layout;
+    } catch (const detail::FormatError& e) {
+        return makeError(ErrorCode::InvalidData, "{}: {}", sourceName, e.what());
+    }
+}
+
+std::string serializeTouchLayout(const TouchSettings& layout) {
+    return detail::dumpPretty(Json{{"format", "px.touchLayout"}, {"layout", touchToJson(layout)}});
+}
+
 Result<ProjectManifest> loadProjectManifest(const IFileSystem& fs) {
     auto text = fs.readText(kProjectFileName);
     if (!text) return text.error();
@@ -399,6 +490,8 @@ std::string serializeProjectManifest(const ProjectManifest& m) {
         if (!m.settings.chat.phrases.empty()) chat["phrases"] = m.settings.chat.phrases;
         root["settings"]["chat"] = std::move(chat);
     }
+    // Written only when the creator changed it (docs/input-devices.md#your-layout).
+    if (m.settings.touch != TouchSettings{}) root["settings"]["touchControls"] = touchToJson(m.settings.touch);
 
     Json actions = Json::object();
     for (const auto& action : m.input.actions) {

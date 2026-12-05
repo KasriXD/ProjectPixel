@@ -440,6 +440,29 @@ private:
     std::string m_moderateUser;
 };
 
+// Where the touch controls go on phones and tablets, and which buttons there
+// are (docs/input-devices.md#your-layout): a preview to drag them in.
+class TouchControlsPanel {
+public:
+    void draw(StudioApp& app, bool& open);
+    // For tests (the smoke test): the layout being edited, and moving a
+    // control as dragging it does (centre in the game's pixels).
+    [[nodiscard]] const project::TouchSettings& editing() const { return m_edit; }
+    void moveControl(const project::ProjectManifest& manifest, const std::string& id, Vec2 centre);
+    void reload() { m_loaded = false; }
+    bool save(StudioApp& app);
+
+private:
+    void chooseButtons(const project::ProjectManifest& manifest); // automatic -> a list to change
+    bool m_loaded = false;
+    project::TouchSettings m_edit;
+    std::string m_selected; // runtime::kStickControl or a button's action
+    Vec2 m_grab;
+    int m_device = 0;       // the preview: 0 phone, 1 tablet
+    int m_style = 0;        // the preview: floating, fixed, D-pad
+    std::string m_error;
+};
+
 class ProjectSettingsPanel {
 public:
     void draw(StudioApp& app, bool& open);

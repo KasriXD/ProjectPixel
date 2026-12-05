@@ -1,6 +1,7 @@
 #include "px/runtime/TouchControls.hpp"
 
 #include <algorithm>
+#include <array>
 #include <cctype>
 #include <cmath>
 
@@ -48,6 +49,7 @@ TouchControls::TouchControls(const ActionSet& actions, Vec2 screen, const TouchL
     // within a range of the screen's height, so a tiny or a huge resolution
     // still gets controls that fit.
     const float perMm = layout.pixelsPerMm > 0.0f ? layout.pixelsPerMm : screen.y / 65.0f;
+    m_perMm = perMm * scale;
     // The player's size choice applies after that, so Large is always larger.
     const auto sized = [&](float mm, float minPart, float maxPart) {
         const float base = std::clamp(mm * perMm, screen.y * minPart, screen.y * maxPart);
@@ -55,7 +57,6 @@ TouchControls::TouchControls(const ActionSet& actions, Vec2 screen, const TouchL
     };
     const float s = sized(kButtonMm, 0.11f, 0.24f);
     const float primary = std::max(s, sized(kPrimaryMm, 0.13f, 0.28f));
-    m_stickRadius = sized(kStickRadiusMm, 0.12f, 0.22f);
     const float margin = std::round(std::clamp(kMarginMm * perMm, screen.y * 0.03f, screen.y * 0.08f));
     const float gap = std::round(s * 0.15f);
     m_slack = s * 0.25f;
@@ -66,63 +67,149 @@ TouchControls::TouchControls(const ActionSet& actions, Vec2 screen, const TouchL
     const bool vertical = m_up != 0 || m_down != 0;
     const bool moves = (m_left | m_right | m_up | m_down) != 0;
 
+    // The creator's layout, then the player's own changes on top
+    // (docs/input-devices.md#your-layout).
+    static const project::TouchSettings kNone;
+    const project::TouchSettings& game = layout.game != nullptr ? *layout.game : kNone;
+    const project::TouchSettings& player = layout.player != nullptr ? *layout.player : kNone;
+    // The pause button (the menu) is always there; the rest only if the game
+    // has not turned them off (it draws its own).
+    const float p = std::round(std::max(s * 0.6f, screen.y * 0.1f));
+    m_pause = {screen.x - margin * 0.6f - p, margin * 0.6f, p, p};
+    if (!game.show) return;
+    const auto chosen = [](Vec2 mine, Vec2 theirs) -> std::optional<Vec2> {
+        if (mine.x >= 0.0f) return mine;
+        if (theirs.x >= 0.0f) return theirs;
+        return std::nullopt;
+    };
+    const auto chosenMm = [](float mine, float theirs) { return mine > 0.0f ? mine : theirs; };
+    // A centre (a share of the screen) in pixels, kept so the control stays on it.
+    const auto place = [&](Vec2 share, float halfW, float halfH) {
+        return Vec2{std::round(std::clamp(share.x * screen.x, halfW, std::max(halfW, screen.x - halfW))),
+                    std::round(std::clamp(share.y * screen.y, halfH, std::max(halfH, screen.y - halfH)))};
+    };
+
+    // The joystick (or the direction pad), bottom left unless placed.
+    const float stickMm = chosenMm(player.stickMm, game.stickMm);
+    m_stickRadius = stickMm > 0.0f ? std::round(std::min(std::clamp(stickMm * perMm, screen.y * 0.16f, screen.y * 0.5f) *
+                                                             scale,
+                                                         screen.y * 0.6f) *
+                                                0.5f)
+                                   : sized(kStickRadiusMm, 0.12f, 0.22f);
+    const std::optional<Vec2> stickAt = chosen(player.stickAt, game.stickAt);
     if (m_style == TouchStyle::DPad) {
-        // Direction pad, bottom left: a cross when the game moves in four
-        // directions, two arrows for side-view games.
-        const float padSize = vertical ? 3.0f * s : 2.2f * s;
-        m_padCenter = {margin + padSize * 0.5f, screen.y - margin - (vertical ? padSize * 0.5f : s * 0.5f)};
-        m_padRadius = vertical ? padSize * 0.75f : padSize * 0.6f;
+        // A cross when the game moves in four directions, two arrows for
+        // side-view games; its size follows the joystick's.
+        const float a = std::round(stickMm > 0.0f ? m_stickRadius * 2.0f / 3.0f : s);
+        const float padW = vertical ? 3.0f * a : 2.2f * a;
+        const float padH = vertical ? 3.0f * a : a;
+        m_padCenter = stickAt ? place(*stickAt, padW * 0.5f, padH * 0.5f)
+                              : Vec2{margin + padW * 0.5f, screen.y - margin - padH * 0.5f};
+        m_padRadius = vertical ? padW * 0.75f : padW * 0.6f;
+        m_padHalf = {padW * 0.5f, padH * 0.5f};
         const auto arrow = [&](const char* label, std::uint32_t mask, Vec2 center) {
             if (mask == 0) return;
-            m_buttons.push_back({label, mask, {center.x - s * 0.5f, center.y - s * 0.5f, s, s}, false, true, false});
+            m_buttons.push_back({label, "", mask, {center.x - a * 0.5f, center.y - a * 0.5f, a, a}, false, true, false});
         };
         if (vertical) {
-            arrow("<", m_left, {m_padCenter.x - s, m_padCenter.y});
-            arrow(">", m_right, {m_padCenter.x + s, m_padCenter.y});
-            arrow("^", m_up, {m_padCenter.x, m_padCenter.y - s});
-            arrow("v", m_down, {m_padCenter.x, m_padCenter.y + s});
+            arrow("<", m_left, {m_padCenter.x - a, m_padCenter.y});
+            arrow(">", m_right, {m_padCenter.x + a, m_padCenter.y});
+            arrow("^", m_up, {m_padCenter.x, m_padCenter.y - a});
+            arrow("v", m_down, {m_padCenter.x, m_padCenter.y + a});
         } else {
-            arrow("<", m_left, {m_padCenter.x - s * 0.6f, m_padCenter.y});
-            arrow(">", m_right, {m_padCenter.x + s * 0.6f, m_padCenter.y});
+            arrow("<", m_left, {m_padCenter.x - a * 0.6f, m_padCenter.y});
+            arrow(">", m_right, {m_padCenter.x + a * 0.6f, m_padCenter.y});
         }
+        m_hasMoves = moves;
     } else if (moves) {
-        // The joystick rests bottom left; floating, it starts wherever the
-        // left thumb lands in the lower left of the screen.
-        m_padCenter = {margin + m_stickRadius, screen.y - margin - m_stickRadius};
-        // The zone reaches past the game's edges: on a phone wider than the
-        // game the thumb often rests on the border beside it.
-        m_stickZone = {-screen.x, screen.y * 0.3f, screen.x * 1.5f, screen.y * 1.7f};
+        m_padCenter = stickAt ? place(*stickAt, m_stickRadius, m_stickRadius)
+                              : Vec2{margin + m_stickRadius, screen.y - margin - m_stickRadius};
+        m_padHalf = {m_stickRadius, m_stickRadius};
+        // Floating, it starts wherever the thumb lands on the joystick's half
+        // of the screen (the left unless it was moved to the right: players
+        // who steer with their right thumb). The zone reaches past the game's
+        // edges: on a phone wider than the game the thumb often rests on the
+        // border beside it.
+        m_stickZone = m_padCenter.x < screen.x * 0.5f
+                          ? Rect{-screen.x, screen.y * 0.3f, screen.x * 1.5f, screen.y * 1.7f}
+                          : Rect{screen.x * 0.5f, screen.y * 0.3f, screen.x * 1.5f, screen.y * 1.7f};
+        m_hasMoves = true;
     }
 
-    // The other actions, bottom right: the first (usually jump) largest, the
-    // others around it.
-    std::vector<std::pair<std::string, std::uint32_t>> others;
-    for (std::size_t i = 0; i < actions.size() && others.size() < 4; ++i) {
-        const auto name = actions.name(static_cast<ActionId>(i));
-        if (name == actions::kMoveLeft || name == actions::kMoveRight || name == actions::kMoveUp ||
-            name == actions::kMoveDown) {
-            continue;
+    // The buttons: those the creator chose, or one for each of the first four
+    // actions that are not move_. Placed ones where they were put; the others
+    // bottom right, the first (usually jump) largest, the next around it.
+    std::vector<project::TouchButtonDef> defs;
+    const auto isMove = [](std::string_view name) {
+        return name == actions::kMoveLeft || name == actions::kMoveRight || name == actions::kMoveUp ||
+               name == actions::kMoveDown;
+    };
+    if (!game.buttons.empty()) {
+        for (const auto& def : game.buttons) {
+            if (defs.size() < project::kMaxTouchButtons && !isMove(def.action) &&
+                actions.find(def.action) != kInvalidAction) {
+                defs.push_back(def);
+            }
         }
-        others.emplace_back(labelFor(name), 1u << i);
+    } else {
+        for (std::size_t i = 0; i < actions.size() && defs.size() < 4; ++i) {
+            const auto name = actions.name(static_cast<ActionId>(i));
+            if (!isMove(name)) defs.push_back({std::string(name), "", {-1.0f, -1.0f}, 0.0f});
+        }
     }
     const Vec2 c0{screen.x - margin - primary * 0.5f, screen.y - margin - primary * 0.5f};
     const float away = primary * 0.5f + gap + s * 0.5f; // centre to centre, primary to another
     const float drop = (primary - s) * 0.3f;
-    for (std::size_t i = 0; i < others.size(); ++i) {
-        const float size = i == 0 ? primary : s;
-        Vec2 c = c0;
-        if (i == 1) c = {c0.x - away, c0.y + drop};
-        if (i == 2) c = {c0.x + drop, c0.y - away};
-        if (i == 3) c = {c0.x - away * 0.95f, c0.y - away * 0.95f};
-        m_buttons.push_back({others[i].first, others[i].second,
-                             {std::round(c.x - size * 0.5f), std::round(c.y - size * 0.5f), size, size}, true, false,
-                             i == 0});
-        m_buttonMask |= others[i].second;
+    const std::array<Vec2, project::kMaxTouchButtons> slots{
+        Vec2{0.0f, 0.0f},           Vec2{-away, drop},         Vec2{drop, -away},          Vec2{-away * 0.95f, -away * 0.95f},
+        Vec2{-away * 2.0f, drop},   Vec2{-away * 1.95f, -away * 0.95f}, Vec2{drop, -away * 2.0f},
+        Vec2{-away * 0.95f, -away * 1.9f}};
+    for (std::size_t i = 0; i < defs.size(); ++i) {
+        const project::TouchButtonDef& def = defs[i];
+        const project::TouchButtonDef* mine = player.find(def.action);
+        const float mm = chosenMm(mine != nullptr ? mine->sizeMm : 0.0f, def.sizeMm);
+        const float size = mm > 0.0f ? std::round(std::min(std::clamp(mm * perMm, screen.y * 0.07f, screen.y * 0.35f) *
+                                                               scale,
+                                                           screen.y * 0.42f))
+                                     : (i == 0 ? primary : s);
+        const std::optional<Vec2> at = chosen(mine != nullptr ? mine->at : Vec2{-1.0f, -1.0f}, def.at);
+        const Vec2 c = at ? place(*at, size * 0.5f, size * 0.5f)
+                          : place({(c0.x + slots[i].x) / screen.x, (c0.y + slots[i].y) / screen.y}, size * 0.5f,
+                                  size * 0.5f);
+        const std::uint32_t mask = 1u << actions.find(def.action);
+        m_buttons.push_back({def.label.empty() ? labelFor(def.action) : def.label, def.action, mask,
+                             {c.x - size * 0.5f, c.y - size * 0.5f, size, size}, true, false, i == 0});
+        m_buttonMask |= mask;
     }
-    const float p = std::round(std::max(s * 0.6f, screen.y * 0.1f));
-    m_pause = {screen.x - margin * 0.6f - p, margin * 0.6f, p, p};
     m_stickBase = m_padCenter;
     m_stickKnob = m_padCenter;
+}
+
+std::optional<std::string> TouchControls::controlAt(Vec2 p) const {
+    // Buttons first (they are smaller and may sit over the joystick's place).
+    for (auto it = m_buttons.rbegin(); it != m_buttons.rend(); ++it) {
+        if (it->arrow) continue;
+        const Vec2 c{it->area.x + it->area.w * 0.5f, it->area.y + it->area.h * 0.5f};
+        if (lengthOf({p.x - c.x, p.y - c.y}) <= it->area.w * 0.5f + m_slack) return it->action;
+    }
+    if (m_hasMoves && std::fabs(p.x - m_padCenter.x) <= m_padHalf.x + m_slack &&
+        std::fabs(p.y - m_padCenter.y) <= m_padHalf.y + m_slack) {
+        return std::string(kStickControl);
+    }
+    return std::nullopt;
+}
+
+std::optional<TouchControls::Control> TouchControls::control(std::string_view id) const {
+    if (id == kStickControl) {
+        if (!m_hasMoves) return std::nullopt;
+        return Control{std::string(id), m_padCenter, m_padHalf.x * 2.0f, m_padHalf.y * 2.0f};
+    }
+    for (const TouchButton& b : m_buttons) {
+        if (!b.arrow && b.action == id) {
+            return Control{b.action, {b.area.x + b.area.w * 0.5f, b.area.y + b.area.h * 0.5f}, b.area.w, b.area.h};
+        }
+    }
+    return std::nullopt;
 }
 
 bool TouchControls::hitsPause(Vec2 p) const { return m_pause.w > 0.0f && inside(m_pause, p, m_slack * 0.5f); }

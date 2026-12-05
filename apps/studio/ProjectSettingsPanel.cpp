@@ -217,6 +217,9 @@ void ProjectSettingsPanel::draw(StudioApp& app, bool& open) {
         }
         if (m_error.empty()) {
             project::ProjectManifest previous = project->manifest();
+            // Edited in their own windows (Touch Controls, the chat's settings).
+            m_edit.settings.touch = previous.settings.touch;
+            m_edit.settings.chat = previous.settings.chat;
             project->manifestForEdit() = m_edit;
             project->markManifestDirty();
             if (auto saved = project->saveManifest(); !saved) {

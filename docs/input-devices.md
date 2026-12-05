@@ -101,6 +101,40 @@ the game's own on-screen buttons presses that button, not the joystick.
 To try the touch controls with a mouse: `px-player --touch` (the mouse acts
 as one finger).
 
+## Your layout
+
+**Players** move and resize the controls for themselves: **Move touch
+controls...** in the menu (shown when touch controls are). Drag a control to
+move it (the joystick too: put it on the right to steer with the right
+thumb, and the floating joystick then starts on the right half); pinch it
+with two fingers, or choose it and press **SMALLER** or **BIGGER**, to
+resize it. The size shows in millimetres under it. **RESET** goes back to
+the game's own layout, **DONE** (or the back button, Escape, or a gamepad's
+East) keeps it. The game is paused meanwhile, playing alone; online it goes
+on and the player stands still. A player's layout is kept per game, in
+the player's preferences folder (`touch-layouts/<game id>.json`), on top of
+the creator's: a game update that moves a button the player never touched
+moves it for them too.
+
+![Moving the touch controls: the joystick chosen (35 mm), the jump button moved and made bigger](images/touch-layout-edit.png)
+
+**Creators** place the controls in Studio: **File > Touch Controls...** (or
+*Touch* in the Project group of the Home and Publish tabs). The preview is the game's screen as
+on a phone (or a tablet) held sideways, laid out by the same code the
+player uses. Drag the joystick and the buttons to place them; choose one
+to set its width in millimetres or put it back in its automatic place.
+Under **Buttons**, choose which buttons there are (up to 8, each for an
+action), and their labels (up to 8 letters); the first is the largest.
+**Show touch controls on phones and tablets** off means the game draws its
+own on-screen buttons (UI buttons that press actions, [game-ui.md](game-ui.md));
+phones then show only the pause button. **Apply and Save** writes
+`settings.touchControls` in project.json ([project-format.md](project-format.md)).
+
+![Studio's Touch Controls: the game's screen as on a phone, the jump button dragged to the middle](images/studio-touch-controls.png)
+
+Controls always stay on the screen, however near its edge they are put, and
+sizes stay within a share of the screen's height (as automatic ones do).
+
 ## Analog movement
 
 Input frames carry how far the stick is pushed, as well as the actions held:
@@ -156,6 +190,7 @@ Windows and `~/.local/share/ProjectPixel/player` on Linux):
 | Joystick | floating, fixed, D-pad | how the touch controls move the player |
 | Button size | small, medium, large | the touch controls' size (medium: about 12 mm buttons) |
 | Vibration | on, off | games' vibrations and the touch buttons' taps |
+| Move touch controls... | | [your layout](#your-layout) for this game |
 
 When the settings do not fit on the screen, the menu scrolls (arrows show
 there are more). The game keeps running at its fixed tick rate whatever the frame rate. Playing

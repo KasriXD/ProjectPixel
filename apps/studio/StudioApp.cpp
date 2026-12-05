@@ -330,6 +330,7 @@ StudioApp::Status StudioApp::initWindowAndUi() {
     m_graphEditor = std::make_unique<GraphEditorPanel>();
     m_platformPanel = std::make_unique<PlatformPanel>();
     m_projectSettings = std::make_unique<ProjectSettingsPanel>();
+    m_touchControls = std::make_unique<TouchControlsPanel>();
     m_toolbox = std::make_unique<ToolboxPanel>();
     if (m_options.resetLayout) m_layoutBuilt = false;
     return Status::Continue;
@@ -508,6 +509,8 @@ void StudioApp::closeProjectNow() {
     m_playerData.reset(); // saved data belongs to the project being tested
     m_tilesets.reset();
     showProjectSettings = false;
+    showTouchControls = false;
+    m_touchControls->reload();
     updateTitle();
 }
 
@@ -1349,6 +1352,7 @@ void StudioApp::drawUi() {
         drawGuidePanel();
         drawTutorial();
         if (showProjectSettings) m_projectSettings->draw(*this, showProjectSettings);
+        if (showTouchControls) m_touchControls->draw(*this, showTouchControls);
         if (showDemoWindow) ImGui::ShowDemoWindow(&showDemoWindow);
     }
     handleShortcuts();
@@ -1419,6 +1423,8 @@ void StudioApp::drawMenuBar() {
         ImGui::Separator();
         if (ImGui::MenuItem("Save All", "Ctrl+S", false, haveProject && !m_play)) saveAll();
         if (ImGui::MenuItem("Project Settings...", nullptr, false, haveProject)) showProjectSettings = true;
+        if (ImGui::MenuItem("Touch Controls...", nullptr, false, haveProject)) showTouchControls = true;
+        ui::tooltip("Where the joystick and the buttons go on phones and tablets, and which buttons there are.");
         if (ImGui::MenuItem("Show Project Folder", nullptr, false, haveProject)) openPath(m_project->root());
         ImGui::Separator();
         if (ImGui::MenuItem("Close Project", nullptr, false, haveProject)) requestCloseProject();
@@ -2200,6 +2206,7 @@ void StudioApp::runSmokeTest() {
                 }
             }
             showProjectSettings = true;
+            showTouchControls = true; // drawn from the next frame: the preview and the list
             m_ribbon.show(Ribbon::Tab::Insert);
             m_settings.fieldDescriptions = true; // Properties explains every field
             m_settings.showToolbox = false;      // a panel closed (View opens it again)
@@ -2258,6 +2265,15 @@ void StudioApp::runSmokeTest() {
             break;
         }
         case 8: {
+            {
+                // Dragging the jump button in Touch Controls places it there (not saved).
+                m_touchControls->moveControl(m_project->manifest(), "jump", {40.0f, 40.0f});
+                const project::TouchButtonDef* jump = m_touchControls->editing().find("jump");
+                const float res = static_cast<float>(m_project->manifest().settings.display.virtualResolution.x);
+                if (jump == nullptr || std::fabs(jump->at.x * res - 40.0f) > 1.0f) {
+                    return fail("moving the jump button in Touch Controls did not place it");
+                }
+            }
             // The script editor: typing with suggestions, finding, undoing it all.
             CodeEditorView* code = nullptr;
             for (const auto& entry : m_project->assets().entries()) {
@@ -2334,6 +2350,11 @@ void StudioApp::runSmokeTest() {
             if (m_document->isDirty()) return fail("undoing every step did not restore the saved scene");
             tool = Tool::Select;
             showProjectSettings = false;
+            showTouchControls = false;
+            m_touchControls->reload(); // the change above is discarded
+            if (const auto* jump = m_project->manifest().settings.touch.find("jump"); jump != nullptr && jump->at.x >= 0.0f) {
+                return fail("Touch Controls saved by itself");
+            }
             m_settings.fieldDescriptions = false;
             m_ribbon.show(Ribbon::Tab::Publish);
             if (!m_showGuide || m_guide.current() != "studio") return fail("the guide reader did not open the guide");

@@ -74,12 +74,47 @@ struct ChatSettings {
 // The phrases a game offers: its own, or the default ones.
 [[nodiscard]] const std::vector<std::string>& chatPhrases(const ChatSettings& chat);
 
+// The touch controls' layout (docs/input-devices.md#your-layout): where the
+// creator puts the joystick and the buttons, and which buttons there are.
+// Players change it for themselves (kept per game) in the same shape.
+inline constexpr std::size_t kMaxTouchButtons = 8;
+inline constexpr std::size_t kMaxTouchLabel = 8;   // letters on a button
+inline constexpr float kMinTouchButtonMm = 6.0f;   // a button's width, millimetres
+inline constexpr float kMaxTouchButtonMm = 30.0f;
+inline constexpr float kMinTouchStickMm = 14.0f;   // the joystick's width
+inline constexpr float kMaxTouchStickMm = 40.0f;
+struct TouchButtonDef {
+    std::string action;   // the action it presses (not a move_ action)
+    std::string label;    // what it says; empty: from the action's name
+    Vec2 at{-1.0f, -1.0f}; // its centre as a share of the screen (0..1); negative: placed automatically
+    float sizeMm = 0.0f;  // its width in millimetres; 0: automatic (12, the first 15)
+    bool operator==(const TouchButtonDef&) const = default;
+};
+struct TouchSettings {
+    bool show = true;           // false: no built-in touch controls (the game draws its own)
+    Vec2 stickAt{-1.0f, -1.0f}; // the joystick's (or direction pad's) resting centre; negative: bottom left
+    float stickMm = 0.0f;       // the joystick's width; 0: automatic (24)
+    // Empty: one button for each of the first four actions that are not move_.
+    std::vector<TouchButtonDef> buttons;
+    bool operator==(const TouchSettings&) const = default;
+    [[nodiscard]] const TouchButtonDef* find(std::string_view action) const {
+        for (const auto& b : buttons) {
+            if (b.action == action) return &b;
+        }
+        return nullptr;
+    }
+};
+// A player's own layout for one game (kept by the player app), as JSON.
+[[nodiscard]] Result<TouchSettings> parseTouchLayout(std::string_view json, std::string_view sourceName);
+[[nodiscard]] std::string serializeTouchLayout(const TouchSettings& layout);
+
 struct ProjectSettings {
     GameType gameType = GameType::Platformer;
     int tickRate = 60; // fixed simulation steps per second
     DisplaySettings display;
     ScriptingSettings scripting;
     ChatSettings chat;
+    TouchSettings touch;
 };
 
 struct InputAction {

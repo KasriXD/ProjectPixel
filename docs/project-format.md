@@ -93,6 +93,9 @@ the game) is the game's picture on a website: Studio and
 | `settings.scripting.apiVersion` | no (1) | scripting API version the project was written for; newer than the engine's is refused |
 | `settings.chat.mode` | no (`"free"`) | what players may say in the chat: `"free"`, `"phrases"` (only the quick phrases) or `"off"` ([chat.md](chat.md)); written only when not the default |
 | `settings.chat.phrases` | no (the default ones) | the quick phrases: up to 24 texts of 1 to 40 bytes |
+| `settings.touchControls.show` | no (`true`) | `false`: no built-in touch controls on phones (the game draws its own; the pause button stays) ([input-devices.md](input-devices.md#your-layout)) |
+| `settings.touchControls.stick` | no (automatic) | the joystick's (or direction pad's) resting place: `"at": [x, y]`, its centre as a share of the screen (0 to 1), and `"size"`, its width in millimetres (14 to 40) |
+| `settings.touchControls.buttons` | no (one for each of the first four actions that are not `move_`) | up to 8 buttons: `"action"` (one of the project's actions, once each), and optionally `"label"` (up to 8 letters), `"at"` and `"size"` (6 to 30 mm). The whole `touchControls` object is written only when not the default |
 | `input.actions` | no | action name → list of default keys. At most 32 actions; names use `a-z`, `0-9`, `_`. Order defines action ids. |
 | `products` | no | up to 50 things the game sells `{id, name, description?, price, kind?: "pass"\|"consumable"}` ([store.md](store.md)); ids as leaderboards', names up to 40 characters, descriptions up to 200, prices 1-1000000 Pixels |
 | `leaderboards` | no | up to 8 boards `{id, title, order?: "highest"\|"lowest", format?: "number"\|"time"}` that scripts submit scores to ([leaderboards.md](leaderboards.md)); ids use `a-z`, `0-9`, `_` (1-32), titles up to 40 characters |

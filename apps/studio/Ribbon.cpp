@@ -341,6 +341,10 @@ void Ribbon::drawHome(StudioApp& app) {
                       {}, app.project() != nullptr)) {
             app.showProjectSettings = true;
         }
+        if (bigButton(app, "button", "Touch", "Where the joystick and the buttons go on phones and tablets", {},
+                      app.project() != nullptr)) {
+            app.showTouchControls = true;
+        }
     }
     {
         Group g("Learn");
@@ -658,6 +662,10 @@ void Ribbon::drawPublish(StudioApp& app) {
         if (bigButton(app, "settings", "Settings", "The game's name, screen size, controls and more", {},
                       haveProject)) {
             app.showProjectSettings = true;
+        }
+        if (bigButton(app, "button", "Touch", "Where the joystick and the buttons go on phones and tablets", {},
+                      haveProject)) {
+            app.showTouchControls = true;
         }
         if (bigButton(app, "folder", "Folder", "Show the project's folder on this computer", {}, haveProject)) {
             app.openPath(app.project()->root());
