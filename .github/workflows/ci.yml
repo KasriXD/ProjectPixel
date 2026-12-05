@@ -581,15 +581,18 @@ jobs:
         with:
           gradle-version: "8.12"
 
-      - name: The game the app plays
+      - name: The game the app plays, and the programs the phone plays with
         shell: bash
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends ninja-build
           cmake -S . -B build/pack -G Ninja -DCMAKE_BUILD_TYPE=Release -DPX_BUILD_CLIENT=OFF \
-            -DPX_BUILD_TESTS=OFF -DPX_ENABLE_PLATFORM=OFF > pack.log 2>&1
-          cmake --build build/pack --target px_headless >> pack.log 2>&1 || { tail -40 pack.log; exit 1; }
+            -DPX_BUILD_TESTS=OFF > pack.log 2>&1
+          cmake --build build/pack --target px_headless px_server px_platform >> pack.log 2>&1 || { tail -40 pack.log; exit 1; }
           build/pack/apps/headless/px-headless examples/platformer --pack "$GITHUB_WORKSPACE/game.pxpkg"
+          mkdir -p host-tools
+          cp build/pack/apps/headless/px-headless build/pack/apps/server/px-server \
+            build/pack/services/platform/px-platform host-tools/
 
       - name: Android NDK and CMake
         shell: bash
@@ -622,6 +625,12 @@ jobs:
           name: android-apk
           path: pixel-player.apk
 
+      - name: Upload the computer's programs (the emulator test plays with them)
+        uses: actions/upload-artifact@v4
+        with:
+          name: android-host-tools
+          path: host-tools/
+
   android-emulator:
     name: Android app (emulator)
     needs: android
@@ -632,6 +641,11 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: android-apk
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-host-tools
+          path: host-tools
 
       - name: Hardware acceleration for the emulator
         run: |
@@ -646,7 +660,8 @@ jobs:
           arch: x86_64
           target: google_apis
           disable-animations: true
-          script: tools/android/emulator_check.sh pixel-player.apk android-run
+          # One line: the runner starts each line of a script on its own.
+          script: chmod +x host-tools/* && tools/android/emulator_check.sh pixel-player.apk android-run && tools/android/online_check.sh pixel-player.apk host-tools android-run
 
       - name: What the screen showed
         if: always()
@@ -654,7 +669,8 @@ jobs:
           # (Only a look at the screenshots: nothing here fails the job.)
           python3 -c "import PIL" 2> /dev/null ||
             python3 -m pip install --break-system-packages --quiet pillow > /dev/null 2>&1 || true
-          for shot in android-run/android-launcher.png android-run/android-game.png android-run/android-menu.png; do
+          for shot in android-run/android-launcher.png android-run/android-game.png android-run/android-menu.png \
+                      android-run/android-lan-list.png android-run/android-lan-game.png android-run/android-platform-game.png; do
             if [ -f "$shot" ]; then echo "== $shot"; python3 tools/browser/ascii_screenshot.py "$shot" || true; fi
           done
 
@@ -674,8 +690,11 @@ jobs:
         shell: bash
         run: |
           cmake -S . -B build/pack -DCMAKE_BUILD_TYPE=Release -DPX_BUILD_CLIENT=OFF -DPX_BUILD_TESTS=OFF \
-            -DPX_ENABLE_PLATFORM=OFF > pack.log 2>&1
-          cmake --build build/pack --target px_headless --parallel >> pack.log 2>&1 || { tail -40 pack.log; exit 1; }
+            > pack.log 2>&1
+          cmake --build build/pack --target px_headless px_server px_platform --parallel >> pack.log 2>&1 || { tail -40 pack.log; exit 1; }
+          mkdir -p host-tools
+          cp build/pack/apps/headless/px-headless build/pack/apps/server/px-server \
+            build/pack/services/platform/px-platform host-tools/
           build/pack/apps/headless/px-headless examples/platformer --pack "$GITHUB_WORKSPACE/game.pxpkg"
 
       - name: Build the app
@@ -722,6 +741,12 @@ jobs:
           for _ in $(seq 1 90); do grep -q "Launcher finished" roundtrip.log && break; sleep 1; done
           cat roundtrip.log
           grep -q "Launcher finished" roundtrip.log || { echo "::error title=iOS simulator::the game did not go back to the launcher"; exit 1; }
+          # Online: a game on the network and a platform game's server list, with a computer.
+          tools/ios/online_check.sh "$device" host-tools ios-online > online.log 2>&1
+          online=$?
+          cat online.log
+          [ "$online" -eq 0 ] || { echo "::error title=iOS simulator::$(grep FAILED online.log | head -1)"; exit 1; }
+          echo "::notice title=iOS simulator online::$(grep PASSED online.log)"
 
       - name: Upload the app
         if: always()
@@ -738,5 +763,8 @@ jobs:
             simulator.png
             simulator-launcher.png
             simulator.log
+            ios-online/*.png
+            ios-online/*.log
+            online.log
             launcher.log
             roundtrip.log

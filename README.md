@@ -25,7 +25,7 @@ the programs, play a game, make your first game and play together.
   double-click `Start website` in the download ([guide](docs/website.md)).
 - **Linux and macOS:** [Building](#building) below.
 
-## Current status (version 0.24.0)
+## Current status (version 0.25.0)
 
 Milestones 0 (engineering foundation), 1 (engine prototype), 2 (Luau
 scripting), 3 (Studio foundation), 4 (multiplayer prototype), 5 (visual
@@ -71,7 +71,10 @@ player's computer, messages to and from the server, teams, and a players'
 download without the server's scripts) and 24 (text chat in games: the word
 list hides words, links and phone numbers; mute, report with the server's
 record, blocks; the creator chooses anything, quick phrases only or no chat)
-are complete. See
+and 25 (phones join online games: games on the Wi-Fi found by the launcher
+and got from their server, a server list for platform games, played with a
+computer from an emulated Android phone and a simulated iPhone in CI) are
+complete. See
 [ROADMAP.md](ROADMAP.md) for detail.
 
 | Area | Status |
@@ -110,8 +113,9 @@ are complete. See
 | macOS | Builds and passes all tests in CI (Apple Clang, arm64). **Not yet played in a real window** |
 | Memory safety | Unit tests, headless playthrough, player and Studio smoke tests run clean under AddressSanitizer + UBSan with leak detection |
 | Browser (WebAssembly) | Engine and tests pass under Node.js in CI; the browser build (WebGL 2) completes the scripted level and plays platform games in headless Chromium in CI. Not yet played by a person ([details](docs/platform-support.md#browser)) |
-| Android and iOS apps (px-player with the launcher and a bundled game, touch controls) | Built in CI: an APK (arm64-v8a, x86_64), started on an emulated Android phone, and an iOS app, run on a simulated iPhone (UIKit, Metal); both open the launcher and play the bundled game from it. **Not tested on real phones** ([details](docs/platform-support.md#mobile)) |
-| Launcher: log in, browse games with pictures, a game's page with leaderboards, friends, profile, play and join friends; in px-player (Dear ImGui) and on the browser page | Implemented; tested against a real platform in CI (every page, playing, joining a friend, inviting from a game, saved login; the browser page at computer and phone sizes with the real WebAssembly player); used with mouse and keyboard on Linux ([guide](docs/launcher.md)) |
+| Android and iOS apps (px-player with the launcher and a bundled game, touch controls) | Built in CI: an APK (arm64-v8a, x86_64), started on an emulated Android phone, and an iOS app, run on a simulated iPhone (UIKit, Metal); both open the launcher and play the bundled game from it, and play online with a computer: a game on the network (got from its server) and a platform game's server picked from its list. **Not tested on real phones** ([details](docs/platform-support.md#mobile)) |
+| Games on your network: the launcher lists games hosted on the same Wi-Fi (`px-server`, `--host`, Studio's test with *Phones Join*) and joins them; players without the game get it from the server (no server scripts), checked by its hash | Implemented; unit tests over simulated and real UDP, the launcher joining a `px-server` game in Linux CI, the phone apps in CI ([guide](docs/multiplayer.md#games-on-your-network)) |
+| Launcher: log in, browse games with pictures, a game's page with its servers and leaderboards, friends, profile, play, pick a server and join friends; in px-player (Dear ImGui) and on the browser page | Implemented; tested against a real platform in CI (every page, playing, joining a friend, inviting from a game, saved login; the browser page at computer and phone sizes with the real WebAssembly player); used with mouse and keyboard on Linux ([guide](docs/launcher.md)) |
 | Friends and profiles: portraits, about text, requests, presence (online, playing what), joining friends, invitations, blocking (never on one server), reports about accounts | Implemented in the platform; tested with real game servers ([guide](docs/social.md)) |
 | Leaderboards: declared in `project.json`, submitted by server scripts (`Leaderboard.submit`), each player's best kept by the platform for everyone | Implemented; scores travel from game servers to the platform and back in tests; the examples' best times appear in the launcher ([guide](docs/leaderboards.md)) |
 | The website: anyone looks at the games, game pages with likes, people's pages, communities (posts, owners, moderators, bans), reports and a Moderation page, a word list; `Start website` in the download runs it on your computer with the examples and makes the first account its administrator | Implemented; tested against a real platform (C++), driven in headless Chromium at computer and phone sizes, started from the unzipped Windows download in CI with a bot playing through a game server. **Not yet used by several people** ([guide](docs/website.md)) |

@@ -50,6 +50,7 @@ const char* describeReason(DisconnectReason reason) {
         case DisconnectReason::DataUnavailable: return "your saved data could not be loaded";
         case DisconnectReason::ServerUnverified:
             return "the server could not prove it is the one you were sent to (someone may be in between)";
+        case DisconnectReason::NotShared: return "the server does not give its game to players who do not have it";
     }
     return "disconnected";
 }
@@ -57,7 +58,7 @@ const char* describeReason(DisconnectReason reason) {
 std::string describeDisconnect(std::uint32_t code) {
     if (code == kReasonRefused) return "could not connect (no server there, or it is full)";
     if (code == kReasonLost) return "the connection was lost";
-    if (code <= static_cast<std::uint32_t>(DisconnectReason::ServerUnverified)) {
+    if (code <= static_cast<std::uint32_t>(DisconnectReason::NotShared)) {
         return describeReason(static_cast<DisconnectReason>(code));
     }
     return std::format("disconnected (code {})", code);
@@ -147,6 +148,8 @@ std::optional<MessageType> messageType(std::span<const std::uint8_t> data) {
         case MessageType::StoreAnswer:
         case MessageType::ToServer:
         case MessageType::ToPlayer:
+        case MessageType::PackageRequest:
+        case MessageType::PackageData:
         case MessageType::ChatSay:
         case MessageType::ChatReport:
         case MessageType::ChatLine:
@@ -250,6 +253,51 @@ std::vector<std::uint8_t> encode(const ChatLineMessage& m) {
     w.u8(m.color.g);
     w.u8(m.color.b);
     return std::move(w.data());
+}
+
+std::vector<std::uint8_t> encode(const PackageRequestMessage& m) {
+    ByteWriter w = start(MessageType::PackageRequest);
+    w.u32(m.offset);
+    w.u32(m.length);
+    return std::move(w.data());
+}
+
+std::vector<std::uint8_t> encode(const PackageDataMessage& m) {
+    ByteWriter w = start(MessageType::PackageData);
+    w.u32(m.total);
+    w.bytes(m.hash);
+    w.u32(m.offset);
+    w.u32(static_cast<std::uint32_t>(m.bytes.size()));
+    w.bytes(m.bytes);
+    return std::move(w.data());
+}
+
+Result<PackageRequestMessage> decodePackageRequest(std::span<const std::uint8_t> data) {
+    auto r = open(data, MessageType::PackageRequest);
+    if (!r) return malformed("game request");
+    PackageRequestMessage m;
+    m.offset = r->u32();
+    m.length = r->u32();
+    if (!r->ok() || !r->atEnd() || m.length > kPackagePieceBytes) return malformed("game request");
+    return m;
+}
+
+Result<PackageDataMessage> decodePackageData(std::span<const std::uint8_t> data) {
+    auto r = open(data, MessageType::PackageData);
+    if (!r) return malformed("piece of the game");
+    PackageDataMessage m;
+    m.total = r->u32();
+    const auto hash = r->bytes(m.hash.size());
+    if (r->ok()) std::copy(hash.begin(), hash.end(), m.hash.begin());
+    m.offset = r->u32();
+    const std::uint32_t length = r->u32();
+    if (!r->ok() || length > kPackagePieceBytes) return malformed("piece of the game");
+    const auto bytes = r->bytes(length);
+    if (!r->ok() || !r->atEnd() || static_cast<std::uint64_t>(m.offset) + length > m.total) {
+        return malformed("piece of the game");
+    }
+    m.bytes.assign(bytes.begin(), bytes.end());
+    return m;
 }
 
 Result<ChatSayMessage> decodeChatSay(std::span<const std::uint8_t> data) {

@@ -41,7 +41,7 @@ px-platform --data platform-data --make-admin YourName
 | `--data DIR` | `platform-data` | database, packages, game server logs and the platform's signing key |
 | `--port N` | 8730 | HTTP port |
 | `--bind ADDRESS` | 127.0.0.1 | listen address (`0.0.0.0` for other computers) |
-| `--public-host HOST` | 127.0.0.1 | the address players are told to reach game servers at |
+| `--public-host HOST` | the address each player reached the platform at | the address players are told to reach game servers at |
 | `--platform-url URL` | from the port | how game servers reach the platform |
 | `--server-ports FIRST:COUNT` | 27960:100 | UDP ports for game servers |
 | `--max-servers N` | 20 | game servers at once |
@@ -61,10 +61,14 @@ px-platform --data platform-data --make-admin YourName
 | `--welcome-pixels N`, `--daily-pixels N` | 0, 50 | Pixels for a new account and the daily reward; 0 turns them off ([avatars.md](avatars.md)) |
 | `--no-rate-limits` | | for testing |
 
-To let other computers on your network play, start it with
-`--bind 0.0.0.0 --public-host <this computer's address>` and allow the HTTP
-(or HTTPS) port and the server ports, UDP and TCP, through the firewall.
-Read [Security](#security) first.
+To let other computers and phones on your network play, start it with
+`--bind 0.0.0.0` and allow the HTTP (or HTTPS) port and the server ports,
+UDP and TCP, through the firewall; they log in at
+`http://<this computer's address>:8730`. Without `--public-host`, each
+player is sent to game servers at the address they reached the platform at
+(a phone that used `192.168.1.20` is sent to `192.168.1.20`, this computer
+to `127.0.0.1`, an emulated phone to `10.0.2.2`). A public platform behind
+a name sets `--public-host`. Read [Security](#security) first.
 
 ### HTTPS
 
@@ -210,6 +214,19 @@ A player is in **one game at a time**: while a server holds their saved
 data, joining another game is refused until they have left (their data is
 saved first). A seat that nobody takes is freed after a minute.
 
+### Server list
+
+A game's page in the launcher and on the website lists the game's running
+servers of its latest version ([launcher.md](launcher.md#servers)): *Server
+1*, *Server 2* (each new server takes the lowest number free), how many
+play there and how many fit, and the player's friends there who let
+friends join (*You* marks the one the player is on). Servers with someone
+the player blocked, or who blocked the player, are not listed and cannot be
+picked. Picking one gets a ticket for that server, with the same checks as
+*Play* (published, not taken down, bought) and room for one more; a server
+that closed or runs an older version says so. Design:
+[ADR 0050](adr/0050-phones-join-online-games.md).
+
 ### Joining a game
 
 A ticket is a **connect token** signed by the platform's private key
@@ -312,7 +329,9 @@ game server when it starts it.
 | `POST /games/{id}/versions?notes=` | Bearer | publish: the package as the body |
 | `GET /games/{id}/versions` | Bearer | versions (owner) |
 | `GET /packages/{hash}` | (Bearer) | download a package of a game you may play |
-| `POST /games/{id}/join` | Bearer | a ticket `{token, host, port, webSocket, session, expires, version, packageHash}` |
+| `POST /games/{id}/join` | Bearer | a ticket `{token, host, port, webSocket, session, expires, version, packageHash, serverKey}` |
+| `GET /games/{id}/servers` | Bearer | the [server list](#server-list): `{servers: [{number, players, maxPlayers, full, you, minutes, friends: [{username, avatar}]}], maxPlayers}`; 120 a minute |
+| `POST /games/{id}/servers/{number}/join` | Bearer | a ticket for that server (as `join`) |
 | `POST /games/{id}/reports` | Bearer | `{reason}` |
 | `GET /games/{id}/data/{username}` | Bearer | a player's saved data (owner) |
 | `GET /admin/reports?state=open\|all` | admin | reports |

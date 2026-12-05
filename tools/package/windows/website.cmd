@@ -32,9 +32,11 @@ if not defined ip (
     goto start
 )
 set "ip=%ip: =%"
-set "network=--bind 0.0.0.0 --public-host %ip% --public-url http://%ip%:8730"
+rem Each device reaches the game servers at the address it opened the website at.
+set "network=--bind 0.0.0.0 --public-url http://%ip%:8730"
 echo.
-echo  On other devices, open  http://%ip%:8730  in the web browser.
+echo  On other devices, open  http://%ip%:8730  in the web browser,
+echo  or type it under Play online in the Pixel Player app on a phone.
 echo  If Windows asks whether px-platform may use the network, allow it.
 
 :start

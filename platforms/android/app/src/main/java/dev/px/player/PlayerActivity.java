@@ -21,8 +21,12 @@ public class PlayerActivity extends SDLActivity {
      * Test runs pass a few player options as an extra:
      * {@code adb shell am start -n dev.px.player/.PlayerActivity --es args "--open local:0"}.
      * Other apps can start this activity too, so only options that read or
-     * write nothing outside the app are taken, and --open only opens a page or
-     * a game on this device (never joins an online game or a person).
+     * write nothing outside the app are taken, and --open by itself only
+     * opens a page or a game on this device. Joining online games (--open
+     * lan:N, a game on the Wi-Fi, or server:ID:N, a platform game's server)
+     * is taken only in a test run (--frames: it saves nothing and ends by
+     * itself), and a platform only on the computer an emulator runs on
+     * (10.0.2.2) or the phone itself (tools/android/online_check.sh).
      */
     @Override
     protected String[] getArguments() {
@@ -32,18 +36,36 @@ public class PlayerActivity extends SDLActivity {
         }
         String[] words = extra.trim().split("\\s+");
         List<String> args = new ArrayList<>();
+        List<String> online = new ArrayList<>();
+        boolean test = false;
         for (int i = 0; i < words.length; ++i) {
             String w = words[i];
+            String next = i + 1 < words.length ? words[i + 1] : "";
             if (w.equals("--verbose") || w.equals("--touch") || w.equals("--launcher")) {
                 args.add(w);
-            } else if (w.equals("--open") && i + 1 < words.length
-                       && words[i + 1].matches("local:[0-9]{1,2}|game:[0-9]{1,18}|friends|you")) {
+            } else if (w.equals("--open") && next.matches("local:[0-9]{1,2}|game:[0-9]{1,18}|friends|you")) {
                 args.add(w);
                 args.add(words[++i]);
-            } else if (w.equals("--frames") && i + 1 < words.length && words[i + 1].matches("[0-9]{1,7}")) {
+            } else if (w.equals("--frames") && next.matches("[0-9]{1,7}")) {
                 args.add(w);
                 args.add(words[++i]);
+                test = true;
+            } else if (w.equals("--open") && next.matches("lan:[0-9]{1,2}|server:[0-9]{1,18}:[0-9]{1,4}")) {
+                online.add(w);
+                online.add(words[++i]);
+            } else if (w.equals("--platform") && next.matches("http://(10\\.0\\.2\\.2|127\\.0\\.0\\.1|localhost)(:[0-9]{1,5})?")) {
+                online.add(w);
+                online.add(words[++i]);
+            } else if ((w.equals("--name") || w.equals("--user") || w.equals("--password"))
+                       && next.matches("[A-Za-z0-9_-]{1,40}")) {
+                online.add(w);
+                online.add(words[++i]);
+            } else if (w.equals("--register")) {
+                online.add(w);
             }
+        }
+        if (test) {
+            args.addAll(online);
         }
         return args.toArray(new String[0]);
     }

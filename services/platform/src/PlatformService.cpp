@@ -636,6 +636,72 @@ struct PlatformService::Impl : PlatformService::Context {
         }
         auto seat = s.m_fleet->reserve(ref, std::to_string(user.id), avoid);
         if (!seat) failSeat(seat.error());
+        addressSeat(req, *seat);
+        sendJson(res, 200, {{"ticket", issueTicket(user, row.info.id, row.info.latestVersion, row.info.packageHash, *seat)}});
+    }
+
+    // The server list (docs/platform.md#server-list): the game's servers
+    // running its latest version, without those holding someone this player
+    // blocked or who blocked them; friends there are named when they let
+    // friends join.
+    void listServers(const httplib::Request& req, httplib::Response& res) {
+        const User user = requireUser(req);
+        limit("servers:" + std::to_string(user.id), 120, 60);
+        const GameRow row = viewableGame(pathId(req), user);
+        json list = json::array();
+        if (row.info.latestVersion > 0 && (!row.info.hidden || user.admin())) {
+            const auto servers = s.m_fleet->servers(row.info.id, row.info.latestVersion);
+            std::lock_guard lock(s.m_dbMutex);
+            const std::set<std::string> avoid = blockedWith(user.id);
+            std::map<std::string, std::pair<std::string, int>> friends; // id -> name, portrait (those who let friends join)
+            auto st = db().prepare("SELECT u.id, u.username, u.avatar FROM friends f JOIN users u ON u.id = f.friend_id "
+                                   "WHERE f.user_id = ?1 AND u.join_policy = 'friends' AND u.deleted = 0");
+            st.bind(1, user.id);
+            while (st.step()) friends[std::to_string(st.integer(0))] = {st.text(1), static_cast<int>(st.integer(2))};
+            for (const auto& v : servers) {
+                if (std::any_of(v.playerIds.begin(), v.playerIds.end(), [&](const std::string& p) { return avoid.contains(p); })) {
+                    continue;
+                }
+                json names = json::array();
+                bool here = false;
+                for (const auto& p : v.playerIds) {
+                    if (p == std::to_string(user.id)) here = true;
+                    if (const auto f = friends.find(p); f != friends.end()) {
+                        names.push_back({{"username", f->second.first}, {"avatar", f->second.second}});
+                    }
+                }
+                list.push_back({{"number", v.number},
+                                {"players", v.players},
+                                {"maxPlayers", v.maxPlayers},
+                                {"full", v.players >= static_cast<std::size_t>(std::max(1, v.maxPlayers))},
+                                {"friends", names},
+                                {"you", here},
+                                {"minutes", static_cast<std::int64_t>(v.ageSeconds / 60.0)}});
+            }
+        }
+        sendJson(res, 200, {{"servers", list}, {"maxPlayers", row.info.maxPlayers}});
+    }
+
+    // Joining one server from the list.
+    void joinServer(const httplib::Request& req, httplib::Response& res) {
+        const User user = requireUser(req);
+        limit("join:" + std::to_string(user.id), 30, 60);
+        const std::int64_t id = pathId(req);
+        const int number = std::stoi(req.matches[2].str());
+        const GameRow row = viewableGame(id, user);
+        if (row.info.hidden && !user.admin()) fail(403, "hidden", "This game has been taken down by a moderator");
+        if (row.info.latestVersion == 0) fail(409, "not_published", "This game has not been published yet");
+        std::set<std::string> avoid;
+        {
+            std::lock_guard lock(s.m_dbMutex);
+            if (!user.admin() && !mayPlay(user, row)) {
+                fail(402, "buy_first", std::format("Buy this game first ({} Pixels)", row.info.price));
+            }
+            avoid = blockedWith(user.id);
+        }
+        auto seat = s.m_fleet->reserveNumber(id, row.info.latestVersion, number, std::to_string(user.id), avoid);
+        if (!seat) failSeat(seat.error());
+        addressSeat(req, *seat);
         sendJson(res, 200, {{"ticket", issueTicket(user, row.info.id, row.info.latestVersion, row.info.packageHash, *seat)}});
     }
 
@@ -1609,6 +1675,8 @@ void PlatformService::registerRoutes(httplib::Server& http) {
     http.Put(R"(/api/v1/games/(\d+)/thumbnail)", bind(&Impl::uploadThumbnail));
     http.Get(R"(/api/v1/games/(\d+)/thumbnail)", bind(&Impl::getThumbnail));
     http.Post(R"(/api/v1/games/(\d+)/join)", bind(&Impl::join));
+    http.Get(R"(/api/v1/games/(\d+)/servers)", bind(&Impl::listServers));
+    http.Post(R"(/api/v1/games/(\d+)/servers/(\d{1,4})/join)", bind(&Impl::joinServer));
     http.Post(R"(/api/v1/games/(\d+)/reports)", bind(&Impl::reportGame));
     http.Put(R"(/api/v1/games/(\d+)/like)", bind(&Impl::like));
     http.Delete(R"(/api/v1/games/(\d+)/like)", bind(&Impl::like));

@@ -10,7 +10,8 @@
     <uses-feature android:name="android.hardware.usb.host" android:required="false" />
     <uses-feature android:name="android.hardware.type.pc" android:required="false" />
 
-    <!-- Multiplayer: joining game servers -->
+    <!-- Multiplayer: joining game servers, on the platform and on the Wi-Fi
+         (finding games on the network needs nothing more: docs/launcher.md) -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.VIBRATE" />
 

@@ -388,6 +388,10 @@
       if (!user) needLogin(`#game=${m[1]}`);
       else if (asked && platform.webPlayer) play(m[1]);
       else details(m[1]);
+    } else if ((m = /^server=(\d{1,18})\/(\d{1,4})$/.exec(hash))) {
+      if (!user) needLogin(`#game=${m[1]}`);
+      else if (asked && platform.webPlayer) playServer(m[1], m[2]);
+      else details(m[1]);
     } else if ((m = /^join=([A-Za-z0-9_]{1,32})$/.exec(hash))) {
       if (!user) needLogin('#friends');
       else if (asked && platform.webPlayer) joinFriend(m[1]);
@@ -660,6 +664,7 @@
       }
       boards = leaderboards;
       drawBoards();
+      drawServers(game);
       const { communities } = await api('GET', `/api/v1/games/${game.id}/communities`);
       $('details-communities').replaceChildren(...communities.map((c) => communityItem(c)));
       $('details-no-communities').hidden = communities.length > 0;
@@ -669,6 +674,34 @@
   }
 
   const typeName = (t) => ({ platformer: 'Platformer', topdown: 'Top-down' }[t] || t);
+
+  // The game's server list (docs/platform.md#server-list): pick the one your
+  // friends are on, or one with room.
+  async function drawServers(game) {
+    const box = $('details-servers-box');
+    box.hidden = !user || !game.latestVersion || forSale(game);
+    if (box.hidden) return;
+    $('details-servers-refresh').onclick = () => act(() => drawServers(game));
+    let servers = [];
+    try {
+      ({ servers } = await api('GET', `/api/v1/games/${game.id}/servers`));
+    } catch (e) {
+      console.log('Servers: ' + e.message);
+    }
+    if (!shownGame || shownGame.id !== game.id) return;
+    $('details-no-servers').hidden = servers.length > 0;
+    $('details-servers').replaceChildren(...servers.map((s) => {
+      const label = s.you ? 'You are here' : s.full ? 'Full' : 'Join';
+      const b = button(label, () => go(`#server=${game.id}/${s.number}`), 'secondary needs-player');
+      b.disabled = s.you || s.full;
+      return el('li', null,
+        el('span', { className: 'server-name' }, `Server ${s.number}`),
+        el('span', { className: 'grow stack' },
+          el('span', { className: 'meta' }, `${s.players}/${s.maxPlayers} players`),
+          s.friends.length ? el('span', { className: 'playing-text' }, s.friends.map((f) => f.username).join(', ')) : null),
+        b);
+    }));
+  }
 
   function drawLike(game) {
     const b = $('details-like');
@@ -2748,6 +2781,25 @@
         return;
       }
       const { ticket } = await api('POST', `/api/v1/games/${id}/join`);
+      startPlayer(ticket);
+    } catch (e) {
+      failedToStart(e);
+    }
+  }
+
+  async function playServer(id, number) {
+    if (started) return;
+    playingGame = id;
+    show('game');
+    message('');
+    $('game-title').textContent = 'Game ' + id;
+    gameStatus(`Joining server ${number}…`);
+    try {
+      const { game } = await api('GET', `/api/v1/games/${id}`);
+      $('game-title').textContent = game.title;
+      document.title = game.title;
+      const { ticket } = await api('POST', `/api/v1/games/${id}/servers/${number}/join`);
+      console.log(`Joining server ${number}`);
       startPlayer(ticket);
     } catch (e) {
       failedToStart(e);

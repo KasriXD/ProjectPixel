@@ -51,5 +51,6 @@
 | [0047](0047-game-structure.md) | The game tree: services as fixed entities in each scene, module scripts found by name | Accepted |
 | [0048](0048-client-scripts.md) | Client scripts run in their own VM over the player's own items; messages cross the line; players download no server code | Accepted |
 | [0049](0049-chat.md) | Chat is checked and cleaned where the game is decided; the creator chooses free text, phrases or nothing | Accepted |
+| [0050](0050-phones-join-online-games.md) | Phones find games on the network by asking, get the game from the server, and pick platform servers from a list | Accepted |
 
 New ADRs: copy [0000-template.md](0000-template.md).

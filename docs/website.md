@@ -72,7 +72,7 @@ look everywhere.
 | **Home** | when you are logged in: hello, your friends (playing first), games to continue, games recommended for you ([below](#home-and-charts)) |
 | **Charts** | Trending, Playing now, Most played, Most liked and New, for all games or one kind |
 | **Games** | every published game with its picture. Pick a kind (**Platformers**, **Top-down**), search, and sort by **Popular**, **New**, **Most liked** or **Playing now** |
-| A game's page | its picture, description, who made it, plays, **likes** (the heart), leaderboards, **Play** (or **Buy** for a paid game), the passes it sells (**Store**), and **Report** if something is wrong. Its maker can **Edit** the title, description and price ([store.md](store.md)) |
+| A game's page | its picture, description, who made it, plays, **likes** (the heart), its running **Servers** (with your friends on them; **Join** picks one), leaderboards, **Play** (or **Buy** for a paid game), the passes it sells (**Store**), and **Report** if something is wrong. Its maker can **Edit** the title, description and price ([store.md](store.md)) |
 | A person's page | their avatar and portrait, bio, games and communities, with **Add friend**, **Block** and **Report** |
 | **Communities** | groups for people who like the same games (below) |
 | **Catalog** | outfits for your avatar, bought with Pixels ([avatars.md](avatars.md)) |
@@ -97,10 +97,12 @@ browser player (the Windows download has it in the `web-player` folder). The gam
 shape); **Full screen** fills the screen, and leaving it gives the same box
 back. In the browser a game fills its box even if it asks for whole-number
 scaling (choose *Pixel perfect* in the game's settings for that). To stop, press **Esc** and
-choose **Leave the game**: you are back on the game's page. Or
-play it in the app: open **px-player**, choose **Play online**, type the
-website's address (`http://127.0.0.1:8730`) and log in with the same
-account.
+choose **Leave the game**: you are back on the game's page. **Join** next
+to a server under **Servers** plays on that one (where your friends are,
+say) instead of any with room. Or play it in the app: open **px-player**
+(or the app on a phone), choose **Play online**, type the website's address
+(`http://127.0.0.1:8730`, or the address the black window shows on other
+devices) and log in with the same account.
 
 ### Your games on the website
 
@@ -283,8 +285,9 @@ px-platform --data DATA_FOLDER --first-account-admin --examples examples
 - `--web-player DIR`: the browser player (`px-player.js`, `.wasm`, `.data`
   from the WebAssembly build); the download's `web-player` folder is found
   by itself.
-- `--bind 0.0.0.0 --public-host ADDRESS --public-url http://ADDRESS:8730`:
-  other devices on your network.
+- `--bind 0.0.0.0 --public-url http://ADDRESS:8730`: other devices on your
+  network (each device is sent to game servers at the address it used to
+  reach the website; `--public-host ADDRESS` sends everyone to one address).
 
 Everything else (HTTPS, email, backups) is in the
 [platform guide](platform.md); putting a website on the internet is in the

@@ -41,8 +41,12 @@ px-player examples/platformer --host --name Ada            # plays and serves on
 px-player examples/platformer --connect 192.168.1.20:7777  # another computer joins
 ```
 
-Everyone needs the same version of the game's project folder and of the
-engine; a different copy is refused with a message saying so. The server
+Players who do not have the game get it from the server: `px-player
+--connect 192.168.1.20` without a project folder, or the launcher's list of
+[games on your network](#games-on-your-network) (phones too). Everyone needs
+the same version of the engine, and players who bring their own copy of the
+game need the same version of it; a different copy is refused with a
+message saying so. The server
 uses UDP port **7777** (`--port` changes it). The first time a server
 starts, Windows asks whether it may use the network: allow *private
 networks* to play with other computers at home (games on one computer work
@@ -60,11 +64,13 @@ to the server; matchmaking and hosted servers come with the platform
 | `--websocket-port N` | TCP port for browser players (default: the UDP port's number) |
 | `--no-websocket` | UDP only |
 | `--tls-cert FILE --tls-key FILE` | secure WebSockets (`wss://`), for pages served over HTTPS |
+| `--no-share` | do not give the game to players who do not have it |
+| `--no-lan` | do not show up in launchers' lists of games on the network |
 
 | `px-player` option | Meaning |
 |---|---|
-| `--connect ADDRESS[:PORT]` | join a server over UDP; `ws://HOST:PORT/play` or `wss://...` over WebSockets |
-| `--host [--port N]` | run a server in this window and play on it |
+| `--connect ADDRESS[:PORT]` | join a server over UDP; `ws://HOST:PORT/play` or `wss://...` over WebSockets; without a project, the game comes from the server |
+| `--host [--port N]` | run a server in this window and play on it (it shows up on the network and gives its game, like `px-server`) |
 | `--name NAME` | the name others see above your character (default: your login name; at most 24 characters) |
 
 In a game, the top right shows how many are playing and names float above
@@ -88,6 +94,43 @@ The usual way to play in a browser is the platform's `/play` page
 ([platform.md](platform.md#browsers)). Over WebSockets everything arrives
 in order: a lost packet delays the ones after it, so browser players notice
 a lossy network more than UDP players.
+
+### Games on your network
+
+Phones and computers on the same Wi-Fi find games hosted there without
+typing anything: the launcher's **On your network** list shows each game
+with its server's name, players and where it runs, and tapping one joins
+it ([launcher.md](launcher.md#on-your-network)). A player who does not have
+the game gets it from the server first; a player who has it (from an
+earlier visit) starts at once. Design: [ADR 0050](adr/0050-phones-join-online-games.md).
+
+![The launcher's first page, with a game hosted on this computer under On your network](images/launcher-network.png)
+
+What shows up there: `px-server` and `px-player --host` (unless started
+with `--no-lan`), and Studio's *Test Multiplayer* when *Phones Join* is on
+([studio.md](studio.md#testing-on-a-phone)). Platform servers never do;
+their games are on the platform.
+
+How it works:
+
+- **Finding.** Servers answer short questions on their own UDP game port.
+  The launcher asks the network's broadcast addresses and this computer on
+  ports 7777 to 7792, and every address of its own network (up to 254) on
+  ports 7777 to 7780; the second way finds games from iPhones (which may
+  not send broadcasts) and from emulated phones (on Android, 10.0.2.2, the
+  computer an emulator runs on, is asked too). Questions are padded so an
+  answer is never larger than its question; servers answer only addresses
+  of local networks (10/8, 172.16/12, 192.168/16, 169.254/16, 100.64/10
+  and this computer), at most 50 a second. A server on another port, or a
+  network that keeps devices apart (guest Wi-Fi), needs the address typed
+  (*Or type an address*).
+- **Getting the game.** Before saying Hello, the player asks the server for
+  the players' download (the game without its server scripts,
+  [client-scripts.md](client-scripts.md)) in pieces of 128 KiB over the
+  encrypted connection, checks its hash, keeps it (by hash; the newest
+  eight games stay) and joins with it. A server gives the game to four
+  players at a time, each for at most ten minutes. `--no-share` turns it
+  off (then players need their own copy).
 
 ## Making games for several players
 
@@ -251,9 +294,10 @@ and under 2 kB/s back.
 ### Protocol
 
 Messages start with a type byte; numbers are little-endian, most are
-variable-length (`net/Bytes.hpp`). Protocol version 8 (`net/Protocol.hpp`;
+variable-length (`net/Bytes.hpp`). Protocol version 9 (`net/Protocol.hpp`;
 version 3 is the [encrypted](#encryption) one, version 4 adds sounds and
-music, 6 the store, 7 client scripts' messages, 8 chat):
+music, 6 the store, 7 client scripts' messages, 8 chat, 9 getting the game
+from the server):
 
 | Message | Direction | Delivery | Content |
 |---|---|---|---|
@@ -272,6 +316,12 @@ music, 6 the store, 7 client scripts' messages, 8 chat):
 | ChatSay | client -> server | reliable | what the player typed in the chat (up to 600 bytes; the server checks and cleans it; version 8, [chat.md](chat.md)) |
 | ChatReport | client -> server | reliable | a report about a player (their number) and a reason; the server adds what they said (version 8) |
 | ChatLine | server -> client | reliable | a line in the chat: kind (player, game, note), speaker, name, text, name colour (version 8) |
+| PackageRequest | client -> server | reliable | before Hello: a piece of the game (offset, length up to 128 KiB; length 0 asks only for size and hash). Servers that do not give their game answer Reject "not shared" (version 9) |
+| PackageData | server -> client | reliable | the download's size and hash, the offset and the bytes (version 9) |
+
+Questions and answers of the [network search](#games-on-your-network) are
+not game messages: they are single UDP datagrams (`net/Lan.hpp`) that the
+transport answers before ENet sees them.
 
 The game hash covers the engine and protocol versions, the replication
 format, the project id, tick rate, input actions and the initial scene
@@ -332,6 +382,9 @@ readable "update your player" rejection.
 | `unit_tests` (`test_secure.cpp`) | encryption both ways, replayed, changed and reordered messages, the server's identity (right, wrong, a substituted handshake), answers to older players |
 | CI *Encrypted game traffic on the wire* | captures a real game on loopback and checks that no player name, script text or other plaintext appears (`tools/net/capture_check.py`) |
 | CI *Browser cross-play* | headless Chromium plays the top-down route on a platform game server while a desktop bot is there over UDP (`tools/browser/crossplay.sh`) |
+| `unit_tests` (`test_lan.cpp`) | network search questions and answers (padding, limits, broken answers), local addresses, which addresses a sweep asks, a beacon's rules; a server found over real UDP with its players; a player getting the game (the players' download, checked) and joining with it; a player who has it stopping after the hash; the wrong server key; servers that do not share; four at a time; `downloadGame` over real UDP |
+| `tools/launcher/launcher_check.sh` (Linux CI) | the launcher lists a `px-server` game, joins it and gets the game from it |
+| CI *Android app (emulator)*, *iOS app (simulator)* | the phone apps find a game on the computer, get it and play with a desktop bot; join server 1 of a platform game from its list (`tools/android/online_check.sh`, `tools/ios/online_check.sh`) |
 
 Two tools help with networking work:
 
@@ -350,7 +403,7 @@ server's (`--udp` uses real sockets instead of the simulation).
 ## Limitations
 
 - **Servers you start yourself are open:** anyone who can reach the port can
-  join and names are not verified (platform servers check signed tickets,
+  join (and gets the game, unless `--no-share`), and names are not verified (platform servers check signed tickets,
   [platform.md](platform.md#joining-a-game)). Their traffic is encrypted,
   but players know who they talk to only with `--server-key`. Run your own
   servers only among people you trust ([security.md](security.md)).

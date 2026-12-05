@@ -5,9 +5,11 @@
 
 #if PX_HAVE_ENET
 #include "px/core/Log.hpp"
+#include "px/net/Lan.hpp"
 
 #include <enet/enet.h>
 
+#include <chrono>
 #include <cstdlib>
 #include <map>
 #include <mutex>
@@ -34,12 +36,7 @@ Result<std::pair<std::string, std::uint16_t>> parseAddress(std::string_view text
 
 #if PX_HAVE_ENET
 
-namespace {
-
-constexpr std::size_t kChannelReliable = 0;
-constexpr std::size_t kChannelUnreliable = 1;
-constexpr std::size_t kChannels = 2;
-constexpr std::size_t kMaxPacketBytes = 8 * 1024 * 1024;
+namespace detail {
 
 bool initializeEnet() {
     static std::once_flag once;
@@ -51,6 +48,46 @@ bool initializeEnet() {
     return ok;
 }
 
+} // namespace detail
+
+namespace {
+
+using detail::initializeEnet;
+
+constexpr std::size_t kChannelReliable = 0;
+constexpr std::size_t kChannelUnreliable = 1;
+constexpr std::size_t kChannels = 2;
+constexpr std::size_t kMaxPacketBytes = 8 * 1024 * 1024;
+
+// Questions from the LAN search (Lan.hpp) arrive on the game port; they are
+// answered here, before ENet sees them, by the beacon of the host they came to.
+std::mutex g_beaconMutex;
+std::map<const ENetHost*, std::shared_ptr<LanBeacon>> g_beacons;
+
+double steadySeconds() {
+    return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+}
+
+int ENET_CALLBACK interceptLan(ENetHost* host, ENetEvent*) {
+    const std::span<const std::uint8_t> data(host->receivedData, host->receivedDataLength);
+    if (!isLanDatagram(data)) return 0;
+    std::shared_ptr<LanBeacon> beacon;
+    {
+        std::lock_guard lock(g_beaconMutex);
+        if (const auto it = g_beacons.find(host); it != g_beacons.end()) beacon = it->second;
+    }
+    if (beacon) {
+        const auto answer = beacon->answer(data, ENET_NET_TO_HOST_32(host->receivedAddress.host), steadySeconds());
+        if (answer) {
+            ENetBuffer buffer;
+            buffer.data = const_cast<std::uint8_t*>(answer->data());
+            buffer.dataLength = answer->size();
+            (void)enet_socket_send(host->socket, &host->receivedAddress, &buffer, 1);
+        }
+    }
+    return 1; // never for ENet
+}
+
 std::string addressText(const ENetAddress& address) {
     char ip[64] = {};
     if (enet_address_get_host_ip(&address, ip, sizeof ip) != 0) return "?";
@@ -59,11 +96,21 @@ std::string addressText(const ENetAddress& address) {
 
 class UdpEndpoint final : public INetEndpoint {
 public:
-    UdpEndpoint(ENetHost* host, bool server) : m_host(host), m_server(server) {
+    UdpEndpoint(ENetHost* host, bool server, std::shared_ptr<LanBeacon> beacon = nullptr)
+        : m_host(host), m_server(server), m_beacon(std::move(beacon)) {
         m_host->maximumPacketSize = kMaxPacketBytes;
+        m_host->intercept = interceptLan;
+        if (m_beacon) {
+            std::lock_guard lock(g_beaconMutex);
+            g_beacons[m_host] = m_beacon;
+        }
     }
 
     ~UdpEndpoint() override {
+        if (m_beacon) {
+            std::lock_guard lock(g_beaconMutex);
+            g_beacons.erase(m_host);
+        }
         for (const auto& [id, peer] : m_peers) enet_peer_disconnect_now(peer.peer, kReasonLost);
         enet_host_flush(m_host);
         enet_host_destroy(m_host);
@@ -170,6 +217,7 @@ private:
 
     ENetHost* m_host;
     bool m_server;
+    std::shared_ptr<LanBeacon> m_beacon;
     PeerId m_nextPeer = 1;
     std::map<PeerId, Peer> m_peers;
     ENetPeer* m_connecting = nullptr;
@@ -179,7 +227,8 @@ private:
 
 bool udpSupported() { return true; }
 
-Result<std::unique_ptr<INetEndpoint>> listenUdp(std::uint16_t port, std::size_t maxPeers) {
+Result<std::unique_ptr<INetEndpoint>> listenUdp(std::uint16_t port, std::size_t maxPeers,
+                                                std::shared_ptr<LanBeacon> lan) {
     if (!initializeEnet()) return makeError(ErrorCode::Unsupported, "Could not start networking (ENet)");
     ENetAddress address{};
     address.host = ENET_HOST_ANY;
@@ -189,7 +238,7 @@ Result<std::unique_ptr<INetEndpoint>> listenUdp(std::uint16_t port, std::size_t 
     if (host == nullptr) {
         return makeError(ErrorCode::IoError, "Could not listen on UDP port {} (is another server using it?)", port);
     }
-    return std::unique_ptr<INetEndpoint>(std::make_unique<UdpEndpoint>(host, true));
+    return std::unique_ptr<INetEndpoint>(std::make_unique<UdpEndpoint>(host, true, std::move(lan)));
 }
 
 Result<std::unique_ptr<INetEndpoint>> connectUdp(const std::string& hostName, std::uint16_t port) {
@@ -214,7 +263,7 @@ Result<std::unique_ptr<INetEndpoint>> connectUdp(const std::string& hostName, st
 
 bool udpSupported() { return false; }
 
-Result<std::unique_ptr<INetEndpoint>> listenUdp(std::uint16_t, std::size_t) {
+Result<std::unique_ptr<INetEndpoint>> listenUdp(std::uint16_t, std::size_t, std::shared_ptr<LanBeacon>) {
     return makeError(ErrorCode::Unsupported, "This build has no UDP networking");
 }
 

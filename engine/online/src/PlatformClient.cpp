@@ -305,6 +305,18 @@ Result<JoinTicket> PlatformClient::join(std::int64_t gameId) {
     return parseAs<JoinTicket>(body.value(), "ticket");
 }
 
+Result<std::vector<ServerListing>> PlatformClient::gameServers(std::int64_t gameId) {
+    auto body = call("GET", std::format("/games/{}/servers", gameId));
+    if (!body) return body.error();
+    return parseAs<std::vector<ServerListing>>(body.value(), "servers");
+}
+
+Result<JoinTicket> PlatformClient::joinServer(std::int64_t gameId, int number) {
+    auto body = call("POST", std::format("/games/{}/servers/{}/join", gameId, number), "{}");
+    if (!body) return body.error();
+    return parseAs<JoinTicket>(body.value(), "ticket");
+}
+
 Status PlatformClient::report(std::int64_t gameId, const std::string& reason) {
     auto body = call("POST", std::format("/games/{}/reports", gameId), json{{"reason", reason}}.dump());
     if (!body) return body.error();

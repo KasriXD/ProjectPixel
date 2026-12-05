@@ -17,6 +17,9 @@ struct StudioSettings {
     bool showColliders = true;
     bool showLighting = true; // darkness and lights (Lighting) in the editor's view too
     bool clearConsoleOnPlay = true;
+    // Test Multiplayer's server shows up on the network and gives the game to
+    // phones that join (docs/studio.md#testing-on-a-phone).
+    bool phonesJoinTests = false;
     std::string theme = "pixel";  // "pixel", "dark" or "light" (Theme.hpp)
     bool compactRibbon = false;    // the toolbar shows only its tabs until one is clicked
     bool showHelp = false;         // the Help panel (explains what the mouse is over)

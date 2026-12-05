@@ -20,6 +20,7 @@ add_executable(px_tests
     test_sandbox.cpp
     test_secure.cpp
     test_netgame.cpp
+    test_lan.cpp
     test_prefabs.cpp
     test_animation.cpp
     test_tilesets.cpp

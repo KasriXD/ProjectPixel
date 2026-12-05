@@ -144,6 +144,9 @@ button:disabled { opacity: .5; cursor: default; }
 .presence.online { color: var(--good); }
 .presence.playing, .playing-text { color: var(--playing); }
 #details-friends { margin-top: .8rem; }
+.servers li { flex-wrap: wrap; }
+.servers .server-name { font-weight: 600; min-width: 5.5rem; }
+.servers .grow { flex: 1 1 8rem; }
 
 .menu { position: relative; }
 .menu summary {

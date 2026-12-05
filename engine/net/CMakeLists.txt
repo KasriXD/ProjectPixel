@@ -8,6 +8,8 @@ px_add_module(net
         src/ConnectToken.cpp
         src/GameClient.cpp
         src/GameServer.cpp
+        src/GameShare.cpp
+        src/Lan.cpp
         src/Loopback.cpp
         src/Protocol.cpp
         src/Replication.cpp
@@ -24,6 +26,10 @@ px_add_module(net
 if(PX_ENABLE_ENET)
     target_link_libraries(px_net PRIVATE px_enet)
     target_compile_definitions(px_net PRIVATE PX_HAVE_ENET=1)
+endif()
+# The LAN search lists the network interfaces (Lan.cpp).
+if(WIN32)
+    target_link_libraries(px_net PRIVATE iphlpapi ws2_32)
 endif()
 
 # WebSockets (browsers cannot use UDP): cpp-httplib on desktop and servers,

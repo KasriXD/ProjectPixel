@@ -122,6 +122,19 @@ void from_json(const nlohmann::json& j, JoinTicket& v) {
     v.serverKey = j.value("serverKey", std::string());
 }
 
+void from_json(const nlohmann::json& j, ServerListing& v) {
+    v.number = j.at("number").get<int>();
+    v.players = j.at("players").get<int>();
+    v.maxPlayers = j.at("maxPlayers").get<int>();
+    v.full = j.value("full", false);
+    v.you = j.value("you", false);
+    v.minutes = j.value("minutes", 0);
+    v.friends.clear();
+    for (const auto& f : j.value("friends", nlohmann::json::array())) {
+        v.friends.push_back({f.at("username").get<std::string>(), f.value("avatar", 0)});
+    }
+}
+
 void to_json(nlohmann::json& j, const ReportInfo& v) {
     j = {{"id", v.id},         {"gameId", v.gameId}, {"gameTitle", v.gameTitle},   {"reporter", v.reporter},
          {"reason", v.reason}, {"state", v.state},   {"resolution", v.resolution}, {"created", v.created}};

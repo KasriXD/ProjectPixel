@@ -29,6 +29,8 @@
 #include "px/core/Version.hpp"
 #include "px/crypto/Encoding.hpp"
 #include "px/net/GameServer.hpp"
+#include "px/net/GameShare.hpp"
+#include "px/net/Lan.hpp"
 #include "px/net/Secure.hpp"
 #include "px/net/Udp.hpp"
 #include "px/net/WebSocket.hpp"
@@ -93,6 +95,8 @@ struct Options {
     std::string tlsKey;
     std::string identityFile;   // the server's identity key for encrypted traffic (kept across restarts)
     bool sandbox = false;       // lock the process down once the game is read (platform servers)
+    bool share = true;          // give the game to players who do not have it (not platform servers)
+    bool lan = true;            // answer the launcher's search for games on the network
 };
 
 std::filesystem::path fromUtf8(const std::string& path) {
@@ -199,11 +203,15 @@ void printUsage() {
                  "  --tls-cert FILE      with --tls-key: secure WebSockets (wss://), for https:// pages\n"
                  "  --identity-file FILE the server's key for encrypted traffic, kept in FILE (made if\n"
                  "                       missing), so players can check it with --server-key\n"
+                 "  --no-share           do not give the game to players who do not have it (phones\n"
+                 "                       that find this server get it from here otherwise)\n"
+                 "  --no-lan             do not show up in the launcher's list of games on the network\n"
                  "  --sandbox            once the game is read, lock the process down (Linux: no new\n"
                  "                       programs or processes, files read-only as needed, TCP ports\n"
                  "                       limited; the platform starts its servers this way)\n"
                  "\n"
-                 "Players join with: px-player --connect <address>[:port] [project-dir]\n"
+                 "Players find the server in the launcher (On your network), or join with:\n"
+                 "  px-player --connect <address>[:port] [project-dir]\n"
                  "Stop the server with Ctrl+C.\n",
                  version::productName, version::string, net::kDefaultPort);
 }
@@ -257,6 +265,10 @@ std::optional<Options> parseArgs(int argc, char** argv) {
             (arg == "--tls-cert" ? o.tlsCert : o.tlsKey) = v;
         } else if (arg == "--sandbox") {
             o.sandbox = true;
+        } else if (arg == "--no-share") {
+            o.share = false;
+        } else if (arg == "--no-lan") {
+            o.lan = false;
         } else if (arg == "--blocked-words") {
             const char* v = value();
             if (v == nullptr) return std::nullopt;
@@ -353,6 +365,7 @@ int main(int argc, char** argv) {
     } else {
         files = std::make_unique<DirectoryFileSystem>(options->projectDir);
     }
+    const bool managed = !options->platformUrl.empty();
     auto game = runtime::loadGame(*files);
     if (!game) {
         log::error("{}", game.error().message);
@@ -360,10 +373,26 @@ int main(int argc, char** argv) {
     }
     for (const auto& w : game->warnings) log::warn("{}", w);
 
+    // Games on the network (docs/multiplayer.md#games-on-your-network): the
+    // launcher finds this server, and players who do not have the game get it
+    // from here. Platform servers do neither.
+    std::shared_ptr<const net::SharedGame> shared;
+    std::shared_ptr<net::LanBeacon> beacon;
+    if (!managed && options->share) {
+        auto full = project::collectPackage(*files);
+        auto giving = full ? net::shareGame(*full) : Result<net::SharedGame>(full.error());
+        if (!giving) {
+            log::warn("Players who do not have the game cannot get it from this server: {}", giving.error().message);
+        } else {
+            shared = std::make_shared<const net::SharedGame>(std::move(*giving));
+        }
+    }
+    if (!managed && options->lan) beacon = std::make_shared<net::LanBeacon>();
+
     std::vector<std::unique_ptr<net::INetEndpoint>> endpoints;
     if (net::udpSupported()) {
         auto udp = net::listenUdp(static_cast<std::uint16_t>(options->port),
-                                  static_cast<std::size_t>(options->maxPlayers));
+                                  static_cast<std::size_t>(options->maxPlayers), beacon);
         if (!udp) {
             log::error("{}", udp.error().message);
             return 1;
@@ -397,11 +426,12 @@ int main(int argc, char** argv) {
     serverOptions.restartDelaySeconds = options->restartDelay;
     serverOptions.identity = *identity;
     serverOptions.blockedWords = blockedWords;
+    serverOptions.sharedGame = shared;
+    serverOptions.lanBeacon = beacon;
     const std::string identityText = net::encodeServerKey(identity->publicKey);
     crypto::wipe(identity->secret);
 
     // Platform mode: tokens, saved data, heartbeats.
-    const bool managed = !options->platformUrl.empty();
 #if defined(PX_HAVE_PLATFORM)
     std::unique_ptr<online::PlatformClient> platform;
     std::shared_ptr<online::PlatformLeaderboardStore> boardStore;
@@ -446,6 +476,11 @@ int main(int argc, char** argv) {
               tickRate, tickRate / serverOptions.snapshotInterval);
     log::info("Game traffic is encrypted; the server's key is {}", identityText);
     if (!managed) {
+        if (beacon) {
+            log::info("Phones and computers on this network find the game in the launcher (On your network){}",
+                      shared ? std::format(" and get it from here ({} KiB)", (shared->bytes.size() + 1023) / 1024)
+                             : std::string("; players need their own copy (--no-share)"));
+        }
         log::info("Players join with: px-player --connect <this computer's address>:{} <project>, and can check "
                   "this server with --server-key {}. Ctrl+C stops.",
                   options->port, identityText);

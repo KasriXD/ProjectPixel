@@ -1,6 +1,7 @@
 #include "Launcher.hpp"
 
 #include "LauncherFiles.hpp"
+#include "NetworkGames.hpp"
 
 #include "px/assets/Image.hpp"
 #include "px/core/Log.hpp"
@@ -22,6 +23,7 @@
 #include <cstdlib>
 #include <exception>
 #include <format>
+#include <fstream>
 #include <initializer_list>
 #include <utility>
 
@@ -35,6 +37,8 @@ constexpr double kSearchDelaySeconds = 0.4;   // typing a friend's name
 constexpr int kRequestTimeoutSeconds = 15;
 constexpr double kTestTimeoutSeconds = 120.0;
 constexpr int kBoardRows = 10;
+constexpr double kLanRoundSeconds = 10.0;     // a new round of questions while the list shows
+constexpr double kServersRefreshSeconds = 10.0; // a game's server list, while its page is open
 constexpr const char* kSorts[] = {"popular", "recent", "playing"};
 constexpr const char* kSortNames[] = {"Popular", "New", "Playing now"};
 
@@ -320,6 +324,18 @@ px::Status Launcher::initialize() {
             : saved                     ? saved->platformUrl
                                         : std::format("http://localhost:{}", online::kDefaultPlatformPort);
     m_pendingOpen = m_base.open;
+    {
+        std::ifstream in(m_dataDir / "network-name.txt");
+        std::getline(in, m_lanName);
+        if (!m_base.playerName.empty()) m_lanName = m_base.playerName;
+        limitUtf8(m_lanName, 20);
+    }
+    if (m_pendingOpen.starts_with("lan:")) {
+        // The Nth game found on the network (tests: the phone joins a computer's game).
+        m_pendingLan = std::max(0, std::atoi(m_pendingOpen.c_str() + 4));
+        m_pendingOpen.clear();
+        m_testGame = m_test;
+    }
     if (m_pendingOpen.starts_with("local:")) {
         const std::size_t index = static_cast<std::size_t>(std::atoi(m_pendingOpen.c_str() + 6));
         m_pendingOpen.clear();
@@ -381,7 +397,10 @@ void Launcher::resume(std::unique_ptr<platform::SdlPlatform> window, const std::
     m_startedAt = nowSeconds();
     if (m_me) {
         refreshSocial();
-        if (m_page == Page::Game) refreshGamePage(); // a new best score shows at once
+        if (m_page == Page::Game) {
+            refreshGamePage(); // a new best score shows at once
+            refreshServers();
+        }
     }
 }
 
@@ -536,6 +555,15 @@ void Launcher::openStartPage() {
         openPage(Page::Friends);
         m_testGame = m_test;
         joinFriend(open.substr(5), {});
+    } else if (open.starts_with("server:")) {
+        // server:ID:N, server N of game ID's list.
+        const std::int64_t id = number(7);
+        const auto colon = open.find(':', 7);
+        const int server = colon == std::string::npos ? 0 : std::atoi(open.c_str() + colon + 1);
+        if (id <= 0 || server <= 0) return fail(std::format("--open {}: give server:GAME:NUMBER", open));
+        openGame(id);
+        m_testGame = m_test;
+        joinServer(id, server, {});
     } else if (open == "friends") {
         openPage(Page::Friends);
     } else if (open == "you") {
@@ -544,7 +572,10 @@ void Launcher::openStartPage() {
         openPage(Page::You);
         m_scrollToAccount = 3;
     } else {
-        if (!open.empty()) fail(std::format("--open {}: not a page (game:ID, play:ID, join:NAME, friends, you, account)", open));
+        if (!open.empty()) {
+            fail(std::format("--open {}: not a page (game:ID, play:ID, join:NAME, server:ID:N, lan:N, local:N, friends, "
+                             "you, account)", open));
+        }
         openPage(Page::Games);
     }
 }
@@ -600,8 +631,11 @@ void Launcher::openGame(std::int64_t id) {
     }
     m_boards.clear();
     m_boardsLoaded = false;
+    m_servers.clear();
+    m_serversLoaded = false;
     openPage(Page::Game);
     refreshGamePage();
+    refreshServers();
 }
 
 void Launcher::refreshGames() {
@@ -666,6 +700,26 @@ void Launcher::refreshGamePage() {
             l.m_game = game;
             l.m_boards = boards;
             l.m_boardsLoaded = true;
+        };
+    }, false);
+}
+
+void Launcher::refreshServers() {
+    m_serversAt = nowSeconds();
+    if (m_serversLoading || m_gameId == 0) return;
+    m_serversLoading = true;
+    const std::int64_t id = m_gameId;
+    run([id](online::PlatformClient& c) -> Apply {
+        auto servers = c.gameServers(id);
+        return [id, servers](Launcher& l) {
+            l.m_serversLoading = false;
+            if (l.m_gameId != id) return;
+            if (!servers) {
+                log::debug("Launcher: servers: {}", servers.error().message);
+                return;
+            }
+            l.m_servers = *servers;
+            l.m_serversLoaded = true;
         };
     }, false);
 }
@@ -871,6 +925,106 @@ void Launcher::joinFriend(const std::string& name, const std::string& title) {
     });
 }
 
+void Launcher::joinServer(std::int64_t gameId, int number, const std::string& title) {
+    run([gameId, number, options = gameOptions(title), dir = m_dataDir](online::PlatformClient& c) mutable -> Apply {
+        auto ticket = c.joinServer(gameId, number);
+        if (!ticket) return [m = ticket.error().message](Launcher& l) { l.fail(m); };
+        if (options.gameTitle.empty()) {
+            if (auto game = c.game(gameId)) options.gameTitle = game->title;
+        }
+        online::PackageCache cache(dir / "packages");
+        auto bytes = cache.get(c, ticket->packageHash);
+        if (!bytes) return [m = bytes.error().message](Launcher& l) { l.fail(m); };
+        const auto file = cache.pathFor(ticket->packageHash);
+        std::error_code ec;
+        if (!std::filesystem::is_regular_file(file, ec)) {
+            return [m = std::format("Could not keep the game in {}", toUtf8(file))](Launcher& l) { l.fail(m); };
+        }
+        options.packagePath = toUtf8(file);
+        options.connectAddress = net::udpSupported() ? std::format("{}:{}", ticket->host, ticket->port) : ticket->webSocket;
+        options.token = ticket->token;
+        options.serverKey = ticket->serverKey;
+        return [number, options](Launcher& l) {
+            log::info("Launcher: playing {} on server {} ({})", options.gameTitle, number, options.connectAddress);
+            l.m_launch = options;
+        };
+    });
+}
+
+void Launcher::saveLanName() {
+    std::error_code ec;
+    std::filesystem::create_directories(m_dataDir, ec);
+    std::ofstream out(m_dataDir / "network-name.txt", std::ios::trunc);
+    out << trim(m_lanName) << '\n';
+}
+
+void Launcher::joinNetworkGame(const std::string& address, const std::string& serverKey, const std::string& title) {
+    PlayerOptions o = gameOptions(title);
+    // Not a platform game: no tickets, and invitations from its menu would lead nowhere.
+    o.platformUrl.clear();
+    o.platformToken.clear();
+    o.playerName = m_me ? m_me->username : trim(m_lanName);
+    if (!m_me && !trim(m_lanName).empty()) saveLanName();
+    o.connectAddress = address;
+    o.serverKey = serverKey;
+    m_progress = std::make_shared<std::atomic<std::uint64_t>>(0);
+    m_fetching = title.empty() ? address : title;
+    log::info("Launcher: joining {} at {}", m_fetching, address);
+    run([o, progress = m_progress, dir = m_dataDir / "network-games"](online::PlatformClient&) mutable -> Apply {
+        auto file = fetchNetworkGame(o.connectAddress, o.serverKey, dir, [&progress](std::uint32_t received, std::uint32_t total) {
+            progress->store(static_cast<std::uint64_t>(received) << 32 | total);
+            return true;
+        });
+        if (!file) {
+            return [m = file.error().message](Launcher& l) {
+                l.m_progress.reset();
+                l.fail(m);
+            };
+        }
+        o.packagePath = toUtf8(*file);
+        return [o](Launcher& l) {
+            l.m_progress.reset();
+            log::info("Launcher: playing {} on {}", o.gameTitle.empty() ? o.connectAddress : o.gameTitle, o.connectAddress);
+            l.m_launch = o;
+        };
+    });
+}
+
+void Launcher::pollLan() {
+    const bool wanted = m_lanShown || m_pendingLan >= 0;
+    m_lanShown = false;
+    if (!wanted || m_lanUnavailable) return;
+    const double now = nowSeconds();
+    if (!m_lan) {
+        auto search = net::LanSearch::create();
+        if (!search) {
+            log::info("Launcher: {}", search.error().message);
+            m_lanUnavailable = true;
+            return;
+        }
+        m_lan = std::move(search.value());
+        m_lanSince = now;
+    }
+    if (now - m_lanAt > kLanRoundSeconds) {
+        m_lanAt = now;
+        // Asking every address of the network is busier: every third round (and the first).
+        m_lan->start(now, m_lan->rounds() % 3 == 0);
+    } else {
+        m_lan->poll(now);
+    }
+    if (m_pendingLan >= 0 && !busy()) {
+        std::vector<const net::LanGame*> joinable;
+        for (const auto& g : m_lan->games()) {
+            if (g.compatible()) joinable.push_back(&g);
+        }
+        if (static_cast<int>(joinable.size()) > m_pendingLan) {
+            const net::LanGame& g = *joinable[static_cast<std::size_t>(m_pendingLan)];
+            m_pendingLan = -1;
+            joinNetworkGame(g.address(), g.info.serverKey, g.info.gameTitle);
+        }
+    }
+}
+
 void Launcher::playLocal(std::size_t index) {
     if (index >= m_local.size()) return;
     PlayerOptions o = gameOptions({});
@@ -948,6 +1102,8 @@ Launcher::Status Launcher::iterate() {
     if (m_launch) return Status::Play;
     if (m_me && !m_test && now - m_socialAt > kSocialPollSeconds) refreshSocial();
     if (m_page == Page::Friends && m_addFriend != m_searched && now - m_searchAt > kSearchDelaySeconds) searchPeople();
+    if (m_me && m_page == Page::Game && now - m_serversAt > kServersRefreshSeconds) refreshServers();
+    pollLan();
 
     ImGui_ImplSDLRenderer3_NewFrame();
     ImGui_ImplSDL3_NewFrame();
@@ -966,7 +1122,9 @@ Launcher::Status Launcher::iterate() {
     if (m_test) {
         // A frame counts once nothing is loading: the result does not depend
         // on how fast the platform answers.
-        if (m_jobs.empty() && !m_launch) ++m_frame;
+        // (and the network search has had a moment to hear from games on this computer).
+        const bool lanSettled = !m_lan || (!m_lan->sending() && now - m_lanSince > 0.5);
+        if (m_jobs.empty() && !m_launch && m_pendingLan < 0 && lanSettled) ++m_frame;
         if (m_frame >= m_base.frames) {
             Status status = Status::Quit;
             if (!m_base.screenshotPath.empty()) {
@@ -1097,7 +1255,17 @@ void Launcher::drawMessages() {
     if (busy()) {
         static const char* dots[] = {"", ".", "..", "..."};
         ImGui::AlignTextToFramePadding();
-        ImGui::TextDisabled("Working%s", dots[static_cast<int>(nowSeconds() * 3.0) % 4]);
+        const std::uint64_t progress = m_progress ? m_progress->load() : 0;
+        const auto total = static_cast<std::uint32_t>(progress & 0xFFFFFFFFu);
+        if (m_progress && total > 0) {
+            const auto received = static_cast<std::uint32_t>(progress >> 32);
+            ImGui::TextDisabled("Getting %s from the server: %d%% (%u of %u KiB)", m_fetching.c_str(),
+                                static_cast<int>(100.0 * received / total), (received + 1023) / 1024, (total + 1023) / 1024);
+        } else if (m_progress) {
+            ImGui::TextDisabled("Joining %s%s", m_fetching.c_str(), dots[static_cast<int>(nowSeconds() * 3.0) % 4]);
+        } else {
+            ImGui::TextDisabled("Working%s", dots[static_cast<int>(nowSeconds() * 3.0) % 4]);
+        }
         return;
     }
     const bool error = !m_error.empty();
@@ -1160,8 +1328,10 @@ void Launcher::drawLogin() {
     ImGui::PopStyleColor();
     // New players start with the games on this computer; online play needs a
     // platform (an address someone gave them) and an account.
-    if (!m_forgot && !m_local.empty()) {
+    if (!m_forgot) {
         drawLocalGames(true);
+        ImGui::Dummy({0.0f, px(10.0f)});
+        drawNetworkGames();
         ImGui::Dummy({0.0f, px(10.0f)});
         ImGui::SeparatorText("Play online");
     }
@@ -1229,6 +1399,49 @@ void Launcher::drawLocalGames(bool first) {
     }
 }
 
+void Launcher::drawNetworkGames() {
+    if (m_lanUnavailable) return;
+    m_lanShown = true;
+    ImGui::SeparatorText("On your network");
+    mutedText("Games hosted on computers and phones on this Wi-Fi. The game comes with it.");
+    if (!m_me) {
+        ImGui::SetNextItemWidth(std::min(ImGui::GetContentRegionAvail().x, px(260.0f)));
+        if (ImGui::InputTextWithHint("##lanname", "Your name", &m_lanName)) limitUtf8(m_lanName, 20);
+    }
+    const auto& games = m_lan ? m_lan->games() : std::vector<net::LanGame>{};
+    if (games.empty()) {
+        static const char* dots[] = {"", ".", "..", "..."};
+        mutedText(!m_lan || m_lan->rounds() < 2 ? std::format("Looking{}", dots[static_cast<int>(nowSeconds() * 3.0) % 4])
+                                                 : std::string("None found yet: games hosted on this Wi-Fi show up here."));
+    }
+    ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, {0.0f, 0.5f});
+    for (std::size_t i = 0; i < games.size(); ++i) {
+        const net::LanGame& g = games[i];
+        ImGui::PushID(static_cast<int>(i));
+        const std::string where = g.thisComputer ? std::string("this computer") : g.host;
+        const std::string details =
+            g.compatible()
+                ? std::format("{} · {}/{} players · {}", g.info.serverName, g.info.players, g.info.maxPlayers, where)
+                : std::format("{} · needs Pixel Player {} · {}", g.info.serverName, g.info.engineVersion, where);
+        const std::string label = std::format("{}\n{}", g.info.gameTitle, details);
+        ImGui::BeginDisabled(!g.compatible());
+        const bool clicked = ImGui::Button(label.c_str(), {-FLT_MIN, 0.0f});
+        ImGui::EndDisabled();
+        if (clicked && tapped()) joinNetworkGame(g.address(), g.info.serverKey, g.info.gameTitle);
+        ImGui::PopID();
+    }
+    ImGui::PopStyleVar();
+    // Joining by address: when the network keeps the search from finding it.
+    const float join = buttonWidth("Join") + ImGui::GetStyle().ItemSpacing.x;
+    ImGui::SetNextItemWidth(std::max(px(120.0f), ImGui::GetContentRegionAvail().x - join));
+    const bool enter = ImGui::InputTextWithHint("##address", "Or type an address, like 192.168.1.20", &m_joinAddress,
+                                                ImGuiInputTextFlags_EnterReturnsTrue);
+    ImGui::SameLine();
+    if ((ImGui::Button("Join##address") || enter) && !trim(m_joinAddress).empty()) {
+        joinNetworkGame(trim(m_joinAddress), {}, {});
+    }
+}
+
 // --- Games -----------------------------------------------------------------------------------------------------
 
 void Launcher::drawInvitations() {
@@ -1290,6 +1503,8 @@ void Launcher::drawGames() {
     }
     ImGui::Dummy({0.0f, px(10.0f)});
     drawLocalGames();
+    ImGui::Dummy({0.0f, px(10.0f)});
+    drawNetworkGames();
 }
 
 bool Launcher::gameCard(const online::GameInfo& game, float width) {
@@ -1389,6 +1604,7 @@ void Launcher::drawGamePage() {
     ImGui::EndGroup();
 
     ImGui::Dummy({0.0f, px(8.0f)});
+    if (g.latestVersion > 0) drawServers();
     if (!m_boardsLoaded) return;
     if (m_boards.empty()) {
         mutedText("This game has no leaderboards.");
@@ -1411,6 +1627,39 @@ void Launcher::drawGamePage() {
         ImGui::EndChild();
         ImGui::PopID();
     }
+}
+
+void Launcher::drawServers() {
+    heading("Servers", 21.0f);
+    alignRightWidth(buttonWidth("Refresh"));
+    if (ImGui::Button("Refresh##servers")) refreshServers();
+    if (!m_serversLoaded) {
+        mutedText("Loading...");
+    } else if (m_servers.empty()) {
+        mutedText("No servers are running. Play starts one.");
+    }
+    for (const auto& server : m_servers) {
+        ImGui::PushID(server.number);
+        ImGui::AlignTextToFramePadding();
+        ImGui::Text("Server %d", server.number);
+        ImGui::SameLine(px(110.0f));
+        ImGui::TextDisabled("%d/%d players", server.players, server.maxPlayers);
+        if (!server.friends.empty()) {
+            std::string names;
+            for (const auto& f : server.friends) names += (names.empty() ? "" : ", ") + f.username;
+            ImGui::SameLine();
+            ImGui::PushStyleColor(ImGuiCol_Text, kPlaying);
+            ImGui::TextUnformatted(names.c_str());
+            ImGui::PopStyleColor();
+        }
+        const char* action = server.you ? "You are here" : server.full ? "Full" : "Join";
+        alignRight({action});
+        ImGui::BeginDisabled(server.you || server.full);
+        if (ImGui::Button(action) && tapped() && m_game) joinServer(m_game->id, server.number, m_game->title);
+        ImGui::EndDisabled();
+        ImGui::PopID();
+    }
+    ImGui::Dummy({0.0f, px(8.0f)});
 }
 
 void Launcher::drawLeaderboard(const online::LeaderboardView& board) {

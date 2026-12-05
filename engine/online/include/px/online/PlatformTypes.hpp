@@ -110,6 +110,21 @@ struct JoinTicket {
     std::string serverKey;   // the identity the server must prove (net::decodeServerKey; empty: not checked)
 };
 
+// A server in a game's server list (docs/platform.md#server-list).
+struct ServerListing {
+    int number = 0;      // "Server 1"
+    int players = 0;
+    int maxPlayers = 0;
+    bool full = false;
+    bool you = false;    // you are there (or have a seat waiting)
+    int minutes = 0;     // how long it has run
+    struct Friend {
+        std::string username;
+        int avatar = 0;
+    };
+    std::vector<Friend> friends; // friends there who let friends join
+};
+
 struct ReportInfo {
     std::int64_t id = 0;
     std::int64_t gameId = 0;

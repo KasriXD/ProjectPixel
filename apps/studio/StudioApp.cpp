@@ -1489,6 +1489,9 @@ void StudioApp::drawMenuBar() {
                             "window is one player; the start scene is played. Their output appears in Output.");
             }
             ImGui::Separator();
+            ImGui::MenuItem("Phones on This Network Can Join", nullptr, &m_settings.phonesJoinTests);
+            ui::tooltip("The test server shows up in the Pixel Player app on phones and computers on this Wi-Fi "
+                        "(On your network), and gives them the game. Takes effect when a test starts.");
             if (ImGui::MenuItem("Stop Multiplayer Test", nullptr, false, m_multiplayer.active())) m_multiplayer.stop();
             ImGui::EndMenu();
         }
@@ -1688,6 +1691,7 @@ void StudioApp::startMultiplayerTest(int players) {
     options.players = players;
     options.resolution = m_project->manifest().settings.display.virtualResolution;
     options.windowScale = options.resolution.x <= 400 ? 2 : 1;
+    options.phonesCanJoin = m_settings.phonesJoinTests;
     if (auto started = m_multiplayer.start(options); !started) {
         log::error("{}", started.error().message);
         notify(started.error().message);

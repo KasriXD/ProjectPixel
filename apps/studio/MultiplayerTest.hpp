@@ -19,6 +19,9 @@ struct MultiplayerTestOptions {
     std::uint16_t port = 7777;
     Vec2i resolution{320, 180};    // the game's virtual resolution, to tile the windows
     int windowScale = 2;
+    // The server shows up in launchers on the network and gives the game to
+    // players who do not have it (a phone on the same Wi-Fi).
+    bool phonesCanJoin = false;
 };
 
 // "Test Multiplayer" in Studio: starts px-server and several px-player

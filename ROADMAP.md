@@ -5,7 +5,22 @@ Status key: **Done** (implemented and verified), **Partial**, **Planned**.
 
 ## Current focus
 
-Milestones 0-24 are done. Milestone 24 (text chat) added **chat in games**:
+Milestones 0-25 are done. Milestone 25 (phones join online games) made the
+Android and iPhone apps **play online with computers**. The launcher lists
+**games on your network** (hosted by `px-server`, `px-player --host` or
+Studio's test with *Phones Join*), found by asking the Wi-Fi's broadcast
+addresses, this computer and every address of the network (iPhones may not
+broadcast; emulated phones reach the computer at 10.0.2.2); a player who
+does not have the game **gets it from the server** (the players' download,
+checked by its hash, kept for next time). Platform games have a **server
+list** on their page in the launcher and on the website (with friends on
+each server, without servers holding blocked people); tickets point at the
+address the player reached the platform at. In CI an emulated Android phone
+and a simulated iPhone each join a computer's game on the network and a
+platform game's server from its list, playing with a desktop bot. Next:
+Milestone 26 (phones stay connected).
+
+Milestone 24 (text chat) added **chat in games**:
 a chat box (Enter) and quick phrases (Tab), with words on the platform's
 word list, links, email addresses and phone numbers hidden with `#`, a rate
 limit, **mute** and **report** (the report carries what that player said,
@@ -13,9 +28,7 @@ as the game server heard it, to the platform's moderators), and blocks
 from the platform kept apart. The creator chooses on the Chat service's page
 what players may say: anything, **quick phrases only** (the safe choice for
 young players) or nothing. Server scripts speak and hear with `Chat.send`,
-`Chat.sendTo` and `Chat.onMessage`. Next: the plan for the ultimate 2D
-platform (Milestones 25 to 144, below), starting with Milestone 25 (phones
-play online).
+`Chat.sendTo` and `Chat.onMessage`.
 
 Milestone 23 (client scripts and players) added
 **client scripts**: scripts in **Player Screen** (each player's own screen),
@@ -1239,6 +1252,54 @@ chat command typed into Output answered by a server script. In CI run
 attempt after a cold simulator timed out on the first); CI made the release
 v0.24.0. Not yet used on the founder's Windows PC.
 
+## Milestone 25: Phones join online games (**Done**)
+
+The Android and iPhone apps join platform and local games from the launcher,
+with a server list on the phone; online play tested between an emulated
+phone and a computer ([ADR 0050](docs/adr/0050-phones-join-online-games.md);
+guides: [multiplayer](docs/multiplayer.md#games-on-your-network),
+[launcher](docs/launcher.md#on-your-network)).
+
+- [x] Games on your network: servers answer the launcher's questions on
+      their UDP game port (before ENet sees them; padded questions, answers
+      only to local addresses, 50 a second); the launcher asks the broadcast
+      addresses and this computer (ports 7777-7792) and every address of its
+      network (7777-7780; on Android also 10.0.2.2), and lists title,
+      server, players and where it runs; *Or type an address*; *Your name*
+- [x] Getting the game from the server: protocol 9 (`PackageRequest`,
+      `PackageData`) before Hello, over the encrypted connection; the
+      players' download (no server scripts), checked by its hash, kept by
+      hash (the newest eight); four players at a time, ten minutes each;
+      `px-player --connect` without a project does the same
+- [x] Who shares: `px-server` and `px-player --host` (`--no-share`,
+      `--no-lan`), Studio's *Test Multiplayer* with *Phones Join* (off by
+      default); never platform servers
+- [x] Server list for platform games: `GET /games/{id}/servers` and `POST
+      /games/{id}/servers/{n}/join` (Server 1, 2, ... with players, room,
+      friends who let friends join; servers with blocked people left out);
+      on the game's page in the launcher and on the website
+- [x] Tickets point at the address the player reached the platform at
+      (without `--public-host`): a phone on the Wi-Fi, an emulator (10.0.2.2)
+- [x] Phones: iOS asks for the local network (`NSLocalNetworkUsageDescription`);
+      on Android other apps may pass the online test options only in test
+      runs; `--open lan:N`, `--open server:ID:N`
+- [x] CI: the emulated Android phone and the simulated iPhone find a
+      `px-server` game on the computer, get it and play with a desktop bot,
+      then join server 1 of a platform game from its list with a desktop bot
+      there (`tools/android/online_check.sh`, `tools/ios/online_check.sh`);
+      the Linux launcher check joins a server from the list and a game on
+      the network
+
+Verified: on Linux (all tests, also under ASan+UBSan; the search finding a
+server over real UDP; a player getting the game and joining with it over
+the simulated network; four at a time; the platform's list with friends,
+blocks, full servers and the address in tickets). Under Xvfb with real
+clicks and typing: the launcher listed a `px-server` game under *On your
+network*, a name was typed, the game clicked, got from the server (200
+KiB) and played; a platform game's page showed *Server 1* with a bot, and
+*Join* put the player there (2 players). CI: see below. Not yet tried on a
+real phone or real Wi-Fi.
+
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
 
 The founder's goal: Project Pixel can make **every kind of 2D game, and some
@@ -1281,7 +1342,7 @@ engine ones.
 
 ### Mobile
 
-25. **Phones join online games**: the Android and iPhone apps join platform
+25. (**Done**) **Phones join online games**: the Android and iPhone apps join platform
     and local games from the launcher, with a server list on the phone;
     online play tested between an emulated phone and a computer.
 26. **Phones stay connected**: going to the background and back, network

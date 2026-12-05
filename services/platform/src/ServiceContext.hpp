@@ -377,6 +377,23 @@ struct PlatformService::Context {
         return out;
     }
 
+    // Where players reach game servers: --public-host, else the address this
+    // player reached the platform at (a phone on the home network gets the
+    // computer's network address, an emulated phone 10.0.2.2), docs/platform.md.
+    void addressSeat(const httplib::Request& req, Seat& seat) const {
+        if (!seat.host.empty()) return;
+        std::string host = req.get_header_value("Host");
+        if (const auto colon = host.rfind(':'); colon != std::string::npos && host.find(']') == std::string::npos) {
+            host.resize(colon);
+        }
+        const bool plain = !host.empty() && host.size() <= 253 && std::all_of(host.begin(), host.end(), [](char ch) {
+            return std::isalnum(static_cast<unsigned char>(ch)) || ch == '.' || ch == '-';
+        });
+        seat.host = plain ? host : std::string("127.0.0.1");
+        const bool secure = seat.webSocket.starts_with("wss:");
+        seat.webSocket = std::format("{}://{}:{}/play", secure ? "wss" : "ws", seat.host, seat.port);
+    }
+
     // A seat the fleet could not give, as an answer for the player.
     [[noreturn]] static void failSeat(const Error& error) {
         const int status = error.code == ErrorCode::LimitExceeded   ? 503

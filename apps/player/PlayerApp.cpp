@@ -7,6 +7,9 @@
 
 #include "px/core/Log.hpp"
 #include "px/core/Version.hpp"
+#include "NetworkGames.hpp"
+#include "px/net/GameShare.hpp"
+#include "px/net/Lan.hpp"
 #include "px/net/Secure.hpp"
 #include "px/net/Udp.hpp"
 #include "px/net/WebSocket.hpp"
@@ -75,8 +78,10 @@ const char* playerUsage() {
            "                      (with --frames, the bundled example plays)\n"
            "  --connect ADDRESS   join a multiplayer server (px-server or another player's --host),\n"
            "                      over UDP (HOST[:PORT]) or WebSockets (ws://HOST:PORT/play, wss://...);\n"
-           "                      you need the same project; the port defaults to 7777\n"
-           "  --host              start a server in this window and play on it; others --connect\n"
+           "                      without a project, the game comes from the server (most servers give\n"
+           "                      it); the port defaults to 7777\n"
+           "  --host              start a server in this window and play on it; others --connect, or\n"
+           "                      find it in the launcher (On your network) and get the game from it\n"
            "  --port N            with --host: the UDP port to use (default 7777)\n"
            "  --name NAME         your name in multiplayer (default: your login name)\n"
            "  --avatar LOOK       your avatar (default: the one from your platform login; docs/avatars.md)\n"
@@ -93,16 +98,17 @@ const char* playerUsage() {
            "  --launcher          open the launcher (the default when no game is given): log in to a\n"
            "                      platform (--platform URL [--user NAME --password TEXT]), browse, play\n"
            "  --invite NAME       with --play: invite this friend once in the game (also from the menu)\n"
-           "  --open PAGE         the launcher's first page: game:ID, friends or you; play:ID, join:NAME\n"
-           "                      or local:N start a game (with --frames, the game also runs N frames)\n"
+           "  --open PAGE         the launcher's first page: game:ID, friends or you; play:ID, join:NAME,\n"
+           "                      local:N, lan:N (the Nth game on your network) or server:ID:N (server N\n"
+           "                      of a platform game) start a game (with --frames, it also runs N frames)\n"
            "  --package FILE      play a game package (*.pxpkg) instead of a project folder\n"
            "  --token TEXT        with --connect: the connect token of a platform ticket\n"
            "  --server-key KEY    with --connect: the key the server must prove (a ticket's serverKey,\n"
            "                      or what px-server logs); traffic is encrypted either way\n"
            "  --scale N           initial window scale (default: from the project)\n"
            "  --answer-purchases yes|no   with --input-script: how to answer the game's questions\n"
-           "  --say TEXT                  say this in the chat once the game is going (docs/chat.md)\n"
            "                      about buying (default: no; docs/store.md)\n"
+           "  --say TEXT          say this in the chat once the game is going (docs/chat.md)\n"
            "\n"
            "  In game: arrows/WASD move, Space/Z/W jump, R restart, F5 reload scripts and\n"
            "           scenes from disk, F1 debug overlay, F2 screenshot, Esc menu (settings, quit).\n"
@@ -368,6 +374,25 @@ bool wantsLauncher(const PlayerOptions& o) {
 
 Result<std::unique_ptr<PlayerApp>> PlayerApp::create(PlayerOptions options, std::unique_ptr<platform::SdlPlatform>* reuse) {
     if (options.verbose) log::setMinLevel(log::Level::Debug);
+#if !defined(__EMSCRIPTEN__)
+    if (options.projectDir.empty() && options.packagePath.empty() && !options.connectAddress.empty() && !options.host &&
+        options.playGame == 0) {
+        // Joining without the game: it comes from the server (docs/multiplayer.md#games-on-your-network).
+        std::filesystem::path dir = std::filesystem::temp_directory_path() / "px-network-games";
+        if (char* prefs = SDL_GetPrefPath("ProjectPixel", "player")) {
+            dir = std::filesystem::path(std::u8string(reinterpret_cast<const char8_t*>(prefs))) / "network-games";
+            SDL_free(prefs);
+        }
+        log::info("Getting the game from {}", options.connectAddress);
+        auto file = fetchNetworkGame(options.connectAddress, options.serverKey, dir);
+        if (!file) {
+            return makeError(file.error().code, "{} (or give the game: px-player <project> --connect {})",
+                             file.error().message, options.connectAddress);
+        }
+        const std::u8string path = file->u8string();
+        options.packagePath.assign(path.begin(), path.end());
+    }
+#endif
     if (options.projectDir.empty() && options.packagePath.empty()) options.packagePath = mobilePackage();
     std::filesystem::path dir = options.projectDir.empty() ? defaultProjectDir() : options.projectDir;
     const bool platformGame = options.playGame != 0;
@@ -604,11 +629,21 @@ px::Status PlayerApp::startNetwork() {
     std::uint16_t port = net::kDefaultPort;
     if (m_options.host) {
         if (m_options.port > 0) port = static_cast<std::uint16_t>(m_options.port);
-        auto endpoint = net::listenUdp(port, 8);
+        // Others on the network find the game in their launcher and get it from here.
+        auto beacon = std::make_shared<net::LanBeacon>();
+        auto endpoint = net::listenUdp(port, 8, beacon);
         if (!endpoint) return endpoint.error();
         net::ServerOptions serverOptions;
         serverOptions.name = std::format("{}'s game", m_options.playerName.empty() ? defaultPlayerName()
                                                                                     : m_options.playerName);
+        serverOptions.lanBeacon = beacon;
+        auto full = project::collectPackage(*m_files);
+        auto shared = full ? net::shareGame(*full) : Result<net::SharedGame>(full.error());
+        if (shared) {
+            serverOptions.sharedGame = std::make_shared<const net::SharedGame>(std::move(*shared));
+        } else {
+            log::warn("Players who do not have the game cannot get it from here: {}", shared.error().message);
+        }
         auto server = net::GameServer::create(m_game, std::move(endpoint.value()), serverOptions);
         if (!server) return server.error();
         m_hostServer = std::move(server.value());

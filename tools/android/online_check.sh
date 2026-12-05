@@ -1,0 +1,127 @@
+#!/usr/bin/env bash
+# Phones join online games (docs/launcher.md#on-your-network, ADR 0050):
+# an emulated phone and this computer play together, twice.
+#  1. On the network: px-server hosts the top-down example here, a desktop
+#     bot joins it; the phone's launcher finds the game (the emulator reaches
+#     this computer at 10.0.2.2), gets the game from the server, and joins.
+#  2. On a platform: px-platform runs here with the example published; a
+#     desktop bot plays it; the phone logs in at http://10.0.2.2:PORT, opens
+#     the game's server list and joins server 1, where the bot is.
+# Screenshots: android-lan-list.png, android-lan-game.png, android-platform-game.png.
+#   tools/android/online_check.sh pixel-player.apk HOST_BIN_DIR OUT_DIR
+# HOST_BIN_DIR has px-server, px-platform and px-headless built for this computer.
+set -u
+apk=$1
+bin=$(cd "$2" && pwd)
+out=${3:-.}
+root=$(cd "$(dirname "$0")/../.." && pwd)
+mkdir -p "$out"
+out=$(cd "$out" && pwd)
+adb wait-for-device
+adb install -r "$apk" > /dev/null || exit 1
+pids=()
+cleanup() {
+  for p in "${pids[@]}"; do kill "$p" 2> /dev/null; done
+  wait 2> /dev/null
+}
+trap cleanup EXIT
+
+# start ARGS...: a fresh start of the app with player options.
+start() {
+  adb shell am force-stop dev.px.player
+  sleep 1
+  adb logcat -c
+  if [ $# -gt 0 ]; then
+    adb shell am start -W -n dev.px.player/.PlayerActivity --es args "\"$*\"" > /dev/null
+  else
+    adb shell am start -W -n dev.px.player/.PlayerActivity > /dev/null
+  fi
+}
+# wait_for TEXT SECONDS: until the app's log has TEXT.
+wait_for() {
+  for _ in $(seq 1 "$2"); do
+    adb logcat -d -s SDL/APP:I | grep -q "$1" && return 0
+    sleep 1
+  done
+  return 1
+}
+app_log() { adb logcat -d -s SDL:V SDL/APP:V > "$1"; }
+failed() {
+  echo "FAILED: $1"
+  for f in "$out"/*.txt "$out"/*.log; do
+    [ -f "$f" ] || continue
+    echo "== $(basename "$f") (end):"
+    tail -25 "$f"
+  done
+  exit 1
+}
+
+# --- 1. A game on the network ---------------------------------------------------------------------
+"$bin/px-server" "$root/examples/topdown" --port 7777 --name CI-computer > "$out/lan-server.log" 2>&1 &
+pids+=($!)
+sleep 1
+"$bin/px-headless" "$root/examples/topdown" --connect 127.0.0.1:7777 --name Desk --ticks 3000 \
+  --expect-players 2 > "$out/lan-desk.log" 2>&1 &
+desk=$!
+pids+=($desk)
+
+# The launcher lists it (On your network).
+start
+wait_for "Launcher open" 60 || failed "the launcher did not open"
+sleep 8
+adb exec-out screencap -p > "$out/android-lan-list.png"
+
+# Joining it from the list: the phone gets the game from the server.
+start --launcher --open lan:0 --frames 900 --name Phone
+wait_for "Joined" 120 || { app_log "$out/android-lan.txt"; failed "the phone did not join the game on the network"; }
+sleep 4
+adb exec-out screencap -p > "$out/android-lan-game.png"
+wait_for "Launcher finished" 120
+app_log "$out/android-lan.txt"
+grep -E "Got the game from|Already have the game of" "$out/android-lan.txt" || failed "the phone did not get the game from the server"
+grep -q "Launcher finished" "$out/android-lan.txt" || failed "the network game did not go back to the launcher"
+grep -q "Phone joined" "$out/lan-server.log" || failed "the server did not see the phone join"
+wait "$desk"
+desk_status=$?
+[ "$desk_status" -eq 0 ] || failed "the desktop bot did not see two players (exit $desk_status)"
+echo "network: $(grep -m1 -E "Got the game|Already have" "$out/android-lan.txt" | sed 's/.*INFO  //')"
+echo "network: $(grep -m1 "Phone joined" "$out/lan-server.log" | sed 's/.*INFO  //')"
+
+# --- 2. A platform game, from its server list ------------------------------------------------------
+data="$out/platform-data"
+rm -rf "$data"
+"$bin/px-platform" --data "$data" --port 8730 --no-rate-limits --server-ports 28400:10 \
+  --headless "$bin/px-headless" --server "$bin/px-server" > "$out/platform.log" 2>&1 &
+pids+=($!)
+for _ in $(seq 1 50); do
+  curl -sf http://127.0.0.1:8730/api/v1/platform > /dev/null && break
+  sleep 0.2
+done
+published=$("$bin/px-headless" "$root/examples/topdown" --platform http://127.0.0.1:8730 --user maker \
+  --password maker-pass-123 --register --publish --title "Gem Garden" 2>&1)
+game=$(echo "$published" | sed -n 's/^published game=\([0-9]*\).*/\1/p')
+[ -n "$game" ] || { echo "$published"; failed "could not publish the game"; }
+"$bin/px-headless" --platform http://127.0.0.1:8730 --user deskbot --password desk-pass-123 --register \
+  --play "$game" --ticks 3000 --expect-players 2 > "$out/platform-desk.log" 2>&1 &
+desk=$!
+pids+=($desk)
+for _ in $(seq 1 100); do
+  grep -q "Joined" "$out/platform-desk.log" && break
+  sleep 0.2
+done
+grep -q "Joined" "$out/platform-desk.log" || failed "the desktop bot did not join the platform game"
+
+start --launcher --platform http://10.0.2.2:8730 --user phone1 --password phone-pass-123 --register \
+  --open "server:$game:1" --frames 900
+wait_for "Joined" 120 || { app_log "$out/android-platform.txt"; failed "the phone did not join the platform game"; }
+sleep 4
+adb exec-out screencap -p > "$out/android-platform-game.png"
+wait_for "Launcher finished" 120
+app_log "$out/android-platform.txt"
+grep -q "on server 1 (10.0.2.2:" "$out/android-platform.txt" || failed "the phone did not join server 1 at 10.0.2.2"
+grep -q "Launcher finished" "$out/android-platform.txt" || failed "the platform game did not go back to the launcher"
+wait "$desk"
+desk_status=$?
+[ "$desk_status" -eq 0 ] || failed "the desktop bot did not see two players on the platform (exit $desk_status)"
+echo "platform: $(grep -m1 "on server 1" "$out/android-platform.txt" | sed 's/.*INFO  //')"
+echo "PASSED: the phone found a game on the network, got it from the server and played with a computer; it joined server 1 of a platform game from its server list and played with a computer there"

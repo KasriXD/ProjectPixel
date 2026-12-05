@@ -42,5 +42,9 @@
     <true/>
     <key>GCSupportsControllerUserInteraction</key>
     <true/>
+    <!-- Games on your network (docs/launcher.md#on-your-network): iOS asks
+         once before the app may reach other devices on the Wi-Fi. -->
+    <key>NSLocalNetworkUsageDescription</key>
+    <string>Pixel Player looks for games hosted on computers and phones on your Wi-Fi, so you can join them.</string>
 </dict>
 </plist>

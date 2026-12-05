@@ -61,8 +61,20 @@ struct PlayerLocation {
     bool playing = false; // in the server's last heartbeat (not only a seat)
 };
 
+// A running server of a game, as players see it in the server list
+// (docs/platform.md#server-list).
+struct ServerView {
+    int number = 0;            // "Server 1": the lowest free number among the game's servers
+    int version = 0;
+    std::size_t players = 0;   // playing, plus seats waiting for their player
+    int maxPlayers = 0;
+    std::vector<std::string> playerIds; // the same, as account ids
+    double ageSeconds = 0.0;
+};
+
 struct SessionInfo {
     std::string id;
+    int number = 0;
     std::int64_t gameId = 0;
     int version = 0;
     std::uint16_t port = 0;
@@ -116,6 +128,12 @@ public:
                                        const std::set<std::string>& avoid = {});
     // A seat in one running session (joining a friend there). Errors are for the player.
     [[nodiscard]] Result<Seat> reserveIn(const std::string& session, const std::string& userId);
+    // The server list: the game's ready servers running `version`.
+    [[nodiscard]] std::vector<ServerView> servers(std::int64_t gameId, int version) const;
+    // A seat on server `number` of the game (chosen from the list), unless
+    // it runs another version, is full, or has any of the `avoid` players.
+    [[nodiscard]] Result<Seat> reserveNumber(std::int64_t gameId, int version, int number, const std::string& userId,
+                                             const std::set<std::string>& avoid = {});
     [[nodiscard]] std::optional<PlayerLocation> whereIs(const std::string& userId) const;
 
     // --- Calls from game servers -----------------------------------------------------------
@@ -156,6 +174,7 @@ private:
         std::string keyHash; // hex BLAKE2b of the server key
         std::string identity; // public half of the server's key for encrypted game traffic (base64url)
         GameRef game;
+        int number = 0;       // in the server list of its game
         std::uint16_t port = 0;
         enum class State { Starting, Ready, Ended } state = State::Starting;
         bool stopRequested = false;

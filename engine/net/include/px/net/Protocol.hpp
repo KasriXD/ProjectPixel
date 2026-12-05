@@ -1,6 +1,7 @@
 #pragma once
 
 #include "px/core/Color.hpp"
+#include "px/crypto/Crypto.hpp"
 #include "px/scripting/ScriptHost.hpp"
 #include "px/core/Result.hpp"
 #include "px/net/Bytes.hpp"
@@ -22,7 +23,8 @@ namespace px::net {
 inline constexpr std::uint32_t kProtocolMagic = 0x31584E50; // "PNX1" in memory order
 // 2: Hello carries a connect token; 3: encrypted (Secure.hpp); 4: sounds and music; 5: avatars (Hello carries the look)
 // 6: the store; 7: client scripts' messages (docs/client-scripts.md); 8: chat (docs/chat.md)
-inline constexpr std::uint16_t kProtocolVersion = 8;
+// 9: servers give their game to players who do not have it (docs/multiplayer.md#games-on-your-network)
+inline constexpr std::uint16_t kProtocolVersion = 9;
 inline constexpr std::uint16_t kDefaultPort = 7777;
 
 // Clients only ever send small messages; anything larger is refused.
@@ -39,6 +41,7 @@ enum class MessageType : std::uint8_t {
     ToServer = 5,    // reliable: a message from my client scripts (Events.toServer)
     ChatSay = 6,     // reliable: something I typed in the chat
     ChatReport = 7,  // reliable: I report a player for what they said
+    PackageRequest = 8, // reliable, before Hello: send me part of the game (servers that share it)
     // server -> client
     Welcome = 16,  // reliable: you are player N
     Reject = 17,   // reliable, then disconnect: why you cannot play
@@ -48,6 +51,7 @@ enum class MessageType : std::uint8_t {
     StoreResult = 21, // reliable: how a purchase you answered yes to ended
     ToPlayer = 22,    // reliable: a message from the server's scripts (Events.toPlayer, Events.toAllPlayers)
     ChatLine = 23,    // reliable: a line in the chat (someone said it, the game, or a note for you)
+    PackageData = 24, // reliable: part of the game you asked for
 };
 
 // Why the server ended (or refused) a connection. Also the transport's
@@ -65,6 +69,7 @@ enum class DisconnectReason : std::uint8_t {
     NotAuthorized = 9,   // no valid connect token (platform servers)
     DataUnavailable = 10, // the player's saved data could not be loaded
     ServerUnverified = 11, // the server could not prove it is the one expected (Secure.hpp)
+    NotShared = 12,        // the server does not give its game (or is giving it to enough players now)
 };
 [[nodiscard]] const char* describeReason(DisconnectReason reason);
 // Text for a transport disconnect code (game reasons or kReasonRefused/kReasonLost).
@@ -137,6 +142,26 @@ struct StoreResultMessage {
     bool ok = false;
     std::string text;
 };
+
+// Getting the game from the server (docs/multiplayer.md#games-on-your-network):
+// a player without the game asks a server that shares it for the players'
+// download (project::playerPackage), one piece at a time, before saying
+// Hello. Length 0 asks only for the size and hash (to look in a cache).
+inline constexpr std::uint32_t kPackagePieceBytes = 128 * 1024;
+struct PackageRequestMessage {
+    std::uint32_t offset = 0;
+    std::uint32_t length = 0; // at most kPackagePieceBytes
+};
+struct PackageDataMessage {
+    std::uint32_t total = 0;  // the whole download, bytes
+    crypto::Hash256 hash{};   // of the whole download
+    std::uint32_t offset = 0;
+    std::vector<std::uint8_t> bytes;
+};
+[[nodiscard]] std::vector<std::uint8_t> encode(const PackageRequestMessage& m);
+[[nodiscard]] std::vector<std::uint8_t> encode(const PackageDataMessage& m);
+[[nodiscard]] Result<PackageRequestMessage> decodePackageRequest(std::span<const std::uint8_t> data);
+[[nodiscard]] Result<PackageDataMessage> decodePackageData(std::span<const std::uint8_t> data);
 
 // The snapshot body (the world change) is encoded by Replication.hpp.
 struct SnapshotHeader {

@@ -8,10 +8,13 @@ and invitations are described in [social.md](social.md), leaderboards in
 
 **Status:** implemented. The desktop launcher is tested against a real
 platform on Linux in CI (every page, playing, joining a friend, inviting
-from a game, the saved login) and was used with a mouse and keyboard on
-Linux (X11). The browser page is tested in headless Chromium with the real
-WebAssembly player in CI, at computer and phone sizes. The phone apps open
-the launcher on an emulated Android phone and a simulated iPhone in CI.
+from a game, picking a server, a game on the network, the saved login) and
+was used with a mouse and keyboard on Linux (X11). The browser page is
+tested in headless Chromium with the real WebAssembly player in CI, at
+computer and phone sizes. On an emulated Android phone and a simulated
+iPhone in CI, the apps open the launcher, join a game hosted on the
+computer (getting the game from it) and join a platform game's server from
+its list, each time playing with a desktop player.
 **Not yet used by a person on a phone or in a browser.**
 
 ## px-player
@@ -26,6 +29,8 @@ px-player --platform https://example.com   # the launcher, with this platform's 
 - **Play now** (the first screen, when games are on this computer): the
   bundled examples on computers, the game that comes with the app on
   phones, in big buttons. No account needed.
+- **On your network**: games hosted on computers and phones on the same
+  Wi-Fi ([below](#on-your-network)). No account needed.
 - **Play online: log in** with the platform's address, your name and password, or
   *Create an account*. *Stay logged in on this device* keeps the login (the
   same login Studio uses; logging in from either logs in both). The next
@@ -35,8 +40,8 @@ px-player --platform https://example.com   # the launcher, with this platform's 
   played and how many play right now; search and order (popular, new,
   playing now). A card opens the game's page.
 - **A game's page**: picture, description, *Play*, friends playing it (with
-  *Join* when they let you) and the game's leaderboards, for everyone or
-  only your friends.
+  *Join* when they let you), the game's **servers** ([below](#servers)) and
+  its leaderboards, for everyone or only your friends.
 - **Friends**: invitations, requests to you (*Accept*, *Decline*), your
   friends with what they are doing (*Join* when you may, *See the game*
   otherwise), requests you sent (*Take back*), and *Add a friend* by name
@@ -46,8 +51,8 @@ px-player --platform https://example.com   # the launcher, with this platform's 
   you in games (friends, or only friends you invite), the people you
   blocked; your email address (confirmed by a link), changing your
   password, *Log out* and *Delete your account...* ([accounts.md](accounts.md)).
-- **On this device** (on the pages after logging in): the same games that
-  play without a platform.
+- **On this device** and **On your network** (on the games page after
+  logging in): the same games that play without a platform.
 
 *Play* or *Join* starts the game in the same window. In the game's menu
 (Esc, Start or the pause button) *Invite a friend* lists your friends;
@@ -68,7 +73,8 @@ games, then leaves the app.
 | `--launcher` | open the launcher even with other options |
 | `--platform URL` | the platform's address (without `--play`: for the launcher) |
 | `--user NAME --password TEXT [--register]` | log in (or make the account) at once; with `--frames` the login is not saved |
-| `--open PAGE` | the first page: `game:ID`, `friends`, `you`, `account` (your page, at its account settings); or start `play:ID`, `join:NAME` or `local:N` (the Nth game on this device) |
+| `--open PAGE` | the first page: `game:ID`, `friends`, `you`, `account` (your page, at its account settings); or start `play:ID`, `join:NAME`, `server:ID:N` (server N of the game's list), `local:N` (the Nth game on this device) or `lan:N` (the Nth game found on the network, once it is found) |
+| `--name NAME` | your name in games on the network when not logged in (also kept from the name box) |
 | `--frames N --screenshot FILE` | tests: draw N frames once nothing is loading, save the last one, quit; a game started with `--open` also plays N frames first, then returns to the launcher |
 | `--invite NAME` | with `--play ID`: invite this friend once in the game |
 
@@ -77,6 +83,42 @@ games, then leaves the app.
 or `~/Library/Application Support/ProjectPixel/platform`; on phones the
 app's own folder). `PX_UI_SCALE` sets the size of the launcher's text and
 buttons (normally from the screen).
+
+### On your network
+
+![On your network: a game hosted on this computer, the name box and the address box](images/launcher-network.png)
+
+The list shows games hosted on the same network by `px-server`,
+`px-player --host` and Studio's multiplayer test (with *Phones Join*): the
+game's title, the server's name, how many play and how many fit, and where
+it runs (*this computer*, or its address). Tap one to join. The game comes
+from the server the first time (*Getting ... from the server: 40%*); it is
+kept, so the next time play starts at once. Games made with another version
+of Pixel Player show *needs Pixel Player 0.x* and cannot be joined.
+
+- *Your name* (when not logged in): the name others see; kept for next time.
+  Logged in, your account's name is used.
+- *Or type an address*: when the game does not show up (another port, or a
+  network that keeps devices apart): `192.168.1.20` or `192.168.1.20:7790`.
+
+The list is looked for while it is on screen: every 10 seconds the launcher
+asks the network's broadcast addresses and this computer, and every 30
+seconds also each address of its network (how it works:
+[multiplayer.md](multiplayer.md#games-on-your-network)). On an iPhone the
+first search asks for permission to find devices on the local network:
+allow it, or the list stays empty. Games kept from servers are in
+`network-games` in the launcher's folder (the newest eight).
+
+### Servers
+
+![A game's page with its server list: server 1, where a friend plays](images/launcher-servers.png)
+
+A platform game's page lists its running servers: *Server 1*, *Server 2*,
+how many play on each, and the friends there who let friends join. *Join*
+puts you on that server (*Full* and *You are here* cannot be pressed);
+*Play* still picks one with room for you. Servers with someone you blocked,
+or who blocked you, are not listed. The list refreshes every 10 seconds
+while the page is open, and with *Refresh*.
 
 ### Phones and tablets
 
@@ -88,11 +130,20 @@ the app with `-DPX_CA_BUNDLE=/path/to/roots.pem` (for example Mozilla's
 list, as curl ships it) to log in to HTTPS platforms; `http://` platforms
 work without it (only on networks you trust).
 
+Phones join games on the Wi-Fi and platform games like computers do. A
+platform on a computer at home is reached at its network address
+(`http://192.168.1.20:8730`, with the platform started with `--bind
+0.0.0.0`); its game servers are then reached at the same address
+([platform.md](platform.md#running-a-platform)).
+
 Test runs on Android pass options as an extra:
 `adb shell am start -n dev.px.player/.PlayerActivity --es args "--open local:0"`.
 Other apps can start the app the same way, so only `--open` with pages or
 games on the device, `--frames`, `--verbose`, `--touch` and `--launcher`
-are taken from it.
+are taken from it, and the options that join games online (`--open lan:N`,
+`--open server:ID:N`, `--name`, `--user`, `--password`, `--register`, and
+`--platform` for `http://10.0.2.2` or the phone itself) only in test runs
+(with `--frames`, which save nothing and end by themselves).
 
 ## The browser
 
@@ -127,10 +178,11 @@ open scene* when publishing (what the game's camera shows), with
 | Test | What it covers |
 |---|---|
 | `launcher_smoke_headless_display` (ctest, every platform) | the launcher opens without a platform, starts a game on this device, gets the window back and draws again |
-| `tools/launcher/launcher_check.sh BUILD_DIR OUT_DIR` (Linux CI) | a platform with a published game, three accounts and a bot playing: every launcher page with screenshots, playing from the launcher, joining a friend, inviting a friend from a game, the saved login |
+| `tools/launcher/launcher_check.sh BUILD_DIR OUT_DIR` (Linux CI) | a platform with a published game, three accounts and a bot playing: every launcher page with screenshots, playing from the launcher, joining a friend, joining server 1 from the list, inviting a friend from a game, the saved login; a `px-server` game listed under *On your network*, joined, and the game got from it |
 | `tools/browser/social_test.sh NATIVE WEB OUT [desktop\|phone]` (CI, with the real WebAssembly player) | the browser page: pictures, a game's page and leaderboards, accepting and sending friend requests, the profile, links not starting the player, joining a friend and inviting one; nothing wider than the screen |
 | `tools/browser/accounts_test.sh NATIVE OUT [files\|smtp] [desktop\|phone]` (CI) | the page without a browser player: account settings, links from the mail, password reset and change, the data download, deleting the account |
 | `tools/android/emulator_check.sh`, the iOS job | the apps open the launcher, start the game on the device and go back to the launcher |
+| `tools/android/online_check.sh`, `tools/ios/online_check.sh` (CI) | the apps find a game hosted on the computer, get it and play with a desktop bot; log in to a platform on the computer and join server 1 of a game from its list, where a desktop bot plays |
 
 ## Limitations
 
@@ -141,4 +193,7 @@ open scene* when publishing (what the game's camera shows), with
   the page or the game's menu next asks the platform (every 10 to 15
   seconds).
 - One platform at a time; switching means logging out.
+- *On your network* finds games on the same network only, IPv4 only, on
+  ports 7777 to 7792 (others by address). Networks that keep devices apart
+  (many guest and public Wi-Fi networks) hide them entirely.
 - The browser page cannot stop a running game without loading again.

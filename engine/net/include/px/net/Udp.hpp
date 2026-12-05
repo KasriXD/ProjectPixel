@@ -15,10 +15,15 @@
 // builds do not have it (browsers cannot send UDP; see ADR 0018).
 namespace px::net {
 
+class LanBeacon;
+
 [[nodiscard]] bool udpSupported();
 
-// A server endpoint on UDP `port`, on every network interface.
-[[nodiscard]] Result<std::unique_ptr<INetEndpoint>> listenUdp(std::uint16_t port, std::size_t maxPeers);
+// A server endpoint on UDP `port`, on every network interface. With `lan`,
+// questions from the launcher's search for games on the network (Lan.hpp)
+// are answered on the same port.
+[[nodiscard]] Result<std::unique_ptr<INetEndpoint>> listenUdp(std::uint16_t port, std::size_t maxPeers,
+                                                            std::shared_ptr<LanBeacon> lan = nullptr);
 // A client endpoint connecting to `host` (a name or an IPv4 address) on `port`.
 // Name lookup happens here and may take a moment.
 [[nodiscard]] Result<std::unique_ptr<INetEndpoint>> connectUdp(const std::string& host, std::uint16_t port);

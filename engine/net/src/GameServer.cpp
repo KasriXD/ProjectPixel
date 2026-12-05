@@ -51,7 +51,14 @@ Result<std::unique_ptr<GameServer>> GameServer::create(const runtime::LoadedGame
     server->m_ids.assignInitial(prepared);
     server->m_initial = captureWorld(prepared, server->m_ids, 0);
     server->m_contentHash = net::contentHash(game.manifest, server->m_initial);
+    if (server->m_options.platformKey) {
+        // Players get platform games from the platform, and find them there.
+        server->m_options.sharedGame.reset();
+        server->m_options.lanBeacon.reset();
+    }
+    if (options.identity) server->m_identityText = encodeServerKey(options.identity->publicKey);
     if (auto started = server->startSession(); !started) return started.error();
+    server->describeToLan();
     return server;
 }
 
@@ -126,15 +133,39 @@ std::vector<ServerClientInfo> GameServer::clients() const {
     return out;
 }
 
+void GameServer::describeToLan() {
+    if (!m_options.lanBeacon) return;
+    LanGameInfo info;
+    info.serverName = m_options.name;
+    info.gameTitle = m_game.manifest.name;
+    info.engineVersion = version::string;
+    info.protocol = kProtocolVersion;
+    info.players = static_cast<std::uint16_t>(playerCount());
+    info.maxPlayers = static_cast<std::uint16_t>(m_options.maxPlayers);
+    if (m_options.sharedGame) {
+        info.shared = true;
+        info.packageBytes = static_cast<std::uint32_t>(m_options.sharedGame->bytes.size());
+        info.packageHash = m_options.sharedGame->hash;
+    }
+    info.serverKey = m_identityText;
+    m_options.lanBeacon->set(std::move(info));
+}
+
 void GameServer::tick() {
     receive();
+    if (m_options.lanBeacon && m_ticksRun % static_cast<std::uint64_t>(m_tickRate) == 0) {
+        m_options.lanBeacon->setPlayers(playerCount());
+    }
     pollLoads();
 
     // Connections that never introduce themselves are closed.
     const auto helloTicks = static_cast<std::uint64_t>(std::max(0.0, m_options.helloTimeoutSeconds) * m_tickRate);
+    // (Getting the game counts as introducing oneself, for up to kMaxSharingSeconds.)
+    const auto sharingTicks = static_cast<std::uint64_t>(kMaxSharingSeconds * m_tickRate);
     std::vector<PeerId> silent;
     for (const auto& [peer, c] : m_clients) {
         if (!c.joined && m_ticksRun - c.connectedAtTick > helloTicks) silent.push_back(peer);
+        else if (c.downloading && m_ticksRun - c.downloadStartTick > sharingTicks) silent.push_back(peer);
     }
     for (const PeerId peer : silent) reject(m_clients.at(peer), DisconnectReason::Timeout, "No hello received");
 
@@ -256,6 +287,8 @@ void GameServer::handleMessage(Client& client, const std::vector<std::uint8_t>& 
         handleChatSay(client, data);
     } else if (type == MessageType::ChatReport && client.joined) {
         handleChatReport(client, data);
+    } else if (type == MessageType::PackageRequest && !client.joined && !client.loading) {
+        handlePackageRequest(client, data);
     } else if (type == MessageType::Goodbye) {
         const PeerId peer = client.peer;
         m_endpoint->disconnect(peer, static_cast<std::uint32_t>(DisconnectReason::Left));
@@ -265,7 +298,45 @@ void GameServer::handleMessage(Client& client, const std::vector<std::uint8_t>& 
     }
 }
 
+void GameServer::handlePackageRequest(Client& client, const std::vector<std::uint8_t>& data) {
+    if (!m_options.sharedGame) {
+        reject(client, DisconnectReason::NotShared, "This server does not give its game to players who do not have it");
+        return;
+    }
+    auto request = decodePackageRequest(data);
+    if (!request) {
+        reject(client, DisconnectReason::BadMessage, request.error().message);
+        return;
+    }
+    const auto& bytes = m_options.sharedGame->bytes;
+    if (request->offset > bytes.size()) {
+        reject(client, DisconnectReason::BadMessage, "Asked for a piece past the end of the game");
+        return;
+    }
+    if (!client.downloading) {
+        const auto sharing = std::count_if(m_clients.begin(), m_clients.end(), [](const auto& c) { return c.second.downloading; });
+        if (static_cast<std::size_t>(sharing) >= kMaxSharingAtOnce) {
+            reject(client, DisconnectReason::NotShared, "The server is giving the game to other players; try again in a minute");
+            return;
+        }
+        client.downloading = true;
+        client.downloadStartTick = m_ticksRun;
+    }
+    if (request->offset == 0 && request->length > 0) {
+        log::info("Giving the game to {} ({} KiB)", m_endpoint->describe(client.peer), (bytes.size() + 1023) / 1024);
+    }
+    client.connectedAtTick = m_ticksRun; // the Hello may come once the game is there
+    PackageDataMessage piece;
+    piece.total = static_cast<std::uint32_t>(bytes.size());
+    piece.hash = m_options.sharedGame->hash;
+    piece.offset = request->offset;
+    const std::size_t length = std::min<std::size_t>(request->length, bytes.size() - request->offset);
+    piece.bytes.assign(bytes.begin() + request->offset, bytes.begin() + static_cast<std::ptrdiff_t>(request->offset + length));
+    (void)m_endpoint->send(client.peer, Delivery::Reliable, encode(piece));
+}
+
 void GameServer::handleHello(Client& client, const std::vector<std::uint8_t>& data) {
+    client.downloading = false;
     auto hello = decodeHello(data);
     if (!hello) {
         reject(client, DisconnectReason::BadMessage, hello.error().message);

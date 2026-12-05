@@ -15,8 +15,8 @@ testing. This page states what is verified and what work remains.
 | Windows x64 (MinGW-w64 GCC 13) | Yes, `-O3 -Werror` | Under Wine 9: all unit tests, scripted playthrough, and the client (SDL `windows` driver, `direct3d` renderer) | Cross-compiled on Linux; screenshots inspected. Not yet run on real Windows |
 | Windows x64 (MSVC 2022) | Yes | Unit tests, playthrough and windowless client test pass | GitHub Actions `windows-2022`. Not yet run interactively on real hardware |
 | macOS arm64 (Apple Clang) | Yes | Unit tests, playthrough and windowless client test pass | GitHub Actions `macos-15`. Not yet run in a real window; needs macOS 13.3+ |
-| Android (arm64-v8a, x86_64) | Yes: APK from Gradle + NDK, with the launcher and a bundled game | On an emulated phone (Android 14, x86_64) in CI: opens the launcher (three starts), starts the bundled game from it (SDL's `android` driver and `opengles2` renderer, landscape), the back button opens the game's menu, a game returns to the launcher; **not tested on a device** | GitHub Actions *Android app*, *Android app (emulator)* ([below](#android)) |
-| iOS (simulator, arm64) | Yes: app bundle from Xcode, with the launcher | On a simulated iPhone 16 Pro in CI: plays the bundled game 900 frames (SDL's `uikit` driver and `metal` renderer), opens the launcher, starts the game from it and gets it back; **not tested on a device** | GitHub Actions *iOS app (simulator)* ([below](#ios)) |
+| Android (arm64-v8a, x86_64) | Yes: APK from Gradle + NDK, with the launcher and a bundled game | On an emulated phone (Android 14, x86_64) in CI: opens the launcher (three starts), starts the bundled game from it (SDL's `android` driver and `opengles2` renderer, landscape), the back button opens the game's menu, a game returns to the launcher; joins a game on the computer and a platform game's server, playing with a desktop bot; **not tested on a device** | GitHub Actions *Android app*, *Android app (emulator)* ([below](#android)) |
+| iOS (simulator, arm64) | Yes: app bundle from Xcode, with the launcher | On a simulated iPhone in CI: plays the bundled game 900 frames (SDL's `uikit` driver and `metal` renderer), opens the launcher, starts the game from it and gets it back; joins a game on the computer and a platform game's server, playing with a desktop bot; **not tested on a device** | GitHub Actions *iOS app (simulator)* ([below](#ios)) |
 | WebAssembly under Node.js (engine, Luau, tests) | Yes: Emscripten 6.0.13 | All unit tests and the scripted playthrough pass | Experimental CI job |
 | Browser (WebAssembly + WebGL) | Yes: `px-player.html` | Yes in headless Chromium (WebGL 2.0): scripted level completed | Experimental CI job; not yet played by a person |
 
@@ -30,10 +30,10 @@ Multiplayer (`px-server`, `px-player --connect/--host`, UDP via ENet):
 | Windows x64 (MSVC 2022) | Yes | Network tests pass, including real UDP on localhost | GitHub Actions. Not yet played across computers |
 | macOS arm64 | Yes | Network tests pass, including real UDP on localhost | GitHub Actions |
 | Browser | Yes: WebSockets (`ws://`, `wss://`) | Joins platform game servers from the `/play` page and plays with desktop players | CI *Browser cross-play*: headless Chromium and a desktop bot in one game server, over HTTP and HTTPS ([ADR 0024](adr/0024-websockets-for-browsers.md)) |
-| Android, iOS | Yes (UDP) | Not tested | The apps have no screen to choose a server yet |
+| Android (emulator), iOS (simulator) | Yes (UDP) | The launcher finds a `px-server` game on the computer (the network search; an emulated phone reaches the computer at 10.0.2.2), gets the game from the server and plays with a desktop bot; it logs in to a platform on the computer and joins server 1 of a game from its server list, where a desktop bot plays. **Not tested on devices or real Wi-Fi** | CI *Android app (emulator)* and *iOS app (simulator)* (`tools/android/online_check.sh`, `tools/ios/online_check.sh`) |
 
-Not verified yet: play between different computers (home network,
-internet, Wi-Fi), firewalls and NAT.
+Not verified yet: play between different computers and phones on a real
+home network, the internet, Wi-Fi, firewalls and NAT.
 
 Studio (`px-studio`) is desktop-only:
 
@@ -70,11 +70,16 @@ Direct3D 11/12 or Metal for `SDL_Renderer`. Known requirements:
 
 ## Mobile
 
-**Status: built in CI; not tested on devices.** Decision: [ADR 0026](adr/0026-mobile-apps.md).
+**Status: built in CI; not tested on devices.** Decisions: [ADR 0026](adr/0026-mobile-apps.md),
+[ADR 0050](adr/0050-phones-join-online-games.md).
 The apps are px-player: they open the launcher (log in to a platform,
-browse its games, friends and leaderboards, play and join friends;
-[launcher.md](launcher.md)), and the game that comes with them
-(`game.pxpkg`) plays from its *On this device* list without a platform.
+browse its games, friends and leaderboards, pick a game's server, play and
+join friends; [launcher.md](launcher.md)), list games hosted on the same
+Wi-Fi and join them, getting the game from the server
+([launcher.md](launcher.md#on-your-network)), and the game that comes with
+them (`game.pxpkg`) plays from its *On this device* list without a
+platform. In CI both apps play online with a computer, on the network and
+on a platform.
 Touch controls are generated from the game's actions, and gamepads work
 ([input-devices.md](input-devices.md)). In a game, the back button
 (Android) opens the menu; leaving the app pauses the game.

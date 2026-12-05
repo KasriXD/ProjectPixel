@@ -1,9 +1,11 @@
 #pragma once
 
 #include "PlayerApp.hpp"
+#include "px/net/Lan.hpp"
 #include "px/online/PlatformClient.hpp"
 #include "px/platform_sdl/SdlPlatform.hpp"
 
+#include <atomic>
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -88,6 +90,14 @@ private:
     void play(std::int64_t gameId, const std::string& title);
     void joinFriend(const std::string& name, const std::string& title);
     void playLocal(std::size_t index);
+    // Games on the network (docs/launcher.md#on-your-network): the game comes
+    // from the server unless it is here already.
+    void pollLan();
+    void joinNetworkGame(const std::string& address, const std::string& serverKey, const std::string& title);
+    void saveLanName();
+    // The open game's server list (docs/launcher.md#servers).
+    void refreshServers();
+    void joinServer(std::int64_t gameId, int number, const std::string& title);
     [[nodiscard]] PlayerOptions gameOptions(const std::string& title);
     void requestPicture(std::int64_t gameId, const std::string& hash);
     void clearPictures();
@@ -98,6 +108,8 @@ private:
     void drawLogin();
     // The games on this computer; `first`: the top of the login page, in big buttons.
     void drawLocalGames(bool first = false);
+    void drawNetworkGames();
+    void drawServers();
     void drawInvitations();
     void drawGames();
     void drawGamePage();
@@ -190,6 +202,25 @@ private:
     std::string m_deletePassword;
 
     std::vector<DeviceGame> m_local;
+
+    // Games on the network.
+    std::unique_ptr<net::LanSearch> m_lan;
+    bool m_lanUnavailable = false;
+    bool m_lanShown = false;      // the list was drawn in the last frame
+    double m_lanAt = -1.0e9;      // the last round of questions
+    double m_lanSince = -1.0;     // when the search started (tests wait for its first answers)
+    std::string m_joinAddress;
+    std::string m_lanName;        // your name in network games when not logged in
+    int m_pendingLan = -1;        // --open lan:N
+    // Getting a game from a server: bytes received and total, for the progress line.
+    std::shared_ptr<std::atomic<std::uint64_t>> m_progress;
+    std::string m_fetching;       // the game's title
+
+    // The open game's servers.
+    std::vector<online::ServerListing> m_servers;
+    bool m_serversLoaded = false;
+    bool m_serversLoading = false;
+    double m_serversAt = -1.0e9;
 
     // Game pictures by game id, in the window's renderer.
     struct Picture {

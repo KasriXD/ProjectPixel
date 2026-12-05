@@ -440,6 +440,106 @@ TEST_CASE("Platform: joining starts a game server; players play there and their 
     CHECK(bobPlays.client->status() == net::GameClient::Status::Disconnected);
 }
 
+TEST_CASE("Platform: the server list; joining a server from it; tickets name the address players used") {
+    TestPlatform p;
+    auto ada = p.account("Ada");
+    auto bob = p.account("Bob");
+    auto cy = p.account("Cyd");
+    auto dee = p.account("Dee");
+    auto game = ada.createGame("Coin Run", "", Visibility::Public);
+    REQUIRE(game.ok());
+    REQUIRE(ada.publish(game->id, pxtest::examplePackage("platformer")).ok());
+    px::online::GameUpdate update;
+    update.maxPlayers = 2;
+    REQUIRE(ada.updateGame(game->id, update).ok());
+
+    auto none = bob.gameServers(game->id);
+    REQUIRE(none.ok());
+    CHECK(none->empty());
+
+    auto adaTicket = ada.join(game->id);
+    REQUIRE(adaTicket.ok());
+    auto list = bob.gameServers(game->id);
+    REQUIRE(list.ok());
+    REQUIRE(list->size() == 1);
+    CHECK(list->front().number == 1);
+    CHECK(list->front().players == 1);
+    CHECK(list->front().maxPlayers == 2);
+    CHECK_FALSE(list->front().full);
+    CHECK_FALSE(list->front().you);
+    CHECK(list->front().friends.empty()); // not friends yet
+
+    // Friends are named (they let friends join by default).
+    REQUIRE(bob.requestFriend("Ada").ok());
+    REQUIRE(ada.acceptFriend("Bob").ok());
+    list = bob.gameServers(game->id);
+    REQUIRE(list.ok());
+    REQUIRE(list->front().friends.size() == 1);
+    CHECK(list->front().friends.front().username == "Ada");
+    auto mine = ada.gameServers(game->id);
+    REQUIRE(mine.ok());
+    CHECK(mine->front().you);
+
+    // Bob picks server 1; now it is full.
+    auto bobTicket = bob.joinServer(game->id, 1);
+    REQUIRE_MESSAGE(bobTicket.ok(), (bobTicket.ok() ? "" : bobTicket.error().message));
+    CHECK(bobTicket->session == adaTicket->session);
+    list = cy.gameServers(game->id);
+    REQUIRE(list.ok());
+    REQUIRE(list->size() == 1);
+    CHECK(list->front().full);
+    auto full = cy.joinServer(game->id, 1);
+    REQUIRE_FALSE(full.ok());
+    CHECK(contains(full.error().message, "full"));
+    auto closed = cy.joinServer(game->id, 9);
+    REQUIRE_FALSE(closed.ok());
+    CHECK(contains(closed.error().message, "closed"));
+
+    // Play starts server 2 for Cy.
+    auto cyTicket = cy.join(game->id);
+    REQUIRE(cyTicket.ok());
+    CHECK(cyTicket->session != adaTicket->session);
+    list = dee.gameServers(game->id);
+    REQUIRE(list.ok());
+    REQUIRE(list->size() == 2);
+    CHECK(list->at(0).number == 1);
+    CHECK(list->at(1).number == 2);
+    // Dee blocks Cy: Cy's server is not in Dee's list, and Dee cannot pick it.
+    REQUIRE(dee.block("Cyd").ok());
+    list = dee.gameServers(game->id);
+    REQUIRE(list.ok());
+    REQUIRE(list->size() == 1);
+    CHECK(list->front().number == 1);
+    auto blocked = dee.joinServer(game->id, 2);
+    REQUIRE_FALSE(blocked.ok());
+    CHECK(contains(blocked.error().message, "cannot join"));
+    // Cyd sees both (Dee is in no server).
+    list = cy.gameServers(game->id);
+    REQUIRE(list.ok());
+    CHECK(list->size() == 2); // Dee is in no server
+
+    // Ada lets nobody follow her: Bob's list no longer names her.
+    px::online::ProfileUpdate privacy;
+    privacy.joinPolicy = px::online::JoinPolicy::Nobody;
+    REQUIRE(ada.updateProfile(privacy).ok());
+    list = bob.gameServers(game->id);
+    REQUIRE(list.ok());
+    CHECK(list->front().friends.empty());
+
+    // Tickets point at the address the player reached the platform at
+    // (no --public-host): a phone on the home network gets the computer's address.
+    px::online::PlatformClient eve(std::format("http://localhost:{}", p.service->port()));
+    REQUIRE(eve.registerAccount("Eve", "password-Eve").ok());
+    auto other = ada.createGame("Garden", "", Visibility::Public);
+    REQUIRE(other.ok());
+    REQUIRE(ada.publish(other->id, pxtest::examplePackage("topdown")).ok());
+    auto eveTicket = eve.join(other->id);
+    REQUIRE(eveTicket.ok());
+    CHECK(eveTicket->host == "localhost");
+    CHECK(eveTicket->webSocket == std::format("ws://localhost:{}/play", eveTicket->port));
+    CHECK(adaTicket->host == "127.0.0.1");
+}
+
 TEST_CASE("Platform: the processor watch stops only servers that stay over their share") {
     using px::platform::CpuWatch;
     // Limit 100 % of one processor, samples 5 s apart, 30 s of grace.

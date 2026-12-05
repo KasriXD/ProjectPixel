@@ -450,6 +450,20 @@ changes when a game is played by several people.
 Saved player data (`Data.set`) lasts between plays until the project is
 closed, so you can test that your game remembers things.
 
+### Testing on a phone
+
+![Studio's test with Phones Join on: a launcher joined it as "Phone" next to the test window P1](images/phones-join-test.png)
+
+Turn on *Phones Join* (the Test tab, or *Play > Test Multiplayer > Phones
+on This Network Can Join*), then start a test. The test server then shows
+up in the Pixel Player app on phones and other computers on the same Wi-Fi,
+under *On your network* in the launcher ([launcher.md](launcher.md#on-your-network)).
+Tapping it gets the game from the server (only what players see: no server
+scripts) and joins the test, next to the windows on this computer. Off (the
+default), the test server stays private to this computer: unpublished
+games are not shown to or given to anyone else on the network. The
+setting is kept and takes effect when a test starts.
+
 ## Publishing
 
 *Platform > Publish, Play and Log In...* opens the **Platform** panel

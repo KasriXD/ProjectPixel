@@ -5,6 +5,7 @@
 #include "px/crypto/Encoding.hpp"
 #include "px/net/Secure.hpp"
 
+#include <algorithm>
 #include <format>
 
 namespace px::platform {
@@ -76,6 +77,13 @@ Result<Fleet::Session*> Fleet::startSession(const GameRef& game) {
     if (port == 0) return makeError(ErrorCode::LimitExceeded, "No free port for another game server");
 
     auto session = std::make_unique<Session>();
+    // The lowest number no running server of the game has.
+    std::set<int> numbers;
+    for (const auto& [id, s] : m_sessions) {
+        if (alive(*s) && s->game.gameId == game.gameId) numbers.insert(s->number);
+    }
+    session->number = 1;
+    while (numbers.contains(session->number)) ++session->number;
     std::array<std::uint8_t, 8> idBytes{};
     if (auto s = crypto::randomBytes(idBytes); !s) return s.error();
     session->id = crypto::toHex(idBytes);
@@ -202,6 +210,60 @@ Result<Seat> Fleet::reserveIn(const std::string& session, const std::string& use
     }
     if (current.value() == nullptr && occupancy(*target) >= static_cast<std::size_t>(target->game.maxPlayers)) {
         return makeError(ErrorCode::LimitExceeded, "That game is full");
+    }
+    target->reserved[userId] = Clock::now() + std::chrono::duration_cast<Clock::duration>(
+                                                  std::chrono::duration<double>(m_config.seatSeconds));
+    m_userSession[userId] = target->id;
+    return seatWhenReady(lock, target->id, userId);
+}
+
+std::vector<ServerView> Fleet::servers(std::int64_t gameId, int version) const {
+    std::lock_guard lock(m_mutex);
+    std::vector<ServerView> out;
+    const auto now = Clock::now();
+    for (const auto& [id, s] : m_sessions) {
+        if (s->state != Session::State::Ready || s->stopRequested || s->game.gameId != gameId || s->game.version != version) {
+            continue;
+        }
+        ServerView v;
+        v.number = s->number;
+        v.version = s->game.version;
+        v.maxPlayers = s->game.maxPlayers;
+        std::set<std::string> who(s->players.begin(), s->players.end());
+        for (const auto& [user, until] : s->reserved) who.insert(user);
+        v.playerIds.assign(who.begin(), who.end());
+        v.players = who.size();
+        v.ageSeconds = std::chrono::duration<double>(now - s->started).count();
+        out.push_back(std::move(v));
+    }
+    std::sort(out.begin(), out.end(), [](const ServerView& a, const ServerView& b) { return a.number < b.number; });
+    return out;
+}
+
+Result<Seat> Fleet::reserveNumber(std::int64_t gameId, int version, int number, const std::string& userId,
+                                  const std::set<std::string>& avoid) {
+    std::unique_lock lock(m_mutex);
+    Session* target = nullptr;
+    for (auto& [id, s] : m_sessions) {
+        if (alive(*s) && !s->stopRequested && s->game.gameId == gameId && s->number == number) target = s.get();
+    }
+    if (target == nullptr || target->state != Session::State::Ready) {
+        return makeError(ErrorCode::NotFound, "That server has closed; pick another one");
+    }
+    if (target->game.version != version) {
+        return makeError(ErrorCode::InvalidArgument, "That server runs an older version of the game; pick another one");
+    }
+    bool blocked = false;
+    for (const std::string& p : target->players) blocked = blocked || avoid.contains(p);
+    for (const auto& [user, until] : target->reserved) blocked = blocked || avoid.contains(user);
+    if (blocked) return makeError(ErrorCode::AccessDenied, "You cannot join that server; pick another one");
+    auto current = currentSessionFor(userId, gameId, version);
+    if (!current) return current.error();
+    if (current.value() != nullptr && current.value() != target) {
+        return makeError(ErrorCode::InvalidArgument, "You are in another server of this game; leave it first");
+    }
+    if (current.value() == nullptr && occupancy(*target) >= static_cast<std::size_t>(target->game.maxPlayers)) {
+        return makeError(ErrorCode::LimitExceeded, "That server is full; pick another one");
     }
     target->reserved[userId] = Clock::now() + std::chrono::duration_cast<Clock::duration>(
                                                   std::chrono::duration<double>(m_config.seatSeconds));
@@ -450,6 +512,7 @@ std::vector<SessionInfo> Fleet::sessions() const {
         info.gameId = s->game.gameId;
         info.version = s->game.version;
         info.port = s->port;
+        info.number = s->number;
         info.state = s->state == Session::State::Starting ? "starting" : s->state == Session::State::Ready ? "ready" : "ended";
         info.players = s->players.size();
         info.reserved = s->reserved.size();

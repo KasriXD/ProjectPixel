@@ -70,7 +70,12 @@ Status MultiplayerTest::start(const MultiplayerTestOptions& options) {
                          "px_player targets, or keep them next to px-studio)");
     }
     const std::string project = utf8(options.project);
-    launch("server", {utf8(server), project, "--port", std::to_string(options.port), "--restart-delay", "5"}, true);
+    std::vector<std::string> serverArgs{utf8(server), project, "--port", std::to_string(options.port), "--restart-delay", "5"};
+    if (!options.phonesCanJoin) {
+        // Unpublished work stays on this computer unless the creator asks.
+        serverArgs.insert(serverArgs.end(), {"--no-share", "--no-lan"});
+    }
+    launch("server", serverArgs, true);
     if (m_children.empty()) return makeError(ErrorCode::Unsupported, "Could not start px-server: {}", SDL_GetError());
 
     // Player windows side by side along the bottom of the main screen (so
@@ -94,6 +99,9 @@ Status MultiplayerTest::start(const MultiplayerTestOptions& options) {
     m_startedAt = SDL_GetTicks();
     log::info("Multiplayer test: starting a server on port {} and {} player window{}", options.port, options.players,
               options.players == 1 ? "" : "s");
+    if (options.phonesCanJoin) {
+        log::info("Multiplayer test: phones on this Wi-Fi find it in the Pixel Player app under On your network");
+    }
     return {};
 }
 

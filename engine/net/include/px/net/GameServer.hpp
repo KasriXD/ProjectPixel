@@ -2,6 +2,8 @@
 
 #include "px/core/Result.hpp"
 #include "px/crypto/Crypto.hpp"
+#include "px/net/GameShare.hpp"
+#include "px/net/Lan.hpp"
 #include "px/net/PlayerStore.hpp"
 #include "px/net/Protocol.hpp"
 #include "px/net/Replication.hpp"
@@ -55,6 +57,13 @@ struct ServerOptions {
     // platform's blocked-words.txt), and where reports go (nullptr: the log).
     std::string blockedWords;
     std::shared_ptr<runtime::IChatReports> chatReports;
+    // Games on the network (docs/multiplayer.md#games-on-your-network): the
+    // players' download, given to players who do not have the game (nullptr:
+    // not given), and the answer to the launcher's search, which the server
+    // keeps up to date (nullptr: none; pass the same beacon to listenUdp).
+    // Platform servers use neither.
+    std::shared_ptr<const SharedGame> sharedGame;
+    std::shared_ptr<LanBeacon> lanBeacon;
 };
 
 struct ServerClientInfo {
@@ -123,6 +132,9 @@ private:
         std::vector<std::string> blocked;
         std::uint64_t reportWindowTick = 0;
         int reportsInWindow = 0;
+        // Getting the game from this server before saying Hello.
+        bool downloading = false;
+        std::uint64_t downloadStartTick = 0;
     };
 
     GameServer(const runtime::LoadedGame& game, std::unique_ptr<INetEndpoint> endpoint, const ServerOptions& options);
@@ -139,6 +151,8 @@ private:
     void chatNotice(const Client& client, std::string text);
     void sendStore();
     void handleHello(Client& client, const std::vector<std::uint8_t>& data);
+    void handlePackageRequest(Client& client, const std::vector<std::uint8_t>& data);
+    void describeToLan();
     void handleInput(Client& client, const std::vector<std::uint8_t>& data);
     void completeJoin(Client& client, runtime::PlayerData data);
     void pollLoads();
@@ -172,6 +186,7 @@ private:
     std::vector<NetEvent> m_events;
     std::map<std::string, std::int64_t> m_usedNonces; // connect tokens seen, until they expire
     std::set<std::string> m_unsaved;                  // accounts whose data changed since the last save
+    std::string m_identityText;                       // encodeServerKey of the identity, for the LAN answer
     std::uint64_t m_lastSaveTick = 0;
 };
 

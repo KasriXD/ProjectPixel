@@ -58,6 +58,9 @@ public:
     [[nodiscard]] Result<std::vector<std::uint8_t>> downloadPackage(const std::string& hash);
     // A ticket to a game server running the game's latest version.
     [[nodiscard]] Result<JoinTicket> join(std::int64_t gameId);
+    // The game's server list, and a ticket to one server from it (docs/platform.md#server-list).
+    [[nodiscard]] Result<std::vector<ServerListing>> gameServers(std::int64_t gameId);
+    [[nodiscard]] Result<JoinTicket> joinServer(std::int64_t gameId, int number);
     [[nodiscard]] Status report(std::int64_t gameId, const std::string& reason);
     // Your avatar's look (docs/avatars.md), and changing it (only items you have).
     [[nodiscard]] Result<std::string> avatar();

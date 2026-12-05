@@ -154,7 +154,11 @@ async function main() {
     await page.check('input[name=board-scope][value=friends]');
     const friendsRow = await page.$eval('#boards tbody tr', (tr) => tr.textContent);
     if (!friendsRow.includes(o.friend)) throw new Error('friends leaderboard: ' + friendsRow);
-    log(`Game page: "${row.trim()}", ${playing.trim()}`);
+    // The server list: the friend's server, with them named.
+    await waitFor('the server list', async () => (await text('#details-servers')).includes('Server 1'));
+    const servers = (await text('#details-servers')).replace(/\s+/g, ' ').trim();
+    if (!servers.includes(o.friend) || !/1\/\d+ players/.test(servers)) throw new Error('servers: ' + servers);
+    log(`Game page: "${row.trim()}", ${playing.trim()}; servers: "${servers}"`);
     await fits('details');
     await shot('details.png');
 

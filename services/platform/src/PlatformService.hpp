@@ -33,7 +33,7 @@ struct ServiceConfig {
     std::string bindAddress = "127.0.0.1";
     int port = online::kDefaultPlatformPort; // 0: any free port (tests)
     std::string name = "Project Pixel (local)";
-    std::string publicHost = "127.0.0.1";   // how players reach game servers
+    std::string publicHost;                 // how players reach game servers (empty: the address they reached the platform at)
     std::string platformUrl;                // how game servers reach the platform; default from the port
     std::filesystem::path headlessExe;      // px-headless: checks uploaded games
     std::filesystem::path serverExe;        // px-server: runs games

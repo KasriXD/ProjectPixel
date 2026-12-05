@@ -688,6 +688,7 @@ struct Social {
         }
         auto seat = c.fleet().reserveIn(session, std::to_string(me.id));
         if (!seat) PlatformService::Context::failSeat(seat.error());
+        c.addressSeat(req, *seat);
         sendJson(res, 200, {{"ticket", c.issueTicket(me, row.info.id, version, packageHash, *seat)}});
     }
 

@@ -121,6 +121,27 @@ grep -q "joining bob" "$out/launcher-join.log" || fail "the launcher did not joi
 grep -qE "Finished 240 ticks online.*\(most at once [2-9]\)" "$out/launcher-join.log" ||
   { tail -20 "$out/launcher-join.log"; fail "ana did not play in bob's game"; }
 
+# Picking a server from the game's server list: server 1, where bob is.
+launch server --open "server:$game:1" --frames 240
+grep -q "on server 1" "$out/launcher-server.log" || { tail -20 "$out/launcher-server.log"; fail "the launcher did not join server 1"; }
+grep -qE "Finished 240 ticks online.*\(most at once [2-9]\)" "$out/launcher-server.log" ||
+  { tail -20 "$out/launcher-server.log"; fail "ana did not play with bob on server 1"; }
+
+# A game on the network: px-server here; the launcher (not logged in) lists
+# it, then joins it and gets the game from it.
+"$build/apps/server/px-server" "$root/examples/topdown" --port 7785 --name Lan-test > "$out/lan-server.log" 2>&1 &
+lan_pid=$!
+sleep 1
+"$player" --launcher --frames 60 --screenshot "$out/launcher-network.png" > "$out/launcher-network.log" 2>&1 ||
+  { tail -20 "$out/launcher-network.log"; fail "the launcher's first page"; }
+"$player" --launcher --open lan:0 --name Lina --frames 240 --screenshot "$out/launcher-lan.png" \
+  > "$out/launcher-lan.log" 2>&1 || { tail -20 "$out/launcher-lan.log"; fail "joining the game on the network"; }
+kill "$lan_pid" 2> /dev/null
+grep -q "Got the game from 127.0.0.1:7785" "$out/launcher-lan.log" || { tail -20 "$out/launcher-lan.log"; fail "the game did not come from the server"; }
+grep -q "Finished 240 ticks online" "$out/launcher-lan.log" || fail "the network game did not play"
+grep -q "Lina joined" "$out/lan-server.log" || fail "the server did not see Lina"
+echo "launcher lan: $(grep "Got the game" "$out/launcher-lan.log" | sed 's/.*INFO  //')"
+
 # A saved login (here, the one px-player --play saves): the launcher logs
 # in with it, without --platform or --user.
 # That run also invites bob from the game (what the menu's INVITE A FRIEND
@@ -141,4 +162,4 @@ echo "== ana invited bob from the game"
 "$player" --launcher --frames 30 > "$out/launcher-saved.log" 2>&1 || { tail -20 "$out/launcher-saved.log"; fail "launcher with the saved login"; }
 grep -q "logged in to $url as ana" "$out/launcher-saved.log" || { tail -20 "$out/launcher-saved.log"; fail "the saved login was not used"; }
 echo "launcher saved login: $(grep "logged in" "$out/launcher-saved.log" | sed 's/.*INFO  //')"
-echo "PASSED: the launcher logged in, showed games, a game page with leaderboards, friends and the profile, played the game, joined a friend, invited a friend from a game and used a saved login"
+echo "PASSED: the launcher logged in, showed games, a game page with leaderboards and servers, friends and the profile, played the game, joined a friend and a server from the list, joined a game on the network (getting the game from it), invited a friend from a game and used a saved login"

@@ -90,6 +90,26 @@ restrictions and no error dialogs; Windows and macOS have no system call
 or file walls (production is expected on Linux). `--no-sandbox` turns the
 lock-down off for debugging.
 
+### Games on the network
+
+Servers started without `--platform` answer the launcher's network search
+and give their game to players who ask ([multiplayer.md](multiplayer.md#games-on-your-network),
+[ADR 0050](adr/0050-phones-join-online-games.md)):
+
+- answers go only to local addresses, at most 50 a second, and are never
+  larger than the (padded) question, so a server cannot be used to flood
+  someone else;
+- what is given is the players' download (no server scripts or Server
+  Vault), to four players at a time, each for at most ten minutes, over the
+  encrypted connection; players check it against the hash the server gave
+  and keep at most eight such games;
+- platform servers do neither, whatever they are started with; Studio's
+  multiplayer test does neither unless *Phones Join* is on; `--no-share`
+  and `--no-lan` turn each off for `px-server`;
+- on Android, other apps can start the player, so the options that join
+  games online are taken from them only in test runs, and a platform only
+  at 10.0.2.2 or the phone itself ([launcher.md](launcher.md#phones-and-tablets)).
+
 ## Planned
 
 - **Scripts**: per-tick total CPU budget for servers, fuzzing the script
@@ -103,7 +123,8 @@ lock-down off for debugging.
   available, per-server network bandwidth limits.
 - **Multiplayer connections**: servers without `--platform` (LAN, Studio
   tests) encrypt but accept anyone and cannot be verified without
-  `--server-key`. Planned: per-client message and bandwidth limits, kicking
+  `--server-key` (or the key their network answer gave, which is only as
+  trustworthy as the network). Planned: per-client message and bandwidth limits, kicking
   from the server.
 - **Platform**: two-factor authentication, text filtering of titles,
   profiles and reports, parental settings (for example, friends only with a

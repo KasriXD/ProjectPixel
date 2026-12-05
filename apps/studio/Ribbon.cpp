@@ -518,6 +518,13 @@ void Ribbon::drawTest(StudioApp& app) {
                         app.multiplayerActive())) {
             app.stopMultiplayerTest();
         }
+        if (smallButton(app, nullptr, "Phones Join",
+                        "On: phones and computers on this Wi-Fi find the test server in the Pixel Player app (On "
+                        "your network) and get the game from it, so you can try it on your phone. Off: only the "
+                        "windows on this computer. Takes effect when a test starts.",
+                        w + em(), {}, true, app.settings().phonesJoinTests)) {
+            app.settings().phonesJoinTests = !app.settings().phonesJoinTests;
+        }
     }
     {
         Group g("While playing");

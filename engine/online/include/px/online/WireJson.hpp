@@ -16,6 +16,7 @@ void to_json(nlohmann::json& j, const GameInfo& v);
 void from_json(const nlohmann::json& j, GameInfo& v);
 void to_json(nlohmann::json& j, const JoinTicket& v);
 void from_json(const nlohmann::json& j, JoinTicket& v);
+void from_json(const nlohmann::json& j, ServerListing& v);
 void to_json(nlohmann::json& j, const ReportInfo& v);
 void from_json(const nlohmann::json& j, ReportInfo& v);
 void to_json(nlohmann::json& j, const AuditEntry& v);
