@@ -84,6 +84,9 @@ public:
     // How many of the game's virtual pixels make a millimetre on this screen
     // (an estimate from the display's scale: sizes touch controls); 0 if unknown.
     [[nodiscard]] float virtualPixelsPerMm() const;
+    // Where a point of the game (virtual pixels) is in the window, in the
+    // screen's own pixels (for tests that touch the screen from outside).
+    [[nodiscard]] Vec2 screenPoint(Vec2 virtualPoint) const;
 
     // Fingers on a touch screen, in virtual-resolution pixels.
     [[nodiscard]] std::vector<Vec2> touches() const;

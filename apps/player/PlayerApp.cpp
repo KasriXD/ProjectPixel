@@ -1766,6 +1766,18 @@ void PlayerApp::handleMenuInput() {
 
 void PlayerApp::drawTouchControls() {
     auto& r = m_platform->renderer();
+    if (!m_touchPlaceLogged && gameSeconds() > 2.0) {
+        // Once the window has settled: where the controls are on the screen, so
+        // tests on phones can touch them (tools/android/emulator_check.sh).
+        m_touchPlaceLogged = true;
+        const Vec2 stickAt = m_platform->screenPoint(m_touch.stick().base);
+        Vec2 buttonAt{-1.0f, -1.0f};
+        for (const runtime::TouchButton& b : m_touch.buttons()) {
+            if (b.primary) buttonAt = m_platform->screenPoint({b.area.x + b.area.w * 0.5f, b.area.y + b.area.h * 0.5f});
+        }
+        log::info("Touch controls on the screen: joystick at {:.0f},{:.0f}, first button at {:.0f},{:.0f}", stickAt.x,
+                  stickAt.y, buttonAt.x, buttonAt.y);
+    }
     const project::FontData& font = render::builtInFontData();
     const render::LoadedFont loaded = m_fonts->builtIn();
     // A label centred in a box, made smaller if it would not fit (the screen

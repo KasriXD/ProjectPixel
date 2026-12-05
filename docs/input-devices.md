@@ -65,7 +65,8 @@ controls: Auto**):
 
 - a **joystick**, bottom left, for games with `move_` actions. Floating (the
   default): it appears wherever the left thumb lands in the lower left of
-  the screen, and follows a thumb that slides past its edge, so turning back
+  the screen (the border beside the game included, on phones wider than
+  the game), and follows a thumb that slides past its edge, so turning back
   responds at once. Fixed: it stays in its place. Or a **direction pad**
   instead (setting **Joystick: D-pad**): a cross when the game has `move_up`
   or `move_down`, two arrows otherwise; a thumb between two arrows presses

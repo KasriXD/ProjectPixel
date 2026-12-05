@@ -595,6 +595,20 @@ TEST_CASE("Touch controls: the floating joystick follows the thumb") {
     fingers[0].position = {60, 140};
     touch.update(fingers);
     CHECK_FALSE(touch.stick().active);
+    // A thumb landing on the border left of the game (a phone wider than the
+    // game) takes it too.
+    // It is drawn inside the game, and landing is not a push; sliding right is.
+    fingers = {{11, {-30, 150}}};
+    touch.update(fingers);
+    CHECK(touch.stick().active);
+    CHECK(touch.stick().base.x >= r * 0.6f - 0.01f);
+    CHECK(touch.move()->x == doctest::Approx(0));
+    fingers[0].position = {-30 + r * 0.9f, 150};
+    touch.update(fingers);
+    CHECK(touch.move()->x == doctest::Approx(1.0f));
+    CHECK(touch.stick().knob.x == doctest::Approx(touch.stick().base.x + r * 0.9f));
+    fingers.clear();
+    touch.update(fingers);
     // Nor does one landing on a game's own button there.
     fingers = {{10, {40, 150}}};
     touch.update(fingers, [](Vec2 p) { return p.x < 50; });

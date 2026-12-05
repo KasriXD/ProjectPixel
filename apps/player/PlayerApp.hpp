@@ -290,6 +290,7 @@ private:
     double m_lastVibration = -1.0;
     bool m_stickLogged = false;
     bool m_tapLogged = false;
+    bool m_touchPlaceLogged = false;
     float m_lastVibrationStrength = 0.0f;
     bool m_menuOpen = false;
     int m_menuItem = 0;

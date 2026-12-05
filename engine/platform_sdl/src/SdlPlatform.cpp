@@ -333,6 +333,14 @@ void SdlPlatform::tapFeedback() {
 #endif
 }
 
+Vec2 SdlPlatform::screenPoint(Vec2 p) const {
+    float x = 0.0f;
+    float y = 0.0f;
+    SDL_RenderCoordinatesToWindow(m_renderer, p.x, p.y, &x, &y);
+    const float density = SDL_GetWindowPixelDensity(m_window);
+    return {x * density, y * density};
+}
+
 float SdlPlatform::virtualPixelsPerMm() const {
     // SDL reports a display scale relative to each system's base density:
     // 160 dots per inch on Android, about 163 per point on iPhones, 96 on

@@ -112,6 +112,7 @@ private:
     std::vector<std::uint64_t> m_seen; // fingers down at the last update
     Vec2 m_stickBase;
     Vec2 m_stickKnob;
+    Vec2 m_stickGrab; // where the thumb landed, from the base (a thumb outside the game)
     std::optional<Vec2> m_move;
     std::uint32_t m_held = 0;
     std::uint32_t m_previousButtons = 0;

@@ -1249,7 +1249,15 @@ collected a coin; in the top-down example a diagonal push moved the hero
 ("Touch joystick pushed (0.87, -0.50)"); the menu scrolled to Joystick,
 Button size and Vibration, Fixed and Large took effect and were remembered;
 the D-pad with small buttons showed, and a press on JUMP lit it and jumped.
-CI: (to be recorded).
+CI run 47564328999 (which made the release v0.27.0) passed 13 of 14 jobs;
+the iPhone app built with Core Haptics. The Android emulator's check failed
+and found a real problem: its phone (640 x 320 at 160 dpi) shows the
+320 x 180 game at its size with wide borders, and a thumb landing on the
+border left of the game did not start the joystick. 0.27.1: the joystick's
+zone reaches past the game's edges (a thumb on the border starts it, drawn
+just inside the game; under Xvfb with a window wider than the game, a press
+on the border walked the player), and the player logs where its controls
+are on the screen so the check touches them there. CI: (to be recorded).
 
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
 

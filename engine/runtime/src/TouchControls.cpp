@@ -89,7 +89,9 @@ TouchControls::TouchControls(const ActionSet& actions, Vec2 screen, const TouchL
         // The joystick rests bottom left; floating, it starts wherever the
         // left thumb lands in the lower left of the screen.
         m_padCenter = {margin + m_stickRadius, screen.y - margin - m_stickRadius};
-        m_stickZone = {0.0f, screen.y * 0.3f, screen.x * 0.5f, screen.y * 0.7f};
+        // The zone reaches past the game's edges: on a phone wider than the
+        // game the thumb often rests on the border beside it.
+        m_stickZone = {-screen.x, screen.y * 0.3f, screen.x * 1.5f, screen.y * 1.7f};
     }
 
     // The other actions, bottom right: the first (usually jump) largest, the
@@ -207,7 +209,17 @@ void TouchControls::update(std::span<const TouchFinger> fingers, const std::func
             if (!takes) continue;
             m_stickFinger = f.id;
             onStick = &f;
-            m_stickBase = m_style == TouchStyle::FloatingStick ? f.position : m_padCenter;
+            m_stickGrab = {};
+            if (m_style == TouchStyle::FloatingStick) {
+                // Where the thumb lands, but drawn inside the game (a thumb on the
+                // border beside it): the distance between them is not a push.
+                const float keep = m_stickRadius * 0.6f;
+                m_stickBase = {std::clamp(f.position.x, keep, std::max(keep, m_screen.x - keep)),
+                               std::clamp(f.position.y, keep, std::max(keep, m_screen.y - keep))};
+                m_stickGrab = {f.position.x - m_stickBase.x, f.position.y - m_stickBase.y};
+            } else {
+                m_stickBase = m_padCenter;
+            }
             break;
         }
     }
@@ -216,7 +228,7 @@ void TouchControls::update(std::span<const TouchFinger> fingers, const std::func
 
     m_move.reset();
     if (onStick != nullptr) {
-        Vec2 d{onStick->position.x - m_stickBase.x, onStick->position.y - m_stickBase.y};
+        Vec2 d{onStick->position.x - m_stickGrab.x - m_stickBase.x, onStick->position.y - m_stickGrab.y - m_stickBase.y};
         float l = lengthOf(d);
         if (l > m_stickRadius) {
             if (m_style == TouchStyle::FloatingStick) {

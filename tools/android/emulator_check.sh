@@ -99,23 +99,26 @@ fi
 start --open local:0
 wait_for "Loaded project" 60
 sleep 4
+# The player says where its controls are on the screen (in the screen's pixels).
+wait_for "Touch controls on the screen" 20
+place=$(adb logcat -d -s SDL/APP:I | grep "Touch controls on the screen" | tail -1)
+echo "${place#*: }"
+stick=$(echo "$place" | sed -E 's/.*joystick at (-?[0-9]+),(-?[0-9]+).*/\1 \2/')
+button=$(echo "$place" | sed -E 's/.*first button at (-?[0-9]+),(-?[0-9]+).*/\1 \2/')
+read -r sx sy <<< "$stick"
+read -r bx by <<< "$button"
 size=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1)
 w=${size%x*}
 h=${size#*x}
 if [ "$h" -gt "$w" ]; then t=$w; w=$h; h=$t; fi # the game is landscape
-y=$((h * 75 / 100))
-adb shell input swipe $((w * 15 / 100)) "$y" $((w * 30 / 100)) "$y" 2500 &
+# A thumb lands where the joystick rests and slides a fifth of the screen right.
+adb shell input swipe "$sx" "$sy" $((sx + w / 5)) "$sy" 2500 &
 sleep 1.6
 adb exec-out screencap -p > "$out/android-joystick.png"
 wait
 sleep 0.5
-# The jump button is bottom right of the game, which may have borders at its
-# sides: a few taps along the bottom right (a tap on nothing does nothing).
-for x in 76 80 84 88 92; do
-  adb shell input tap $((w * x / 100)) $((h * 80 / 100))
-  sleep 0.4
-done
-sleep 1
+adb shell input tap "$bx" "$by"
+sleep 1.5
 adb logcat -d -s SDL:V SDL/APP:V > "$out/android-log-touch.txt"
 adb shell dumpsys vibrator_manager > "$out/android-vibrator.txt" 2> /dev/null || true
 grep -E "Touch controls|Touch joystick|Touch button|Vibration" "$out/android-log-touch.txt" | tail -6
