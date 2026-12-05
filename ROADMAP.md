@@ -1299,7 +1299,12 @@ was dragged to the middle and made bigger twice, the joystick dragged up,
 DONE kept `touch-layouts/<id>.json` and a new start showed them there. In
 Studio, File > Touch Controls showed the preview; dragging JUMP to the
 middle, a 15 mm width and the label "UP" were saved in project.json, and
-the player showed "UP" there. CI: (to be recorded).
+the player showed "UP" there. CI run 47583293916 (which made the release
+v0.28.0) passed all 14 jobs; on the emulated Android phone the menu's
+"Move touch controls..." (chosen with the D-pad keys) took a swipe that
+moved the jump button from 441,211 to 313,131 on the screen, back kept it,
+and after a new start it was there. The two-finger pinch was not driven
+with real input (Xvfb and `adb shell input` have one pointer).
 
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
 
