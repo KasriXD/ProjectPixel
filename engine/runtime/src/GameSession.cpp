@@ -420,6 +420,24 @@ Status GameSession::chatSend(Entity player, std::string_view text) {
     return {};
 }
 
+Vec2 GameSession::moveInput() const { return moveVector(m_input, m_actions); }
+Vec2 GameSession::moveInputBy(Entity character) const { return moveVector(inputFor(character), m_actions); }
+
+Status GameSession::vibrate(Entity player, float strength, float seconds) {
+    if (!(strength >= 0.0f && strength <= 1.0f)) return makeError(ErrorCode::InvalidArgument, "strength is 0 to 1");
+    if (!(seconds > 0.0f && seconds <= kMaxVibrationSeconds)) {
+        return makeError(ErrorCode::InvalidArgument, "seconds: more than 0, at most {}", kMaxVibrationSeconds);
+    }
+    PlayerId to = kNoPlayer;
+    if (!player.isNull() && m_multiplayer) {
+        const auto* p = m_scene.tryGet<Player>(player);
+        if (p == nullptr || p->owner == kNoPlayer) return makeError(ErrorCode::InvalidArgument, "that character has no player");
+        to = p->owner;
+    }
+    if (m_vibrations.size() < 64) m_vibrations.push_back({to, strength, seconds});
+    return {};
+}
+
 void GameSession::deliverPlayerMessages() {
     if (m_fromPlayers.empty()) return;
     auto messages = std::exchange(m_fromPlayers, {});
@@ -583,6 +601,11 @@ void GameSession::tick(const InputFrame& input) {
         for (const PlayerSlot& p : m_players) {
             m_input.held |= p.input.held;
             m_input.pressed |= p.input.pressed;
+            // The first player (in joining order) who moves with a stick.
+            if (!m_input.hasMove() && p.input.hasMove()) {
+                m_input.moveX = p.input.moveX;
+                m_input.moveY = p.input.moveY;
+            }
         }
     } else {
         m_input = input;
@@ -616,6 +639,9 @@ void GameSession::tick(const InputFrame& input) {
         // what they send the server arrives in the next.
         m_client->tick(input, m_dt);
         for (auto& message : m_client->takeOutgoing()) m_fromPlayers.emplace_back(player(), std::move(message));
+        for (const Vibration& v : m_client->takeVibrations()) {
+            if (m_vibrations.size() < 64) m_vibrations.push_back(v);
+        }
         for (const auto& error : std::exchange(m_localClient->errors, {})) scriptError(error);
     }
     ++m_tick;

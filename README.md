@@ -25,7 +25,7 @@ the programs, play a game, make your first game and play together.
   double-click `Start website` in the download ([guide](docs/website.md)).
 - **Linux and macOS:** [Building](#building) below.
 
-## Current status (version 0.26.0)
+## Current status (version 0.27.0)
 
 Milestones 0 (engineering foundation), 1 (engine prototype), 2 (Luau
 scripting), 3 (Studio foundation), 4 (multiplayer prototype), 5 (visual
@@ -76,7 +76,8 @@ and got from their server, a server list for platform games, played with a
 computer from an emulated Android phone and a simulated iPhone in CI) and 26
 (phones stay connected: a lost player's place kept for a minute, the
 player's program reconnecting by itself, away players, chat with the
-phone's keyboard) are complete. See
+phone's keyboard) and 27 (touch controls: a floating joystick, buttons sized in
+millimetres, analog movement, vibration from scripts, gamepads on phones) are complete. See
 [ROADMAP.md](ROADMAP.md) for detail.
 
 | Area | Status |

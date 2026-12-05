@@ -114,6 +114,17 @@ if(PX_BUILD_CLIENT AND NOT EMSCRIPTEN)
         ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_RENDER_DRIVER=software;SDL_FRAMEBUFFER_ACCELERATION=0;SDL_AUDIO_DRIVER=dummy")
 endif()
 
+# The SDL platform's devices (docs/input-devices.md): SDL's virtual gamepads
+# (sticks, buttons, rumble), fingers with ids and the screen's density.
+if(PX_BUILD_CLIENT AND NOT EMSCRIPTEN)
+    add_executable(px_sdl_tests test_sdl_platform.cpp)
+    target_link_libraries(px_sdl_tests PRIVATE px_doctest px::core px::platform_sdl)
+    px_target_defaults(px_sdl_tests)
+    add_test(NAME sdl_platform_devices COMMAND px_sdl_tests)
+    set_tests_properties(sdl_platform_devices PROPERTIES
+        ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_RENDER_DRIVER=software;SDL_FRAMEBUFFER_ACCELERATION=0;SDL_AUDIO_DRIVER=dummy")
+endif()
+
 # The launcher (docs/launcher.md), without a platform: it opens, starts the
 # first game on this device (60 frames), gets the window back and draws 60
 # frames of its own. tools/launcher/launcher_check.sh tests it with a platform.

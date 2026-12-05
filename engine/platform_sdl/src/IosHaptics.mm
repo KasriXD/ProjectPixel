@@ -1,0 +1,60 @@
+// Vibration on iPhones (docs/input-devices.md#vibration). SDL has no driver
+// for the iPhone's motor, so this uses Apple's own: Core Haptics for a buzz
+// of any strength and length, and UIKit's impact feedback for short taps.
+// iPads and the simulator have no motor: px_ios_can_vibrate() is false there.
+#import <CoreHaptics/CoreHaptics.h>
+#import <UIKit/UIKit.h>
+
+#include <algorithm>
+
+namespace {
+CHHapticEngine* g_engine = nil;
+bool g_tried = false;
+
+bool supported() { return CHHapticEngine.capabilitiesForHardware.supportsHaptics; }
+
+CHHapticEngine* engine() {
+    if (!g_tried) {
+        g_tried = true;
+        if (supported()) {
+            NSError* error = nil;
+            g_engine = [[CHHapticEngine alloc] initAndReturnError:&error];
+            // It stops by itself when idle (saving battery) and starts again below.
+            if (g_engine != nil) g_engine.autoShutdownEnabled = YES;
+        }
+    }
+    return g_engine;
+}
+} // namespace
+
+extern "C" bool px_ios_can_vibrate() { return supported(); }
+
+extern "C" bool px_ios_vibrate(float strength, float seconds) {
+    if (!supported() || !(strength > 0.0f) || !(seconds > 0.0f)) return false;
+    strength = std::min(strength, 1.0f);
+    seconds = std::min(seconds, 2.0f);
+    if (seconds <= 0.03f) {
+        // A tap: what iOS itself uses for buttons and switches.
+        UIImpactFeedbackGenerator* tap =
+            [[UIImpactFeedbackGenerator alloc] initWithStyle:UIImpactFeedbackStyleLight];
+        [tap impactOccurredWithIntensity:strength];
+        return true;
+    }
+    CHHapticEngine* e = engine();
+    if (e == nil) return false;
+    NSError* error = nil;
+    if (![e startAndReturnError:&error]) return false;
+    CHHapticEventParameter* intensity =
+        [[CHHapticEventParameter alloc] initWithParameterID:CHHapticEventParameterIDHapticIntensity value:strength];
+    CHHapticEventParameter* sharpness =
+        [[CHHapticEventParameter alloc] initWithParameterID:CHHapticEventParameterIDHapticSharpness value:0.5f];
+    CHHapticEvent* buzz = [[CHHapticEvent alloc] initWithEventType:CHHapticEventTypeHapticContinuous
+                                                        parameters:@[ intensity, sharpness ]
+                                                      relativeTime:0
+                                                          duration:seconds];
+    CHHapticPattern* pattern = [[CHHapticPattern alloc] initWithEvents:@[ buzz ] parameters:@[] error:&error];
+    if (pattern == nil) return false;
+    id<CHHapticPatternPlayer> player = [e createPlayerWithPattern:pattern error:&error];
+    if (player == nil) return false;
+    return [player startAtTime:CHHapticTimeImmediate error:&error];
+}

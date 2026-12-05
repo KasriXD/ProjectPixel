@@ -682,6 +682,72 @@ TEST_CASE("Netgame: client scripts run on each player's computer; teams; message
     CHECK(ada.clientScripts()->errorCount() == 0);
 }
 
+TEST_CASE("Netgame: a stick's push reaches the server; vibrations reach the player they are for") {
+    runtime::LoadedGame game = loadExample("topdown");
+    auto scripts = std::make_shared<scripting::ScriptLibrary>(*game.scripts);
+    const auto add = [&](std::uint64_t n, const std::string& path, std::string_view source) {
+        const assets::AssetId id{Guid(0x5c12, n)};
+        if (auto ok = scripts->add(id, path, source); !ok) throw std::runtime_error(ok.error().message);
+        return id;
+    };
+    // The server: a player pushing right more than a little feels it.
+    const auto rules = add(1, "scripts/rumble.luau", R"lua(
+        local R = {}
+        function R:Tick()
+            for _, p in Players.getAll() do
+                local m = Input.moveVector(p)
+                if m.x > 0.3 then Input.vibrate(0.7, 0.2, p) end
+                assert(m.x >= 0 and m.x <= 1)
+            end
+        end
+        return R
+    )lua");
+    // Each player's computer: a buzz at the start, for that player only.
+    const auto hello = add(2, "scripts/hello.luau", R"lua(
+        local H = {}
+        function H:Start() Input.vibrate(0.3, 0.05) end
+        return H
+    )lua");
+    game.scripts = scripts;
+    Scene& sc = game.startScene;
+    const Entity rulesItem = sc.createEntity("Rumble", findService(sc, ServiceKind::ServerScripts));
+    sc.set(rulesItem, Scripts{{AttachedScript{rules, {}}}});
+    const Entity helloItem = sc.createEntity("Hello", findService(sc, ServiceKind::PlayerScreen));
+    sc.set(helloItem, Scripts{{AttachedScript{hello, {}}}});
+
+    Harness h(game);
+    GameClient& ada = h.addClient("Ada");
+    GameClient& bo = h.addClient("Bo");
+    h.runUntilPlaying();
+    h.run(5);
+    const auto adaStart = ada.takeVibrations();
+    const auto boStart = bo.takeVibrations();
+    REQUIRE(adaStart.size() == 1); // the client script's, on her own computer
+    CHECK(adaStart[0].strength == doctest::Approx(0.3f));
+    CHECK(boStart.size() == 1);
+
+    // Ada pushes her stick most of the way right: her character walks there,
+    // and only she feels the server's vibration.
+    const Vec2 before = h.serverPosition(ada.player());
+    h.held[0].setMove({0.6f, 0.0f});
+    h.run(30);
+    CHECK(h.serverPosition(ada.player()).x > before.x + 10.0f);
+    const auto felt = ada.takeVibrations();
+    REQUIRE_FALSE(felt.empty());
+    CHECK(felt.size() <= 8); // one a tick at most, and a short queue
+    CHECK(felt[0].strength == doctest::Approx(0.7f).epsilon(0.01));
+    CHECK(felt[0].seconds == doctest::Approx(0.2f));
+    CHECK(bo.takeVibrations().empty());
+    // A gentle push (walking slowly) does not.
+    h.held[0].setMove({0.2f, 0.0f});
+    h.run(10);
+    (void)ada.takeVibrations();
+    h.run(10);
+    CHECK(ada.takeVibrations().empty());
+    CHECK(h.server->session().state().scriptErrors == 0);
+    CHECK(ada.clientScripts()->errorCount() == 0);
+}
+
 TEST_CASE("Netgame: script messages on the wire keep to their limits") {
     scripting::RemoteMessage m{"score", scene::ScriptValue{Vec2{1.5f, -2.0f}}};
     auto back = decodeScriptMessage(encodeScriptMessage(MessageType::ToPlayer, m), MessageType::ToPlayer);

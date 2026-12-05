@@ -65,6 +65,8 @@ public:
     void receive(scripting::RemoteMessage message);
     // Messages the scripts sent to the server since the last call.
     [[nodiscard]] std::vector<scripting::RemoteMessage> takeOutgoing();
+    // Vibrations this device's scripts asked for.
+    [[nodiscard]] std::vector<Vibration> takeVibrations() { return std::exchange(m_vibrations, {}); }
 
     [[nodiscard]] scripting::ScriptSystem& system() { return *m_system; }
     [[nodiscard]] std::size_t errorCount() const { return m_errors; }
@@ -78,6 +80,9 @@ private:
     [[nodiscard]] std::vector<std::string> actionNames() const override;
     [[nodiscard]] bool actionHeld(int action) const override;
     [[nodiscard]] bool actionPressed(int action) const override;
+    [[nodiscard]] Vec2 moveInput() const override { return moveVector(m_input, m_actions); }
+    // Client scripts vibrate this device.
+    [[nodiscard]] Status vibrate(scene::Entity, float strength, float seconds) override;
     void addScore(int) override {}
     [[nodiscard]] int score() const override { return m_context.score(); }
     void setObjective(std::string) override {}
@@ -103,6 +108,7 @@ private:
     scene::Scene& m_scene;
     ClientContext& m_context;
     ActionSet m_actions;
+    std::vector<Vibration> m_vibrations;
     std::vector<NamedAsset> m_assets;
     std::unique_ptr<scripting::ScriptSystem> m_system;
     InputFrame m_input;

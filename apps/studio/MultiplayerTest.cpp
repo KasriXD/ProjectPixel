@@ -91,10 +91,11 @@ Status MultiplayerTest::start(const MultiplayerTestOptions& options) {
         const int x = area.x + gap + (i % perRow) * (w + gap);
         const int y = std::max(area.y + titleBar, area.y + area.h - gap - h - (i / perRow) * (h + titleBar + gap));
         const std::string name = std::format("P{}", i + 1); // short: name tags of neighbours stay readable
-        m_waiting.push_back({name,
-                             {utf8(player), project, "--test-tools", "--connect", std::format("127.0.0.1:{}", options.port), "--name",
-                              name, "--scale", std::to_string(options.windowScale), "--window-pos",
-                              std::format("{},{}", x, y)}});
+        std::vector<std::string> args{utf8(player), project, "--test-tools", "--connect",
+                                      std::format("127.0.0.1:{}", options.port), "--name", name, "--scale",
+                                      std::to_string(options.windowScale), "--window-pos", std::format("{},{}", x, y)};
+        if (options.touch) args.emplace_back("--touch");
+        m_waiting.push_back({name, std::move(args)});
     }
     m_startedAt = SDL_GetTicks();
     log::info("Multiplayer test: starting a server on port {} and {} player window{}", options.port, options.players,

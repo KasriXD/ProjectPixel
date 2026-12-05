@@ -458,6 +458,11 @@ their phone had gone to the background (scripts hear `PlayerAway` and
 reconnects by itself and is back in its place
 ([multiplayer.md](multiplayer.md#staying-connected)).
 
+Turn on *Touch* (the Test tab, or *Play > Test Multiplayer > Touch Controls
+in Player Windows*) to see the game as on a phone: the windows show the
+touch controls (the joystick and the round buttons) and the mouse acts as a
+finger ([input-devices.md](input-devices.md#touch-controls)).
+
 ### Testing on a phone
 
 ![Studio's test with Phones Join on: a launcher joined it as "Phone" next to the test window P1](images/phones-join-test.png)

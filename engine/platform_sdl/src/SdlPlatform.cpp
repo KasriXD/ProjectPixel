@@ -7,7 +7,17 @@
 
 #include <SDL3/SDL.h>
 
+#include <algorithm>
+#include <cmath>
 #include <format>
+
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
+#if defined(__APPLE__) && TARGET_OS_IOS
+extern "C" bool px_ios_vibrate(float strength, float seconds); // IosHaptics.mm
+extern "C" bool px_ios_can_vibrate();
+#endif
 
 namespace px::platform {
 
@@ -59,6 +69,8 @@ Result<std::unique_ptr<SdlPlatform>> SdlPlatform::create(const WindowSettings& s
 }
 
 SdlPlatform::~SdlPlatform() {
+    if (m_haptic != nullptr) SDL_CloseHaptic(m_haptic);
+    if (m_hapticTried && SDL_WasInit(SDL_INIT_HAPTIC) != 0) SDL_QuitSubSystem(SDL_INIT_HAPTIC);
     for (SDL_Gamepad* pad : m_pads) SDL_CloseGamepad(pad);
     if (SDL_WasInit(SDL_INIT_GAMEPAD) != 0) SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
     m_renderer2d.reset(); // textures must be destroyed before the renderer
@@ -124,12 +136,18 @@ bool SdlPlatform::processEvent(const SDL_Event& event) {
         case SDL_EVENT_GAMEPAD_ADDED:
             if (SDL_Gamepad* pad = SDL_OpenGamepad(event.gdevice.which)) {
                 m_pads.push_back(pad);
-                log::info("Gamepad connected: {}", SDL_GetGamepadName(pad) ? SDL_GetGamepadName(pad) : "?");
+                const char* name = SDL_GetGamepadName(pad);
+                log::info("Gamepad connected: {}", name ? name : "?");
+                if (m_padChanges.size() < 8) m_padChanges.push_back({name ? name : "", true});
+                m_lastPadUse = secondsSinceStart();
             }
             break;
         case SDL_EVENT_GAMEPAD_REMOVED:
             for (auto it = m_pads.begin(); it != m_pads.end(); ++it) {
                 if (SDL_GetGamepadID(*it) == event.gdevice.which) {
+                    const char* name = SDL_GetGamepadName(*it);
+                    log::info("Gamepad removed: {}", name ? name : "?");
+                    if (m_padChanges.size() < 8) m_padChanges.push_back({name ? name : "", false});
                     SDL_CloseGamepad(*it);
                     m_pads.erase(it);
                     break;
@@ -174,8 +192,9 @@ bool SdlPlatform::processEvent(const SDL_Event& event) {
             } else {
                 m_fingers[event.tfinger.fingerID] = p;
                 if (event.type == SDL_EVENT_FINGER_DOWN) {
-                    m_taps.push_back(p);
+                    if (m_taps.size() < 32) m_taps.push_back(p);
                     m_touchUsed = true;
+                    m_lastTouchUse = secondsSinceStart();
                 }
             }
             break;
@@ -222,7 +241,122 @@ void SdlPlatform::updatePad() {
     for (std::size_t i = 0; i < kPadButtonCount; ++i) {
         if (now[i] && !m_padDown[i]) m_padPressed[i] = true;
     }
+    if (now != PadStates{}) m_lastPadUse = secondsSinceStart();
     m_padDown = now;
+}
+
+std::optional<Vec2> SdlPlatform::padStick() const {
+    // A round dead zone (worn sticks rest a little off centre), and the rest of
+    // the travel stretched to 0..1 so a gentle push walks slowly; full speed
+    // a little before the edge, which not every stick reaches.
+    constexpr float kDead = 0.18f;
+    constexpr float kFull = 0.92f;
+    std::optional<Vec2> best;
+    float bestLength = 0.0f;
+    for (SDL_Gamepad* pad : m_pads) {
+        const float x = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTX) / 32767.0f;
+        const float y = SDL_GetGamepadAxis(pad, SDL_GAMEPAD_AXIS_LEFTY) / 32767.0f;
+        const float length = std::sqrt(x * x + y * y);
+        if (length <= kDead || length <= bestLength) continue;
+        const float scaled = std::min(1.0f, (length - kDead) / (kFull - kDead));
+        best = Vec2{x / length * scaled, y / length * scaled};
+        bestLength = length;
+    }
+    return best;
+}
+
+void SdlPlatform::openHaptic() {
+    if (m_hapticTried) return;
+    m_hapticTried = true;
+#if defined(__ANDROID__)
+    // SDL offers the phone's vibrator as a haptic device ("VIBRATOR_SERVICE";
+    // needs the VIBRATE permission, which the app asks for in its manifest).
+    if (!SDL_InitSubSystem(SDL_INIT_HAPTIC)) {
+        log::debug("No vibration: {}", SDL_GetError());
+        return;
+    }
+    int count = 0;
+    SDL_HapticID* ids = SDL_GetHaptics(&count);
+    for (int i = 0; ids != nullptr && i < count && m_haptic == nullptr; ++i) {
+        const char* name = SDL_GetHapticNameForID(ids[i]);
+        if (name == nullptr || std::string_view(name) != "VIBRATOR_SERVICE") continue;
+        m_haptic = SDL_OpenHaptic(ids[i]);
+        if (m_haptic != nullptr && !SDL_InitHapticRumble(m_haptic)) {
+            SDL_CloseHaptic(m_haptic);
+            m_haptic = nullptr;
+        }
+    }
+    SDL_free(ids);
+    log::info("Vibration: {}", m_haptic != nullptr ? "the phone's motor" : "none");
+#endif
+}
+
+bool SdlPlatform::canVibrate() const {
+    for (SDL_Gamepad* pad : m_pads) {
+        if (SDL_GetBooleanProperty(SDL_GetGamepadProperties(pad), SDL_PROP_GAMEPAD_CAP_RUMBLE_BOOLEAN, false)) return true;
+    }
+#if defined(__APPLE__) && TARGET_OS_IOS
+    return px_ios_can_vibrate();
+#else
+    const_cast<SdlPlatform*>(this)->openHaptic();
+    return m_haptic != nullptr;
+#endif
+}
+
+bool SdlPlatform::vibrate(float strength, float seconds) {
+    if (!(strength > 0.0f) || !(seconds > 0.0f)) return false;
+    strength = std::min(strength, 1.0f);
+    seconds = std::min(seconds, 2.0f);
+    const auto ms = static_cast<Uint32>(std::lround(seconds * 1000.0f));
+    bool any = false;
+    for (SDL_Gamepad* pad : m_pads) {
+        const auto level = static_cast<Uint16>(std::lround(strength * 65535.0f));
+        // Both motors: the heavy one a little softer, so a light buzz stays light.
+        any = SDL_RumbleGamepad(pad, static_cast<Uint16>(level * 3 / 4), level, ms) || any;
+    }
+#if defined(__APPLE__) && TARGET_OS_IOS
+    any = px_ios_vibrate(strength, seconds) || any;
+#else
+    openHaptic();
+    if (m_haptic != nullptr) any = SDL_PlayHapticRumble(m_haptic, strength, ms) || any;
+#endif
+    return any;
+}
+
+void SdlPlatform::tapFeedback() {
+    // Phones only: a gamepad rumbling at every touch of the screen would be odd.
+#if defined(__APPLE__) && TARGET_OS_IOS
+    px_ios_vibrate(0.25f, 0.012f);
+#else
+    openHaptic();
+    if (m_haptic != nullptr) SDL_PlayHapticRumble(m_haptic, 0.35f, 15);
+#endif
+}
+
+float SdlPlatform::virtualPixelsPerMm() const {
+    // SDL reports a display scale relative to each system's base density:
+    // 160 dots per inch on Android, about 163 per point on iPhones, 96 on
+    // Windows and Linux, about 110 for macOS points.
+    const float scale = SDL_GetWindowDisplayScale(m_window);
+    if (!(scale > 0.0f)) return 0.0f;
+    const std::string_view platform = SDL_GetPlatform();
+    const float baseDpi = platform == "Android" ? 160.0f
+                          : platform == "iOS"   ? 163.0f
+                          : platform == "macOS" ? 110.0f
+                                                : 96.0f;
+    const float outputPerMm = scale * baseDpi / 25.4f; // output pixels per millimetre
+    // Output pixels per virtual pixel: where the game is drawn in the window.
+    SDL_FRect area{};
+    if (!SDL_GetRenderLogicalPresentationRect(m_renderer, &area) || !(area.w > 0.0f) || m_virtual.x <= 0) return 0.0f;
+    const float outputPerVirtual = area.w / static_cast<float>(m_virtual.x);
+    return outputPerMm / outputPerVirtual;
+}
+
+std::vector<SdlPlatform::Finger> SdlPlatform::fingers() const {
+    std::vector<Finger> out;
+    out.reserve(m_fingers.size());
+    for (const auto& [id, p] : m_fingers) out.push_back({id, p});
+    return out;
 }
 
 std::vector<Vec2> SdlPlatform::touches() const {

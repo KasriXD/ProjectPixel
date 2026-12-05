@@ -72,6 +72,17 @@ public:
     [[nodiscard]] virtual bool actionPressedBy(scene::Entity /*character*/, int action) const {
         return actionPressed(action);
     }
+    // The move as a vector at most 1 long: a joystick's or stick's analog
+    // move, or the move_* actions (docs/input-devices.md#analog-movement).
+    [[nodiscard]] virtual Vec2 moveInput() const { return {}; }
+    [[nodiscard]] virtual Vec2 moveInputBy(scene::Entity /*character*/) const { return moveInput(); }
+
+    // --- Vibration (docs/input-devices.md#vibration) ---------------------------
+    // The phone (or the gamepad) of `player`'s character, or everyone's
+    // (kNullEntity; on a player's own computer, that one).
+    [[nodiscard]] virtual Status vibrate(scene::Entity /*player*/, float /*strength*/, float /*seconds*/) {
+        return makeError(ErrorCode::Unsupported, "nothing can vibrate here");
+    }
 
     // --- Authoritative game state (authority realm only) ----------------------
     virtual void addScore(int amount) = 0;

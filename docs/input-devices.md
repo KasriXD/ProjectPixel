@@ -39,35 +39,100 @@ it to:
 A button presses every action bound to any of its keys
 (`runtime::padButtonForKey`). The left stick works in eight 45° sectors past
 43 % of its travel, so running right with the stick a little high does not
-also press up (which jumps in many side-view games).
+also press up (which jumps in many side-view games). It is also
+[analog](#analog-movement): pushed part of the way, the player walks slower.
+
+Gamepads work on phones and tablets too (Bluetooth or USB: Android, and
+iPhones and iPads with a controller Apple supports). While one is used, the
+touch controls step aside, and they come back when the screen is touched
+(setting **Touch controls: Auto**). "Controller connected" shows for a moment
+when one is connected (and "disconnected" when it goes). Gamepads that
+rumble do so when the game [vibrates](#vibration).
 
 An action bound only to other keys (F keys, digits, P, …) is not reachable
 with a gamepad. Creators who want pad support use keys from the table.
 
 In the menu: the D-pad moves and changes values, South chooses, East or Back
-closes it.
+closes it. The launcher's lists and buttons work with a gamepad too.
 
-## Touch screens
+## Touch controls
+
+![The floating joystick where the thumb landed, pushed right, and the round JUMP button](images/touch-joystick.png)
 
 On touch laptops the player draws on-screen controls when the screen is
 first touched, on phones and tablets from the start (setting **Touch
 controls: Auto**):
 
-- a direction pad, bottom left: a cross when the game has `move_up` or
-  `move_down`, two arrows otherwise. A thumb between two arrows presses both
-  (diagonals), because the pad goes by the direction from its centre;
-- one button for each other action, bottom right, at most four; the first
-  (usually jump) is the largest. Labels are the first five letters of the
-  action's name;
+- a **joystick**, bottom left, for games with `move_` actions. Floating (the
+  default): it appears wherever the left thumb lands in the lower left of
+  the screen, and follows a thumb that slides past its edge, so turning back
+  responds at once. Fixed: it stays in its place. Or a **direction pad**
+  instead (setting **Joystick: D-pad**): a cross when the game has `move_up`
+  or `move_down`, two arrows otherwise; a thumb between two arrows presses
+  both (diagonals), because the pad goes by the direction from its centre;
+- one round button for each other action, bottom right, at most four; the
+  first (usually jump) is the largest. Labels are the first five letters of
+  the action's name, made smaller when they would not fit. A pressed button
+  lights up and shrinks a little, and (with **Vibration** on) the phone gives
+  a short tap;
 - a pause button, top right, which opens the menu. Tap a row of the menu to
-  choose it.
+  choose it (a row at the edge of a menu that scrolls is chosen first, then
+  changed with a second tap).
 
-Several fingers work at once. Touches slightly outside a button still count.
-The layout comes from `runtime::TouchControls` and is in the game's virtual
-pixels, so it scales with the game.
+The joystick is [analog](#analog-movement): a thumb half way out walks, all
+the way out runs; there is a small dead zone in the middle and full speed a
+little before the edge. Pushed past half way it also holds the `move_`
+actions of its direction (in eight 45° sectors, like a gamepad's stick), for
+scripts that read actions.
+
+Sizes are physical: buttons are about 12 mm across, the first one 15 mm and
+the joystick 24 mm, about the size of a thumb, on any phone or tablet
+(**Button size**: small, medium, large scales them). The player works out
+millimetres from the screen's density (`SdlPlatform::virtualPixelsPerMm`),
+and keeps every control within a share of the screen's height, so they fit
+on very small screens and stay easy to hit on large ones. The layout comes
+from `runtime::TouchControls`.
+
+Several fingers work at once (a thumb on the joystick and one on a button).
+Touches slightly outside a button still count. A thumb that lands on one of
+the game's own on-screen buttons presses that button, not the joystick.
 
 To try the touch controls with a mouse: `px-player --touch` (the mouse acts
 as one finger).
+
+## Analog movement
+
+Input frames carry how far the stick is pushed, as well as the actions held:
+a vector at most 1 long (right and down positive), from the touch joystick or
+a gamepad's left stick. The keyboard and the direction pad give full speed in
+eight directions (a diagonal is 1 long too).
+
+The built-in controllers use it: the side-view controller runs at the push's
+share of its top speed, the top-down one moves in any direction (not only
+eight) at its share of its speed and faces that way. Scripts read it with
+`Input.moveVector(player?)` (see [scripting-api.md](scripting-api.md)).
+
+Online it is part of each input frame (protocol version 11,
+[multiplayer.md](multiplayer.md#protocol)); the server shortens anything
+longer than 1, so a changed client cannot run faster.
+
+## Vibration
+
+`Input.vibrate(strength, seconds?, player?)` makes a phone or gamepad
+vibrate: `strength` from 0 to 1, for up to 2 seconds (default 0.1).
+
+- On the server (and playing alone): the player given, or everyone without
+  one. Online, several in one tick for the same player become one (the
+  strongest, the longest), and the player's app starts a new one within
+  50 ms only if it is stronger.
+- In [client scripts](client-scripts.md): this device.
+
+What vibrates: on Android the phone's motor (the app asks for the `VIBRATE`
+permission; SDL's `VIBRATOR_SERVICE`), on iPhones the Taptic Engine (Core
+Haptics, `engine/platform_sdl/src/IosHaptics.mm`), and every connected
+gamepad that rumbles. iPads, most computers and the browser have nothing to
+vibrate, and ignore it. Players who turn **Vibration** off feel nothing, from
+games or from the touch buttons.
 
 ## Settings
 
@@ -86,9 +151,13 @@ Windows and `~/.local/share/ProjectPixel/player` on Linux):
 | Frame limit | none, 30, 60, 120 | saves battery; not in browsers, which pace frames themselves |
 | Scaling | game default, pixel perfect, fit screen | pixel perfect keeps every pixel the same size, with borders; fit screen fills more of it |
 | Show FPS | on, off | frames per second, top right |
-| Touch controls | auto, on, off | auto: shown once the screen is touched |
+| Touch controls | auto, on, off | auto: shown once the screen is touched (and always on phones and tablets), hidden while a gamepad is used |
+| Joystick | floating, fixed, D-pad | how the touch controls move the player |
+| Button size | small, medium, large | the touch controls' size (medium: about 12 mm buttons) |
+| Vibration | on, off | games' vibrations and the touch buttons' taps |
 
-The game keeps running at its fixed tick rate whatever the frame rate. Playing
+When the settings do not fit on the screen, the menu scrolls (arrows show
+there are more). The game keeps running at its fixed tick rate whatever the frame rate. Playing
 alone, the menu pauses the game; in multiplayer the game goes on.
 
 Runs with `--frames` (tests and screenshots) ignore saved settings, so their

@@ -8,7 +8,9 @@
 namespace px::player {
 
 enum class Scaling { GameDefault, PixelPerfect, Fit };
-enum class TouchMode { Auto, On, Off }; // Auto: shown after the screen is first touched
+enum class TouchMode { Auto, On, Off }; // Auto: shown after the screen is first touched, hidden while a gamepad is used
+enum class StickMode { Floating, Fixed, DPad }; // how the touch controls move the player
+enum class ControlSize { Small, Medium, Large };
 
 struct PlayerSettings {
     bool vsync = true;
@@ -16,6 +18,9 @@ struct PlayerSettings {
     Scaling scaling = Scaling::GameDefault;
     bool showFps = false;
     TouchMode touch = TouchMode::Auto;
+    StickMode stick = StickMode::Floating;
+    ControlSize controlSize = ControlSize::Medium;
+    bool vibration = true; // games' vibrations and a tap when a touch button is pressed
     // Sound, in percent (steps of 10).
     int volume = 80;
     int musicVolume = 100;

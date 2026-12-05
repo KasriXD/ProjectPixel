@@ -203,6 +203,7 @@ void GameServer::tick() {
 
     sendSounds();
     sendStore();
+    sendVibrations();
     sendScriptMessages();
     sendChat();
     saveChangedData(false);
@@ -784,6 +785,24 @@ void GameServer::sendScriptMessages() {
                 (void)m_endpoint->send(peer, Delivery::Reliable, bytes);
             }
         }
+    }
+}
+
+// Vibrations go to the player concerned or to everyone; several for the same
+// player in one tick become one (the strongest, the longest).
+void GameServer::sendVibrations() {
+    const auto vibrations = m_session->takeVibrations();
+    if (vibrations.empty()) return;
+    for (const auto& [peer, c] : m_clients) {
+        if (!c.joined) continue;
+        std::optional<VibrateMessage> m;
+        for (const runtime::Vibration& v : vibrations) {
+            if (v.to != runtime::kNoPlayer && v.to != c.player) continue;
+            if (!m) m = VibrateMessage{v.strength, v.seconds};
+            m->strength = std::max(m->strength, v.strength);
+            m->seconds = std::max(m->seconds, v.seconds);
+        }
+        if (m && m->strength > 0.0f) (void)m_endpoint->send(peer, Delivery::Reliable, encode(*m));
     }
 }
 

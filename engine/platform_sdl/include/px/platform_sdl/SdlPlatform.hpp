@@ -10,12 +10,14 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <utility>
 #include <vector>
 
 union SDL_Event;
 struct SDL_Window;
 struct SDL_Renderer;
 struct SDL_Gamepad;
+struct SDL_Haptic;
 
 namespace px::platform {
 
@@ -57,9 +59,40 @@ public:
     [[nodiscard]] const PadStates& padPressed() const { return m_padPressed; }
     void clearPressedPad() { m_padPressed = {}; }
     [[nodiscard]] int gamepadCount() const { return static_cast<int>(m_pads.size()); }
+    // A gamepad's left stick past its dead zone, as a vector at most 1 long
+    // (right and down positive); nothing while every stick rests.
+    [[nodiscard]] std::optional<Vec2> padStick() const;
+    // When a gamepad was last used (a button, or a stick pushed past halfway), and
+    // when the screen was last touched: secondsSinceStart(), or -1 for never.
+    [[nodiscard]] double lastPadUse() const { return m_lastPadUse; }
+    [[nodiscard]] double lastTouchUse() const { return m_lastTouchUse; }
+    // Gamepads connected or removed since the last call (for a notice).
+    struct PadChange {
+        std::string name;
+        bool connected = true;
+    };
+    [[nodiscard]] std::vector<PadChange> takePadChanges() { return std::exchange(m_padChanges, {}); }
+
+    // Vibration (docs/input-devices.md#vibration): the phone's own motor (Android,
+    // iPhone) and every gamepad that rumbles. strength 0..1, at most 2 seconds.
+    // False when nothing here can vibrate.
+    bool vibrate(float strength, float seconds);
+    [[nodiscard]] bool canVibrate() const;
+    // A short, light tap (pressing an on-screen button).
+    void tapFeedback();
+
+    // How many of the game's virtual pixels make a millimetre on this screen
+    // (an estimate from the display's scale: sizes touch controls); 0 if unknown.
+    [[nodiscard]] float virtualPixelsPerMm() const;
 
     // Fingers on a touch screen, in virtual-resolution pixels.
     [[nodiscard]] std::vector<Vec2> touches() const;
+    // The same with each finger's id, which stays the same while it is down.
+    struct Finger {
+        std::uint64_t id = 0;
+        Vec2 position;
+    };
+    [[nodiscard]] std::vector<Finger> fingers() const;
     // Points touched since the last clearTaps(): quick taps between frames count.
     [[nodiscard]] const std::vector<Vec2>& taps() const { return m_taps; }
     void clearTaps() { m_taps.clear(); }
@@ -134,6 +167,12 @@ private:
     PadStates m_padDown{};
     PadStates m_padPressed{};
     std::map<std::uint64_t, Vec2> m_fingers; // by SDL finger id
+    double m_lastPadUse = -1.0;
+    double m_lastTouchUse = -1.0;
+    std::vector<PadChange> m_padChanges;
+    SDL_Haptic* m_haptic = nullptr; // the phone's vibrator (Android)
+    bool m_hapticTried = false;
+    void openHaptic();
     std::vector<Vec2> m_clicks;
     bool m_typing = false;
     std::string m_composing;

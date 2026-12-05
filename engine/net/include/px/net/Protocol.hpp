@@ -25,7 +25,8 @@ inline constexpr std::uint32_t kProtocolMagic = 0x31584E50; // "PNX1" in memory 
 // 6: the store; 7: client scripts' messages (docs/client-scripts.md); 8: chat (docs/chat.md)
 // 9: servers give their game to players who do not have it (docs/multiplayer.md#games-on-your-network)
 // 10: players who lose their connection come back to their place (resume keys, Away; docs/multiplayer.md#staying-connected)
-inline constexpr std::uint16_t kProtocolVersion = 10;
+// 11: analog movement in inputs, vibration (docs/input-devices.md)
+inline constexpr std::uint16_t kProtocolVersion = 11;
 inline constexpr std::uint16_t kDefaultPort = 7777;
 
 // Clients only ever send small messages; anything larger is refused.
@@ -54,6 +55,7 @@ enum class MessageType : std::uint8_t {
     ToPlayer = 22,    // reliable: a message from the server's scripts (Events.toPlayer, Events.toAllPlayers)
     ChatLine = 23,    // reliable: a line in the chat (someone said it, the game, or a note for you)
     PackageData = 24, // reliable: part of the game you asked for
+    Vibrate = 25,     // reliable: the server's scripts make your phone or gamepad vibrate (Input.vibrate)
 };
 
 // Why the server ended (or refused) a connection. Also the transport's
@@ -152,6 +154,12 @@ struct StoreAnswerMessage {
     std::uint32_t prompt = 0;
     bool yes = false;
 };
+// Input.vibrate on the server (docs/input-devices.md#vibration): at most one
+// per player per tick (the strongest, the longest).
+struct VibrateMessage {
+    float strength = 0.5f; // 0..1, sent as 0..255
+    float seconds = 0.1f;  // more than 0, at most 2; sent in milliseconds
+};
 struct StoreResultMessage {
     std::uint32_t prompt = 0;
     bool ok = false;
@@ -220,6 +228,7 @@ inline constexpr std::size_t kMaxChatReasonBytes = 200;
 // A script message (MessageType::ToServer or ToPlayer).
 [[nodiscard]] std::vector<std::uint8_t> encodeScriptMessage(MessageType type, const scripting::RemoteMessage& m);
 [[nodiscard]] std::vector<std::uint8_t> encode(const StoreResultMessage& m);
+[[nodiscard]] std::vector<std::uint8_t> encode(const VibrateMessage& m);
 // Writes the type byte and header; the caller appends the body.
 void writeSnapshotHeader(ByteWriter& w, const SnapshotHeader& h);
 
@@ -236,6 +245,7 @@ void writeSnapshotHeader(ByteWriter& w, const SnapshotHeader& h);
 // Also checks the limits (scripting::checkRemoteMessage).
 [[nodiscard]] Result<scripting::RemoteMessage> decodeScriptMessage(std::span<const std::uint8_t> data, MessageType type);
 [[nodiscard]] Result<StoreResultMessage> decodeStoreResult(std::span<const std::uint8_t> data);
+[[nodiscard]] Result<VibrateMessage> decodeVibrate(std::span<const std::uint8_t> data);
 // Reads the type byte and header; `reader` is left at the body.
 [[nodiscard]] Result<SnapshotHeader> readSnapshotHeader(ByteReader& reader);
 

@@ -468,8 +468,7 @@ Result<std::unique_ptr<PlayerApp>> PlayerApp::create(PlayerOptions options, std:
     app->m_clock = FixedStepClock(1.0 / app->m_game.manifest.settings.tickRate);
     app->m_showDebug = app->m_options.debugOverlay;
     app->m_actions = runtime::ActionSet(app->m_game.manifest.input);
-    app->m_touch = runtime::TouchControls(app->m_actions, {static_cast<float>(display.virtualResolution.x),
-                                                           static_cast<float>(display.virtualResolution.y)});
+    app->layoutTouchControls();
     if (platformGame || app->m_options.host || !app->m_options.connectAddress.empty()) {
         if (auto started = app->startNetwork(); !started) return started.error();
     } else if (auto started = app->restart(); !started) {
@@ -503,6 +502,7 @@ std::unique_ptr<platform::SdlPlatform> PlayerApp::releaseWindow() {
     m_mixer.reset();
     m_fonts.reset();
     m_avatars.reset();
+    m_shapes.reset();
     m_textures.reset(); // frees the game's textures in the window's renderer
     if (m_platform) m_platform->clearInput();
     return std::move(m_platform);
@@ -567,6 +567,7 @@ void PlayerApp::makeGameMedia() {
     m_textures = std::make_unique<render::TextureCache>(m_platform->renderer(), *m_files, m_game.manifest.assets);
     m_fonts = std::make_unique<render::FontCache>(m_platform->renderer(), *m_textures, *m_files, m_game.manifest.assets);
     m_avatars = std::make_unique<render::AvatarTextures>(m_platform->renderer());
+    if (!m_shapes) m_shapes = std::make_unique<render::ShapeTextures>(m_platform->renderer());
     m_sounds = std::make_unique<audio::SoundLibrary>(*m_files, m_game.manifest.assets);
     m_sounds->preload();
     m_gameAudio = std::make_unique<audio::GameAudio>(*m_mixer, *m_sounds);
@@ -782,8 +783,31 @@ runtime::InputFrame PlayerApp::nextInput() {
     // Keyboard, gamepads and touch together. A key, button or tap released
     // between two ticks still counts as one press.
     const std::vector<Vec2> fingers = m_platform->touches();
-    std::uint32_t touchHeld = touchVisible() ? m_touch.heldActions(fingers) : 0u;
-    std::uint32_t touchTapped = touchVisible() ? m_touch.heldActions(m_platform->taps()) : 0u;
+    std::uint32_t touchHeld = 0;
+    std::uint32_t touchTapped = 0;
+    std::optional<Vec2> stick;
+    if (touchVisible()) {
+        // Turning the phone or moving the window to another screen changes
+        // how many pixels make a millimetre.
+        const float density = m_platform->virtualPixelsPerMm();
+        if (std::fabs(density - m_touchDensity) > 0.05f * std::max(density, 0.1f)) layoutTouchControls();
+        std::vector<runtime::TouchFinger> tracked;
+        for (const auto& f : m_platform->fingers()) tracked.push_back({f.id, f.position});
+        // A thumb landing on one of the game's own buttons presses it, not the joystick.
+        m_touch.update(tracked, [this](Vec2 p) { return buttonActions({p}) != 0; });
+        touchHeld = m_touch.held();
+        touchTapped = m_touch.tappedActions(m_platform->taps());
+        stick = m_touch.move();
+        if (stick && !m_stickLogged && stick->x * stick->x + stick->y * stick->y > 0.8f) {
+            m_stickLogged = true; // once: for tests on phones (tools/android/emulator_check.sh)
+            log::info("Touch joystick pushed ({:.2f}, {:.2f})", stick->x, stick->y);
+        }
+        if (m_settings.vibration && m_touch.newlyPressed() != 0) {
+            if (!m_tapLogged) log::info("Touch button pressed (a tap of vibration)");
+            m_tapLogged = true;
+            m_platform->tapFeedback();
+        }
+    }
     // The game's own buttons: fingers and the mouse on them press their actions.
     std::vector<Vec2> pointing = fingers;
     if (m_platform->mouseDown() && m_platform->mouse()) pointing.push_back(*m_platform->mouse());
@@ -801,6 +825,12 @@ runtime::InputFrame PlayerApp::nextInput() {
     m_platform->clearTaps();
     m_platform->clearClicks();
     runtime::InputFrame frame{held, (held & ~m_previousHeld) | tapped};
+    // How far the joystick or a gamepad's stick is pushed (docs/input-devices.md#analog-movement).
+    if (stick) {
+        frame.setMove(*stick);
+    } else if (const auto pad = m_platform->padStick()) {
+        frame.setMove(*pad);
+    }
     m_previousHeld = held;
     return frame;
 }
@@ -876,6 +906,7 @@ PlayerApp::Status PlayerApp::iterate() {
     m_effectsDt = paused ? 0.0 : (m_deterministic && !networked() ? steps * m_session->fixedDelta() : elapsed);
     m_effectsTime += m_effectsDt;
     collectStore(now);
+    collectDevices(now);
     playSounds();
 
     ++m_fpsFrames;
@@ -994,14 +1025,27 @@ void PlayerApp::drawHud() {
     if (!state.objective.empty()) text({6, 6}, state.objective, kHudText);
     const std::string& error = !m_loadError.empty() ? m_loadError : state.lastScriptError;
     if (gameSeconds() < 6.0 && !m_scriptPlayer && error.empty()) {
-        std::string hint = m_game.manifest.settings.gameType == project::GameType::TopDown
-                               ? "ARROWS MOVE  R RESTART"
-                               : "ARROWS MOVE  SPACE JUMP  R RESTART";
-        if (networked()) {
-            hint.resize(hint.size() - std::string_view("  R RESTART").size()); // the server restarts
-            if (chatAllowed()) hint += "  ENTER CHAT";
+        // For what the player is holding: the keyboard, a gamepad or the screen.
+        const bool padInUse = m_platform->gamepadCount() > 0 && m_platform->lastPadUse() > m_platform->lastTouchUse();
+        std::string hint;
+        float y = height - 14;
+        if (touchVisible()) {
+            // The floating joystick shows only faintly until a thumb lands.
+            if (m_touch.style() == runtime::TouchStyle::FloatingStick && m_touch.stick().shown) {
+                hint = "THUMB ON THE LEFT TO MOVE";
+                y = std::round(height * 0.55f);
+            }
+        } else if (padInUse) {
+            hint = "STICK MOVES  START: MENU";
+        } else {
+            hint = m_game.manifest.settings.gameType == project::GameType::TopDown ? "ARROWS MOVE  R RESTART"
+                                                                                 : "ARROWS MOVE  SPACE JUMP  R RESTART";
+            if (networked()) {
+                hint.resize(hint.size() - std::string_view("  R RESTART").size()); // the server restarts
+                if (chatAllowed()) hint += "  ENTER CHAT";
+            }
         }
-        text({(width - g * static_cast<float>(hint.size())) * 0.5f, height - 14}, hint, colors::white);
+        if (!hint.empty()) text({std::round((width - g * static_cast<float>(hint.size())) * 0.5f), y}, hint, colors::white);
     }
     if (state.levelComplete) {
         std::string line1 = state.completionMessage.empty() ? std::string("LEVEL COMPLETE!") : state.completionMessage;
@@ -1390,28 +1434,95 @@ const char* scalingName(Scaling s) {
     return s == Scaling::PixelPerfect ? "PIXEL PERFECT" : s == Scaling::Fit ? "FIT SCREEN" : "GAME DEFAULT";
 }
 const char* touchName(TouchMode t) { return t == TouchMode::On ? "ON" : t == TouchMode::Off ? "OFF" : "AUTO"; }
+const char* stickName(StickMode s) { return s == StickMode::Fixed ? "FIXED" : s == StickMode::DPad ? "D-PAD" : "FLOATING"; }
+const char* sizeName(ControlSize s) { return s == ControlSize::Small ? "SMALL" : s == ControlSize::Large ? "LARGE" : "MEDIUM"; }
 } // namespace
+
+void PlayerApp::layoutTouchControls() {
+    const auto& res = m_game.manifest.settings.display.virtualResolution;
+    runtime::TouchLayout layout;
+    layout.style = m_settings.stick == StickMode::Fixed  ? runtime::TouchStyle::FixedStick
+                   : m_settings.stick == StickMode::DPad ? runtime::TouchStyle::DPad
+                                                         : runtime::TouchStyle::FloatingStick;
+    layout.scale = m_settings.controlSize == ControlSize::Small ? 0.8f
+                   : m_settings.controlSize == ControlSize::Large ? 1.25f
+                                                                  : 1.0f;
+    m_touchDensity = m_platform ? m_platform->virtualPixelsPerMm() : 0.0f;
+    layout.pixelsPerMm = m_touchDensity;
+    m_touch = runtime::TouchControls(m_actions, {static_cast<float>(res.x), static_cast<float>(res.y)}, layout);
+    if (m_touchDensity > 0.0f) {
+        log::info("Touch controls: {:.1f} virtual pixels a millimetre, joystick {}, size {}", m_touchDensity,
+                  stickName(m_settings.stick), sizeName(m_settings.controlSize));
+    }
+}
+
+void PlayerApp::showNotice(const std::string& text, double seconds) {
+    m_storeNotice = text;
+    m_storeNoticeUntil = m_platform->secondsSinceStart() + seconds;
+}
+
+void PlayerApp::vibrate(float strength, float seconds) {
+    if (!m_settings.vibration || m_deterministic) return;
+    // A game asking every tick does not restart the motor 60 times a second:
+    // a new vibration within 50 ms of the last only if it is stronger.
+    const double now = m_platform->secondsSinceStart();
+    if (m_lastVibration >= 0.0 && now - m_lastVibration < 0.05 && strength <= m_lastVibrationStrength) return;
+    m_lastVibration = now;
+    m_lastVibrationStrength = strength;
+    m_platform->vibrate(strength, seconds);
+}
+
+void PlayerApp::collectDevices(double now) {
+    (void)now;
+    for (const auto& change : m_platform->takePadChanges()) {
+        showNotice(change.connected ? "CONTROLLER CONNECTED" : "CONTROLLER DISCONNECTED", 3.0);
+    }
+    std::vector<runtime::Vibration> vibrations;
+    if (networked()) {
+        vibrations = m_net->takeVibrations();
+    } else if (m_session) {
+        vibrations = m_session->takeVibrations();
+    }
+    for (const runtime::Vibration& v : vibrations) {
+        log::debug("Vibrate {:.2f} for {:.2f} s", v.strength, v.seconds);
+        vibrate(v.strength, v.seconds);
+    }
+}
 
 bool PlayerApp::touchVisible() const {
     if (m_scriptPlayer) return false;
     // Auto: from the first touch, or from the start on phones and tablets.
     static const bool mobile = std::string_view(SDL_GetPlatform()) == "Android" ||
                                std::string_view(SDL_GetPlatform()) == "iOS";
-    return m_settings.touch == TouchMode::On ||
-           (m_settings.touch == TouchMode::Auto && (mobile || m_platform->touchUsed()));
+    if (m_settings.touch != TouchMode::Auto) return m_settings.touch == TouchMode::On;
+    if (!mobile && !m_platform->touchUsed()) return false;
+    // A gamepad in use: the controls step aside until the screen is touched again.
+    return !(m_platform->gamepadCount() > 0 && m_platform->lastPadUse() > m_platform->lastTouchUse());
 }
 
 std::vector<PlayerApp::MenuItem> PlayerApp::menuItems() const {
     std::vector<MenuItem> items{MenuItem::Resume,  MenuItem::Volume,  MenuItem::Music,
                                 MenuItem::Effects, MenuItem::Vsync,   MenuItem::FrameLimit,
-                                MenuItem::Scaling, MenuItem::ShowFps, MenuItem::Touch};
+                                MenuItem::Scaling, MenuItem::ShowFps, MenuItem::Touch,
+                                MenuItem::Stick,   MenuItem::ControlSize, MenuItem::Vibration};
     if (canInvite()) items.push_back(MenuItem::Invite);
     items.push_back(MenuItem::Quit);
     return items;
 }
 
+int PlayerApp::menuShownRows() const {
+    const int height = m_game.manifest.settings.display.virtualResolution.y;
+    return std::max(4, (height - 40) / 12);
+}
+
+int PlayerApp::firstMenuRow() const {
+    const int count = static_cast<int>(menuItems().size());
+    const int shown = menuShownRows();
+    return std::clamp(m_menuItem - shown / 2, 0, std::max(0, count - shown));
+}
+
 int PlayerApp::menuRows() const {
-    if (!m_inviteOpen) return static_cast<int>(menuItems().size());
+    if (!m_inviteOpen) return std::min(static_cast<int>(menuItems().size()), menuShownRows());
     return std::min(static_cast<int>(m_inviteFriends.size()), kInviteRows) + 1;
 }
 
@@ -1473,6 +1584,16 @@ void PlayerApp::menuChange(int delta) {
         case MenuItem::Touch:
             m_settings.touch = static_cast<TouchMode>((static_cast<int>(m_settings.touch) + step + 3) % 3);
             m_savedTouch = m_settings.touch;
+            break;
+        case MenuItem::Stick:
+            m_settings.stick = static_cast<StickMode>((static_cast<int>(m_settings.stick) + step + 3) % 3);
+            break;
+        case MenuItem::ControlSize:
+            m_settings.controlSize = static_cast<ControlSize>((static_cast<int>(m_settings.controlSize) + step + 3) % 3);
+            break;
+        case MenuItem::Vibration:
+            m_settings.vibration = !m_settings.vibration;
+            if (m_settings.vibration) m_platform->vibrate(0.5f, 0.08f); // so the player feels what it is
             break;
         case MenuItem::Invite:
             if (delta == 0) openInvites();
@@ -1566,6 +1687,7 @@ void PlayerApp::applySettings() {
     if (m_settings.scaling == Scaling::Fit) p = platform::Presentation::Letterbox;
     m_platform->setPresentation(p);
     if (m_mixer) applyVolumes();
+    layoutTouchControls();
     PlayerSettings saved = m_settings;
     saved.touch = m_savedTouch;
     if (!m_settingsFile.empty() && !saved.save(m_settingsFile)) log::warn("Could not save the settings");
@@ -1618,7 +1740,16 @@ void PlayerApp::handleMenuInput() {
                         const int shown = rows - 1; // friends, then BACK
                         m_inviteItem = row < shown ? firstInvite() + row : static_cast<int>(m_inviteFriends.size());
                     } else {
-                        m_menuItem = row;
+                        // A row at the edge with more beyond it scrolls (it is
+                        // chosen, not changed); tap it again to change it.
+                        const int first = firstMenuRow();
+                        const int all = static_cast<int>(menuItems().size());
+                        const bool edge = (row == 0 && first > 0) || (row == rows - 1 && first + rows < all);
+                        m_menuItem = first + row;
+                        if (edge) {
+                            used = true;
+                            break;
+                        }
                     }
                     menuChange(0);
                 }
@@ -1635,19 +1766,60 @@ void PlayerApp::handleMenuInput() {
 
 void PlayerApp::drawTouchControls() {
     auto& r = m_platform->renderer();
-    constexpr float g = render::IRenderer2D::kDebugGlyphSize;
+    const project::FontData& font = render::builtInFontData();
+    const render::LoadedFont loaded = m_fonts->builtIn();
+    // A label centred in a box, made smaller if it would not fit (the screen
+    // is drawn at its real resolution, so a smaller pixel font stays legible).
+    const auto label = [&](Vec2 centre, float width, const std::string& text, Color color) {
+        const render::TextLayout layout = render::layoutText(font, text);
+        if (layout.size.x <= 0.0f) return;
+        const float scale = std::clamp(width / layout.size.x, 0.5f, width >= 80.0f ? 2.0f : 1.0f);
+        scene::Text style;
+        style.color = color;
+        style.shadow = Color{0, 0, 0, 160};
+        render::drawTextLayout(r, loaded, layout, style,
+                               {centre.x - layout.size.x * scale * 0.5f, centre.y - layout.size.y * scale * 0.5f}, scale);
+    };
+    const Color outline{255, 255, 255, 170};
+    const Color fill{16, 16, 28, 110};
+
+    const runtime::TouchControls::Stick stick = m_touch.stick();
+    if (stick.shown && m_shapes) {
+        // The base and the knob; faint while no thumb is on them.
+        const bool on = stick.active;
+        m_shapes->circle(stick.base, stick.radius, Color{16, 16, 28, static_cast<std::uint8_t>(on ? 120 : 70)},
+                         Color{255, 255, 255, static_cast<std::uint8_t>(on ? 210 : 110)});
+        m_shapes->circle(stick.knob, stick.knobRadius, Color{255, 255, 255, static_cast<std::uint8_t>(on ? 190 : 90)},
+                         Color{255, 255, 255, static_cast<std::uint8_t>(on ? 255 : 140)});
+    }
     for (const runtime::TouchButton& b : m_touch.buttons()) {
         const bool down = (m_touchHeld & b.actions) != 0;
-        r.fillRect(b.area, down ? Color{255, 255, 255, 110} : Color{20, 20, 30, 90});
-        r.drawRect(b.area, Color{255, 255, 255, static_cast<std::uint8_t>(down ? 230 : 150)});
-        const Vec2 at{std::round(b.area.x + (b.area.w - g * static_cast<float>(b.label.size())) * 0.5f),
-                      std::round(b.area.y + (b.area.h - g) * 0.5f)};
-        r.drawDebugText(at, b.label, colors::white);
+        const Vec2 centre{b.area.x + b.area.w * 0.5f, b.area.y + b.area.h * 0.5f};
+        if (b.round && m_shapes) {
+            // Pressed: lit and a little smaller, as if pushed in.
+            const float radius = b.area.w * (down ? 0.47f : 0.5f);
+            m_shapes->circle(centre, radius, down ? Color{255, 255, 255, 150} : fill,
+                             down ? Color{255, 255, 255, 255} : outline);
+            label(centre, b.area.w * 0.8f, b.label, down ? Color{20, 20, 30, 255} : colors::white);
+        } else {
+            r.fillRect(b.area, down ? Color{255, 255, 255, 110} : fill);
+            r.drawRect(b.area, Color{255, 255, 255, static_cast<std::uint8_t>(down ? 230 : 150)});
+            label(centre, b.area.w * 0.8f, b.label, colors::white);
+        }
     }
     const Rect& p = m_touch.pauseButton();
-    r.fillRect(p, Color{20, 20, 30, 90});
-    r.drawRect(p, Color{255, 255, 255, 150});
-    r.drawDebugText({std::round(p.x + (p.w - g * 2) * 0.5f), std::round(p.y + (p.h - g) * 0.5f)}, "II", colors::white);
+    const Vec2 pc{p.x + p.w * 0.5f, p.y + p.h * 0.5f};
+    if (m_shapes) {
+        m_shapes->circle(pc, p.w * 0.5f, fill, outline);
+    } else {
+        r.fillRect(p, fill);
+        r.drawRect(p, outline);
+    }
+    // Two bars: the pause sign.
+    const float bar = std::max(2.0f, std::round(p.w * 0.12f));
+    const float tall = std::round(p.h * 0.4f);
+    r.fillRect({std::round(pc.x - bar * 1.5f), std::round(pc.y - tall * 0.5f), bar, tall}, colors::white);
+    r.fillRect({std::round(pc.x + bar * 0.5f), std::round(pc.y - tall * 0.5f), bar, tall}, colors::white);
 }
 
 void PlayerApp::drawMenu() {
@@ -1678,22 +1850,37 @@ void PlayerApp::drawMenu() {
             case MenuItem::Scaling: items.push_back(std::format("SCALING: {}", scalingName(m_settings.scaling))); break;
             case MenuItem::ShowFps: items.push_back(std::format("SHOW FPS: {}", m_settings.showFps ? "ON" : "OFF")); break;
             case MenuItem::Touch: items.push_back(std::format("TOUCH CONTROLS: {}", touchName(m_settings.touch))); break;
+            case MenuItem::Stick: items.push_back(std::format("JOYSTICK: {}", stickName(m_settings.stick))); break;
+            case MenuItem::ControlSize:
+                items.push_back(std::format("BUTTON SIZE: {}", sizeName(m_settings.controlSize)));
+                break;
+            case MenuItem::Vibration:
+                items.push_back(std::format("VIBRATION: {}", m_settings.vibration ? "ON" : "OFF"));
+                break;
             case MenuItem::Invite: items.emplace_back("INVITE A FRIEND"); break;
             case MenuItem::Quit:
                 items.emplace_back(networked() ? "LEAVE THE GAME" : m_options.fromLauncher ? "BACK TO GAMES" : "QUIT");
                 break;
         }
     }
-    const int count = static_cast<int>(items.size());
+    // Rows that do not fit scroll with the selection (arrows show there are more).
+    const int all = static_cast<int>(items.size());
+    const int count = menuRows();
+    const int first = firstMenuRow();
     const float top = std::round(height * 0.5f - static_cast<float>(count) * 6.0f);
     const std::string title = networked() ? "MENU (THE GAME GOES ON)" : "PAUSED";
     r.drawDebugText({std::round((width - g * static_cast<float>(title.size())) * 0.5f), top - 16}, title, kHudText);
-    for (int i = 0; i < count; ++i) {
+    for (int row = 0; row < count; ++row) {
+        const int i = first + row;
         const std::string& s = items[static_cast<std::size_t>(i)];
-        const float y = top + static_cast<float>(i) * 12.0f;
+        const float y = top + static_cast<float>(row) * 12.0f;
         if (i == m_menuItem) r.fillRect({width * 0.15f, y - 2, width * 0.7f, 12}, Color{255, 255, 255, 50});
         r.drawDebugText({std::round((width - g * static_cast<float>(s.size())) * 0.5f), y}, s,
                         i == m_menuItem ? kHudText : colors::white);
+    }
+    if (first > 0) r.drawDebugText({std::round(width * 0.85f - g), top}, "^", kHudText);
+    if (first + count < all) {
+        r.drawDebugText({std::round(width * 0.85f - g), top + static_cast<float>(count - 1) * 12.0f}, "v", kHudText);
     }
 }
 

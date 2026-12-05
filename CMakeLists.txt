@@ -15,9 +15,14 @@ else()
 endif()
 
 project(px
-    VERSION 0.26.0
+    VERSION 0.27.0
     DESCRIPTION "2D user-generated game platform: engine, runtime and tools"
     LANGUAGES C CXX)
+
+# iPhones: the vibration code is Objective-C++ (engine/platform_sdl/src/IosHaptics.mm).
+if(CMAKE_SYSTEM_NAME STREQUAL "iOS")
+    enable_language(OBJCXX)
+endif()
 
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)

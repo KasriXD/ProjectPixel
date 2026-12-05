@@ -141,6 +141,8 @@ public:
     // program draws them, not the game), and how purchases they said yes to ended.
     [[nodiscard]] std::vector<StorePromptMessage> takeStorePrompts() { return std::exchange(m_storePrompts, {}); }
     [[nodiscard]] std::vector<StoreResultMessage> takeStoreResults() { return std::exchange(m_storeResults, {}); }
+    // Vibrations for this device: from the server's scripts and from client scripts.
+    [[nodiscard]] std::vector<runtime::Vibration> takeVibrations();
     void answerStore(std::uint32_t prompt, bool yes);
     // The music this player should hear.
     [[nodiscard]] runtime::MusicState music() const;
@@ -244,6 +246,7 @@ private:
     std::vector<runtime::SoundEvent> m_dueSounds;
     std::vector<StorePromptMessage> m_storePrompts;
     std::vector<StoreResultMessage> m_storeResults;
+    std::vector<runtime::Vibration> m_vibrations;
 
     // Client scripts (docs/client-scripts.md) over view(), and messages to the
     // server that wait until we have joined.

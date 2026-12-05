@@ -20,6 +20,8 @@ struct StudioSettings {
     // Test Multiplayer's server shows up on the network and gives the game to
     // phones that join (docs/studio.md#testing-on-a-phone).
     bool phonesJoinTests = false;
+    // Test Multiplayer's player windows show the touch controls; the mouse is a finger.
+    bool touchTests = false;
     std::string theme = "pixel";  // "pixel", "dark" or "light" (Theme.hpp)
     bool compactRibbon = false;    // the toolbar shows only its tabs until one is clicked
     bool showHelp = false;         // the Help panel (explains what the mouse is over)

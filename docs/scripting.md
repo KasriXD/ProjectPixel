@@ -268,7 +268,11 @@ Players: each player's character is an entity with a `Player` component.
 `Players.getAll()` lists them, `entity.playerName` and `entity.playerId`
 say who controls one, `entity.team` which [team](teams.md) they are on,
 `Input.isDown(action, player)` reads one player's input (without `player`:
-any player's), and `PlayerJoined`/`PlayerLeft` announce arrivals. Playing
+any player's), `Input.moveVector(player)` how far their stick or touch
+joystick is pushed ([analog movement](input-devices.md#analog-movement)),
+`Input.vibrate(strength, seconds, player)` makes their phone or gamepad
+[vibrate](input-devices.md#vibration), and `PlayerJoined`/`PlayerLeft`
+announce arrivals. Playing
 alone, the same calls see the one local player. See
 [multiplayer.md](multiplayer.md#making-games-for-several-players).
 

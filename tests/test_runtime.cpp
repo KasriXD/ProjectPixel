@@ -273,6 +273,50 @@ TEST_CASE("Top-down movement: eight directions at the same speed, walls block, n
     CHECK(need(s.scene().tryGet<Sprite>(p)).flipX);
 }
 
+TEST_CASE("Analog movement: a stick pushed part of the way walks slower") {
+    {
+        Scene scene = floorScene();
+        const Entity p = addPlayer(scene, {100, 153});
+        auto sOwner = makeSession(testProject(), std::move(scene));
+        GameSession& s = *sOwner;
+        run(s, 2);
+        InputFrame half;
+        half.setMove({0.5f, 0.0f});
+        run(s, 30, half);
+        CHECK(bodyOf(s, p).velocity.x == doctest::Approx(55.0f).epsilon(0.02)); // half of 110
+        InputFrame full;
+        full.setMove({-1.0f, 0.0f});
+        run(s, 30, full);
+        CHECK(bodyOf(s, p).velocity.x == doctest::Approx(-110.0f));
+    }
+    project::ProjectManifest project = testProject();
+    project.settings.gameType = project::GameType::TopDown;
+    project.input.actions = {{"move_left", {Key::Left}}, {"move_right", {Key::Right}},
+                             {"move_up", {Key::Up}},     {"move_down", {Key::Down}}};
+    Scene scene;
+    const Entity p = scene.createEntity("Hero");
+    scene.set(p, Transform{{100, 100}});
+    scene.set(p, BoxCollider{{10, 10}, {}, false});
+    scene.set(p, KinematicBody{});
+    scene.set(p, TopDownController{});
+    scene.set(p, Player{});
+    auto sOwner = makeSession(project, std::move(scene));
+    GameSession& s = *sOwner;
+    const float maxSpeed = TopDownController{}.maxSpeed;
+    // Any angle, not only eight: a little right of straight down.
+    InputFrame f;
+    f.setMove({0.3f, 0.6f});
+    run(s, 30, f);
+    const Vec2 v = bodyOf(s, p).velocity;
+    const Vec2 want = f.move();
+    CHECK(v.x == doctest::Approx(want.x * maxSpeed).epsilon(0.02));
+    CHECK(v.y == doctest::Approx(want.y * maxSpeed).epsilon(0.02));
+    const Vec2 facing = need(s.scene().tryGet<TopDownController>(p)).facing;
+    CHECK(std::sqrt(facing.x * facing.x + facing.y * facing.y) == doctest::Approx(1.0f));
+    CHECK(facing.x > 0.0f);
+    CHECK(facing.y > facing.x);
+}
+
 TEST_CASE("Camera follows its target and stays inside the level") {
     Scene scene = floorScene(); // 640 x 192 world
     const Entity p = addPlayer(scene, {20, 153});
@@ -359,7 +403,7 @@ TEST_CASE("Gamepad buttons follow the keyboard bindings") {
 
 TEST_CASE("Touch controls: side-view layout and hit testing") {
     const ActionSet actions(testProject().input); // move_left, move_right, jump
-    const TouchControls touch(actions, {320, 180});
+    const TouchControls touch(actions, {320, 180}, TouchLayout{TouchStyle::DPad});
     const auto& buttons = touch.buttons();
     REQUIRE(buttons.size() == 3);
     const auto centre = [](const Rect& r) { return Vec2{r.x + r.w * 0.5f, r.y + r.h * 0.5f}; };
@@ -401,7 +445,7 @@ TEST_CASE("Touch controls: four directions and several buttons") {
                      {"move_down", {Key::Down}}, {"attack", {Key::X}},        {"use_item", {Key::C}},
                      {"a3", {Key::V}},           {"a4", {Key::Q}},            {"a5", {Key::I}}};
     const ActionSet actions(input);
-    const TouchControls touch(actions, {256, 224});
+    const TouchControls touch(actions, {256, 224}, TouchLayout{TouchStyle::DPad});
     int arrows = 0;
     int round = 0;
     for (const auto& b : touch.buttons()) {
@@ -429,6 +473,186 @@ TEST_CASE("Touch controls: four directions and several buttons") {
             CHECK_MESSAGE(!overlap, b[i].label << " overlaps " << b[j].label);
         }
     }
+}
+
+TEST_CASE("Touch controls: sized in millimetres, within the screen") {
+    project::InputConfig input;
+    input.actions = {{"move_left", {Key::Left}}, {"move_right", {Key::Right}}, {"move_up", {Key::Up}},
+                     {"move_down", {Key::Down}}, {"jump", {Key::Z}},          {"attack", {Key::X}},
+                     {"use", {Key::C}},          {"dash", {Key::V}}};
+    const ActionSet actions(input);
+    // A phone held sideways: about 2.8 virtual pixels per millimetre at 320 x 180.
+    const TouchControls phone(actions, {320, 180}, TouchLayout{TouchStyle::FloatingStick, 2.8f, 1.0f});
+    const TouchButton* jump = nullptr;
+    const TouchButton* attack = nullptr;
+    for (const auto& b : phone.buttons()) {
+        if (b.label == "JUMP") jump = &b;
+        if (b.label == "ATTAC") attack = &b;
+        CHECK(b.round);
+        CHECK(b.area.x >= 0.0f);
+        CHECK(b.area.y >= 0.0f);
+        CHECK(b.area.x + b.area.w <= 320.0f);
+        CHECK(b.area.y + b.area.h <= 180.0f);
+    }
+    REQUIRE(jump != nullptr);
+    REQUIRE(attack != nullptr);
+    CHECK(jump->primary);
+    CHECK(jump->area.w == doctest::Approx(15.0f * 2.8f).epsilon(0.03)); // 15 mm
+    CHECK(attack->area.w == doctest::Approx(12.0f * 2.8f).epsilon(0.03)); // 12 mm
+    CHECK(phone.stick().shown);
+    CHECK(phone.stick().radius == doctest::Approx(12.0f * 2.8f).epsilon(0.03)); // a 24 mm joystick
+    // Large: bigger, but never more than a share of the screen.
+    const TouchControls large(actions, {320, 180}, TouchLayout{TouchStyle::FloatingStick, 2.8f, 1.25f});
+    CHECK(large.buttons().front().area.w > jump->area.w);
+    const TouchControls tablet(actions, {320, 180}, TouchLayout{TouchStyle::FloatingStick, 1.0f, 1.0f});
+    CHECK(tablet.buttons().front().area.w >= 180.0f * 0.13f - 0.5f); // a big screen: still easy to hit
+    const TouchControls tiny(actions, {320, 180}, TouchLayout{TouchStyle::FloatingStick, 20.0f, 1.25f});
+    CHECK(tiny.buttons().front().area.w <= 180.0f * 0.28f * 1.2f + 0.5f);
+    CHECK(tiny.stick().radius <= 180.0f * 0.22f * 1.2f + 0.5f);
+    // On a screen where the medium size is the smallest allowed, large is still larger.
+    const TouchControls lowMedium(actions, {320, 180}, TouchLayout{TouchStyle::FloatingStick, 1.0f, 1.0f});
+    const TouchControls lowLarge(actions, {320, 180}, TouchLayout{TouchStyle::FloatingStick, 1.0f, 1.25f});
+    CHECK(lowLarge.buttons().front().area.w > lowMedium.buttons().front().area.w);
+    CHECK(lowLarge.stick().radius > lowMedium.stick().radius);
+    for (const TouchControls* t : {&phone, &large, &tablet, &tiny}) {
+        const auto& b = t->buttons();
+        for (std::size_t i = 0; i < b.size(); ++i) {
+            for (std::size_t j = i + 1; j < b.size(); ++j) {
+                const Vec2 ci{b[i].area.x + b[i].area.w * 0.5f, b[i].area.y + b[i].area.h * 0.5f};
+                const Vec2 cj{b[j].area.x + b[j].area.w * 0.5f, b[j].area.y + b[j].area.h * 0.5f};
+                const float d = std::sqrt((ci.x - cj.x) * (ci.x - cj.x) + (ci.y - cj.y) * (ci.y - cj.y));
+                CHECK_MESSAGE(d >= (b[i].area.w + b[j].area.w) * 0.5f, b[i].label << " overlaps " << b[j].label);
+            }
+            CHECK(b[i].area.x > 160.0f); // the right half: the left is the joystick's
+        }
+    }
+}
+
+TEST_CASE("Touch controls: the floating joystick follows the thumb") {
+    const ActionSet actions(testProject().input); // move_left, move_right, jump
+    TouchControls touch(actions, {320, 180}, TouchLayout{TouchStyle::FloatingStick, 2.8f, 1.0f});
+    const float r = touch.stick().radius;
+    CHECK_FALSE(touch.stick().active);
+    CHECK_FALSE(touch.move());
+
+    // The thumb lands in the lower left: the joystick starts there, not moving yet.
+    std::vector<TouchFinger> fingers{{7, {90, 120}}};
+    touch.update(fingers);
+    REQUIRE(touch.stick().active);
+    CHECK(touch.stick().base.x == doctest::Approx(90));
+    REQUIRE(touch.move());
+    CHECK(touch.move()->x == doctest::Approx(0));
+    CHECK(touch.held() == 0u);
+
+    // A small push: inside the dead zone, nothing.
+    fingers[0].position = {90 + r * 0.1f, 120};
+    touch.update(fingers);
+    CHECK(touch.move()->x == doctest::Approx(0));
+    // Half way: walking, slower than full speed, and not yet the move_right action.
+    fingers[0].position = {90 + r * 0.45f, 120};
+    touch.update(fingers);
+    CHECK(touch.move()->x > 0.3f);
+    CHECK(touch.move()->x < 0.7f);
+    CHECK(touch.held() == 0u);
+    // Most of the way: full speed and move_right held (for scripts that read actions).
+    fingers[0].position = {90 + r * 0.85f, 120};
+    touch.update(fingers);
+    CHECK(touch.move()->x == doctest::Approx(1.0f));
+    CHECK(touch.held() == (1u << 1));
+    // Past the edge, the base follows; turning back moves left at once.
+    fingers[0].position = {90 + r * 2.0f, 120};
+    touch.update(fingers);
+    CHECK(touch.stick().base.x == doctest::Approx(90 + r));
+    fingers[0].position = {90 + r * 0.2f, 120};
+    touch.update(fingers);
+    CHECK(touch.move()->x < -0.9f);
+    CHECK(touch.held() == (1u << 0));
+    // Never longer than 1, diagonals included.
+    fingers[0].position = {touch.stick().base.x + r * 3.0f, 120 - r * 3.0f};
+    touch.update(fingers);
+    const Vec2 m = *touch.move();
+    CHECK(m.x * m.x + m.y * m.y <= 1.0001f);
+
+    // A second thumb on JUMP while steering.
+    const TouchButton& jump = touch.buttons().front();
+    fingers.push_back({8, {jump.area.x + jump.area.w * 0.5f, jump.area.y + jump.area.h * 0.5f}});
+    touch.update(fingers);
+    CHECK((touch.held() & (1u << 2)) != 0u);
+    CHECK(touch.newlyPressed() == (1u << 2));
+    touch.update(fingers);
+    CHECK(touch.newlyPressed() == 0u); // only once
+
+    // Lifting the steering thumb: the joystick rests, the jump stays held.
+    fingers.erase(fingers.begin());
+    touch.update(fingers);
+    CHECK_FALSE(touch.stick().active);
+    CHECK_FALSE(touch.move());
+    CHECK(touch.held() == (1u << 2));
+
+    // A finger landing on the right half, or sliding into the zone, does not take it.
+    fingers = {{9, {250, 60}}};
+    touch.update(fingers);
+    fingers[0].position = {60, 140};
+    touch.update(fingers);
+    CHECK_FALSE(touch.stick().active);
+    // Nor does one landing on a game's own button there.
+    fingers = {{10, {40, 150}}};
+    touch.update(fingers, [](Vec2 p) { return p.x < 50; });
+    CHECK_FALSE(touch.stick().active);
+}
+
+TEST_CASE("Touch controls: the fixed joystick stays in its place") {
+    project::InputConfig input;
+    input.actions = {{"move_left", {Key::Left}}, {"move_right", {Key::Right}}, {"move_up", {Key::Up}},
+                     {"move_down", {Key::Down}}, {"attack", {Key::X}}};
+    const ActionSet actions(input);
+    TouchControls touch(actions, {320, 180}, TouchLayout{TouchStyle::FixedStick, 2.8f, 1.0f});
+    const auto rest = touch.stick();
+    REQUIRE(rest.shown);
+    // Far from it: nothing.
+    std::vector<TouchFinger> fingers{{1, {150, 60}}};
+    touch.update(fingers);
+    CHECK_FALSE(touch.stick().active);
+    // On it, pushed up and to the left: a diagonal, both actions.
+    fingers = {{2, {rest.base.x - rest.radius * 0.7f, rest.base.y - rest.radius * 0.7f}}};
+    touch.update(fingers);
+    REQUIRE(touch.stick().active);
+    CHECK(touch.stick().base.x == doctest::Approx(rest.base.x));
+    CHECK(touch.held() == ((1u << 0) | (1u << 2)));
+    const Vec2 m = *touch.move();
+    CHECK(m.x == doctest::Approx(m.y));
+    CHECK(m.x < -0.6f);
+    // Pulled far: the base does not move.
+    fingers[0].position = {rest.base.x + rest.radius * 3.0f, rest.base.y};
+    touch.update(fingers);
+    CHECK(touch.stick().base.x == doctest::Approx(rest.base.x));
+    CHECK(touch.stick().knob.x == doctest::Approx(rest.base.x + rest.radius));
+    CHECK(touch.held() == (1u << 1));
+}
+
+TEST_CASE("Analog movement: clamped, rounded and read like the keys") {
+    InputFrame f;
+    CHECK_FALSE(f.hasMove());
+    f.setMove({0.5f, 0.0f});
+    CHECK(f.moveX == 64);
+    CHECK(f.move().x == doctest::Approx(0.5f).epsilon(0.01));
+    f.setMove({3.0f, 4.0f}); // too long: shortened to 1
+    const Vec2 v = f.move();
+    CHECK(v.x * v.x + v.y * v.y <= 1.0f + 1e-4f);
+    CHECK(v.x == doctest::Approx(0.6f).epsilon(0.02));
+    f.setMove({0.05f, 0.0f}, 0.1f); // inside the dead zone
+    CHECK_FALSE(f.hasMove());
+    f.moveX = 127; // a hostile client: both at the maximum
+    f.moveY = -128;
+    f.clampMove();
+    CHECK(int(f.moveX) * f.moveX + int(f.moveY) * f.moveY <= 127 * 127);
+    const ActionSet actions(testProject().input);
+    InputFrame keys;
+    keys.held = 1u << 1; // move_right
+    CHECK(moveVector(keys, actions).x == doctest::Approx(1.0f));
+    InputFrame stick;
+    stick.setMove({-0.25f, 0.0f});
+    CHECK(moveVector(stick, actions).x == doctest::Approx(-0.25f).epsilon(0.02));
 }
 
 TEST_CASE("Leaderboards in memory keep each player's best and rank ties") {

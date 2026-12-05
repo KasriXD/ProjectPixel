@@ -1,5 +1,8 @@
 #include "px/runtime/Input.hpp"
 
+#include <algorithm>
+#include <cmath>
+
 namespace px::runtime {
 
 ActionSet::ActionSet(const project::InputConfig& config) {
@@ -88,6 +91,42 @@ std::uint32_t KeyBindings::heldActions(const KeyStates& keys) const {
 std::uint32_t KeyBindings::actionsForKey(Key key) const {
     const auto index = static_cast<std::size_t>(key);
     return index < kKeyCount ? m_keyToActions[index] : 0u;
+}
+
+void InputFrame::setMove(Vec2 v, float deadZone) {
+    const float length = std::sqrt(v.x * v.x + v.y * v.y);
+    if (!(length > deadZone) || length <= 0.0f) {
+        moveX = 0;
+        moveY = 0;
+        return;
+    }
+    if (length > 1.0f) v = v * (1.0f / length);
+    moveX = static_cast<std::int8_t>(std::clamp(std::lround(v.x * 127.0f), -127L, 127L));
+    moveY = static_cast<std::int8_t>(std::clamp(std::lround(v.y * 127.0f), -127L, 127L));
+    clampMove();
+}
+
+void InputFrame::clampMove() {
+    int x = std::max<int>(moveX, -127);
+    int y = std::max<int>(moveY, -127);
+    // Integers, so every computer agrees: shrink until inside the circle.
+    while (x * x + y * y > 127 * 127) {
+        x -= x > 0 ? 1 : x < 0 ? -1 : 0;
+        y -= y > 0 ? 1 : y < 0 ? -1 : 0;
+    }
+    moveX = static_cast<std::int8_t>(x);
+    moveY = static_cast<std::int8_t>(y);
+}
+
+Vec2 moveVector(const InputFrame& input, const ActionSet& actions) {
+    if (input.hasMove()) return input.move();
+    const auto held = [&](std::string_view name) {
+        const ActionId id = actions.find(name);
+        return id != kInvalidAction && input.isHeld(id) ? 1.0f : 0.0f;
+    };
+    Vec2 v{held(actions::kMoveRight) - held(actions::kMoveLeft), held(actions::kMoveDown) - held(actions::kMoveUp)};
+    if (v.x != 0.0f && v.y != 0.0f) v = v * 0.70710678f;
+    return v;
 }
 
 } // namespace px::runtime

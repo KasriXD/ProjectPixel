@@ -279,6 +279,9 @@ public:
     [[nodiscard]] Status say(PlayerId from, std::string_view text);
     // Chat lines since the last call, and who gets each.
     [[nodiscard]] std::vector<ChatDelivery> takeChat();
+    // Vibrations scripts asked for since the last call (playing alone: this
+    // device's; on a server: to send to players).
+    [[nodiscard]] std::vector<Vibration> takeVibrations() { return std::exchange(m_vibrations, {}); }
     // What a player said lately (for reports), oldest first.
     [[nodiscard]] std::vector<std::string> recentChat(PlayerId id) const;
     [[nodiscard]] const project::ChatSettings& chatSettings() const { return m_chatSettings; }
@@ -406,6 +409,9 @@ private:
     assets::AssetId music() const override { return m_state.music.sound; }
     Status sendToPlayers(scene::Entity player, scripting::RemoteMessage message) override;
     Status chatSend(scene::Entity player, std::string_view text) override;
+    Vec2 moveInput() const override;
+    Vec2 moveInputBy(scene::Entity character) const override;
+    Status vibrate(scene::Entity player, float strength, float seconds) override;
     void scriptLog(log::Level level, std::string_view script, std::string_view message) override;
     void scriptError(const scripting::ScriptError& error) override;
     void scriptEvent(std::string_view name, std::string_view valueText) override;
@@ -480,6 +486,7 @@ private:
     ChatRateLimit m_localChatLimit;
     std::deque<std::string> m_localSaid;
     std::vector<ChatDelivery> m_chat;
+    std::vector<Vibration> m_vibrations;
     std::vector<scene::Entity> m_pendingDestroy;
     std::shared_ptr<const project::PrefabLibrary> m_prefabs;
     std::shared_ptr<const project::AnimationLibrary> m_animations;

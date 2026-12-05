@@ -355,15 +355,16 @@ and under 2 kB/s back.
 ### Protocol
 
 Messages start with a type byte; numbers are little-endian, most are
-variable-length (`net/Bytes.hpp`). Protocol version 10 (`net/Protocol.hpp`;
+variable-length (`net/Bytes.hpp`). Protocol version 11 (`net/Protocol.hpp`;
 version 3 is the [encrypted](#encryption) one, version 4 adds sounds and
 music, 6 the store, 7 client scripts' messages, 8 chat, 9 getting the game
-from the server, 10 coming back after a lost connection):
+from the server, 10 coming back after a lost connection, 11 analog movement
+and vibration):
 
 | Message | Direction | Delivery | Content |
 |---|---|---|---|
 | Hello | client -> server | reliable | magic, protocol version, engine version, game hash, name, connect token (version 2; empty outside the platform) |
-| Input | client -> server | unreliable | newest snapshot received, newest input sequence number, up to 32 frames |
+| Input | client -> server | unreliable | newest snapshot received, newest input sequence number, up to 32 frames: actions held and pressed, and (version 11) how far the stick is pushed, two signed bytes the server keeps within a circle ([analog movement](input-devices.md#analog-movement)) |
 | Goodbye | client -> server | reliable | (leaving) |
 | Welcome | server -> client | reliable | player id, tick rate, snapshot interval, server name |
 | Reject | server -> client | reliable | reason code and text (version 2 adds "not authorized" and "saved data unavailable", version 3 "server unverified"), then the connection is closed |
@@ -380,6 +381,7 @@ from the server, 10 coming back after a lost connection):
 | PackageRequest | client -> server | reliable | before Hello: a piece of the game (offset, length up to 128 KiB; length 0 asks only for size and hash). Servers that do not give their game answer Reject "not shared" (version 9) |
 | PackageData | server -> client | reliable | the download's size and hash, the offset and the bytes (version 9) |
 | Away | client -> server | reliable | the app went to the background (or came back): the player shows as away (version 10, [staying connected](#staying-connected)) |
+| Vibrate | server -> client | reliable | strength (0-255) and length (1-2000 ms): the server's scripts make this player's phone or gamepad vibrate, at most one a tick (version 11, [vibration](input-devices.md#vibration)) |
 
 Version 10 also adds a **resume key** to Welcome (and whether the player
 got their old place back) and to Hello (presented when reconnecting), and

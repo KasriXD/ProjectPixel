@@ -525,6 +525,13 @@ void Ribbon::drawTest(StudioApp& app) {
                         w + em(), {}, true, app.settings().phonesJoinTests)) {
             app.settings().phonesJoinTests = !app.settings().phonesJoinTests;
         }
+        if (smallButton(app, nullptr, "Touch",
+                        "On: the player windows show the touch controls of phones and tablets (the joystick and "
+                        "buttons), and the mouse acts as a finger: try how the game plays on a phone. Takes effect "
+                        "when a test starts.",
+                        w + em(), {}, true, app.settings().touchTests)) {
+            app.settings().touchTests = !app.settings().touchTests;
+        }
     }
     {
         Group g("While playing");

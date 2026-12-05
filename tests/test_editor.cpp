@@ -390,10 +390,11 @@ TEST_CASE("Editor: importing, renaming and deleting assets") {
     const ScriptInfo* info = project->scriptInfo(script);
     REQUIRE(info != nullptr);
     CHECK(info->compiled);
-    REQUIRE(info->behaviour.properties.size() == 3); // in name order
+    REQUIRE(info->behaviour.properties.size() == 4); // in name order
     CHECK(info->behaviour.properties[0].first == "effect");
     CHECK(info->behaviour.properties[1].first == "sound");
     CHECK(info->behaviour.properties[2].first == "value");
+    CHECK(info->behaviour.properties[3].first == "vibration");
     CHECK(info->behaviour.events == std::vector<std::string>{"TriggerEnter"});
 
     must(project->renameAsset(texture, "Gold Coin"));

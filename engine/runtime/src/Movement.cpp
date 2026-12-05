@@ -21,7 +21,10 @@ CharacterActions CharacterActions::from(const ActionSet& actions) {
 
 void stepPlatformerControl(PlatformerController& c, KinematicBody& body, Sprite* sprite, const InputFrame& input,
                            const CharacterActions& actions, float dt) {
-    const float dir = (input.isHeld(actions.right) ? 1.0f : 0.0f) - (input.isHeld(actions.left) ? 1.0f : 0.0f);
+    // A joystick or stick pushed part of the way walks; all the way runs.
+    const float dir = input.hasMove()
+                          ? input.move().x
+                          : (input.isHeld(actions.right) ? 1.0f : 0.0f) - (input.isHeld(actions.left) ? 1.0f : 0.0f);
 
     // Horizontal movement.
     const float target = dir * c.maxSpeed;
@@ -66,6 +69,8 @@ void stepTopDownControl(TopDownController& c, KinematicBody& body, Sprite* sprit
     // Diagonals are as fast as straight lines (a constant, not a square
     // root, keeps the result identical everywhere).
     if (dir.x != 0.0f && dir.y != 0.0f) dir = dir * 0.70710678f;
+    // A joystick or stick: its direction, and as fast as it is pushed.
+    if (input.hasMove()) dir = input.move();
     const bool moving = dir.x != 0.0f || dir.y != 0.0f;
     const Vec2 target = dir * c.maxSpeed;
     const float maxDelta = (moving ? c.acceleration : c.deceleration) * dt;
@@ -74,7 +79,9 @@ void stepTopDownControl(TopDownController& c, KinematicBody& body, Sprite* sprit
     body.velocity.x = approach(body.velocity.x, target.x, maxDelta);
     body.velocity.y = approach(body.velocity.y, target.y, maxDelta);
     if (moving) {
-        c.facing = dir;
+        // Facing is a direction: a half-pushed stick faces as far as a full one.
+        const float length = std::sqrt(dir.x * dir.x + dir.y * dir.y);
+        c.facing = input.hasMove() && length > 0.0f ? dir * (1.0f / length) : dir;
         if (dir.x != 0.0f && sprite != nullptr) sprite->flipX = dir.x < 0.0f;
     }
 }

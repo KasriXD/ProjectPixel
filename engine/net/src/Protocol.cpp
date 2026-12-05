@@ -86,6 +86,8 @@ std::vector<std::uint8_t> encode(const InputMessage& m) {
     for (const runtime::InputFrame& f : m.frames) {
         w.varint(f.held);
         w.varint(f.pressed);
+        w.u8(static_cast<std::uint8_t>(f.moveX));
+        w.u8(static_cast<std::uint8_t>(f.moveY));
     }
     return std::move(w.data());
 }
@@ -173,6 +175,7 @@ std::optional<MessageType> messageType(std::span<const std::uint8_t> data) {
         case MessageType::ChatReport:
         case MessageType::ChatLine:
         case MessageType::StorePrompt:
+        case MessageType::Vibrate:
         case MessageType::StoreResult: return static_cast<MessageType>(data[0]);
     }
     return std::nullopt;
@@ -206,11 +209,14 @@ Result<InputMessage> decodeInput(std::span<const std::uint8_t> data) {
     m.ackEpoch = u32(r->varint());
     m.ackTick = u32(r->varint());
     m.lastSequence = u32(r->varint());
-    const std::size_t n = r->count(kMaxInputFramesPerMessage, 2);
+    const std::size_t n = r->count(kMaxInputFramesPerMessage, 4);
     m.frames.resize(n);
     for (runtime::InputFrame& f : m.frames) {
         f.held = u32(r->varint());
         f.pressed = u32(r->varint());
+        f.moveX = static_cast<std::int8_t>(r->u8());
+        f.moveY = static_cast<std::int8_t>(r->u8());
+        f.clampMove(); // never faster than a full push
     }
     if (!r->ok() || !r->atEnd() || n > m.lastSequence) return malformed("input");
     return m;
@@ -413,6 +419,24 @@ std::vector<std::uint8_t> encode(const StoreResultMessage& m) {
     w.boolean(m.ok);
     w.string(m.text);
     return std::move(w.data());
+}
+
+std::vector<std::uint8_t> encode(const VibrateMessage& m) {
+    ByteWriter w = start(MessageType::Vibrate);
+    w.u8(static_cast<std::uint8_t>(std::lround(std::clamp(m.strength, 0.0f, 1.0f) * 255.0f)));
+    w.u16(static_cast<std::uint16_t>(std::lround(std::clamp(m.seconds, 0.001f, 2.0f) * 1000.0f)));
+    return std::move(w.data());
+}
+
+Result<VibrateMessage> decodeVibrate(std::span<const std::uint8_t> data) {
+    auto r = open(data, MessageType::Vibrate);
+    if (!r) return malformed("vibrate");
+    VibrateMessage m;
+    m.strength = static_cast<float>(r->u8()) / 255.0f;
+    const std::uint16_t ms = r->u16();
+    if (!r->ok() || !r->atEnd() || ms == 0 || ms > 2000) return malformed("vibrate");
+    m.seconds = static_cast<float>(ms) / 1000.0f;
+    return m;
 }
 
 namespace {

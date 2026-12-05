@@ -169,6 +169,7 @@ private:
     void sendChat();
     void chatNotice(const Client& client, std::string text);
     void sendStore();
+    void sendVibrations();
     void handleHello(Client& client, const std::vector<std::uint8_t>& data);
     void handlePackageRequest(Client& client, const std::vector<std::uint8_t>& data);
     void describeToLan();

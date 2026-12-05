@@ -5,188 +5,19 @@ Status key: **Done** (implemented and verified), **Partial**, **Planned**.
 
 ## Current focus
 
-Milestones 0-26 are done. Milestone 26 (phones stay connected) made a
-dropped connection cost seconds instead of the game: the server **keeps a
-lost player's place for a minute** (character, score, data, seat; shown as
-`(AWAY)`), and the player's program **reconnects by itself** (after a lost
-connection or 5 seconds of silence; servers started by hand know the player
-by a resume key, platform servers by the account and a fresh ticket from
-`POST /me/rejoin`); a new connection replaces an old one the server still
-thinks is alive (a phone that changed networks). Going to the background
-shows the player as away; server scripts hear **`PlayerAway`/`PlayerBack`**
-and read `Player.away`. **Chat on phones** opens at the top of the screen
-with a Send button, above the keyboard, showing the word being composed.
-Studio's multiplayer test windows go away (F4) and drop their connection
-(F6) on purpose. Next: Milestone 27 (touch controls: built in).
-
-Milestone 25 (phones join online games) made the
-Android and iPhone apps **play online with computers**. The launcher lists
-**games on your network** (hosted by `px-server`, `px-player --host` or
-Studio's test with *Phones Join*), found by asking the Wi-Fi's broadcast
-addresses, this computer and every address of the network (iPhones may not
-broadcast; emulated phones reach the computer at 10.0.2.2); a player who
-does not have the game **gets it from the server** (the players' download,
-checked by its hash, kept for next time). Platform games have a **server
-list** on their page in the launcher and on the website (with friends on
-each server, without servers holding blocked people); tickets point at the
-address the player reached the platform at. In CI an emulated Android phone
-and a simulated iPhone each join a computer's game on the network and a
-platform game's server from its list, playing with a desktop bot.
-
-Milestone 24 (text chat) added **chat in games**:
-a chat box (Enter) and quick phrases (Tab), with words on the platform's
-word list, links, email addresses and phone numbers hidden with `#`, a rate
-limit, **mute** and **report** (the report carries what that player said,
-as the game server heard it, to the platform's moderators), and blocks
-from the platform kept apart. The creator chooses on the Chat service's page
-what players may say: anything, **quick phrases only** (the safe choice for
-young players) or nothing. Server scripts speak and hear with `Chat.send`,
-`Chat.sendTo` and `Chat.onMessage`.
-
-Milestone 23 (client scripts and players) added
-**client scripts**: scripts in **Player Screen** (each player's own screen),
-**Player Setup** and **Loads First** (the loading screen) that run on each
-player's own computer. They see the level but change only that player's own
-items, and talk to the server's scripts with **messages**
-(`Events.toServer`, `Events.toPlayer`, `Events.toAllPlayers`), limited in
-size and rate; the line is enforced the same way alone, in Studio and
-online. **Teams** (a name, a colour, auto-assign) put joining players on the
-smallest team and spawn them at their team's start. The platform now gives
-players a **download without the server's scripts**; the full game goes only
-to its servers and its owner.
-
-Milestone 22 (game structure) made every level a
-**tree of services** under our own names, with their own icons: **World**
-(the level), **Atmosphere** (background and darkness), **Shared** and
-**Server Vault** (objects and module scripts kept out of the level, copied in
-with `World.spawn`; the Vault's never sent to players while they play),
-**Server Scripts** (scripts that run the game on the server), **Audio** (the
-music from the start), and **Teams** and **Chat** for the next milestones.
-**Module scripts** share code with `require("Name")`. Old projects are
-converted when opened; the examples' rules are in Server Scripts and their
-music in Audio.
-
-Milestone 21 (script editor 2.0) replaced the
-plain Script panel with a **code editor**: Luau in colour, **suggestions
-while typing** (the API after `Game.` and the other groups, an entity's
-properties and methods, the script's own properties after `self.`, event
-handlers, components and their fields), **errors at their line** (a dot,
-a wavy underline and the message on the mouse; errors while playing too),
-help on the mouse for API names, **find and replace**, indentation and
-closing brackets as you type, and an **API panel** beside the code that puts
-a call or a whole handler in the script.
-
-Before it, fixes from the founder's review of Milestone 20
-(0.20.1 and 0.20.2): the website's pages fill the width beside the sidebar, the search
-box is in the very middle of the top bar, the browser game fills a 16:9 box
-with black bars (not the game's colour) and keeps its size after full screen,
-and Studio's Output sits under the Scene view between the side columns.
-
-Milestone 20 (look and feel) gave Studio
-**themes** (Pixel, the colourful default; Dark; Light) with a colour for each
-section in the Toolbox and Properties, **icons for each kind of thing** in
-the Explorer and Assets, and a **guide reader**: the guides open inside
-Studio (a Guide panel, or Learn on the start page) with their pictures,
-tables and links.
-
-Milestone 19 (polish pass) made Studio **sharp**
-(pixel art drawn with hard pixels everywhere, Inter and JetBrains Mono drawn
-at their exact size), gave it a **profile button** (avatar and name, or Log
-In), **closable panels** reopened from View, **Output across the bottom**,
-**?** cards on Toolbox items and components, a **right-click menu in the
-Scene view** (the Explorer's, with **Group**), **WASD** to move the view and
-tools on **1 to 6**; the website's top bar is compact, with search in the
-middle and an **account menu** (portrait and name) at the right.
-
-Milestone 18 (Studio 2.0) gave Studio a **start
-page** (Home, Templates, My Projects with pictures, Learn), eight
-**templates** (two empty levels, an obby, a coin rush, a dark dungeon, a
-physics playground and the two examples) made into a project in one dialog,
-a **tabbed toolbar** (Home, Insert, Test, View, Publish) with pixel icons,
-and **explanations**: every tooltip has a title and shortcut, the help line
-and the **Help** panel show what the mouse is over, and Properties can
-explain every field.
-
-Milestone 17 (engine power) gave scripts every
-component (`entity:get/set`), **tweens**, **physics bodies** (crates that fall,
-bounce and get pushed), raycasts and area queries, **paths** around walls,
-**particles**, **darkness and lights**, and **panels, bars and buttons**
-(buttons press input actions, so they work online), plus faster big worlds;
-the Toolbox has a Torch, Darkness, Sparkles, pushable crates, a Hunting
-Beetle, a Health Bar and a Button.
-
-Milestone 16 (the store) lets creators **sell
-their games** (a price set on the game's page; people buy once and keep
-it) and **things inside them**: passes (kept) and consumables (bought
-again), declared in Studio's Project Settings and offered by scripts with
-`Store.prompt` or the Toolbox's **Shop Sign**. The engine draws the
-question, never the game. Creators get 70% of every sale and see sales and
-earnings on a new **Creations** page. Pixels are still test money; buying
-Pixels and cashing out wait for the launch.
-
-Milestone 15 (Website 3.0) moved your own pages
-into a **sidebar** like Roblox's (a drawer on phones), added a **search
-box** that looks in games, people, the catalog or communities,
-**messages** between friends (with blocks, the word list and reports),
-**Pixels+** (three plans with Pixels every month, a bigger daily reward and
-a badge), **Pixel packs**, an **Inventory**, and a Pixels page without a
-history (administrators look it up on Moderation). Packs and Pixels+ are
-free in test mode until the launch.
-
-Milestone 14 (Website 2.0) gave members a
-**home page** ("Hey, name", friends with those playing and online first,
-Continue, Recommended), **Charts** (trending, playing now, most played, most
-liked, new), richer **people's pages** (status, banner, favourite games,
-numbers, likes and friends, with privacy choices) and **community
-settings** (join requests, news-only posting, rules, a banner, the game it
-is about, a pinned post).
-
-Milestone 13 gave everyone a **2D avatar**
-(24 x 32 pixels, 10 skin colours, 95 items drawn in code) dressed from a
-**Catalog**, and **Pixels**, a test currency with a ledger: a daily
-reward, buying items and administrators giving or taking Pixels.
-Games show each player as their own avatar (the Avatar component, Avatar
-Heroes in the Toolbox), in the player app, the browser and multiplayer.
-Real money (buying Pixels, paying creators) waits for the launch.
-
-Milestone 12 made the platform a website:
-anyone can look at the games, a page for each game (with likes) and each
-person, communities with posts, owners and moderators, reports and a
-Moderation page, and a word list; `Start website` in the Windows download
-runs it on your own computer with the example games on it, and the first
-account is its administrator. Releases now happen by themselves when the
-version changes. Recommended next: use the website for a while with two or
-three people (on one Wi-Fi), then make the engine more capable by making
-two or three real games with it.
-
-Milestone 11 made the first minutes easy: a
-ready-to-run Windows download (no compiling) on the Releases page, a plain
-[start guide](docs/start-here.md), a step-by-step tutorial inside Studio,
-the player opening on the games on this computer, and double-click
-`Build.cmd` / `Studio.cmd` / `Play.cmd` for the repository. Recommended
-next: the founder and two or three friends start from the download with
-only the guide, and say where they got stuck.
-
-Milestone 10 gave games sound and text: effects
-and music started by scripts or sound sources, heard from where they
-happen, sent to each player in multiplayer and stored as QOA by the
-platform; text in the world and on the screen with a built-in pixel font
-and fonts made in Studio; both examples have sound and a score on screen.
-Recommended next: hear it on real speakers and phones, then a real server
-with real people (below).
-
-Milestone 9 made the platform ready for the
-internet: every game connection is encrypted (and players check the game
-server's key from their ticket), game servers and upload checks lock
-themselves into a sandbox with processor and memory limits, accounts get
-email confirmation, password resets, deletion and a data download, and
-operators get online backups with restore, `/healthz` and Prometheus
-metrics, certificates renewed without a restart, a container image, a
-Compose file, a systemd unit and a deployment guide. CI builds the image
-and plays through it. Running it on a real server with a real domain and
-inviting people is still the most valuable next step (devices, networks
-and mail delivery are where the remaining unknowns are), then Milestone 11
-(see "Recommended adjustments" below).
+Milestones 0-27 are done. Milestone 27 (touch controls: built in) gave
+phones a **floating joystick** that appears where the left thumb lands
+(fixed and D-pad are settings), round buttons **sized in millimetres**
+(about 12 mm, the first 15 mm, a 24 mm joystick; small, medium, large) that
+light up and give a tap of vibration when pressed, and **analog movement**:
+input frames carry how far the stick is pushed (protocol 11), the built-in
+controllers walk slower on a gentle push and top-down games move at any
+angle; scripts read `Input.moveVector`. **`Input.vibrate`** makes the
+player's phone (Android's vibrator, the iPhone's Core Haptics) or gamepad
+vibrate, from server or client scripts. **Gamepads on phones**: the left
+stick is analog, touch controls step aside while one is used, a notice
+says when one connects. Studio's multiplayer test can show the touch
+controls (*Touch*). Next: Milestone 28 (touch controls: your layout).
 
 ## Blockers and open items
 
@@ -1375,6 +1206,51 @@ runner's server had not yet given up on the connection, so the bot now
 stays silent for 20 s; CI run 47551398462 passed all 14 jobs. Not yet
 tried on a real phone.
 
+## Milestone 27: Touch controls: built in (**Done**)
+
+A virtual joystick, bigger and clearer buttons, vibration, game controllers
+on phones ([ADR 0052](docs/adr/0052-touch-controls-analog-vibration.md);
+guide: [input devices](docs/input-devices.md#touch-controls)).
+
+- [x] Analog movement in every input frame (`InputFrame::moveX/moveY`,
+      protocol 11, kept within a circle by the server); the side-view
+      controller runs at the push's share of its speed, top-down moves at
+      any angle; `Input.moveVector(player?)` for scripts
+- [x] A floating joystick (default; it starts where the thumb lands and
+      follows it past its edge), fixed, or the D-pad; a dead zone and full
+      speed before the edge; the `move_` actions past half way, in eight
+      sectors; never taken by a finger on a game's own button
+- [x] Buttons in millimetres from the screen's density (12 mm, the first
+      15 mm, the joystick 24 mm), within a share of the screen; round, drawn
+      smooth, labels shrunk to fit, lit and smaller when pressed; small,
+      medium and large
+- [x] Vibration: `Input.vibrate(strength, seconds?, player?)` from server
+      scripts (the Vibrate message, one per player per tick) and client
+      scripts; Android's vibrator (SDL), iPhones' Core Haptics
+      (`IosHaptics.mm`), gamepad rumble; a tap on touch buttons; a
+      **Vibration** setting
+- [x] Gamepads on phones: the left stick analog (dead zone), touch controls
+      step aside while a pad is used, "Controller connected" notices
+- [x] Settings: Joystick, Button size, Vibration; the menu scrolls when it
+      does not fit; the start hint fits the device (keyboard, gamepad, touch)
+- [x] Studio: *Touch* in the Test tab shows the touch controls in the
+      multiplayer test windows; the examples vibrate on coins and hazards
+- [x] Tests: the joystick (floating, fixed), sizes, analog clamping,
+      encoding and speed, vibrations over the network, and real SDL with a
+      virtual gamepad (stick, buttons, rumble, coming and going) and fingers
+      (`sdl_platform_devices`); CI: the Android emulator pushes the joystick,
+      taps jump and reads Android's vibrator log
+
+Verified: on Linux (all tests, also under ASan+UBSan; the Windows build
+with MinGW). Under Xvfb with real input (`px-player --touch`, the mouse as
+a finger): the floating joystick appeared where the press landed, its knob
+followed, the base followed past the edge and the player walked right and
+collected a coin; in the top-down example a diagonal push moved the hero
+("Touch joystick pushed (0.87, -0.50)"); the menu scrolled to Joystick,
+Button size and Vibration, Fixed and Large took effect and were remembered;
+the D-pad with small buttons showed, and a press on JUMP lit it and jumped.
+CI: (to be recorded).
+
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
 
 The founder's goal: Project Pixel can make **every kind of 2D game, and some
@@ -1423,7 +1299,7 @@ engine ones.
 26. (**Done**) **Phones stay connected**: going to the background and back, network
     changes, reconnecting, pausing and resuming; chat with the phone's
     keyboard.
-27. **Touch controls: built in**: a virtual joystick, bigger and clearer
+27. (**Done**) **Touch controls: built in**: a virtual joystick, bigger and clearer
     buttons, vibration, game controllers on phones.
 28. **Touch controls: your layout**: players move and resize the controls
     (kept per game); creators place their own on-screen buttons in Studio.

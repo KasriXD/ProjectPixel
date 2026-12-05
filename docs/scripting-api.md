@@ -72,6 +72,8 @@ Input actions defined in the project's `input.actions`.
 |---|---|---|---|
 | `Input.isDown(action: string, player: Entity?): boolean` | function, pure | all | True while the action is held this tick: by `player` (a character) if given, otherwise by any player. Unknown action names are errors. |
 | `Input.wasPressed(action: string, player: Entity?): boolean` | function, pure | all | True on the tick the action went down (for `player`, or for any player). |
+| `Input.moveVector(player: Entity?): Vec2` | function, pure | all | Where the player is pushing, as a vector at most 1 long (right and down positive): a touch joystick's or gamepad stick's direction and how far it is pushed, or else the move_ actions (a diagonal is 1 long). For `player` (a character) if given, otherwise any player. Built-in controllers already walk slower when it is pushed only part of the way (docs/input-devices.md#analog-movement). |
+| `Input.vibrate(strength: number, seconds: number?, player: Entity?)` | function | all | Makes the phone (or the gamepad) vibrate: `strength` from 0 to 1, for `seconds` (default 0.1, at most 2). On the server, `player`'s device, or everyone's without it; in client scripts and playing alone, this device. Players who turned vibration off feel nothing; computers without a vibrating device ignore it (docs/input-devices.md#vibration). |
 
 ## Players
 

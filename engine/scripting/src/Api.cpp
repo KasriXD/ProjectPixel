@@ -625,6 +625,22 @@ struct Bindings {
         return 1;
     }
 
+    static int inputMoveVector(lua_State* L) {
+        ScriptSystem& s = system(L);
+        const Vec2 v = lua_isnoneornil(L, 1) ? s.m_host.moveInput() : s.m_host.moveInputBy(checkPlayer(L, 1));
+        lua_pushvector(L, v.x, v.y, 0.0f);
+        return 1;
+    }
+    static int inputVibrate(lua_State* L) {
+        const auto strength = static_cast<float>(luaL_checknumber(L, 1));
+        const auto seconds = static_cast<float>(luaL_optnumber(L, 2, 0.1));
+        const scene::Entity player = lua_isnoneornil(L, 3) ? scene::kNullEntity : checkPlayer(L, 3);
+        if (auto done = system(L).m_host.vibrate(player, strength, seconds); !done) {
+            luaL_errorL(L, "Input.vibrate: %s", done.error().message.c_str());
+        }
+        return 0;
+    }
+
     // --- Players --------------------------------------------------------------------
 
     static int playersGetAll(lua_State* L) {
@@ -2244,6 +2260,18 @@ const Binding kBindings[] = {
     {{"Input", "wasPressed", K::Function, A::Everywhere, "Input.wasPressed(action: string, player: Entity?): boolean",
       "True on the tick the action went down (for `player`, or for any player).", false, true},
      &Bindings::inputWasPressed},
+    {{"Input", "moveVector", K::Function, A::Everywhere, "Input.moveVector(player: Entity?): Vec2",
+      "Where the player is pushing, as a vector at most 1 long (right and down positive): a touch joystick's "
+      "or gamepad stick's direction and how far it is pushed, or else the move_ actions (a diagonal is 1 "
+      "long). For `player` (a character) if given, otherwise any player. Built-in controllers already walk "
+      "slower when it is pushed only part of the way (docs/input-devices.md#analog-movement).", false, true},
+     &Bindings::inputMoveVector},
+    {{"Input", "vibrate", K::Function, A::Everywhere, "Input.vibrate(strength: number, seconds: number?, player: Entity?)",
+      "Makes the phone (or the gamepad) vibrate: `strength` from 0 to 1, for `seconds` (default 0.1, at most 2). "
+      "On the server, `player`'s device, or everyone's without it; in client scripts and playing alone, this "
+      "device. Players who turned vibration off feel nothing; computers without a vibrating device ignore it "
+      "(docs/input-devices.md#vibration).", false, false},
+     &Bindings::inputVibrate},
 
     // Players: the characters of the people playing.
     {{"Players", "getAll", K::Function, A::Everywhere, "Players.getAll(): {Entity}",

@@ -14,6 +14,7 @@
 #include "px/render/Particles.hpp"
 #include "px/render/SceneRenderer.hpp"
 #include "px/render/AvatarTextures.hpp"
+#include "px/render/ShapeTextures.hpp"
 #include "px/render/Camera2D.hpp"
 #include "px/render/Text.hpp"
 #include "px/render/TextureCache.hpp"
@@ -147,6 +148,12 @@ private:
     [[nodiscard]] bool platformConnection() const;
     void drawDebugInfo();
     void drawTouchControls();
+    // Touch controls laid out for the screen (again when its density or the settings change).
+    void layoutTouchControls();
+    // Gamepads coming and going, and vibrations the game asked for.
+    void collectDevices(double now);
+    void vibrate(float strength, float seconds);
+    void showNotice(const std::string& text, double seconds = 4.0);
     void drawMenu();
     void drawInviteMenu();
     // The store (docs/store.md): questions about buying, drawn by the player (not the game).
@@ -179,7 +186,12 @@ private:
     void handleMenuInput();
     void menuMove(int delta);
     void menuChange(int delta); // left/right or activate (0)
-    enum class MenuItem { Resume, Volume, Music, Effects, Vsync, FrameLimit, Scaling, ShowFps, Touch, Invite, Quit };
+    enum class MenuItem {
+        Resume, Volume, Music, Effects, Vsync, FrameLimit, Scaling, ShowFps, Touch, Stick, ControlSize, Vibration,
+        Invite, Quit
+    };
+    [[nodiscard]] int menuShownRows() const; // rows that fit on the screen (the menu scrolls)
+    [[nodiscard]] int firstMenuRow() const;
     [[nodiscard]] std::vector<MenuItem> menuItems() const;
     [[nodiscard]] int menuRows() const;   // rows shown now (the menu or the friends to invite)
     [[nodiscard]] int firstInvite() const; // the first friend shown (the list scrolls)
@@ -272,7 +284,13 @@ private:
     PlayerSettings m_settings;
     std::filesystem::path m_settingsFile;
     runtime::TouchControls m_touch;
+    float m_touchDensity = -1.0f;  // virtual pixels per mm the controls were laid out for
     std::uint32_t m_touchHeld = 0; // for drawing pressed buttons
+    std::unique_ptr<render::ShapeTextures> m_shapes; // circles for the touch controls
+    double m_lastVibration = -1.0;
+    bool m_stickLogged = false;
+    bool m_tapLogged = false;
+    float m_lastVibrationStrength = 0.0f;
     bool m_menuOpen = false;
     int m_menuItem = 0;
     bool m_quitRequested = false;

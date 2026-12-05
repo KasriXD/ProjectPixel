@@ -22,6 +22,7 @@ struct MultiplayerTestOptions {
     // The server shows up in launchers on the network and gives the game to
     // players who do not have it (a phone on the same Wi-Fi).
     bool phonesCanJoin = false;
+    bool touch = false; // the player windows show touch controls (--touch)
 };
 
 // "Test Multiplayer" in Studio: starts px-server and several px-player

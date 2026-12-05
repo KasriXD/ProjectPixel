@@ -118,6 +118,15 @@ std::vector<std::string> ClientScripts::actionNames() const {
     return names;
 }
 
+Status ClientScripts::vibrate(scene::Entity, float strength, float seconds) {
+    if (!(strength >= 0.0f && strength <= 1.0f)) return makeError(ErrorCode::InvalidArgument, "strength is 0 to 1");
+    if (!(seconds > 0.0f && seconds <= kMaxVibrationSeconds)) {
+        return makeError(ErrorCode::InvalidArgument, "seconds: more than 0, at most {}", kMaxVibrationSeconds);
+    }
+    if (m_vibrations.size() < 64) m_vibrations.push_back({0, strength, seconds});
+    return {};
+}
+
 bool ClientScripts::actionHeld(int action) const { return m_input.isHeld(static_cast<ActionId>(action)); }
 bool ClientScripts::actionPressed(int action) const { return m_input.wasPressed(static_cast<ActionId>(action)); }
 

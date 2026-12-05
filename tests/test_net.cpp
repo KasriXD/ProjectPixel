@@ -179,6 +179,18 @@ TEST_CASE("Net: protocol messages round-trip; malformed ones are rejected") {
     REQUIRE(in->frames.size() == 3);
     CHECK(in->frames[1].held == 3);
     CHECK(in->frames[1].pressed == 2);
+    CHECK_FALSE(in->frames[1].hasMove());
+    // Analog movement (protocol 11): kept, and never longer than 1 even if a
+    // client sends both at the maximum.
+    input.frames[0].setMove({0.5f, -0.25f});
+    input.frames[2].moveX = 127;
+    input.frames[2].moveY = 127;
+    in = decodeInput(encode(input));
+    REQUIRE(in);
+    CHECK(in->frames[0].moveX == 64);
+    CHECK(in->frames[0].moveY == -32);
+    CHECK(int(in->frames[2].moveX) * in->frames[2].moveX + int(in->frames[2].moveY) * in->frames[2].moveY <= 127 * 127);
+    CHECK(in->frames[2].moveX > 80);
 
     WelcomeMessage welcome;
     welcome.player = 3;
@@ -293,6 +305,7 @@ TEST_CASE("Net: decoders survive random and mutated input") {
         decodedOk += decodeInput(data) ? 1 : 0;
         decodedOk += decodeWelcome(data) ? 1 : 0;
         decodedOk += decodeReject(data) ? 1 : 0;
+        decodedOk += decodeVibrate(data) ? 1 : 0;
         if (auto s = decodeSounds(data)) {
             ++decodedOk;
             for (const NetSound& n : s->sounds) {
@@ -520,4 +533,25 @@ TEST_CASE("Net: store messages round-trip and refuse nonsense") {
     CHECK_FALSE(decodeStorePrompt(encode(StorePromptMessage{0, "x", "X", "", 5, false, false})).ok()); // no id 0
     CHECK_FALSE(decodeStorePrompt(encode(StorePromptMessage{1, "x", "X", "", 0, false, false})).ok()); // free
     CHECK_FALSE(decodeStoreAnswer(encode(StoreResultMessage{1, true, ""})).ok()); // the wrong type
+}
+
+TEST_CASE("Net: vibrations round-trip within their limits") {
+    auto v = decodeVibrate(encode(VibrateMessage{0.6f, 0.25f}));
+    REQUIRE(v.ok());
+    CHECK(v->strength == doctest::Approx(0.6f).epsilon(0.01));
+    CHECK(v->seconds == doctest::Approx(0.25f));
+    CHECK(messageType(encode(VibrateMessage{})) == MessageType::Vibrate);
+    // Sent values are clamped; hand-made ones out of range are refused.
+    auto big = decodeVibrate(encode(VibrateMessage{5.0f, 60.0f}));
+    REQUIRE(big.ok());
+    CHECK(big->strength == doctest::Approx(1.0f));
+    CHECK(big->seconds == doctest::Approx(2.0f));
+    std::vector<std::uint8_t> tooLong = encode(VibrateMessage{});
+    tooLong[2] = 0xFF; // 65 seconds and more
+    tooLong[3] = 0xFF;
+    CHECK_FALSE(decodeVibrate(tooLong).ok());
+    std::vector<std::uint8_t> extra = encode(VibrateMessage{});
+    extra.push_back(0);
+    CHECK_FALSE(decodeVibrate(extra).ok());
+    CHECK_FALSE(decodeVibrate(encode(StoreAnswerMessage{1, true})).ok());
 }

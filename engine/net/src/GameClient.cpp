@@ -277,6 +277,11 @@ void GameClient::handleMessage(const std::vector<std::uint8_t>& data, double now
                 m_storePrompts.push_back(std::move(*m));
             }
             break;
+        case MessageType::Vibrate:
+            if (auto m = decodeVibrate(data); m && m_vibrations.size() < 8) {
+                m_vibrations.push_back({0, m->strength, m->seconds});
+            }
+            break;
         case MessageType::StoreResult:
             if (auto m = decodeStoreResult(data); m && m_storeResults.size() < 8) m_storeResults.push_back(std::move(*m));
             break;
@@ -654,6 +659,16 @@ ClientStats GameClient::stats() const {
     }
     s.pendingInputs = m_pending.size();
     return s;
+}
+
+std::vector<runtime::Vibration> GameClient::takeVibrations() {
+    std::vector<runtime::Vibration> out = std::exchange(m_vibrations, {});
+    if (m_clientScripts) {
+        for (const runtime::Vibration& v : m_clientScripts->takeVibrations()) {
+            if (out.size() < 16) out.push_back(v);
+        }
+    }
+    return out;
 }
 
 } // namespace px::net

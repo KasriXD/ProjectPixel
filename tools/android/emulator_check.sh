@@ -7,7 +7,10 @@
 #     and the back button opens its menu, not close the app;
 #  3. a test run (--launcher --open local:0 --frames N) plays the game, goes
 #     back to the launcher in the same window and ends by itself.
-# Screenshots: android-launcher.png, android-game.png, android-menu.png; logs in OUT_DIR.
+#  4. touch controls: a thumb on the left pushes the joystick, the jump button
+#     is pressed and (with a vibrator) vibrates.
+# Screenshots: android-launcher.png, android-game.png, android-menu.png,
+# android-joystick.png; logs in OUT_DIR.
 #   tools/android/emulator_check.sh pixel-player.apk OUT_DIR
 set -u
 apk=$1
@@ -89,6 +92,56 @@ if [ -z "$alive" ] || ! grep -q "Menu opened" "$out/android-log.txt"; then
   exit 1
 fi
 
+# Touch controls (docs/input-devices.md#touch-controls): a thumb lands on the
+# left of the screen and pushes right: the floating joystick appears there
+# and the player walks; a tap on the jump button gives a tap of vibration
+# (Android's vibrator, if the phone has one).
+start --open local:0
+wait_for "Loaded project" 60
+sleep 4
+size=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1)
+w=${size%x*}
+h=${size#*x}
+if [ "$h" -gt "$w" ]; then t=$w; w=$h; h=$t; fi # the game is landscape
+y=$((h * 75 / 100))
+adb shell input swipe $((w * 15 / 100)) "$y" $((w * 30 / 100)) "$y" 2500 &
+sleep 1.6
+adb exec-out screencap -p > "$out/android-joystick.png"
+wait
+sleep 0.5
+# The jump button is bottom right of the game, which may have borders at its
+# sides: a few taps along the bottom right (a tap on nothing does nothing).
+for x in 76 80 84 88 92; do
+  adb shell input tap $((w * x / 100)) $((h * 80 / 100))
+  sleep 0.4
+done
+sleep 1
+adb logcat -d -s SDL:V SDL/APP:V > "$out/android-log-touch.txt"
+adb shell dumpsys vibrator_manager > "$out/android-vibrator.txt" 2> /dev/null || true
+grep -E "Touch controls|Touch joystick|Touch button|Vibration" "$out/android-log-touch.txt" | tail -6
+if ! grep -q "Touch joystick pushed" "$out/android-log-touch.txt"; then
+  tail -30 "$out/android-log-touch.txt"
+  echo "FAILED: a thumb pushing right on the left of the screen did not move the joystick"
+  system_log
+  exit 1
+fi
+if ! grep -q "Touch button pressed" "$out/android-log-touch.txt"; then
+  echo "FAILED: a tap on the jump button did not press it"
+  exit 1
+fi
+if grep -q "Vibration: the phone's motor" "$out/android-log-touch.txt"; then
+  if grep -q "dev.px.player" "$out/android-vibrator.txt"; then
+    vibrated="the phone's vibrator ran for the app"
+  else
+    echo "FAILED: the app found the vibrator but Android shows no vibration from it"
+    grep -iE "vibration|vibrator" "$out/android-vibrator.txt" | head -20
+    exit 1
+  fi
+else
+  vibrated="this phone has no vibrator (nothing to feel)"
+fi
+echo "touch controls: the joystick moved the player, the jump button was pressed, $vibrated"
+
 # The round trip, in one window: launcher -> game (300 ticks) -> launcher -> quit.
 start --launcher --open local:0 --frames 300
 wait_for "Launcher finished" 90
@@ -99,4 +152,4 @@ if ! grep -q "Launcher finished" "$out/android-log-roundtrip.txt" || ! grep -q "
   system_log
   exit 1
 fi
-echo "PASSED: three starts opened the launcher (the activity was created again in $recreated of them); it started the game on this device, whose back button opened the menu; a game went back to the launcher in the same window"
+echo "PASSED: three starts opened the launcher (the activity was created again in $recreated of them); it started the game on this device, whose back button opened the menu; touch: the joystick and jump button worked, $vibrated; a game went back to the launcher in the same window"

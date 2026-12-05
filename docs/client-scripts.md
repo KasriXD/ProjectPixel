@@ -72,7 +72,8 @@ return Screen
 
 A client script is written like any other ([scripting.md](scripting.md)):
 `Start`, `Tick`, `PlayerJoined` and `PlayerLeft` work, and so do `World.find`,
-`Players.getAll`, `Input.isDown`, `Tween.to` on its own items and
+`Players.getAll`, `Input.isDown`, `Input.moveVector`, `Input.vibrate` (this
+device: [vibration](input-devices.md#vibration)), `Tween.to` on its own items and
 `require` of module scripts in Shared or on the player's side. Studio checks
 scripts on the player's items as client scripts, and the API panel says
 where each function works.

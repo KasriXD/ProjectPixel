@@ -53,5 +53,6 @@
 | [0049](0049-chat.md) | Chat is checked and cleaned where the game is decided; the creator chooses free text, phrases or nothing | Accepted |
 | [0050](0050-phones-join-online-games.md) | Phones find games on the network by asking, get the game from the server, and pick platform servers from a list | Accepted |
 | [0051](0051-staying-connected.md) | A lost player's place is kept for a minute; their program reconnects by itself | Accepted |
+| [0052](0052-touch-controls-analog-vibration.md) | Touch controls sized in millimetres, analog movement in every input frame, vibration from scripts | Accepted |
 
 New ADRs: copy [0000-template.md](0000-template.md).

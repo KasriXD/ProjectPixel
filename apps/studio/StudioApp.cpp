@@ -1492,6 +1492,9 @@ void StudioApp::drawMenuBar() {
             ImGui::MenuItem("Phones on This Network Can Join", nullptr, &m_settings.phonesJoinTests);
             ui::tooltip("The test server shows up in the Pixel Player app on phones and computers on this Wi-Fi "
                         "(On your network), and gives them the game. Takes effect when a test starts.");
+            ImGui::MenuItem("Touch Controls in Player Windows", nullptr, &m_settings.touchTests);
+            ui::tooltip("The player windows show the touch controls of phones (joystick and buttons) and the mouse "
+                        "acts as a finger. Takes effect when a test starts.");
             if (ImGui::MenuItem("Stop Multiplayer Test", nullptr, false, m_multiplayer.active())) m_multiplayer.stop();
             ImGui::EndMenu();
         }
@@ -1692,6 +1695,7 @@ void StudioApp::startMultiplayerTest(int players) {
     options.resolution = m_project->manifest().settings.display.virtualResolution;
     options.windowScale = options.resolution.x <= 400 ? 2 : 1;
     options.phonesCanJoin = m_settings.phonesJoinTests;
+    options.touch = m_settings.touchTests;
     if (auto started = m_multiplayer.start(options); !started) {
         log::error("{}", started.error().message);
         notify(started.error().message);
