@@ -1257,7 +1257,12 @@ border left of the game did not start the joystick. 0.27.1: the joystick's
 zone reaches past the game's edges (a thumb on the border starts it, drawn
 just inside the game; under Xvfb with a window wider than the game, a press
 on the border walked the player), and the player logs where its controls
-are on the screen so the check touches them there. CI: (to be recorded).
+are on the screen so the check touches them there. CI run 47567910622
+(which made the release v0.27.1) passed all 14 jobs: on the emulated phone
+the joystick was pushed to (0.93, 0.00), the player walked and the coin's
+vibration and the jump button's tap ran Android's vibrator for the app
+(`dumpsys vibrator_manager`). Not yet tried on a real phone; the iPhone's
+vibration cannot be felt in the simulator (it has no motor).
 
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
 
