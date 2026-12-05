@@ -1297,8 +1297,20 @@ blocks, full servers and the address in tickets). Under Xvfb with real
 clicks and typing: the launcher listed a `px-server` game under *On your
 network*, a name was typed, the game clicked, got from the server (200
 KiB) and played; a platform game's page showed *Server 1* with a bot, and
-*Join* put the player there (2 players). CI: see below. Not yet tried on a
-real phone or real Wi-Fi.
+*Join* put the player there (2 players); Studio's test with *Phones Join*
+clicked on was joined from a launcher's list (the game got from the test
+server, two players). The first CI run (47479984813) found two faults, both
+fixed: behind the emulator's address translation answers arrived from the
+wrong address (10.0.2.3:7780 instead of 10.0.2.2:7777), so each question
+now names the address it went to; and a launcher test run waited forever
+for a search whose list had left the screen. In CI run 47481481415 (all 14
+jobs) the emulated Android phone got the game from 10.0.2.2:7777 and played
+with the desktop bot, then joined server 1 at 10.0.2.2:28400; the
+simulated iPhone did both at 127.0.0.1. The first run had already made the
+release v0.25.0 (from the commit before the fixes), so 0.25.1 carries them.
+The MinGW build compiles (`-Werror`); Wine fails to start any program in
+this container, so the Windows tests ran only in CI (Visual Studio). Not
+yet tried on a real phone or real Wi-Fi.
 
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
 
