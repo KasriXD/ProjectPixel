@@ -463,7 +463,9 @@ void ScriptSystem::call(std::size_t index, LifecycleEvent event, Entity other, f
             case LifecycleEvent::TriggerEnter:
             case LifecycleEvent::TriggerExit:
             case LifecycleEvent::PlayerJoined:
-            case LifecycleEvent::PlayerLeft: pushEntity(L, other); return 2;
+            case LifecycleEvent::PlayerLeft:
+            case LifecycleEvent::PlayerAway:
+            case LifecycleEvent::PlayerBack: pushEntity(L, other); return 2;
             case LifecycleEvent::Purchased:
                 pushEntity(L, other);
                 if (text != nullptr) lua_pushlstring(L, text->data(), text->size());
@@ -564,6 +566,20 @@ void ScriptSystem::purchased(Entity character, const std::string& product) {
     const std::size_t count = m_instances.size();
     for (std::size_t i = 0; i < count; ++i) {
         if (m_instances[i].started) call(i, LifecycleEvent::Purchased, character, 0.0f, &product);
+    }
+}
+
+void ScriptSystem::playerAway(Entity character) {
+    const std::size_t count = m_instances.size();
+    for (std::size_t i = 0; i < count; ++i) {
+        if (m_instances[i].started) call(i, LifecycleEvent::PlayerAway, character);
+    }
+}
+
+void ScriptSystem::playerBack(Entity character) {
+    const std::size_t count = m_instances.size();
+    for (std::size_t i = 0; i < count; ++i) {
+        if (m_instances[i].started) call(i, LifecycleEvent::PlayerBack, character);
     }
 }
 

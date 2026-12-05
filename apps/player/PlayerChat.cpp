@@ -182,8 +182,19 @@ Rect PlayerApp::chatButton() const {
     return {4, objective ? 17.0f : 4.0f, 34, 11};
 }
 
+bool PlayerApp::chatOnTop() const {
+    return m_chatOpen && !m_chatPhrases &&
+           (platform::SdlPlatform::hasScreenKeyboard() || m_platform->screenKeyboardShown() || m_options.touch);
+}
+
+Rect PlayerApp::chatSendButton() const {
+    const auto& res = m_game.manifest.settings.display.virtualResolution;
+    return {static_cast<float>(res.x) - 4 - 40, 4, 40, 12};
+}
+
 Rect PlayerApp::chatInputBox() const {
     const auto& res = m_game.manifest.settings.display.virtualResolution;
+    if (chatOnTop()) return {4, 4, static_cast<float>(res.x) - 8 - 44, 12};
     return {4, static_cast<float>(res.y) - 15, static_cast<float>(res.x) - 8, 12};
 }
 
@@ -195,11 +206,18 @@ void PlayerApp::handleChatInput(double now) {
     // Typing.
     if (m_chatOpen && !m_chatPhrases) {
         auto typed = m_platform->takeTyped();
+        if (typed.keyboardClosed) {
+            // The phone's keyboard was put away: the chat closes (as Esc does).
+            closeChat();
+            return;
+        }
         for (int i = 0; i < typed.backspaces; ++i) dropLastCharacter(m_chatDraft);
         for (const char c : typed.text) {
             if (static_cast<unsigned char>(c) >= 0x20 && m_chatDraft.size() < kChatDraftBytes) m_chatDraft += c;
         }
         while (m_chatDraft.size() > kChatDraftBytes) dropLastCharacter(m_chatDraft);
+        const Rect box = chatInputBox();
+        m_platform->setTypingArea(box, box.x + 3);
     }
     // Pointing: a name, a phrase, the chat button.
     std::vector<Vec2> points = m_platform->taps();
@@ -207,6 +225,11 @@ void PlayerApp::handleChatInput(double now) {
     if (points.empty()) return;
     bool used = false;
     for (const Vec2 p : points) {
+        if (chatOnTop() && inside(chatSendButton(), p)) {
+            handleChatKey(SDL_SCANCODE_RETURN); // Send, as Enter
+            used = true;
+            break;
+        }
         if (m_chatPick) {
             // The buttons of the MUTE / REPORT / CANCEL panel.
             const auto& res = m_game.manifest.settings.display.virtualResolution;
@@ -308,6 +331,7 @@ bool PlayerApp::handleChatKey(int scancode) {
                 auto typed = m_platform->takeTyped();
                 for (int i = 0; i < typed.backspaces; ++i) dropLastCharacter(m_chatDraft);
                 m_chatDraft += typed.text;
+                m_chatDraft += m_platform->composing(); // a word the phone's keyboard was still putting together
                 submitChat(m_chatDraft, now);
             }
             closeChat();
@@ -378,6 +402,7 @@ void PlayerApp::drawChat() {
     }
     std::reverse(shown.begin(), shown.end());
     const Rect box = chatInputBox();
+    const bool onTop = chatOnTop();
     float bottom = m_chatOpen ? box.y - 3 : height - 26;
     if (m_chatOpen && m_chatPhrases) {
         bottom -= static_cast<float>(project::chatPhrases(m_game.manifest.settings.chat).size()) * kLine + 4;
@@ -400,7 +425,8 @@ void PlayerApp::drawChat() {
         placed.push_back({l, full, prefix, h});
         total += h;
     }
-    float y = bottom - total;
+    // Under the box when it is at the top of the screen, above it otherwise.
+    float y = onTop ? box.y + box.h + 4 : bottom - total;
     if (m_chatOpen && !placed.empty()) r.fillRect({2, y - 2, wrap + 8, total + 3}, kChatBack);
     for (const Placed& p : placed) {
         if (!m_chatOpen) r.fillRect({2, y, wrap + 8, p.h}, kChatBack);
@@ -432,6 +458,8 @@ void PlayerApp::drawChat() {
                 draw({box.x + 4, rowY}, phrases[i], chosen ? kChatAccent : colors::white, 0);
             }
         }
+        // At the top it covers the game's own text there: solid.
+        if (onTop) r.fillRect({0, 0, width, box.y + box.h + 2}, Color{16, 14, 26, 255});
         r.fillRect(box, kChatPanel);
         r.drawRect(box, kChatAccent);
         std::string shownDraft;
@@ -449,12 +477,27 @@ void PlayerApp::drawChat() {
                 shownDraft.erase(0, first);
                 --letters;
             }
+            // The word the keyboard is still putting together, underlined.
+            const std::string& composing = m_platform->composing();
+            const std::size_t composeAt = shownDraft.size();
+            shownDraft += composing;
             if (static_cast<long long>(now * 2.0) % 2 == 0) shownDraft += "_";
-            if (m_chatDraft.empty() && shownDraft.size() <= 1) {
-                shownDraft = freeChat() ? "Type, then Enter. Tab: phrases" : shownDraft;
+            if (m_chatDraft.empty() && composing.empty() && shownDraft.size() <= 1) {
+                shownDraft = onTop ? "Type, then Send" : freeChat() ? "Type, then Enter. Tab: phrases" : shownDraft;
+            } else if (!composing.empty()) {
+                render::TextLayoutOptions plain;
+                const float before = render::layoutText(font, shownDraft.substr(0, composeAt), plain).size.x;
+                const float word = render::layoutText(font, composing, plain).size.x;
+                r.fillRect({box.x + 3 + before, box.y + box.h - 2, std::max(2.0f, word), 1}, kChatAccent);
             }
         }
-        draw({box.x + 3, box.y + 2}, shownDraft, m_chatDraft.empty() && !m_chatPhrases ? kNoteLine : colors::white, 0);
+        draw({box.x + 3, box.y + 2}, shownDraft,
+             m_chatDraft.empty() && m_platform->composing().empty() && !m_chatPhrases ? kNoteLine : colors::white, 0);
+        if (onTop) {
+            const Rect send = chatSendButton();
+            r.fillRect(send, kChatAccent);
+            draw({send.x + 4, send.y + 2}, "Send", Color{27, 22, 6, 255}, 0);
+        }
     }
 
     if (m_chatPick) {

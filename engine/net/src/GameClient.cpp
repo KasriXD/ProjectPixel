@@ -99,6 +99,7 @@ Result<std::unique_ptr<GameClient>> GameClient::create(const runtime::LoadedGame
     // Every game message is encrypted (Secure.hpp).
     endpoint = secureClient(std::move(endpoint), {options.serverKey, kMaxServerMessageBytes});
     std::unique_ptr<GameClient> client(new GameClient(game, std::move(endpoint), options));
+    client->m_resumeKey = options.resumeKey;
     client->m_ids.assignInitial(client->m_view);
     client->m_initial = captureWorld(client->m_view, client->m_ids, 0);
     client->m_contentHash = net::contentHash(game.manifest, client->m_initial);
@@ -138,6 +139,55 @@ void GameClient::disconnect() {
     setDisconnected("Left the game");
 }
 
+bool GameClient::canReconnect() const {
+    if (m_status != Status::Disconnected) return false;
+    switch (m_disconnectCode) {
+        case kReasonLost:
+        case kReasonRefused:
+        case static_cast<std::uint32_t>(DisconnectReason::Timeout): return true; // (kReasonLost is None too)
+        default: return false;
+    }
+}
+
+void GameClient::reconnect(std::unique_ptr<INetEndpoint> endpoint, const std::string& token,
+                           std::optional<crypto::PublicKey> serverKey) {
+    if (!endpoint) return;
+    if (serverKey) m_options.serverKey = serverKey;
+    if (!token.empty()) m_options.token = token;
+    m_endpoint = secureClient(std::move(endpoint), {m_options.serverKey, kMaxServerMessageBytes});
+    m_server = kNoPeer;
+    m_status = Status::Connecting;
+    m_statusText = "Reconnecting...";
+    m_startTime = -1.0;
+    m_disconnectCode = 0;
+    // What the old connection knew does not apply to the new one; the view
+    // stays as it is until the first new snapshot.
+    m_states.clear();
+    m_epoch = 0;
+    m_haveClock = false;
+    m_pending.clear();
+    m_sequence = 0;
+    m_predicted.reset();
+    m_smoothing = {};
+    ++m_reconnects;
+}
+
+void GameClient::setAway(bool away) {
+    if (m_away == away) return;
+    m_away = away;
+    if (m_status != Status::Playing || m_server == kNoPeer) return;
+    (void)m_endpoint->send(m_server, Delivery::Reliable, encode(AwayMessage{away}));
+    m_endpoint->flush();
+}
+
+void GameClient::dropConnection(const std::string& why) {
+    if (m_status == Status::Disconnected) return;
+    if (m_server != kNoPeer) m_endpoint->disconnect(m_server, kReasonLost);
+    m_server = kNoPeer;
+    m_disconnectCode = kReasonLost;
+    setDisconnected(why);
+}
+
 void GameClient::receive(double now) {
     if (m_startTime < 0.0) m_startTime = now;
     m_events.clear();
@@ -147,30 +197,35 @@ void GameClient::receive(double now) {
             case NetEvent::Type::Connected: {
                 if (m_status != Status::Connecting) break;
                 m_server = ev.peer;
+                m_lastHeard = now;
                 m_status = Status::Joining;
-                m_statusText = "Joining...";
+                m_statusText = m_joinedOnce ? "Getting back in..." : "Joining...";
                 HelloMessage hello;
                 hello.engineVersion = version::string;
                 hello.contentHash = m_contentHash;
                 hello.playerName = m_options.playerName;
                 hello.avatar = m_options.avatar;
                 hello.token = m_options.token;
+                hello.resumeKey = m_resumeKey;
                 (void)m_endpoint->send(m_server, Delivery::Reliable, encode(hello));
                 m_endpoint->flush();
                 break;
             }
             case NetEvent::Type::Disconnected: {
+                if (m_status != Status::Disconnected) m_disconnectCode = ev.reason;
                 std::string why = describeDisconnect(ev.reason);
                 why[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(why[0])));
                 setDisconnected(std::move(why));
                 break;
             }
             case NetEvent::Type::Received:
+                m_lastHeard = now;
                 if (ev.data.size() <= kMaxServerMessageBytes) handleMessage(ev.data, now);
                 break;
         }
     }
     if (m_status == Status::Connecting && now - m_startTime > m_options.connectTimeoutSeconds) {
+        m_disconnectCode = kReasonRefused;
         setDisconnected("Could not connect (timed out)");
     }
 }
@@ -185,16 +240,28 @@ void GameClient::handleMessage(const std::vector<std::uint8_t>& data, double now
                 setDisconnected("The server runs the game at a different speed");
                 return;
             }
+            if (m_joinedOnce && welcome->player != m_player) m_predicted.reset(); // a new place: predicted afresh
             m_player = welcome->player;
             m_snapshotInterval = welcome->snapshotInterval;
             m_serverName = welcome->serverName;
+            m_resumeKey = welcome->resumeKey;
+            m_resumed = welcome->resumed;
             m_status = Status::Playing;
             m_statusText = std::format("Playing on {}", m_serverName);
-            log::info("Joined '{}' as player {}", m_serverName, m_player);
+            if (welcome->resumed) {
+                log::info("Back in '{}' as player {} (reconnected)", m_serverName, m_player);
+            } else if (m_joinedOnce) {
+                log::info("Joined '{}' again as player {} (the old place was gone)", m_serverName, m_player);
+            } else {
+                log::info("Joined '{}' as player {}", m_serverName, m_player);
+            }
+            m_joinedOnce = true;
+            if (m_away) (void)m_endpoint->send(m_server, Delivery::Reliable, encode(AwayMessage{true}));
             break;
         }
         case MessageType::Reject: {
             auto reject = decodeReject(data);
+            if (reject) m_disconnectCode = static_cast<std::uint32_t>(reject->reason);
             setDisconnected(reject && !reject->text.empty() ? reject->text
                                                              : std::string("The server refused the connection"));
             break;

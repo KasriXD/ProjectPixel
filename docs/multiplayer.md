@@ -132,6 +132,66 @@ How it works:
   players at a time, each for at most ten minutes. `--no-share` turns it
   off (then players need their own copy).
 
+### Staying connected
+
+Phones go to the background (a call, the home button, another app), walk
+out of Wi-Fi, switch to mobile data and go through tunnels. A player who
+drops out like that does not lose their game
+([ADR 0051](adr/0051-staying-connected.md)):
+
+![Connection lost: the player's window reconnects while the server keeps their place](images/reconnecting.png)
+
+- **The server keeps their place for a minute.** When a player's
+  connection is lost (not when they leave), their character stays where it
+  was, standing still, with `(AWAY)` after its name for the others, and
+  their score, items and saved data stay with it. A full server keeps the
+  seat for them. After 60 seconds without them the place goes, as if they
+  had left.
+- **Going to the background says so.** The app tells the server it went
+  away (the others see `(AWAY)` at once, its character stands still) and,
+  when it is in front again, that it is back. Phones stop apps in the
+  background, so the connection usually ends while it is there; coming
+  back then reconnects.
+- **The player's program reconnects by itself.** When its connection is
+  lost, or the server has said nothing for 5 seconds (another network, a
+  tunnel, an app that was asleep), the window shows *Connection lost,
+  reconnecting* and tries again after 1, 2, 3 and then every 5 seconds, for
+  up to 55 seconds. Servers started by hand know the player by the key
+  their first Welcome gave; a new connection with that key even replaces an
+  old one the server still thinks is alive (a phone that changed networks).
+  Platform servers know the player by their account: the player's program
+  asks the platform for a fresh ticket back to the same server (`POST
+  /api/v1/me/rejoin`, [platform.md](platform.md#coming-back)). Back in, the
+  view carries on from the server's next update.
+- **What is not kept**: a player who leaves (the menu's *Leave*, closing
+  the window) leaves at once; refusals (the server is full, a different
+  copy of the game, kicked) are not retried.
+
+Scripts on the server hear `PlayerAway(player)` and `PlayerBack(player)`,
+and `player:get("Player", "away")` says whether a character's player is
+away now: pause a turn, or keep a race from waiting for someone who is
+answering a call. The top-down example's level rules do this:
+
+```lua
+-- Says in the chat who stepped away and who is back.
+local Away = {}
+
+function Away:PlayerAway(player)
+    Chat.send(player.playerName .. " stepped away")
+end
+
+function Away:PlayerBack(player)
+    Chat.send(player.playerName .. " is back")
+end
+
+return Away
+```
+
+In Studio's multiplayer test, **F4** in a player window goes away and comes
+back, and **F6** loses its connection (it reconnects), to try this without
+a phone ([studio.md](studio.md#testing-multiplayer)). `ServerOptions::holdSeconds`
+(60) sets how long a place is kept.
+
 ## Making games for several players
 
 **Players and spawn points.** In a multiplayer game the scene's entity with
@@ -166,6 +226,7 @@ New for multiplayer ([API reference](scripting-api.md)):
 |---|---|
 | `function Behaviour:PlayerJoined(player)` | a player joined; `player` is their character (alone: called once at the start) |
 | `function Behaviour:PlayerLeft(player)` | a player left; the character is removed right after |
+| `function Behaviour:PlayerAway(player)`, `PlayerBack(player)` | a player's app went to the background or their connection was lost, and they came back ([below](#staying-connected)) |
 | `Players.getAll()`, `Players.count()` | the characters in the game |
 | `entity.playerName`, `entity.playerId` | who controls a character |
 | `Input.isDown(action, player)`, `Input.wasPressed(action, player)` | one player's input; without `player`: any player's |
@@ -294,10 +355,10 @@ and under 2 kB/s back.
 ### Protocol
 
 Messages start with a type byte; numbers are little-endian, most are
-variable-length (`net/Bytes.hpp`). Protocol version 9 (`net/Protocol.hpp`;
+variable-length (`net/Bytes.hpp`). Protocol version 10 (`net/Protocol.hpp`;
 version 3 is the [encrypted](#encryption) one, version 4 adds sounds and
 music, 6 the store, 7 client scripts' messages, 8 chat, 9 getting the game
-from the server):
+from the server, 10 coming back after a lost connection):
 
 | Message | Direction | Delivery | Content |
 |---|---|---|---|
@@ -318,6 +379,11 @@ from the server):
 | ChatLine | server -> client | reliable | a line in the chat: kind (player, game, note), speaker, name, text, name colour (version 8) |
 | PackageRequest | client -> server | reliable | before Hello: a piece of the game (offset, length up to 128 KiB; length 0 asks only for size and hash). Servers that do not give their game answer Reject "not shared" (version 9) |
 | PackageData | server -> client | reliable | the download's size and hash, the offset and the bytes (version 9) |
+| Away | client -> server | reliable | the app went to the background (or came back): the player shows as away (version 10, [staying connected](#staying-connected)) |
+
+Version 10 also adds a **resume key** to Welcome (and whether the player
+got their old place back) and to Hello (presented when reconnecting), and
+whether each player is away to the game state.
 
 Questions and answers of the [network search](#games-on-your-network) are
 not game messages: they are single UDP datagrams (`net/Lan.hpp`) that the
@@ -382,6 +448,8 @@ readable "update your player" rejection.
 | `unit_tests` (`test_secure.cpp`) | encryption both ways, replayed, changed and reordered messages, the server's identity (right, wrong, a substituted handshake), answers to older players |
 | CI *Encrypted game traffic on the wire* | captures a real game on loopback and checks that no player name, script text or other plaintext appears (`tools/net/capture_check.py`) |
 | CI *Browser cross-play* | headless Chromium plays the top-down route on a platform game server while a desktop bot is there over UDP (`tools/browser/crossplay.sh`) |
+| `unit_tests` (`test_netgame.cpp`, `test_multiplayer.cpp`) | a lost player's place kept and taken back (same player, same position), away shown to the others, a new connection replacing an old one, the place ending after the hold, a goodbye keeping nothing; `PlayerAway`/`PlayerBack` and away characters standing still |
+| `net_reconnect_localhost` | `px-server` and a bot over real UDP; the bot says nothing for 12 s and must come back to its place (`--vanish-at`, `--vanish-for`, `--expect-resumed`) |
 | `unit_tests` (`test_lan.cpp`) | network search questions and answers (padding, limits, broken answers), local addresses, which addresses a sweep asks, a beacon's rules; a server found over real UDP with its players; a player getting the game (the players' download, checked) and joining with it; a player who has it stopping after the hash; the wrong server key; servers that do not share; four at a time; `downloadGame` over real UDP |
 | `tools/launcher/launcher_check.sh` (Linux CI) | the launcher lists a `px-server` game, joins it and gets the game from it |
 | CI *Android app (emulator)*, *iOS app (simulator)* | the phone apps find a game on the computer, get it and play with a desktop bot; join server 1 of a platform game from its list (`tools/android/online_check.sh`, `tools/ios/online_check.sh`) |

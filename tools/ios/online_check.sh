@@ -48,7 +48,7 @@ wait_for() { # TEXT FILE SECONDS
 }
 
 # --- 1. A game on the network ---------------------------------------------------------------------
-"$bin/px-server" "$root/examples/topdown" --port 7777 --name CI-computer > "$out/lan-server.log" 2>&1 &
+"$bin/px-server" "$root/examples/topdown" --port 7777 --name CI-computer --verbose > "$out/lan-server.log" 2>&1 &
 pids+=($!)
 sleep 1
 "$bin/px-headless" "$root/examples/topdown" --connect 127.0.0.1:7777 --name Desk --ticks 3000 \
@@ -70,6 +70,20 @@ grep -E "Got the game from|Already have the game of" "$out/ios-lan.log" || faile
 grep -q "Phone joined" "$out/lan-server.log" || failed "the server did not see the app join"
 wait "$desk" || failed "the desktop bot did not see two players"
 echo "network: $(grep -m1 "Phone joined" "$out/lan-server.log" | sed 's/.*INFO  //')"
+
+# Staying connected: another app in front for 15 s, then back.
+run "$out/ios-stay.log" --launcher --open lan:0 --frames 7200 --name Keeper
+wait_for "Joined" "$out/ios-stay.log" 120 || failed "the app did not join for the staying-connected check"
+sleep 3
+xcrun simctl launch "$device" com.apple.Preferences > /dev/null
+sleep 15
+grep -qE "Keeper is away|Keeper lost their connection" "$out/lan-server.log" || failed "the server did not see the app go away"
+xcrun simctl launch "$device" dev.px.player > /dev/null 2>&1
+for _ in $(seq 1 40); do grep -qE "Keeper came back|Keeper is back" "$out/lan-server.log" && break; sleep 1; done
+xcrun simctl io "$device" screenshot "$out/ios-back.png" > /dev/null
+grep -qE "Keeper came back|Keeper is back" "$out/lan-server.log" || failed "the app did not come back after the background"
+echo "staying: $(grep -m1 -E "Keeper is away|Keeper lost" "$out/lan-server.log" | sed 's/.*INFO  //'); $(grep -m1 -E "Keeper came back|Keeper is back" "$out/lan-server.log" | sed 's/.*INFO  //')"
+xcrun simctl terminate "$device" dev.px.player > /dev/null 2>&1
 
 # --- 2. A platform game, from its server list ------------------------------------------------------
 data="$out/platform-data"
@@ -99,4 +113,4 @@ xcrun simctl io "$device" screenshot "$out/ios-platform-game.png" > /dev/null
 wait_for "Launcher finished" "$out/ios-platform.log" 120 || failed "the platform game did not go back to the launcher"
 grep -q "on server 1" "$out/ios-platform.log" || failed "the app did not join server 1"
 wait "$desk" || failed "the desktop bot did not see two players on the platform"
-echo "PASSED: the simulated iPhone found a game on the network, got it from the server and played with a computer; it joined server 1 of a platform game from its server list and played with a computer there"
+echo "PASSED: the simulated iPhone found a game on the network, got it from the server and played with a computer; came back to its place after 15 s behind another app; it joined server 1 of a platform game from its server list and played with a computer there"

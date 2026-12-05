@@ -25,7 +25,7 @@ the programs, play a game, make your first game and play together.
   double-click `Start website` in the download ([guide](docs/website.md)).
 - **Linux and macOS:** [Building](#building) below.
 
-## Current status (version 0.25.1)
+## Current status (version 0.26.0)
 
 Milestones 0 (engineering foundation), 1 (engine prototype), 2 (Luau
 scripting), 3 (Studio foundation), 4 (multiplayer prototype), 5 (visual
@@ -73,8 +73,10 @@ list hides words, links and phone numbers; mute, report with the server's
 record, blocks; the creator chooses anything, quick phrases only or no chat)
 and 25 (phones join online games: games on the Wi-Fi found by the launcher
 and got from their server, a server list for platform games, played with a
-computer from an emulated Android phone and a simulated iPhone in CI) are
-complete. See
+computer from an emulated Android phone and a simulated iPhone in CI) and 26
+(phones stay connected: a lost player's place kept for a minute, the
+player's program reconnecting by itself, away players, chat with the
+phone's keyboard) are complete. See
 [ROADMAP.md](ROADMAP.md) for detail.
 
 | Area | Status |
@@ -114,6 +116,7 @@ complete. See
 | Memory safety | Unit tests, headless playthrough, player and Studio smoke tests run clean under AddressSanitizer + UBSan with leak detection |
 | Browser (WebAssembly) | Engine and tests pass under Node.js in CI; the browser build (WebGL 2) completes the scripted level and plays platform games in headless Chromium in CI. Not yet played by a person ([details](docs/platform-support.md#browser)) |
 | Android and iOS apps (px-player with the launcher and a bundled game, touch controls) | Built in CI: an APK (arm64-v8a, x86_64), started on an emulated Android phone, and an iOS app, run on a simulated iPhone (UIKit, Metal); both open the launcher and play the bundled game from it, and play online with a computer: a game on the network (got from its server) and a platform game's server picked from its list. **Not tested on real phones** ([details](docs/platform-support.md#mobile)) |
+| Staying connected: a player whose connection is lost keeps their place for a minute (character, score, data) and their program reconnects by itself; going to the background shows them as away (`PlayerAway`/`PlayerBack`); chat with the phone's keyboard | Implemented; network tests, a real-UDP ctest, and in CI the Android emulator (keyboard chat, 15 s in the background, 12 s without a network) and the iOS simulator (behind another app) ([guide](docs/multiplayer.md#staying-connected)) |
 | Games on your network: the launcher lists games hosted on the same Wi-Fi (`px-server`, `--host`, Studio's test with *Phones Join*) and joins them; players without the game get it from the server (no server scripts), checked by its hash | Implemented; unit tests over simulated and real UDP, the launcher joining a `px-server` game in Linux CI, the phone apps in CI ([guide](docs/multiplayer.md#games-on-your-network)) |
 | Launcher: log in, browse games with pictures, a game's page with its servers and leaderboards, friends, profile, play, pick a server and join friends; in px-player (Dear ImGui) and on the browser page | Implemented; tested against a real platform in CI (every page, playing, joining a friend, inviting from a game, saved login; the browser page at computer and phone sizes with the real WebAssembly player); used with mouse and keyboard on Linux ([guide](docs/launcher.md)) |
 | Friends and profiles: portraits, about text, requests, presence (online, playing what), joining friends, invitations, blocking (never on one server), reports about accounts | Implemented in the platform; tested with real game servers ([guide](docs/social.md)) |

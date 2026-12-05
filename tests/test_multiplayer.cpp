@@ -212,6 +212,47 @@ TEST_CASE("Multiplayer: scripts see players join and leave, and per-player input
     CHECK(s.state().scriptErrors == 0);
 }
 
+TEST_CASE("Multiplayer: away players stand still; scripts hear PlayerAway and PlayerBack") {
+    auto library = std::make_shared<scripting::ScriptLibrary>();
+    const assets::AssetId rulesId{Guid(7, 2)};
+    REQUIRE(library->add(rulesId, "scripts/away.luau", R"lua(
+        local Rules = {}
+        function Rules:PlayerAway(player)
+            Game.setObjective("AWAY " .. player.playerName .. " " .. tostring(player:get("Player", "away")))
+        end
+        function Rules:PlayerBack(player)
+            Game.setObjective("BACK " .. player.playerName .. " " .. tostring(player:get("Player", "away")))
+        end
+        return Rules
+    )lua"));
+    Scene scene = mpScene();
+    const Entity rules = scene.createEntity("Rules");
+    Scripts scripts;
+    scripts.items.push_back({rulesId, {}});
+    scene.set(rules, scripts);
+    auto session = makeServerSession(std::move(scene), library);
+    GameSession& s = *session;
+    const Entity ada = s.addPlayer(1, "Ada").value();
+    s.tick();
+    s.setPlayerAway(1, true);
+    CHECK(s.findPlayer(1)->away);
+    CHECK(s.scene().get<Player>(ada).away);
+    s.tick();
+    CHECK(s.state().objective == "AWAY Ada true");
+    // While away, input does nothing.
+    const float x = xOf(s, ada);
+    s.setPlayerInput(1, holding(s, "move_right"));
+    for (int i = 0; i < 20; ++i) s.tick();
+    CHECK(xOf(s, ada) == doctest::Approx(x));
+    s.setPlayerAway(1, true); // no change: no second event
+    s.setPlayerAway(1, false);
+    s.tick();
+    CHECK(s.state().objective == "BACK Ada false");
+    CHECK_FALSE(s.scene().get<Player>(ada).away);
+    s.setPlayerAway(9, true); // unknown: ignored
+    CHECK(s.state().scriptErrors == 0);
+}
+
 TEST_CASE("Playing alone: PlayerJoined runs once at the start, input needs no player") {
     auto library = std::make_shared<scripting::ScriptLibrary>();
     const assets::AssetId id{Guid(7, 2)};
@@ -267,18 +308,29 @@ std::vector<std::string> guideScripts() {
 } // namespace
 
 TEST_CASE("Multiplayer: the examples in docs/multiplayer.md work") {
-    const auto scripts = guideScripts();
-    REQUIRE(scripts.size() == 2);
+    const auto blocks = guideScripts();
+    REQUIRE(blocks.size() == 3);
+    const auto find = [&](const char* text) {
+        for (const auto& b : blocks) {
+            if (b.find(text) != std::string::npos) return b;
+        }
+        FAIL("no example with " << text);
+        return std::string();
+    };
+    const std::vector<std::string> scripts{find("local Lobby"), find("local Chest")};
     auto library = std::make_shared<scripting::ScriptLibrary>();
     const assets::AssetId lobbyId{Guid(9, 1)};
     const assets::AssetId chestId{Guid(9, 2)};
+    const assets::AssetId awayId{Guid(9, 3)};
     REQUIRE(library->add(lobbyId, "scripts/lobby.luau", scripts[0]));
     REQUIRE(library->add(chestId, "scripts/chest.luau", scripts[1]));
+    REQUIRE(library->add(awayId, "scripts/away.luau", find("local Away")));
 
     Scene scene = mpScene();
     const Entity lobby = scene.createEntity("Lobby");
     Scripts lobbyScripts;
     lobbyScripts.items.push_back({lobbyId, {}});
+    lobbyScripts.items.push_back({awayId, {}});
     scene.set(lobby, lobbyScripts);
     const Entity chest = scene.createEntity("Chest");
     scene.set(chest, Transform{{100, 150}}); // where the first player spawns
@@ -308,6 +360,16 @@ TEST_CASE("Multiplayer: the examples in docs/multiplayer.md work") {
     s.removePlayer(2);
     s.tick();
     CHECK(s.state().objective == "Bo LEFT");
+
+    // The staying-connected example: the chat says who stepped away and who is back.
+    (void)s.takeChat();
+    s.setPlayerAway(1, true);
+    s.tick();
+    s.setPlayerAway(1, false);
+    s.tick();
+    std::vector<std::string> said;
+    for (const auto& d : s.takeChat()) said.push_back(d.line.text);
+    CHECK(said == std::vector<std::string>{"Ada stepped away", "Ada is back"});
     CHECK(s.state().scriptErrors == 0);
 }
 

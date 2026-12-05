@@ -37,6 +37,7 @@ struct ClientOptions {
     double interpolationDelaySeconds = -1.0;
     bool predict = true;
     double connectTimeoutSeconds = 10.0;
+    std::string resumeKey{}; // come back to the place this key names (normally the Welcome's, kept by the client)
 };
 
 struct ClientStats {
@@ -88,6 +89,33 @@ public:
     void updateView(double now);
     // Says goodbye to the server.
     void disconnect();
+
+    // Staying connected (docs/multiplayer.md#staying-connected). After a lost
+    // connection: connects again over `endpoint` (a new client endpoint to
+    // the same server, or to the one a fresh platform ticket names, with its
+    // `token` and `serverKey`), presenting the Welcome's resume key; the view
+    // stays as it was until the server's first new snapshot. The server puts
+    // the player back in their place if it kept it.
+    void reconnect(std::unique_ptr<INetEndpoint> endpoint, const std::string& token = {},
+                   std::optional<crypto::PublicKey> serverKey = std::nullopt);
+    // The app went to the background (or came back): the server shows the
+    // player as away and their character stands still.
+    void setAway(bool away);
+    // Drops the connection without a goodbye (it is not answering): the
+    // server keeps the place; reconnect() follows.
+    void dropConnection(const std::string& why);
+    // Seconds since anything arrived from the server (0 before connecting).
+    [[nodiscard]] double secondsSinceHeard(double now) const { return m_lastHeard < 0.0 ? 0.0 : now - m_lastHeard; }
+    // Why the last connection ended (a DisconnectReason, kReasonLost or kReasonRefused).
+    [[nodiscard]] std::uint32_t disconnectCode() const { return m_disconnectCode; }
+    // Whether trying again can help: the connection was lost or not answered,
+    // not refused for a reason (full, a different game, kicked, left).
+    [[nodiscard]] bool canReconnect() const;
+    [[nodiscard]] int reconnects() const { return m_reconnects; }
+    // Whether the server ever let this client in (only then is there a place to go back to).
+    [[nodiscard]] bool joinedOnce() const { return m_joinedOnce; }
+    [[nodiscard]] bool resumed() const { return m_resumed; }
+    [[nodiscard]] const std::string& resumeKey() const { return m_resumeKey; }
 
     [[nodiscard]] Status status() const { return m_status; }
     // Why the client is disconnected (or what it is waiting for).
@@ -154,6 +182,13 @@ private:
 
     Status m_status = Status::Connecting;
     std::string m_statusText = "Connecting...";
+    std::string m_resumeKey;        // from the Welcome
+    std::uint32_t m_disconnectCode = 0;
+    double m_lastHeard = -1.0;
+    bool m_away = false;
+    bool m_joinedOnce = false;
+    bool m_resumed = false;         // the last Welcome put us back in our place
+    int m_reconnects = 0;
     double m_startTime = -1.0;
     PeerId m_server = kNoPeer;
     runtime::PlayerId m_player = runtime::kNoPlayer;

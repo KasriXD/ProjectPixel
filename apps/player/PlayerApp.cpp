@@ -95,6 +95,8 @@ const char* playerUsage() {
            "  --input-script FILE play scripted input (see docs/input-scripts.md)\n"
            "  --debug             start with the debug overlay (toggle with F1)\n"
            "  --touch             show touch controls; the mouse acts as a finger (to try them)\n"
+           "  --test-tools        online: F4 goes away and comes back (as a phone in the background), F6\n"
+           "                      loses the connection (it reconnects); Studio's multiplayer test uses it\n"
            "  --launcher          open the launcher (the default when no game is given): log in to a\n"
            "                      platform (--platform URL [--user NAME --password TEXT]), browse, play\n"
            "  --invite NAME       with --play: invite this friend once in the game (also from the menu)\n"
@@ -238,6 +240,8 @@ std::optional<PlayerOptions> parsePlayerArgs(int argc, char** argv, std::string&
             o.open = v;
         } else if (arg == "--touch") {
             o.touch = true;
+        } else if (arg == "--test-tools") {
+            o.testTools = true;
         } else if (arg == "--package" || arg == "--token" || arg == "--server-key") {
             const char* v = value();
             if (v == nullptr) {
@@ -840,6 +844,7 @@ PlayerApp::Status PlayerApp::iterate() {
     const double elapsed = now - m_lastTime;
     m_lastTime = now;
 
+    processLifecycle(now);
     handleMenuInput();
     handleChatInput(now);
     if (m_quitRequested) return Status::Success;
@@ -852,6 +857,7 @@ PlayerApp::Status PlayerApp::iterate() {
     if ((m_menuOpen || m_storeAsk) && !networked()) steps = 0;
     if (networked()) {
         m_net->receive(now);
+        updateReconnect(now);
         if (const int status = static_cast<int>(m_net->status()); status != m_netStatus) {
             m_netStatus = status;
             if (m_net->status() == net::GameClient::Status::Disconnected) log::warn("{}", m_net->statusText());
@@ -892,7 +898,7 @@ PlayerApp::Status PlayerApp::iterate() {
 #endif
     if (m_options.frames > 0 && networked()) {
         // Online, --frames counts ticks played on the server (or ends at a disconnect).
-        const bool gone = m_net->status() == net::GameClient::Status::Disconnected;
+        const bool gone = m_net->status() == net::GameClient::Status::Disconnected && !m_reconnect.active;
         if (m_netTicks >= m_options.frames || gone) {
             log::info("Finished {} ticks online: {}, score {}, level complete: {}, {} players (most at once {})",
                       m_netTicks, m_net->statusText(), m_net->game().score, m_netCompletedOnce,
@@ -1049,11 +1055,126 @@ void PlayerApp::drawNameTags(const render::Camera2D& camera) {
         float top = position.y;
         if (const auto* sprite = scene.tryGet<scene::Sprite>(e)) top -= sprite->size.y * sprite->pivot.y;
         const Vec2 at = camera.worldToScreen({position.x, top});
-        const std::string name = upper(player->name);
+        // Away (their app is in the background, or their connection was lost): greyed.
+        const std::string name = upper(player->name) + (player->away ? " (AWAY)" : "");
         const Vec2 p{std::round(at.x - g * static_cast<float>(name.size()) * 0.5f), std::round(at.y - g - 3.0f)};
         r.drawDebugText({p.x + 1, p.y + 1}, name, kHudShadow);
-        r.drawDebugText(p, name, colors::white);
+        r.drawDebugText(p, name, player->away ? Color{150, 150, 160, 255} : colors::white);
     }
+}
+
+namespace {
+constexpr double kSilenceSeconds = 5.0;    // nothing from the server for this long: the connection is gone
+constexpr double kReconnectSeconds = 55.0; // trying for this long (servers keep places for 60 s)
+double retryDelay(int attempts) { return attempts <= 1 ? 1.0 : attempts == 2 ? 2.0 : attempts == 3 ? 3.0 : 5.0; }
+} // namespace
+
+void PlayerApp::processLifecycle(double now) {
+    const int bits = m_lifecycle.exchange(0);
+    if (bits == 0) return;
+    if ((bits & 1) != 0 && !m_inBackground) {
+        m_inBackground = true;
+        m_backgroundSince = now;
+        // Alone, the game pauses behind the menu; online, the others see this player as away.
+        if (!m_deterministic && !m_menuOpen) {
+            m_menuOpen = true;
+            m_menuItem = 0;
+        }
+        if (networked() && m_net->status() == net::GameClient::Status::Playing) m_net->setAway(true);
+        log::info("The app went to the background");
+    }
+    if ((bits & 2) != 0 && m_inBackground) {
+        m_inBackground = false;
+        if (networked()) m_net->setAway(false);
+        log::info("The app is back in front after {:.0f} s", now - m_backgroundSince);
+    }
+}
+
+bool PlayerApp::platformConnection() const {
+    return !m_options.platformUrl.empty() && !m_options.platformToken.empty() &&
+           (!m_ticketToken.empty() || !m_options.token.empty());
+}
+
+void PlayerApp::updateReconnect(double now) {
+    if (m_hostServer) return; // this window is the server
+    const auto status = m_net->status();
+    if (!m_reconnect.active) {
+        // A server that stops answering (another network, a tunnel, the app
+        // was asleep) is treated as gone at once rather than after ENet's timeout.
+        if (status == net::GameClient::Status::Playing && !m_inBackground && m_net->secondsSinceHeard(now) > kSilenceSeconds) {
+            m_net->dropConnection("The server stopped answering");
+        }
+        if (m_net->status() != net::GameClient::Status::Disconnected || !m_net->canReconnect() || m_quitRequested ||
+            m_reconnect.gaveUp || !m_net->joinedOnce()) {
+            return;
+        }
+        m_reconnect = {};
+        m_reconnect.active = true;
+        m_reconnect.since = now;
+        m_reconnect.nextAt = now;
+        m_reconnect.why = m_net->statusText();
+        log::warn("Connection lost ({}); reconnecting", m_reconnect.why);
+        return;
+    }
+    if (status == net::GameClient::Status::Playing) {
+        log::info("Reconnected after {:.1f} s ({} {}){}", now - m_reconnect.since, m_reconnect.attempts,
+                  m_reconnect.attempts == 1 ? "try" : "tries", m_net->resumed() ? "" : ": the old place was gone");
+        m_reconnect = {};
+        return;
+    }
+    // A platform ticket on its way.
+    if (m_reconnect.ticket.valid()) {
+        if (m_reconnect.ticket.wait_for(std::chrono::seconds(0)) != std::future_status::ready) return;
+        auto ticket = m_reconnect.ticket.get();
+        if (!ticket) {
+            log::warn("Reconnecting: {}", ticket.error().message);
+        } else if (auto endpoint = net::connectToServer(ticket->address, net::kDefaultPort); endpoint) {
+            std::optional<crypto::PublicKey> key;
+            if (auto decoded = net::decodeServerKey(ticket->serverKey); decoded) key = *decoded;
+            m_connectTarget = ticket->address;
+            m_net->reconnect(std::move(endpoint.value()), ticket->token, key);
+            return;
+        }
+    }
+    if (status != net::GameClient::Status::Disconnected) return; // an attempt is under way
+    if (!m_net->canReconnect() || now - m_reconnect.since > kReconnectSeconds) {
+        m_reconnect.active = false;
+        m_reconnect.gaveUp = true;
+        log::warn("Could not reconnect: {}", m_net->statusText());
+        return;
+    }
+    if (now >= m_reconnect.nextAt) startReconnectAttempt(now);
+}
+
+void PlayerApp::startReconnectAttempt(double now) {
+    ++m_reconnect.attempts;
+    m_reconnect.nextAt = now + retryDelay(m_reconnect.attempts);
+    log::info("Reconnecting (try {})", m_reconnect.attempts);
+    if (platformConnection()) {
+#if defined(PX_HAVE_PLATFORM)
+        // Platform servers take each ticket once: a fresh one, back to the same server.
+        m_reconnect.ticket = std::async(std::launch::async, [url = m_options.platformUrl, token = m_options.platformToken]()
+                                                                -> Result<Reconnect::Ticket> {
+            online::PlatformClient platform(url);
+            platform.setToken(token);
+            platform.setTimeoutSeconds(8);
+            auto ticket = platform.rejoin();
+            if (!ticket) return ticket.error();
+            Reconnect::Ticket t;
+            t.address = net::udpSupported() ? std::format("{}:{}", ticket->host, ticket->port) : ticket->webSocket;
+            t.token = ticket->token;
+            t.serverKey = ticket->serverKey;
+            return t;
+        });
+        return;
+#endif
+    }
+    auto endpoint = net::connectToServer(m_connectTarget, net::kDefaultPort);
+    if (!endpoint) {
+        log::warn("Reconnecting: {}", endpoint.error().message);
+        return;
+    }
+    m_net->reconnect(std::move(endpoint.value()));
 }
 
 void PlayerApp::drawConnectionStatus() {
@@ -1063,11 +1184,18 @@ void PlayerApp::drawConnectionStatus() {
     constexpr float g = render::IRenderer2D::kDebugGlyphSize;
     const std::size_t maxChars = static_cast<std::size_t>((width - 24) / g);
     std::vector<std::string> lines;
-    switch (m_net->status()) {
+    if (m_reconnect.active && m_net->status() != net::GameClient::Status::Playing) {
+        static const char* dots[] = {"", ".", "..", "..."};
+        lines = {"CONNECTION LOST",
+                 std::format("RECONNECTING{}", dots[static_cast<int>(m_platform->secondsSinceStart() * 3.0) % 4]),
+                 m_reconnect.attempts > 1 ? std::format("TRY {}", m_reconnect.attempts) : std::string(),
+                 "YOUR PLACE IS KEPT FOR A MINUTE"};
+        std::erase(lines, std::string());
+    } else switch (m_net->status()) {
         case net::GameClient::Status::Connecting: lines = {upper("Connecting to " + m_connectTarget) + "..."}; break;
         case net::GameClient::Status::Joining: lines = {"JOINING..."}; break;
         case net::GameClient::Status::Disconnected: {
-            lines.push_back("DISCONNECTED");
+            lines.push_back(m_reconnect.gaveUp ? "COULD NOT RECONNECT" : "DISCONNECTED");
             const std::string why = upper(m_net->statusText());
             for (std::size_t i = 0; i < why.size() && lines.size() < 5; i += maxChars) lines.push_back(why.substr(i, maxChars));
             lines.push_back("PRESS ESC TO QUIT");
@@ -1142,15 +1270,24 @@ void PlayerApp::saveScreenshot(const std::filesystem::path& path) {
 }
 
 PlayerApp::Status PlayerApp::handleEvent(const SDL_Event& event) {
-    if (m_platform->processEvent(event)) return Status::Success;
-    // A phone call, the home button, another app: pause (alone) behind the menu.
-    if (event.type == SDL_EVENT_WILL_ENTER_BACKGROUND && !m_deterministic && !m_menuOpen) {
-        m_menuOpen = true;
-        m_menuItem = 0;
+    // A phone call, the home button, another app (docs/multiplayer.md#staying-connected).
+    // These can come on the system's thread: they set bits for the game's
+    // thread, and are handled at once when this is it (iOS may not run
+    // another frame before it suspends the app).
+    if (event.type == SDL_EVENT_WILL_ENTER_BACKGROUND || event.type == SDL_EVENT_DID_ENTER_BACKGROUND) {
+        m_lifecycle.fetch_or(1);
+        // No sound from an app in the background.
+        if (event.type == SDL_EVENT_DID_ENTER_BACKGROUND && m_audioDevice) m_audioDevice->pause(true);
+        if (SDL_IsMainThread()) processLifecycle(m_platform->secondsSinceStart());
+        return Status::Continue;
     }
-    // No sound from an app in the background.
-    if (event.type == SDL_EVENT_DID_ENTER_BACKGROUND && m_audioDevice) m_audioDevice->pause(true);
-    if (event.type == SDL_EVENT_WILL_ENTER_FOREGROUND && m_audioDevice) m_audioDevice->pause(false);
+    if (event.type == SDL_EVENT_WILL_ENTER_FOREGROUND || event.type == SDL_EVENT_DID_ENTER_FOREGROUND) {
+        m_lifecycle.fetch_or(2);
+        if (event.type == SDL_EVENT_WILL_ENTER_FOREGROUND && m_audioDevice) m_audioDevice->pause(false);
+        if (SDL_IsMainThread()) processLifecycle(m_platform->secondsSinceStart());
+        return Status::Continue;
+    }
+    if (m_platform->processEvent(event)) return Status::Success;
     // The chat box takes the keyboard while it is open (docs/chat.md).
     if (event.type == SDL_EVENT_KEY_DOWN && (!event.key.repeat || m_chatOpen) && handleChatKey(event.key.scancode)) {
         return Status::Continue;
@@ -1214,6 +1351,20 @@ PlayerApp::Status PlayerApp::handleEvent(const SDL_Event& event) {
                 break;
             case SDL_SCANCODE_F1:
                 m_showDebug = !m_showDebug;
+                break;
+            case SDL_SCANCODE_F4:
+                // Trying PlayerAway / PlayerBack (docs/studio.md#testing-multiplayer).
+                if (m_options.testTools && networked()) {
+                    m_testAway = !m_testAway;
+                    m_net->setAway(m_testAway);
+                    log::info("Test: {}", m_testAway ? "away (as if the app were in the background)" : "back");
+                }
+                break;
+            case SDL_SCANCODE_F6:
+                if (m_options.testTools && networked() && m_net->status() == net::GameClient::Status::Playing) {
+                    log::info("Test: losing the connection");
+                    m_net->dropConnection("Test: the connection was dropped (F6)");
+                }
                 break;
             case SDL_SCANCODE_F2:
                 // Captured during the next frame, after drawing and before presenting.
@@ -1451,7 +1602,7 @@ void PlayerApp::handleMenuInput() {
     // Touch: the pause button, and rows of the menu.
     if (touchVisible() || m_menuOpen) {
         for (const Vec2 t : m_platform->taps()) {
-            if (!m_menuOpen && touchVisible() && m_touch.hitsPause(t)) {
+            if (!m_menuOpen && !m_chatOpen && touchVisible() && m_touch.hitsPause(t)) {
                 m_menuOpen = true;
                 m_menuItem = 0;
                 used = true;

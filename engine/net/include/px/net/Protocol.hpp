@@ -24,7 +24,8 @@ inline constexpr std::uint32_t kProtocolMagic = 0x31584E50; // "PNX1" in memory 
 // 2: Hello carries a connect token; 3: encrypted (Secure.hpp); 4: sounds and music; 5: avatars (Hello carries the look)
 // 6: the store; 7: client scripts' messages (docs/client-scripts.md); 8: chat (docs/chat.md)
 // 9: servers give their game to players who do not have it (docs/multiplayer.md#games-on-your-network)
-inline constexpr std::uint16_t kProtocolVersion = 9;
+// 10: players who lose their connection come back to their place (resume keys, Away; docs/multiplayer.md#staying-connected)
+inline constexpr std::uint16_t kProtocolVersion = 10;
 inline constexpr std::uint16_t kDefaultPort = 7777;
 
 // Clients only ever send small messages; anything larger is refused.
@@ -42,6 +43,7 @@ enum class MessageType : std::uint8_t {
     ChatSay = 6,     // reliable: something I typed in the chat
     ChatReport = 7,  // reliable: I report a player for what they said
     PackageRequest = 8, // reliable, before Hello: send me part of the game (servers that share it)
+    Away = 9,           // reliable: my app went to the background (or came back)
     // server -> client
     Welcome = 16,  // reliable: you are player N
     Reject = 17,   // reliable, then disconnect: why you cannot play
@@ -82,6 +84,9 @@ struct HelloMessage {
     std::string playerName; // ignored by platform servers, which use the token's name
     std::string token;      // connect token from the platform (protocol 2; empty elsewhere)
     std::string avatar{};   // the player's look (protocol 5; platform servers use the token's)
+    // Coming back after a lost connection (protocol 10): the key the server's
+    // Welcome gave. Platform servers know the player by the token's account.
+    std::string resumeKey{};
 };
 
 // The client's newest input frames: frames[i] has sequence number
@@ -99,7 +104,17 @@ struct WelcomeMessage {
     std::uint16_t tickRate = 60;
     std::uint16_t snapshotInterval = 2; // ticks between snapshots
     std::string serverName;
+    std::string resumeKey{};  // protocol 10: present it to come back after a lost connection
+    bool resumed = false;     // this is the player's old place (character, score, data)
 };
+
+// The player's app went to the background (away) or came back (protocol 10).
+struct AwayMessage {
+    bool away = true;
+};
+inline constexpr std::size_t kMaxResumeKeyLength = 64;
+[[nodiscard]] std::vector<std::uint8_t> encode(const AwayMessage& m);
+[[nodiscard]] Result<AwayMessage> decodeAway(std::span<const std::uint8_t> data);
 
 struct RejectMessage {
     DisconnectReason reason = DisconnectReason::None;

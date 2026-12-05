@@ -317,6 +317,12 @@ Result<JoinTicket> PlatformClient::joinServer(std::int64_t gameId, int number) {
     return parseAs<JoinTicket>(body.value(), "ticket");
 }
 
+Result<JoinTicket> PlatformClient::rejoin() {
+    auto body = call("POST", "/me/rejoin", "{}");
+    if (!body) return body.error();
+    return parseAs<JoinTicket>(body.value(), "ticket");
+}
+
 Status PlatformClient::report(std::int64_t gameId, const std::string& reason) {
     auto body = call("POST", std::format("/games/{}/reports", gameId), json{{"reason", reason}}.dump());
     if (!body) return body.error();

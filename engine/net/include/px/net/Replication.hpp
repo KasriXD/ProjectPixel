@@ -29,6 +29,7 @@ struct NetPlayer {
     runtime::PlayerId id = runtime::kNoPlayer;
     std::string name;
     std::optional<runtime::MusicState> music{}; // their own music (Sound.playMusicFor)
+    bool away = false; // their app is in the background, or their connection is lost and their place is kept
     bool operator==(const NetPlayer&) const = default;
 };
 

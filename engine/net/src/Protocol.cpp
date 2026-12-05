@@ -73,6 +73,7 @@ std::vector<std::uint8_t> encode(const HelloMessage& m) {
     w.string(m.playerName);
     if (m.protocol >= 2) w.string(m.token);
     if (m.protocol >= 5) w.string(m.avatar);
+    if (m.protocol >= 10) w.string(m.resumeKey);
     return std::move(w.data());
 }
 
@@ -97,7 +98,24 @@ std::vector<std::uint8_t> encode(const WelcomeMessage& m) {
     w.u16(m.tickRate);
     w.u16(m.snapshotInterval);
     w.string(m.serverName);
+    w.string(m.resumeKey);
+    w.boolean(m.resumed);
     return std::move(w.data());
+}
+
+std::vector<std::uint8_t> encode(const AwayMessage& m) {
+    ByteWriter w = start(MessageType::Away);
+    w.boolean(m.away);
+    return std::move(w.data());
+}
+
+Result<AwayMessage> decodeAway(std::span<const std::uint8_t> data) {
+    auto r = open(data, MessageType::Away);
+    if (!r) return malformed("away message");
+    AwayMessage m;
+    m.away = r->boolean();
+    if (!r->ok() || !r->atEnd()) return malformed("away message");
+    return m;
 }
 
 std::vector<std::uint8_t> encode(const RejectMessage& m) {
@@ -149,6 +167,7 @@ std::optional<MessageType> messageType(std::span<const std::uint8_t> data) {
         case MessageType::ToServer:
         case MessageType::ToPlayer:
         case MessageType::PackageRequest:
+        case MessageType::Away:
         case MessageType::PackageData:
         case MessageType::ChatSay:
         case MessageType::ChatReport:
@@ -171,6 +190,7 @@ Result<HelloMessage> decodeHello(std::span<const std::uint8_t> data) {
     // Older clients have no token; the server then reports the version difference.
     if (m.protocol >= 2) m.token = r->string(kMaxConnectTokenLength);
     if (m.protocol >= 5) m.avatar = r->string(400);
+    if (m.protocol >= 10) m.resumeKey = r->string(kMaxResumeKeyLength);
     if (!r->ok() || !r->atEnd() || magic != kProtocolMagic) return malformed("hello");
     return m;
 }
@@ -204,6 +224,8 @@ Result<WelcomeMessage> decodeWelcome(std::span<const std::uint8_t> data) {
     m.tickRate = r->u16();
     m.snapshotInterval = r->u16();
     m.serverName = r->string(256);
+    m.resumeKey = r->string(kMaxResumeKeyLength);
+    m.resumed = r->boolean();
     if (!r->ok() || !r->atEnd() || m.player == runtime::kNoPlayer || m.tickRate < 1 || m.tickRate > 240 ||
         m.snapshotInterval < 1 || m.snapshotInterval > 60) {
         return malformed("welcome");

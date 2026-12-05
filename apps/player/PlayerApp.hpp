@@ -23,6 +23,7 @@
 #include "px/runtime/TouchControls.hpp"
 #include "px/scene/Scene.hpp"
 
+#include <atomic>
 #include <filesystem>
 #include <deque>
 #include <functional>
@@ -63,6 +64,7 @@ struct PlayerOptions {
     std::string password;                  // --password TEXT
     bool registerAccount = false;          // --register: create the account first
     bool touch = false;                    // --touch: show touch controls; the mouse acts as a finger
+    bool testTools = false;                // --test-tools (Studio's multiplayer test): F4 away, F6 lose the connection
     std::string packagePath;               // --package FILE: play a game package (the browser page uses it)
     std::string token;                     // --token TEXT: connect token for --connect (from a ticket)
     std::string serverKey;                 // --server-key KEY: the identity the server must prove (from a ticket)
@@ -136,6 +138,13 @@ private:
     void drawHud();
     void drawNameTags(const render::Camera2D& camera);
     void drawConnectionStatus();
+    // Staying connected (docs/multiplayer.md#staying-connected): the app going
+    // to the background and coming back, a server that stops answering, and
+    // reconnecting to the kept place.
+    void processLifecycle(double now);
+    void updateReconnect(double now);
+    void startReconnectAttempt(double now);
+    [[nodiscard]] bool platformConnection() const;
     void drawDebugInfo();
     void drawTouchControls();
     void drawMenu();
@@ -163,6 +172,10 @@ private:
     void drawChat();
     [[nodiscard]] Rect chatButton() const;
     [[nodiscard]] Rect chatInputBox() const;
+    // Typing on a phone: the box goes to the top of the screen (the keyboard
+    // covers the bottom), with a Send button (docs/chat.md#on-phones).
+    [[nodiscard]] bool chatOnTop() const;
+    [[nodiscard]] Rect chatSendButton() const;
     void handleMenuInput();
     void menuMove(int delta);
     void menuChange(int delta); // left/right or activate (0)
@@ -235,6 +248,27 @@ private:
     bool m_showDebug = false;
     bool m_deterministic = false;
     std::string m_connectTarget; // "host:port", for the connection screen
+    // Lifecycle events can arrive on another thread (Android's): they only set
+    // these bits, handled on the game's thread. 1: went to the background, 2: came back.
+    std::atomic<int> m_lifecycle{0};
+    bool m_inBackground = false;
+    bool m_testAway = false; // F4 with --test-tools
+    double m_backgroundSince = 0.0;
+    struct Reconnect {
+        bool active = false;   // the connection was lost; trying to get back
+        bool gaveUp = false;   // tried for long enough
+        double since = 0.0;
+        double nextAt = 0.0;
+        int attempts = 0;
+        std::string why;
+        struct Ticket {
+            std::string address;
+            std::string token;
+            std::string serverKey;
+        };
+        std::future<Result<Ticket>> ticket; // platform: a fresh ticket back to the same server
+    };
+    Reconnect m_reconnect;
     PlayerSettings m_settings;
     std::filesystem::path m_settingsFile;
     runtime::TouchControls m_touch;

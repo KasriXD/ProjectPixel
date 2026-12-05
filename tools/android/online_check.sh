@@ -7,7 +7,12 @@
 #  2. On a platform: px-platform runs here with the example published; a
 #     desktop bot plays it; the phone logs in at http://10.0.2.2:PORT, opens
 #     the game's server list and joins server 1, where the bot is.
-# Screenshots: android-lan-list.png, android-lan-game.png, android-platform-game.png.
+#  3. Staying connected (docs/multiplayer.md#staying-connected): in the game
+#     on the network, the phone types in the chat with its keyboard, goes to
+#     the background for 15 s and comes back, and loses its network for 12 s
+#     (airplane mode); each time it must be back in its place.
+# Screenshots: android-lan-list.png, android-lan-game.png, android-chat-keyboard.png,
+# android-reconnected.png, android-platform-game.png.
 #   tools/android/online_check.sh pixel-player.apk HOST_BIN_DIR OUT_DIR
 # HOST_BIN_DIR has px-server, px-platform and px-headless built for this computer.
 set -u
@@ -57,7 +62,7 @@ failed() {
 }
 
 # --- 1. A game on the network ---------------------------------------------------------------------
-"$bin/px-server" "$root/examples/topdown" --port 7777 --name CI-computer > "$out/lan-server.log" 2>&1 &
+"$bin/px-server" "$root/examples/topdown" --port 7777 --name CI-computer --verbose > "$out/lan-server.log" 2>&1 &
 pids+=($!)
 sleep 1
 "$bin/px-headless" "$root/examples/topdown" --connect 127.0.0.1:7777 --name Desk --ticks 3000 \
@@ -86,6 +91,43 @@ desk_status=$?
 [ "$desk_status" -eq 0 ] || failed "the desktop bot did not see two players (exit $desk_status)"
 echo "network: $(grep -m1 -E "Got the game|Already have" "$out/android-lan.txt" | sed 's/.*INFO  //')"
 echo "network: $(grep -m1 "Phone joined" "$out/lan-server.log" | sed 's/.*INFO  //')"
+
+# --- 3. Staying connected ---------------------------------------------------------------------------
+count() { adb logcat -d -s SDL/APP:I | grep -c "$1"; }
+start --launcher --open lan:0 --frames 7200 --name Keeper
+wait_for "Joined" 120 || { app_log "$out/android-stay.txt"; failed "the phone did not join for the staying-connected check"; }
+sleep 3
+# The chat with the phone's keyboard: Enter opens it, the keyboard types, Enter sends.
+adb shell input keyevent KEYCODE_ENTER
+sleep 2
+adb shell input text "hello%sfrom%sandroid"
+sleep 1
+adb exec-out screencap -p > "$out/android-chat-keyboard.png"
+adb shell input keyevent KEYCODE_ENTER
+for _ in $(seq 1 20); do grep -q "Chat: Keeper: hello from android" "$out/lan-server.log" && break; sleep 1; done
+grep -q "Chat: Keeper: hello from android" "$out/lan-server.log" || { app_log "$out/android-stay.txt"; failed "the server did not get the chat typed on the phone"; }
+echo "staying: the server heard \"$(grep -m1 "Chat: Keeper" "$out/lan-server.log" | sed 's/.*Chat: //')\""
+# Background: the home button, 15 s, back.
+adb shell input keyevent KEYCODE_HOME
+sleep 15
+grep -qE "Keeper is away|Keeper lost their connection" "$out/lan-server.log" || failed "the server did not see the phone go away"
+adb shell am start -n dev.px.player/.PlayerActivity > /dev/null
+for _ in $(seq 1 40); do [ "$(count "Back in")" -ge 1 ] || grep -q "Keeper is back" "$out/lan-server.log" && break; sleep 1; done
+sleep 3
+grep -qE "Keeper came back|Keeper is back" "$out/lan-server.log" || { app_log "$out/android-stay.txt"; failed "the phone did not come back after the background"; }
+echo "staying: $(grep -m1 -E "Keeper came back|Keeper is back" "$out/lan-server.log" | sed 's/.*INFO  //')"
+# No network for 12 s.
+before=$(grep -c "Keeper came back" "$out/lan-server.log")
+adb shell cmd connectivity airplane-mode enable
+sleep 12
+adb shell cmd connectivity airplane-mode disable
+for _ in $(seq 1 60); do [ "$(grep -c "Keeper came back" "$out/lan-server.log")" -gt "$before" ] && break; sleep 1; done
+adb exec-out screencap -p > "$out/android-reconnected.png"
+app_log "$out/android-stay.txt"
+[ "$(grep -c "Keeper came back" "$out/lan-server.log")" -gt "$before" ] || failed "the phone did not come back after losing its network"
+grep -q "Reconnected after" "$out/android-stay.txt" || failed "the phone did not say it reconnected"
+echo "staying: $(grep "Reconnected after" "$out/android-stay.txt" | tail -1 | sed 's/.*INFO  //')"
+adb shell am force-stop dev.px.player
 
 # --- 2. A platform game, from its server list ------------------------------------------------------
 data="$out/platform-data"
@@ -124,4 +166,4 @@ wait "$desk"
 desk_status=$?
 [ "$desk_status" -eq 0 ] || failed "the desktop bot did not see two players on the platform (exit $desk_status)"
 echo "platform: $(grep -m1 "on server 1" "$out/android-platform.txt" | sed 's/.*INFO  //')"
-echo "PASSED: the phone found a game on the network, got it from the server and played with a computer; it joined server 1 of a platform game from its server list and played with a computer there"
+echo "PASSED: the phone found a game on the network, got it from the server and played with a computer; typed in the chat with its keyboard; came back to its place after 15 s in the background and after 12 s without a network; joined server 1 of a platform game from its server list and played with a computer there"

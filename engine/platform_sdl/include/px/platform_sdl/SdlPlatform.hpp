@@ -79,8 +79,18 @@ public:
         int backspaces = 0;
         bool enter = false;
         bool escape = false;
+        bool keyboardClosed = false; // the player put the on-screen keyboard away
     };
     [[nodiscard]] TypedInput takeTyped();
+    // The word being put together (a phone keyboard's suggestion, an input
+    // method's composition) before it is typed; shown after the text.
+    [[nodiscard]] const std::string& composing() const { return m_composing; }
+    // Where the text box is (virtual pixels), so the system keeps it in view
+    // above its keyboard and puts its suggestions next to it.
+    void setTypingArea(const Rect& box, float cursorX);
+    // Phones and tablets: typing brings up a keyboard over the screen.
+    [[nodiscard]] static bool hasScreenKeyboard();
+    [[nodiscard]] bool screenKeyboardShown() const { return m_screenKeyboard; }
     // Where the mouse is over the game (virtual pixels), once it has moved there; and
     // whether its left button is held. Not touches (those are fingers).
     [[nodiscard]] std::optional<Vec2> mouse() const { return m_mouse; }
@@ -126,6 +136,8 @@ private:
     std::map<std::uint64_t, Vec2> m_fingers; // by SDL finger id
     std::vector<Vec2> m_clicks;
     bool m_typing = false;
+    std::string m_composing;
+    bool m_screenKeyboard = false;
     TypedInput m_typed;
     std::vector<Vec2> m_taps;
     std::optional<Vec2> m_mouse;

@@ -97,6 +97,10 @@ void GameServer::shutdown() {
                 m_options.playerStore->release(client.userId);
             }
         }
+        for (const Held& h : m_held) {
+            if (h.userId.empty()) continue;
+            if (const auto* slot = m_session->findPlayer(h.player)) m_options.playerStore->save(h.userId, slot->data, true);
+        }
         m_options.playerStore->flush(10.0);
     }
     for (auto& [peer, client] : m_clients) {
@@ -109,8 +113,9 @@ void GameServer::shutdown() {
 }
 
 std::size_t GameServer::playerCount() const {
-    // Players whose saved data is loading already hold a seat.
-    return static_cast<std::size_t>(std::count_if(m_clients.begin(), m_clients.end(),
+    // Players whose saved data is loading already hold a seat, and so do kept places.
+    return m_held.size() +
+           static_cast<std::size_t>(std::count_if(m_clients.begin(), m_clients.end(),
                                                   [](const auto& c) { return c.second.joined || c.second.loading; }));
 }
 
@@ -128,6 +133,15 @@ std::vector<ServerClientInfo> GameServer::clients() const {
         info.queuedInputs = c.inputs.size();
         info.inputBuffer = c.bufferTarget;
         info.inputStalls = c.stalls;
+        info.away = c.away;
+        out.push_back(std::move(info));
+    }
+    for (const Held& h : m_held) {
+        ServerClientInfo info;
+        info.player = h.player;
+        info.name = h.name;
+        info.userId = h.userId;
+        info.away = true;
         out.push_back(std::move(info));
     }
     return out;
@@ -168,6 +182,7 @@ void GameServer::tick() {
         else if (c.downloading && m_ticksRun - c.downloadStartTick > sharingTicks) silent.push_back(peer);
     }
     for (const PeerId peer : silent) reject(m_clients.at(peer), DisconnectReason::Timeout, "No hello received");
+    expireHeld();
 
     applyInputs();
     m_session->tick();
@@ -257,7 +272,9 @@ void GameServer::receive() {
                 break;
             }
             case NetEvent::Type::Disconnected:
-                dropClient(ev.peer, describeDisconnect(ev.reason).c_str());
+                // Lost (timed out, or gone without a word): their place is kept.
+                dropClient(ev.peer, describeDisconnect(ev.reason).c_str(),
+                           ev.reason == kReasonLost || ev.reason == static_cast<std::uint32_t>(DisconnectReason::Timeout));
                 break;
             case NetEvent::Type::Received: {
                 const auto it = m_clients.find(ev.peer);
@@ -287,6 +304,8 @@ void GameServer::handleMessage(Client& client, const std::vector<std::uint8_t>& 
         handleChatSay(client, data);
     } else if (type == MessageType::ChatReport && client.joined) {
         handleChatReport(client, data);
+    } else if (type == MessageType::Away && client.joined) {
+        handleAway(client, data);
     } else if (type == MessageType::PackageRequest && !client.joined && !client.loading) {
         handlePackageRequest(client, data);
     } else if (type == MessageType::Goodbye) {
@@ -353,7 +372,28 @@ void GameServer::handleHello(Client& client, const std::vector<std::uint8_t>& da
                std::format("The server runs a different version of '{}'", m_game.manifest.name));
         return;
     }
-    if (playerCount() >= m_options.maxPlayers) {
+    // Coming back after a lost connection: to the kept place, or the place of
+    // a connection that has not timed out yet (a phone that changed networks).
+    if (!m_options.platformKey && !hello->resumeKey.empty()) {
+        for (auto it = m_held.begin(); it != m_held.end(); ++it) {
+            if (it->resumeKey != hello->resumeKey) continue;
+            Held held = std::move(*it);
+            m_held.erase(it);
+            resume(client, std::move(held), false);
+            return;
+        }
+        for (auto& [peer, other] : m_clients) {
+            if (peer == client.peer || !other.joined || other.resumeKey != hello->resumeKey) continue;
+            Held held{other.player, other.name, other.userId, other.avatar, other.resumeKey, other.blocked, m_ticksRun};
+            m_endpoint->disconnect(peer, static_cast<std::uint32_t>(DisconnectReason::Left));
+            m_clients.erase(peer);
+            resume(client, std::move(held), true);
+            return;
+        }
+        // Too late: their place is gone; they join as someone new.
+    }
+    // (Platform servers check after the token: their kept places are found by account.)
+    if (!m_options.platformKey && playerCount() >= m_options.maxPlayers) {
         reject(client, DisconnectReason::ServerFull, std::format("The server is full ({} players)", m_options.maxPlayers));
         return;
     }
@@ -374,11 +414,32 @@ void GameServer::handleHello(Client& client, const std::vector<std::uint8_t>& da
             reject(client, DisconnectReason::NotAuthorized, "This join ticket was already used; join again");
             return;
         }
+        // Their kept place, or the place of their old connection (not timed out yet).
+        for (auto it = m_held.begin(); it != m_held.end(); ++it) {
+            if (it->userId != token->userId) continue;
+            Held held = std::move(*it);
+            m_held.erase(it);
+            held.blocked = token->blocked;
+            resume(client, std::move(held), false);
+            return;
+        }
+        for (auto& [peer, other] : m_clients) {
+            if (peer == client.peer || !other.joined || other.userId != token->userId) continue;
+            Held held{other.player, other.name, other.userId, other.avatar, other.resumeKey, token->blocked, m_ticksRun};
+            m_endpoint->disconnect(peer, static_cast<std::uint32_t>(DisconnectReason::Left));
+            m_clients.erase(peer);
+            resume(client, std::move(held), true);
+            return;
+        }
+        if (playerCount() >= m_options.maxPlayers) {
+            reject(client, DisconnectReason::ServerFull, std::format("The server is full ({} players)", m_options.maxPlayers));
+            return;
+        }
         const bool present = std::any_of(m_clients.begin(), m_clients.end(), [&](const auto& c) {
-            return c.second.peer != client.peer && (c.second.joined || c.second.loading) && c.second.userId == token->userId;
+            return c.second.peer != client.peer && c.second.loading && c.second.userId == token->userId;
         });
         if (present) {
-            reject(client, DisconnectReason::NotAuthorized, "You are already playing on this server");
+            reject(client, DisconnectReason::NotAuthorized, "You are already joining this server");
             return;
         }
         client.userId = token->userId;
@@ -414,14 +475,77 @@ void GameServer::completeJoin(Client& client, runtime::PlayerData data) {
     client.joined = true;
     client.player = id;
     client.name = name;
+    if (auto key = crypto::randomToken(18)) client.resumeKey = *key;
     WelcomeMessage welcome;
     welcome.player = id;
     welcome.tickRate = static_cast<std::uint16_t>(m_tickRate);
     welcome.snapshotInterval = static_cast<std::uint16_t>(m_options.snapshotInterval);
     welcome.serverName = m_options.name;
+    welcome.resumeKey = client.resumeKey;
     (void)m_endpoint->send(client.peer, Delivery::Reliable, encode(welcome));
     log::info("{} joined as player {} from {} ({} playing)", name, id, m_endpoint->describe(client.peer),
               playerCount());
+}
+
+void GameServer::resume(Client& client, Held held, bool replaced) {
+    const double gone = static_cast<double>(m_ticksRun - held.sinceTick) / m_tickRate;
+    client.joined = true;
+    client.player = held.player;
+    client.name = held.name;
+    client.userId = held.userId;
+    client.avatar = held.avatar;
+    client.blocked = std::move(held.blocked);
+    client.resumeKey = held.resumeKey;
+    if (client.resumeKey.empty()) {
+        if (auto key = crypto::randomToken(18)) client.resumeKey = *key;
+    }
+    client.away = false;
+    m_session->setPlayerAway(client.player, false);
+    WelcomeMessage welcome;
+    welcome.player = client.player;
+    welcome.tickRate = static_cast<std::uint16_t>(m_tickRate);
+    welcome.snapshotInterval = static_cast<std::uint16_t>(m_options.snapshotInterval);
+    welcome.serverName = m_options.name;
+    welcome.resumeKey = client.resumeKey;
+    welcome.resumed = true;
+    (void)m_endpoint->send(client.peer, Delivery::Reliable, encode(welcome));
+    if (replaced) {
+        log::info("{} came back from {} (a new connection replaced the old one)", client.name,
+                  m_endpoint->describe(client.peer));
+    } else {
+        log::info("{} came back after {:.0f} s from {} ({} playing)", client.name, gone, m_endpoint->describe(client.peer),
+                  playerCount());
+    }
+}
+
+void GameServer::expireHeld() {
+    const auto holdTicks = static_cast<std::uint64_t>(std::max(0.0, m_options.holdSeconds) * m_tickRate);
+    for (auto it = m_held.begin(); it != m_held.end();) {
+        if (m_ticksRun - it->sinceTick <= holdTicks) {
+            ++it;
+            continue;
+        }
+        if (m_options.playerStore && !it->userId.empty()) {
+            if (const auto* slot = m_session->findPlayer(it->player)) m_options.playerStore->save(it->userId, slot->data, true);
+            m_unsaved.erase(it->userId);
+        }
+        m_session->removePlayer(it->player);
+        const std::string name = it->name;
+        it = m_held.erase(it);
+        log::info("{} did not come back; {} playing", name, playerCount());
+    }
+}
+
+void GameServer::handleAway(Client& client, const std::vector<std::uint8_t>& data) {
+    auto away = decodeAway(data);
+    if (!away) {
+        reject(client, DisconnectReason::BadMessage, away.error().message);
+        return;
+    }
+    if (client.away == away->away) return;
+    client.away = away->away;
+    m_session->setPlayerAway(client.player, client.away);
+    log::info("{} is {}", client.name, client.away ? "away (their app is in the background)" : "back");
 }
 
 void GameServer::handleInput(Client& client, const std::vector<std::uint8_t>& data) {
@@ -487,6 +611,7 @@ void GameServer::applyInputs() {
                 }
             }
         }
+        if (c.away) frame = {};
         c.lastFrame = frame;
         m_session->setPlayerInput(c.player, frame);
     }
@@ -512,6 +637,11 @@ void GameServer::restartLevel() {
         if (auto added = m_session->addPlayer(p.id, p.name, p.data, p.account, p.avatar); !added) {
             log::error("{}", added.error().message);
         }
+    }
+    // Who is away stays away.
+    for (const Held& h : m_held) m_session->setPlayerAway(h.player, true);
+    for (const auto& [peer, c] : m_clients) {
+        if (c.joined && c.away) m_session->setPlayerAway(c.player, true);
     }
     log::info("Level restarted ({} playing)", players.size());
 }
@@ -635,6 +765,8 @@ void GameServer::sendChat() {
         line.text = d.line.text;
         line.color = d.line.color;
         const auto bytes = encode(line);
+        // What was said (already cleaned) is in the log only with --verbose.
+        if (d.line.kind == runtime::ChatKind::Player) log::debug("Chat: {}: {}", d.line.name, d.line.text);
         for (const auto& [peer, c] : m_clients) {
             if (!c.joined || (d.to != runtime::kNoPlayer && c.player != d.to)) continue;
             if (speaker != nullptr && speaker != &c && blocks(*speaker, c)) continue;
@@ -711,7 +843,7 @@ NetGameState GameServer::gameState() const {
     g.respawns = s.respawns;
     g.scriptErrors = s.scriptErrors;
     g.lastScriptError = s.lastScriptError;
-    for (const auto& p : m_session->players()) g.players.push_back({p.id, p.name, p.music});
+    for (const auto& p : m_session->players()) g.players.push_back({p.id, p.name, p.music, p.away});
     g.restartTicks = m_restartCountdown;
     g.music = s.music;
     return g;
@@ -756,9 +888,21 @@ void GameServer::reject(Client& client, DisconnectReason reason, const std::stri
     dropClient(peer, describeReason(reason));
 }
 
-void GameServer::dropClient(PeerId peer, const char* why) {
+void GameServer::dropClient(PeerId peer, const char* why, bool lost) {
     const auto it = m_clients.find(peer);
     if (it == m_clients.end()) return;
+    if (lost && it->second.joined && m_options.holdSeconds > 0.0) {
+        // Their place is kept: the character stands still, shown as away.
+        Client& c = it->second;
+        m_session->setPlayerAway(c.player, true);
+        if (m_options.playerStore && !c.userId.empty()) {
+            if (const auto* slot = m_session->findPlayer(c.player)) m_options.playerStore->save(c.userId, slot->data, false);
+        }
+        m_held.push_back({c.player, c.name, c.userId, c.avatar, c.resumeKey, c.blocked, m_ticksRun});
+        log::info("{} lost their connection ({}); keeping their place for {:.0f} s", c.name, why, m_options.holdSeconds);
+        m_clients.erase(it);
+        return;
+    }
     // Never joined: the store forgets what it fetched for them (joined players leave through the session).
     if (m_options.store && !it->second.joined && !it->second.userId.empty()) m_options.store->playerLeft(it->second.userId);
     if (m_options.playerStore && !it->second.userId.empty()) {
@@ -791,7 +935,8 @@ runtime::PlayerId GameServer::allocatePlayerId() {
 std::string GameServer::uniqueName(std::string wanted) const {
     const auto taken = [this](const std::string& name) {
         return std::any_of(m_clients.begin(), m_clients.end(),
-                           [&](const auto& c) { return c.second.joined && c.second.name == name; });
+                           [&](const auto& c) { return c.second.joined && c.second.name == name; }) ||
+               std::any_of(m_held.begin(), m_held.end(), [&](const Held& h) { return h.name == name; });
     };
     if (!taken(wanted)) return wanted;
     for (int n = 2;; ++n) {

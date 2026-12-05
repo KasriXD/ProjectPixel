@@ -522,15 +522,29 @@ void GameSession::removePlayer(PlayerId id) {
 
 void GameSession::setPlayerInput(PlayerId id, const InputFrame& input) {
     for (PlayerSlot& p : m_players) {
-        if (p.id == id) p.input = input;
+        if (p.id == id) p.input = p.away ? InputFrame{} : input;
+    }
+}
+
+void GameSession::setPlayerAway(PlayerId id, bool away) {
+    for (PlayerSlot& p : m_players) {
+        if (p.id != id || p.away == away) continue;
+        p.away = away;
+        if (away) p.input = {};
+        if (m_scene.isAlive(p.character)) {
+            if (auto* player = m_scene.tryGet<scene::Player>(p.character)) player->away = away;
+            m_pendingAway.emplace_back(p.character, away);
+        }
     }
 }
 
 void GameSession::deliverPlayerChanges() {
     const std::vector<Entity> leaves = std::move(m_pendingLeaves);
     const std::vector<Entity> joins = std::move(m_pendingJoins);
+    const auto aways = std::move(m_pendingAway);
     m_pendingLeaves.clear();
     m_pendingJoins.clear();
+    m_pendingAway.clear();
     for (const Entity c : leaves) {
         if (!m_scene.isAlive(c)) continue;
         m_scripts->playerLeft(c);
@@ -539,6 +553,14 @@ void GameSession::deliverPlayerChanges() {
     for (const Entity c : joins) {
         if (!m_scene.isAlive(c) || std::find(leaves.begin(), leaves.end(), c) != leaves.end()) continue;
         m_scripts->playerJoined(c);
+    }
+    for (const auto& [c, away] : aways) {
+        if (!m_scene.isAlive(c) || std::find(leaves.begin(), leaves.end(), c) != leaves.end()) continue;
+        if (away) {
+            m_scripts->playerAway(c);
+        } else {
+            m_scripts->playerBack(c);
+        }
     }
 }
 
@@ -570,7 +592,7 @@ void GameSession::tick(const InputFrame& input) {
 
     m_scripts->start();
     flushPhase();
-    if (!m_pendingJoins.empty() || !m_pendingLeaves.empty()) {
+    if (!m_pendingJoins.empty() || !m_pendingLeaves.empty() || !m_pendingAway.empty()) {
         deliverPlayerChanges();
         flushPhase();
     }

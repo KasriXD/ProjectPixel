@@ -891,3 +891,129 @@ TEST_CASE("Netgame: join tokens carry the accounts a player blocked") {
     REQUIRE(trimmed.ok());
     CHECK(trimmed->blocked.size() == kMaxTokenBlocks);
 }
+
+TEST_CASE("Netgame: a player whose connection is lost keeps their place and comes back to it") {
+    Harness h(loadExample("topdown"));
+    GameClient& ada = h.addClient("Ada");
+    GameClient& bo = h.addClient("Bo");
+    h.runUntilPlaying();
+    const runtime::PlayerId id = ada.player();
+    const std::string key = ada.resumeKey();
+    CHECK_FALSE(key.empty());
+    h.hold(0, {"move_right"});
+    h.run(30);
+    h.hold(0, {});
+    h.run(10);
+    const Vec2 before = h.serverPosition(id);
+
+    // The connection breaks: the server keeps Ada's place, shown as away.
+    ada.dropConnection("test: the phone went into a tunnel");
+    CHECK(ada.status() == GameClient::Status::Disconnected);
+    CHECK(ada.canReconnect());
+    h.run(30);
+    CHECK(h.server->playerCount() == 2);
+    REQUIRE(h.server->session().findPlayer(id) != nullptr);
+    CHECK(h.server->session().findPlayer(id)->away);
+    const auto clients = h.server->clients();
+    CHECK(std::any_of(clients.begin(), clients.end(), [&](const ServerClientInfo& c) { return c.player == id && c.away; }));
+    bool boSeesAway = false;
+    for (const auto& p : bo.game().players) boSeesAway = boSeesAway || (p.id == id && p.away);
+    CHECK(boSeesAway);
+    CHECK(bo.game().players.size() == 2);
+
+    // Ada connects again: the same player, where she was.
+    ada.reconnect(h.net.connect(kPort));
+    for (int i = 0; i < 300 && ada.status() != GameClient::Status::Playing; ++i) h.step();
+    REQUIRE(ada.status() == GameClient::Status::Playing);
+    CHECK(ada.resumed());
+    CHECK(ada.player() == id);
+    CHECK(ada.reconnects() == 1);
+    CHECK(ada.resumeKey() == key);
+    CHECK_FALSE(h.server->session().findPlayer(id)->away);
+    CHECK(near(h.serverPosition(id), before, 1.0f));
+    h.run(30);
+    REQUIRE(ada.predictedPosition().has_value());
+    CHECK(near(*ada.predictedPosition(), before, 2.0f));
+    // And she moves again.
+    h.hold(0, {"move_down"});
+    h.run(30);
+    CHECK(h.serverPosition(id).y > before.y + 10.0f);
+    CHECK(h.server->playerCount() == 2);
+}
+
+TEST_CASE("Netgame: a kept place ends after the hold; a new connection takes over an old one; away") {
+    ServerOptions options;
+    options.holdSeconds = 1.0;
+    Harness h(loadExample("topdown"), options);
+    GameClient& ada = h.addClient("Ada");
+    GameClient& bo = h.addClient("Bo");
+    h.runUntilPlaying();
+    const runtime::PlayerId adaId = ada.player();
+
+    // Away: the app went to the background.
+    ada.setAway(true);
+    h.run(10);
+    CHECK(h.server->session().findPlayer(adaId)->away);
+    bool seen = false;
+    for (const Entity e : bo.view().entities()) {
+        const auto* p = bo.view().tryGet<Player>(e);
+        if (p != nullptr && p->owner == adaId) seen = p->away;
+    }
+    CHECK(seen); // Player.away reaches the other players
+    ada.setAway(false);
+    h.run(10);
+    CHECK_FALSE(h.server->session().findPlayer(adaId)->away);
+
+    // A second connection with Ada's key (her phone changed networks before
+    // the server noticed the old one was gone) takes over her place.
+    ClientOptions again;
+    again.playerName = "Ada";
+    again.resumeKey = ada.resumeKey();
+    auto replacement = GameClient::create(h.game, h.net.connect(kPort), again);
+    REQUIRE(replacement.ok());
+    GameClient& ada2 = *replacement.value();
+    for (int i = 0; i < 300 && ada2.status() != GameClient::Status::Playing; ++i) {
+        h.step();
+        ada2.receive(h.time);
+        ada2.tick({});
+    }
+    REQUIRE(ada2.status() == GameClient::Status::Playing);
+    CHECK(ada2.player() == adaId);
+    CHECK(ada2.resumed());
+    h.run(10);
+    CHECK(ada.status() == GameClient::Status::Disconnected);
+    CHECK_FALSE(ada.canReconnect()); // the old connection was closed on purpose
+    CHECK(h.server->playerCount() == 2);
+
+    // Bo's connection breaks and he does not come back within the hold: his place goes.
+    const runtime::PlayerId boId = bo.player();
+    bo.dropConnection("test");
+    for (int i = 0; i < 30; ++i) {
+        h.step();
+        ada2.receive(h.time);
+        ada2.tick({});
+    }
+    CHECK(h.server->playerCount() == 2);
+    for (int i = 0; i < 60; ++i) {
+        h.step();
+        ada2.receive(h.time);
+        ada2.tick({});
+    }
+    CHECK(h.server->playerCount() == 1);
+    CHECK(h.server->session().findPlayer(boId) == nullptr);
+    // Coming back now is joining as someone new.
+    bo.reconnect(h.net.connect(kPort));
+    for (int i = 0; i < 300 && bo.status() != GameClient::Status::Playing; ++i) {
+        h.step();
+        ada2.receive(h.time);
+        ada2.tick({});
+    }
+    REQUIRE(bo.status() == GameClient::Status::Playing);
+    CHECK_FALSE(bo.resumed());
+    CHECK(h.server->playerCount() == 2);
+
+    // A player who leaves (goodbye) keeps no place.
+    ada2.disconnect();
+    for (int i = 0; i < 10; ++i) h.step();
+    CHECK(h.server->playerCount() == 1);
+}

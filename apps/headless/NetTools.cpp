@@ -69,13 +69,56 @@ int runBot(const runtime::LoadedGame& game, const NetToolOptions& options) {
     bool joined = false;
     bool completed = false; // the server restarts the level some seconds after it is complete
     std::size_t mostPlayers = 0;
-    while (played < playTicks && client.status() != net::GameClient::Status::Disconnected) {
+    bool vanished = false;
+    double vanishUntil = -1.0;
+    double lostAt = -1.0;
+    double nextTry = 0.0;
+    runtime::PlayerId firstId = runtime::kNoPlayer;
+    const auto reconnecting = [&] { return lostAt >= 0.0; };
+    while (played < playTicks && (client.status() != net::GameClient::Status::Disconnected || reconnecting())) {
         const double now = std::chrono::duration<double>(Clock::now() - start).count();
+        if (options.vanishAt >= 0 && !vanished && played >= options.vanishAt) {
+            vanished = true;
+            vanishUntil = now + options.vanishSeconds;
+            std::printf("bot: vanishing for %.0f s (sending and reading nothing)\n", options.vanishSeconds);
+            std::fflush(stdout);
+        }
+        if (now < vanishUntil) {
+            next += tickLength;
+            std::this_thread::sleep_until(next);
+            continue;
+        }
         client.receive(now);
+        // Gone quiet or lost: reconnect to the kept place.
+        if (client.status() == net::GameClient::Status::Playing && client.secondsSinceHeard(now) > 5.0) {
+            client.dropConnection("The server stopped answering");
+        }
+        if (!reconnecting() && client.status() == net::GameClient::Status::Disconnected && client.canReconnect() && joined) {
+            lostAt = now;
+            nextTry = now;
+            std::printf("bot: connection lost (%s); reconnecting\n", client.statusText().c_str());
+        }
+        if (reconnecting()) {
+            if (client.status() == net::GameClient::Status::Playing) {
+                std::printf("bot: back after %.1f s, %s (player %d)\n", now - lostAt,
+                            client.resumed() ? "in the same place" : "as someone new", static_cast<int>(client.player()));
+                lostAt = -1.0;
+            } else if (client.status() == net::GameClient::Status::Disconnected) {
+                if (!client.canReconnect() || now - lostAt > 50.0) {
+                    lostAt = -1.0; // give up
+                } else if (now >= nextTry) {
+                    nextTry = now + 2.0;
+                    if (auto again = net::connectToServer(options.connectAddress, net::kDefaultPort)) {
+                        client.reconnect(std::move(again.value()));
+                    }
+                }
+            }
+        }
         completed = completed || client.game().levelComplete;
         mostPlayers = std::max(mostPlayers, client.game().players.size());
         if (client.status() == net::GameClient::Status::Playing) {
             joined = true;
+            if (firstId == runtime::kNoPlayer) firstId = client.player();
             client.tick(script ? script->next() : runtime::InputFrame{});
             ++played;
         }
@@ -103,6 +146,11 @@ int runBot(const runtime::LoadedGame& game, const NetToolOptions& options) {
     }
     if (options.expectPlayers > 0 && mostPlayers < static_cast<std::size_t>(options.expectPlayers)) {
         log::error("Expected {} players at once, saw at most {}", options.expectPlayers, mostPlayers);
+        return 3;
+    }
+    if (options.expectResumed && (client.reconnects() == 0 || !client.resumed() || client.player() != firstId)) {
+        log::error("Expected to come back to the same place (reconnects {}, resumed {})", client.reconnects(),
+                   client.resumed());
         return 3;
     }
     return 0;

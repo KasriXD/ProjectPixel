@@ -93,6 +93,9 @@ struct Options {
     int port = 0;
     bool expectJoined = false;
     int expectPlayers = 0;
+    int vanishAt = -1;
+    double vanishSeconds = 0.0;
+    bool expectResumed = false;
     // Platform tools (docs/platform.md#command-line-tools).
     std::string platformUrl;
     std::string user;
@@ -127,6 +130,7 @@ void printUsage() {
                  "                                             as Studio saves them)\n"
                  "       px-headless <project-dir> --connect ADDRESS[:PORT] [--name NAME] [--server-key KEY]\n"
                  "                   [--input-script FILE] [--ticks N] [--expect-joined] [--expect-players N]\n"
+                 "                   [--vanish-at TICK --vanish-for SECONDS [--expect-resumed]]\n"
                  "                                            (join a px-server as a scripted bot)\n"
                  "       px-headless <project-dir> --net-test [--clients N] [--latency MS] [--jitter MS]\n"
                  "                   [--loss PCT] [--udp] [--port N] [--input-script FILE] [--ticks N]\n"
@@ -231,6 +235,14 @@ std::optional<Options> parseArgs(int argc, char** argv) {
             o.expectJoined = true;
         } else if (arg == "--expect-players") {
             if (!parseInt(needValue(), o.expectPlayers) || o.expectPlayers < 1) return std::nullopt;
+        } else if (arg == "--vanish-at") {
+            if (!parseInt(needValue(), o.vanishAt) || o.vanishAt < 0) return std::nullopt;
+        } else if (arg == "--vanish-for") {
+            if (!parseDouble(needValue(), o.vanishSeconds) || o.vanishSeconds < 0.0 || o.vanishSeconds > 600.0) {
+                return std::nullopt;
+            }
+        } else if (arg == "--expect-resumed") {
+            o.expectResumed = true;
         } else if (arg == "--verbose") {
             o.verbose = true;
         } else if (arg == "--print-api-reference") {
@@ -814,6 +826,9 @@ int main(int argc, char** argv) {
         net.expectNoScriptErrors = options->expectNoScriptErrors;
         net.expectJoined = options->expectJoined;
         net.expectPlayers = options->expectPlayers;
+        net.vanishAt = options->vanishAt;
+        net.vanishSeconds = options->vanishSeconds;
+        net.expectResumed = options->expectResumed;
         if (!options->inputScriptPath.empty()) {
             const std::filesystem::path scriptPath(options->inputScriptPath);
             DirectoryFileSystem scriptDir(scriptPath.parent_path().empty() ? "." : scriptPath.parent_path());

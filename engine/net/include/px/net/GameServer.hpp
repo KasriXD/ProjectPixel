@@ -64,6 +64,12 @@ struct ServerOptions {
     // Platform servers use neither.
     std::shared_ptr<const SharedGame> sharedGame;
     std::shared_ptr<LanBeacon> lanBeacon;
+    // Staying connected (docs/multiplayer.md#staying-connected): a player
+    // whose connection is lost (not one who leaves) keeps their place this
+    // long: their character stands still and is shown as away, and when they
+    // connect again (the resume key from their Welcome, or on platform
+    // servers their account) they are back in it. 0: no place is kept.
+    double holdSeconds = 60.0;
 };
 
 struct ServerClientInfo {
@@ -71,7 +77,8 @@ struct ServerClientInfo {
     runtime::PlayerId player = runtime::kNoPlayer; // kNoPlayer while their data loads
     std::string name;
     std::string userId; // platform account (empty without a platform)
-    std::string address;
+    std::string address;          // empty while away without a connection
+    bool away = false;            // app in the background, or connection lost and place kept
     PeerStats stats;
     std::size_t queuedInputs = 0;
     std::size_t inputBuffer = 0;   // frames currently kept ahead for this client
@@ -135,6 +142,18 @@ private:
         // Getting the game from this server before saying Hello.
         bool downloading = false;
         std::uint64_t downloadStartTick = 0;
+        std::string resumeKey; // given in the Welcome: coming back after a lost connection
+        bool away = false;     // their app is in the background
+    };
+    // A player whose connection was lost: their place, kept for holdSeconds.
+    struct Held {
+        runtime::PlayerId player = runtime::kNoPlayer;
+        std::string name;
+        std::string userId;
+        std::string avatar;
+        std::string resumeKey;
+        std::vector<std::string> blocked;
+        std::uint64_t sinceTick = 0;
     };
 
     GameServer(const runtime::LoadedGame& game, std::unique_ptr<INetEndpoint> endpoint, const ServerOptions& options);
@@ -158,7 +177,12 @@ private:
     void pollLoads();
     void saveChangedData(bool now);
     void reject(Client& client, DisconnectReason reason, const std::string& text);
-    void dropClient(PeerId peer, const char* why);
+    // `lost`: the connection broke (not a goodbye or a refusal): the place is kept.
+    void dropClient(PeerId peer, const char* why, bool lost = false);
+    // Puts `client` back in a kept place (or the place of a connection it replaces).
+    void resume(Client& client, Held held, bool replaced);
+    void expireHeld();
+    void handleAway(Client& client, const std::vector<std::uint8_t>& data);
     void applyInputs();
     void restartLevel();
     void sendSnapshots();
@@ -187,6 +211,7 @@ private:
     std::map<std::string, std::int64_t> m_usedNonces; // connect tokens seen, until they expire
     std::set<std::string> m_unsaved;                  // accounts whose data changed since the last save
     std::string m_identityText;                       // encodeServerKey of the identity, for the LAN answer
+    std::vector<Held> m_held;                         // places kept for players whose connection was lost
     std::uint64_t m_lastSaveTick = 0;
 };
 

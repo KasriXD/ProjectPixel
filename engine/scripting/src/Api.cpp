@@ -2145,6 +2145,13 @@ const Binding kBindings[] = {
       "Start. Playing alone, it runs once for the player at the start."}},
     {{"Lifecycle", "PlayerLeft", K::Event, A::Everywhere, "function Behaviour:PlayerLeft(player: Entity)",
       "A player left the game. Their character is still readable here and is removed right after."}},
+    {{"Lifecycle", "PlayerAway", K::Event, A::AuthorityOnly, "function Behaviour:PlayerAway(player: Entity)",
+      "A player's app went to the background (a call, the home button) or their connection was lost. Their "
+      "character stays, standing still, and Player.away is true; the server keeps their place for a minute "
+      "(docs/multiplayer.md#staying-connected). Pause a turn or wait for them here."}},
+    {{"Lifecycle", "PlayerBack", K::Event, A::AuthorityOnly, "function Behaviour:PlayerBack(player: Entity)",
+      "The player came back to their place (their app is in front again, or they reconnected). If they do "
+      "not come back in time, PlayerLeft follows instead."}},
     {{"Lifecycle", "Purchased", K::Event, A::AuthorityOnly, "function Behaviour:Purchased(player: Entity, product: string)",
       "A player bought a product of the game (docs/store.md), after Store.prompt and their yes. Every behaviour "
       "receives it; give them what they bought here. Passes stay theirs (Store.owns); consumables can be bought "

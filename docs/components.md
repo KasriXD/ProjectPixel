@@ -160,7 +160,7 @@ Runtime: `facing` (Last direction moved in.)
 |---|---|---|---|---|
 | `team` | text | "" |  | The team this character is on (a team in Teams; empty: none). In multiplayer, players on that team spawn from this character; empty: anyone does. |
 
-Runtime: `spawnPoint` (Where the player respawns (its position when the game started).), `owner` (In multiplayer, the id of the player controlling this character (0 when playing alone).), `name` (In multiplayer, the controlling player's name.)
+Runtime: `spawnPoint` (Where the player respawns (its position when the game started).), `owner` (In multiplayer, the id of the player controlling this character (0 when playing alone).), `name` (In multiplayer, the controlling player's name.), `away` (In multiplayer, the player's app is in the background or their connection was lost; the server keeps their place for a minute (PlayerAway, PlayerBack).)
 
 ## Camera
 

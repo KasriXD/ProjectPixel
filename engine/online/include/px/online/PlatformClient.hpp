@@ -61,6 +61,8 @@ public:
     // The game's server list, and a ticket to one server from it (docs/platform.md#server-list).
     [[nodiscard]] Result<std::vector<ServerListing>> gameServers(std::int64_t gameId);
     [[nodiscard]] Result<JoinTicket> joinServer(std::int64_t gameId, int number);
+    // After a lost connection: a ticket back to the game server that keeps your place.
+    [[nodiscard]] Result<JoinTicket> rejoin();
     [[nodiscard]] Status report(std::int64_t gameId, const std::string& reason);
     // Your avatar's look (docs/avatars.md), and changing it (only items you have).
     [[nodiscard]] Result<std::string> avatar();

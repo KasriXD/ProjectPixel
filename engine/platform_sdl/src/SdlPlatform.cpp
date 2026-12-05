@@ -73,6 +73,20 @@ bool SdlPlatform::processEvent(const SDL_Event& event) {
             return true;
         case SDL_EVENT_TEXT_INPUT:
             if (m_typing && event.text.text != nullptr && m_typed.text.size() < 1024) m_typed.text += event.text.text;
+            m_composing.clear();
+            break;
+        case SDL_EVENT_TEXT_EDITING:
+            if (m_typing) {
+                m_composing = event.edit.text != nullptr ? event.edit.text : "";
+                if (m_composing.size() > 256) m_composing.clear();
+            }
+            break;
+        case SDL_EVENT_SCREEN_KEYBOARD_SHOWN:
+            m_screenKeyboard = true;
+            break;
+        case SDL_EVENT_SCREEN_KEYBOARD_HIDDEN:
+            if (m_typing && m_screenKeyboard) m_typed.keyboardClosed = true;
+            m_screenKeyboard = false;
             break;
         case SDL_EVENT_KEY_DOWN: {
             const Key key = keyFromScancode(event.key.scancode);
@@ -278,15 +292,38 @@ void SdlPlatform::startTyping() {
     if (m_typing) return;
     m_typing = true;
     m_typed = {};
-    SDL_StartTextInput(m_window);
+    m_composing.clear();
+    // A chat line: sentences start with a capital, the keyboard may correct
+    // words, and Enter sends rather than starting a new line.
+    const SDL_PropertiesID props = SDL_CreateProperties();
+    SDL_SetNumberProperty(props, SDL_PROP_TEXTINPUT_TYPE_NUMBER, SDL_TEXTINPUT_TYPE_TEXT);
+    SDL_SetNumberProperty(props, SDL_PROP_TEXTINPUT_CAPITALIZATION_NUMBER, SDL_CAPITALIZE_SENTENCES);
+    SDL_SetBooleanProperty(props, SDL_PROP_TEXTINPUT_AUTOCORRECT_BOOLEAN, true);
+    SDL_SetBooleanProperty(props, SDL_PROP_TEXTINPUT_MULTILINE_BOOLEAN, false);
+    SDL_StartTextInputWithProperties(m_window, props);
+    SDL_DestroyProperties(props);
 }
 
 void SdlPlatform::stopTyping() {
     if (!m_typing) return;
     m_typing = false;
     m_typed = {};
+    m_composing.clear();
     SDL_StopTextInput(m_window);
 }
+
+void SdlPlatform::setTypingArea(const Rect& box, float cursorX) {
+    if (!m_typing || m_renderer == nullptr) return;
+    float x0 = 0, y0 = 0, x1 = 0, y1 = 0, cx = 0, cy = 0;
+    SDL_RenderCoordinatesToWindow(m_renderer, box.x, box.y, &x0, &y0);
+    SDL_RenderCoordinatesToWindow(m_renderer, box.x + box.w, box.y + box.h, &x1, &y1);
+    SDL_RenderCoordinatesToWindow(m_renderer, cursorX, box.y, &cx, &cy);
+    const SDL_Rect rect{static_cast<int>(x0), static_cast<int>(y0), std::max(1, static_cast<int>(x1 - x0)),
+                        std::max(1, static_cast<int>(y1 - y0))};
+    SDL_SetTextInputArea(m_window, &rect, std::max(0, static_cast<int>(cx - x0)));
+}
+
+bool SdlPlatform::hasScreenKeyboard() { return SDL_HasScreenKeyboardSupport(); }
 
 SdlPlatform::TypedInput SdlPlatform::takeTyped() { return std::exchange(m_typed, {}); }
 

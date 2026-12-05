@@ -403,9 +403,9 @@ struct PlatformService::Context {
         fail(status, "no_server", error.message);
     }
 
-    // The signed ticket for a seat; counts a play of the game.
+    // The signed ticket for a seat; counts a play of the game (unless `countPlay` is false: coming back).
     online::JoinTicket issueTicket(const User& user, std::int64_t gameId, int version, const std::string& packageHash,
-                                   const Seat& seat) {
+                                   const Seat& seat, bool countPlay = true) {
         net::ConnectToken token;
         token.session = seat.session;
         token.userId = std::to_string(user.id);
@@ -439,6 +439,7 @@ struct PlatformService::Context {
         ticket.packageHash = download;
         ticket.webSocket = seat.webSocket;
         ticket.serverKey = seat.serverKey;
+        if (!countPlay) return ticket;
         std::lock_guard lock(s.m_dbMutex);
         Database::Transaction tx(db());
         auto st = db().prepare("UPDATE games SET plays = plays + 1 WHERE id = ?1");

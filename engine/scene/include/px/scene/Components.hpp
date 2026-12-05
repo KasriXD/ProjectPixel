@@ -202,6 +202,9 @@ struct Player {
     // The team (docs/teams.md): on a character, the team its player is on; on a
     // multiplayer template, the team whose players spawn from it ("" for anyone).
     std::string team;
+    // runtime: in multiplayer, the player's app is in the background or their
+    // connection was lost; their place is kept for a while (docs/multiplayer.md#staying-connected).
+    bool away = false;
 };
 
 // Scene camera. Follows an entity (by stable id) if `follow` is set.

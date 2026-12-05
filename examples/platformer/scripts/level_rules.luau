@@ -51,4 +51,15 @@ function LevelRules:showProgress()
     end
 end
 
+-- Online: everyone hears when a player's phone goes to the background (or
+-- their connection drops) and when they are back. Their character waits
+-- where it was (docs/multiplayer.md#staying-connected).
+function LevelRules:PlayerAway(player)
+    Chat.send(player.playerName .. " stepped away")
+end
+
+function LevelRules:PlayerBack(player)
+    Chat.send(player.playerName .. " is back")
+end
+
 return LevelRules

@@ -96,6 +96,10 @@ if(PX_ENABLE_ENET)
                 --clients 2 --ticks 300 --expect-joined)
     add_test(NAME server_starts_and_stops
         COMMAND px_server "${PX_EXAMPLES_DIR}/platformer" --port 27951 --ticks 120)
+    # A player whose connection is lost for 12 s comes back to their place.
+    add_test(NAME net_reconnect_localhost
+        COMMAND "${CMAKE_COMMAND}" -DSERVER=$<TARGET_FILE:px_server> -DBOT=$<TARGET_FILE:px_headless>
+                "-DPROJECT=${PX_EXAMPLES_DIR}/topdown" -DPORT=27952 -P "${CMAKE_CURRENT_SOURCE_DIR}/net_reconnect.cmake")
 endif()
 
 # Smoke test for the real client with no display: SDL's "dummy" video driver

@@ -29,11 +29,14 @@ enum class LifecycleEvent : std::uint8_t {
     PlayerJoined,
     PlayerLeft,
     Purchased,
+    PlayerAway,
+    PlayerBack,
     Count
 };
 inline constexpr std::size_t kLifecycleEventCount = static_cast<std::size_t>(LifecycleEvent::Count);
 inline constexpr std::array<const char*, kLifecycleEventCount> kLifecycleEventNames = {
-    "Start", "Tick", "TriggerEnter", "TriggerExit", "Destroy", "PlayerJoined", "PlayerLeft", "Purchased"};
+    "Start", "Tick", "TriggerEnter", "TriggerExit", "Destroy", "PlayerJoined", "PlayerLeft", "Purchased",
+    "PlayerAway", "PlayerBack"};
 
 // Module scripts `require` can find: name -> script (scene::moduleScripts).
 using ModuleList = std::vector<std::pair<std::string, assets::AssetId>>;
@@ -121,6 +124,10 @@ public:
     // PlayerJoined(character) / PlayerLeft(character) for every started instance.
     void playerJoined(scene::Entity character);
     void playerLeft(scene::Entity character);
+    // PlayerAway(character) / PlayerBack(character): their app went to the
+    // background or their connection was lost, and they came back.
+    void playerAway(scene::Entity character);
+    void playerBack(scene::Entity character);
     // Purchased(character, product) for every started instance: the player bought a
     // product (docs/store.md).
     void purchased(scene::Entity character, const std::string& product);

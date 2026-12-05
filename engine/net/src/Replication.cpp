@@ -279,6 +279,7 @@ void writeGame(ByteWriter& w, const NetGameState& g) {
         w.string(p.name);
         w.boolean(p.music.has_value());
         if (p.music) writeMusic(w, *p.music);
+        w.boolean(p.away);
     }
     w.svarint(g.restartTicks);
     writeMusic(w, g.music);
@@ -308,6 +309,7 @@ NetGameState readGame(ByteReader& r) {
         p.id = r.u16();
         p.name = r.string(64);
         if (r.boolean()) p.music = readMusic(r);
+        p.away = r.boolean();
     }
     g.restartTicks = readInt(r);
     g.music = readMusic(r);

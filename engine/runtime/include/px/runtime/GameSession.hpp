@@ -130,6 +130,7 @@ struct PlayerSlot {
     std::optional<MusicState> music; // their own music instead of everyone's (Sound.playMusicFor)
     std::string avatar{};           // their look (docs/avatars.md); empty: the game's
     std::string spawnTeam{};        // the team whose start they spawned at (docs/teams.md)
+    bool away = false;              // their app is in the background or their connection is lost
 };
 
 // A message from the server's scripts to a player's client scripts
@@ -237,6 +238,10 @@ public:
     // Removes a player: PlayerLeft is delivered and their character is
     // destroyed at the start of the next tick. Unknown ids are ignored.
     void removePlayer(PlayerId id);
+    // Away (docs/multiplayer.md#staying-connected): their character stands
+    // still, Player.away is set, and PlayerAway (or PlayerBack) is delivered
+    // in the next tick. Unknown ids and no change are ignored.
+    void setPlayerAway(PlayerId id, bool away);
     void setPlayerInput(PlayerId id, const InputFrame& input);
     [[nodiscard]] std::span<const PlayerSlot> players() const { return m_players; }
     [[nodiscard]] const PlayerSlot* findPlayer(PlayerId id) const;
@@ -448,6 +453,7 @@ private:
     int m_promptsThisTick = 0;
     std::vector<scene::Entity> m_pendingJoins;  // characters whose PlayerJoined is due
     std::vector<scene::Entity> m_pendingLeaves; // characters whose PlayerLeft is due
+    std::vector<std::pair<scene::Entity, bool>> m_pendingAway; // characters whose PlayerAway (true) / PlayerBack is due
     physics::CollisionWorld m_collision;
     Rect m_worldBounds{};
     GameState m_state;

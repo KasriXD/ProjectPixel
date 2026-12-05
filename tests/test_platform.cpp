@@ -2,6 +2,7 @@
 // the catalog and moderation (docs/platform.md).
 #include "Fleet.hpp"
 #include "PlatformHarness.hpp"
+#include "px/net/Secure.hpp"
 #include "px/crypto/Crypto.hpp"
 #include "px/crypto/Encoding.hpp"
 #include "px/runtime/GameLoader.hpp"
@@ -538,6 +539,44 @@ TEST_CASE("Platform: the server list; joining a server from it; tickets name the
     CHECK(eveTicket->host == "localhost");
     CHECK(eveTicket->webSocket == std::format("ws://localhost:{}/play", eveTicket->port));
     CHECK(adaTicket->host == "127.0.0.1");
+}
+
+TEST_CASE("Platform: after a lost connection a player rejoins their place with a fresh ticket") {
+    TestPlatform p;
+    auto ada = p.account("Ada");
+    auto game = ada.createGame("Coin Run", "", Visibility::Public);
+    REQUIRE(game.ok());
+    REQUIRE(ada.publish(game->id, pxtest::examplePackage("platformer")).ok());
+    auto none = ada.rejoin();
+    REQUIRE_FALSE(none.ok());
+    CHECK(contains(none.error().message, "not in a game"));
+
+    auto ticket = ada.join(game->id);
+    REQUIRE(ticket.ok());
+    OnlinePlayer plays(ada, ticket.value());
+    REQUIRE(plays.waitUntilPlaying());
+    plays.play(0.5);
+    const auto id = plays.client->player();
+    const auto playsBefore = p.client().game(game->id)->plays;
+
+    // The phone's connection breaks; the server keeps Ada's place.
+    plays.client->dropConnection("test");
+    auto again = ada.rejoin();
+    REQUIRE_MESSAGE(again.ok(), (again.ok() ? "" : again.error().message));
+    CHECK(again->session == ticket->session);
+    CHECK(again->token != ticket->token);
+    auto endpoint = px::net::connectUdp(again->host, again->port);
+    REQUIRE(endpoint.ok());
+    auto key = px::net::decodeServerKey(again->serverKey);
+    REQUIRE(key.ok());
+    plays.client->reconnect(std::move(endpoint.value()), again->token, *key);
+    REQUIRE(plays.waitUntilPlaying());
+    CHECK(plays.client->resumed());
+    CHECK(plays.client->player() == id);
+    plays.play(0.5);
+    CHECK(plays.client->status() == px::net::GameClient::Status::Playing);
+    CHECK(p.client().game(game->id)->plays == playsBefore); // coming back is not another play
+    CHECK(eventually([&] { return p.service->fleet().playing(game->id) == 1; }, {&plays}));
 }
 
 TEST_CASE("Platform: the processor watch stops only servers that stay over their share") {

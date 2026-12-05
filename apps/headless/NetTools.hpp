@@ -31,6 +31,12 @@ struct NetToolOptions {
     bool expectNoScriptErrors = false;
     bool expectJoined = false;
     int expectPlayers = 0; // bot: at least this many players at once, at some point
+    // Bot: after this many ticks played, send and read nothing for
+    // vanishSeconds (a phone in a tunnel, or asleep), then reconnect
+    // (docs/multiplayer.md#staying-connected).
+    int vanishAt = -1;
+    double vanishSeconds = 0.0;
+    bool expectResumed = false; // ... and be back in the same place
 };
 
 // Exit codes as px-headless: 0 fine, 1 error, 3 an expectation failed.

@@ -92,7 +92,7 @@ Status MultiplayerTest::start(const MultiplayerTestOptions& options) {
         const int y = std::max(area.y + titleBar, area.y + area.h - gap - h - (i / perRow) * (h + titleBar + gap));
         const std::string name = std::format("P{}", i + 1); // short: name tags of neighbours stay readable
         m_waiting.push_back({name,
-                             {utf8(player), project, "--connect", std::format("127.0.0.1:{}", options.port), "--name",
+                             {utf8(player), project, "--test-tools", "--connect", std::format("127.0.0.1:{}", options.port), "--name",
                               name, "--scale", std::to_string(options.windowScale), "--window-pos",
                               std::format("{},{}", x, y)}});
     }

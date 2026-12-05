@@ -252,6 +252,9 @@ struct Tables {
         field<&Player::team>("team", "The team this character is on (a team in Teams; empty: none). In "
                                      "multiplayer, players on that team spawn from this character; empty: anyone "
                                      "does."),
+        field<&Player::away>("away", "In multiplayer, the player's app is in the background or their connection "
+                                     "was lost; the server keeps their place for a minute (PlayerAway, PlayerBack).")
+            .withFlags(kFieldRuntime),
     };
     std::vector<FieldInfo> camera{
         field<&Camera::follow>("follow", "Entity to keep in the centre of the view (none: the camera's own "

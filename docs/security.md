@@ -106,6 +106,11 @@ and give their game to players who ask ([multiplayer.md](multiplayer.md#games-on
 - platform servers do neither, whatever they are started with; Studio's
   multiplayer test does neither unless *Phones Join* is on; `--no-share`
   and `--no-lan` turn each off for `px-server`;
+- a player whose connection is lost keeps their place for a minute; servers
+  started by hand give each player a random resume key (18 bytes) in their
+  Welcome, and only a connection presenting it gets that place back (it
+  then replaces any older connection of that player); platform servers go
+  by the account in a fresh, single-use ticket instead;
 - on Android, other apps can start the player, so the options that join
   games online are taken from them only in test runs, and a platform only
   at 10.0.2.2 or the phone itself ([launcher.md](launcher.md#phones-and-tablets)).

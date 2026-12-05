@@ -5,7 +5,21 @@ Status key: **Done** (implemented and verified), **Partial**, **Planned**.
 
 ## Current focus
 
-Milestones 0-25 are done. Milestone 25 (phones join online games) made the
+Milestones 0-26 are done. Milestone 26 (phones stay connected) made a
+dropped connection cost seconds instead of the game: the server **keeps a
+lost player's place for a minute** (character, score, data, seat; shown as
+`(AWAY)`), and the player's program **reconnects by itself** (after a lost
+connection or 5 seconds of silence; servers started by hand know the player
+by a resume key, platform servers by the account and a fresh ticket from
+`POST /me/rejoin`); a new connection replaces an old one the server still
+thinks is alive (a phone that changed networks). Going to the background
+shows the player as away; server scripts hear **`PlayerAway`/`PlayerBack`**
+and read `Player.away`. **Chat on phones** opens at the top of the screen
+with a Send button, above the keyboard, showing the word being composed.
+Studio's multiplayer test windows go away (F4) and drop their connection
+(F6) on purpose. Next: Milestone 27 (touch controls: built in).
+
+Milestone 25 (phones join online games) made the
 Android and iPhone apps **play online with computers**. The launcher lists
 **games on your network** (hosted by `px-server`, `px-player --host` or
 Studio's test with *Phones Join*), found by asking the Wi-Fi's broadcast
@@ -17,8 +31,7 @@ list** on their page in the launcher and on the website (with friends on
 each server, without servers holding blocked people); tickets point at the
 address the player reached the platform at. In CI an emulated Android phone
 and a simulated iPhone each join a computer's game on the network and a
-platform game's server from its list, playing with a desktop bot. Next:
-Milestone 26 (phones stay connected).
+platform game's server from its list, playing with a desktop bot.
 
 Milestone 24 (text chat) added **chat in games**:
 a chat box (Enter) and quick phrases (Tab), with words on the platform's
@@ -1314,6 +1327,36 @@ The MinGW build compiles (`-Werror`); Wine fails to start any program in
 this container, so the Windows tests ran only in CI (Visual Studio). Not
 yet tried on a real phone or real Wi-Fi.
 
+## Milestone 26: Phones stay connected (**Done**)
+
+Going to the background and back, network changes, reconnecting, pausing
+and resuming; chat with the phone's keyboard
+([ADR 0051](docs/adr/0051-staying-connected.md); guides:
+[multiplayer](docs/multiplayer.md#staying-connected), [chat](docs/chat.md#on-phones)).
+
+- [x] Lost is not left: a connection that times out or drops keeps the
+      player's place for 60 s (`ServerOptions::holdSeconds`): the character
+      stands still, `Player.away`, data kept, the seat counted; afterwards
+      it goes as if they left
+- [x] Coming back: protocol 10 resume keys (Welcome, Hello); a new
+      connection with the key replaces a live old one; platform servers by
+      account, with a fresh ticket from `POST /me/rejoin` (not another play)
+- [x] The player's program reconnects by itself (lost, or 5 s of silence;
+      1, 2, 3, then every 5 s for 55 s), keeping the view and client
+      scripts; *Connection lost, reconnecting* on screen; refusals not retried
+- [x] Background and back: the `Away` message, `(AWAY)` name tags,
+      `PlayerAway`/`PlayerBack` for server scripts; lifecycle events handled
+      on the game's thread (Android sends them from its own)
+- [x] Chat with the phone's keyboard: sentences and corrections, the box at
+      the top with Send, the composed word underlined, closing with the keyboard
+- [x] Studio: F4 (away) and F6 (lose the connection) in the multiplayer
+      test windows; the top-down example says who stepped away in the chat
+- [x] Tests: network tests (kept place, takeover, expiry, away), the
+      session's events, the platform rejoin, `net_reconnect_localhost` over
+      real UDP; CI: the Android emulator types in the chat, spends 15 s in
+      the background and 12 s in airplane mode, the iOS simulator 15 s
+      behind another app, each back in its place
+
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
 
 The founder's goal: Project Pixel can make **every kind of 2D game, and some
@@ -1359,7 +1402,7 @@ engine ones.
 25. (**Done**) **Phones join online games**: the Android and iPhone apps join platform
     and local games from the launcher, with a server list on the phone;
     online play tested between an emulated phone and a computer.
-26. **Phones stay connected**: going to the background and back, network
+26. (**Done**) **Phones stay connected**: going to the background and back, network
     changes, reconnecting, pausing and resuming; chat with the phone's
     keyboard.
 27. **Touch controls: built in**: a virtual joystick, bigger and clearer

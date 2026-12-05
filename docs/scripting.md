@@ -110,6 +110,8 @@ scripts rely on it.
 | `Destroy()` | just before the entity is removed (it is still readable) | |
 | `PlayerJoined(player)` | a player joined (alone: once, at the start); every started instance receives it | the player's character |
 | `PlayerLeft(player)` | a player left; their character is removed right after | the player's character |
+| `PlayerAway(player)` | multiplayer, on the server: the player's app went to the background or their connection was lost; their character stands still and `Player.away` is true ([multiplayer.md](multiplayer.md#staying-connected)) | the player's character |
+| `PlayerBack(player)` | the player came back to their place; if they do not, `PlayerLeft` follows instead | the player's character |
 
 Behaviours only pay for what they define: an instance without `Tick` costs
 nothing per tick.
@@ -121,8 +123,8 @@ Within one tick (`GameSession::tick`):
 1. `Start` for every instance that has not started, in **hierarchy order**
    (the order of Studio's Explorer panel: parents before children), and for
    an entity's several scripts in attachment order.
-2. `PlayerLeft` and `PlayerJoined` for players who left or joined since
-   the last tick (multiplayer; the characters of new players have had their
+2. `PlayerLeft`, `PlayerJoined`, then `PlayerAway`/`PlayerBack` for players
+   who left, joined, went away or came back since the last tick (multiplayer; the characters of new players have had their
    own `Start` in step 1).
 3. `Tick` for every started instance, in the same order.
 4. Moving solids carry the bodies standing on them.

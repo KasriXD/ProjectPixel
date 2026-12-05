@@ -450,6 +450,14 @@ changes when a game is played by several people.
 Saved player data (`Data.set`) lasts between plays until the project is
 closed, so you can test that your game remembers things.
 
+![F4 in window P1: the other window shows P1 (AWAY), and the top-down example says so in the chat](images/away-test.png)
+
+In a player window, **F4** makes that player go away and come back, as if
+their phone had gone to the background (scripts hear `PlayerAway` and
+`PlayerBack`; the others see `(AWAY)`), and **F6** drops its connection: it
+reconnects by itself and is back in its place
+([multiplayer.md](multiplayer.md#staying-connected)).
+
 ### Testing on a phone
 
 ![Studio's test with Phones Join on: a launcher joined it as "Phone" next to the test window P1](images/phones-join-test.png)

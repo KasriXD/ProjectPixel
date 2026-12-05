@@ -227,6 +227,16 @@ picked. Picking one gets a ticket for that server, with the same checks as
 that closed or runs an older version says so. Design:
 [ADR 0050](adr/0050-phones-join-online-games.md).
 
+### Coming back
+
+A player whose connection is lost keeps their place on the game server for
+a minute ([multiplayer.md](multiplayer.md#staying-connected)); meanwhile the
+server still counts them, so the platform keeps holding their saved data
+there. Their program asks for a ticket back (`POST /me/rejoin`): a fresh
+ticket to the server that holds them, whichever way they joined (*Play*, a
+friend, the server list), not counted as another play. The server
+recognises the account and puts them back in their place.
+
 ### Joining a game
 
 A ticket is a **connect token** signed by the platform's private key
@@ -332,6 +342,7 @@ game server when it starts it.
 | `POST /games/{id}/join` | Bearer | a ticket `{token, host, port, webSocket, session, expires, version, packageHash, serverKey}` |
 | `GET /games/{id}/servers` | Bearer | the [server list](#server-list): `{servers: [{number, players, maxPlayers, full, you, minutes, friends: [{username, avatar}]}], maxPlayers}`; 120 a minute |
 | `POST /games/{id}/servers/{number}/join` | Bearer | a ticket for that server (as `join`) |
+| `POST /me/rejoin` | Bearer | after a lost connection: a ticket back to the server that keeps your place, and `gameId` ([coming back](#coming-back)); 409 when you are in no game |
 | `POST /games/{id}/reports` | Bearer | `{reason}` |
 | `GET /games/{id}/data/{username}` | Bearer | a player's saved data (owner) |
 | `GET /admin/reports?state=open\|all` | admin | reports |

@@ -682,6 +682,34 @@ struct PlatformService::Impl : PlatformService::Context {
         sendJson(res, 200, {{"servers", list}, {"maxPlayers", row.info.maxPlayers}});
     }
 
+    // Coming back (docs/platform.md#coming-back): a ticket to the game server
+    // that holds this player now (their connection was lost, their place is
+    // kept), whatever way they joined. Not counted as a play.
+    void rejoin(const httplib::Request& req, httplib::Response& res) {
+        const User user = requireUser(req);
+        limit("join:" + std::to_string(user.id), 30, 60);
+        const auto where = s.m_fleet->whereIs(std::to_string(user.id));
+        if (!where) fail(409, "not_playing", "You are not in a game now");
+        std::string packageHash;
+        GameRow row;
+        {
+            std::lock_guard lock(s.m_dbMutex);
+            auto game = gameById(where->gameId);
+            if (!game || !mayView(user, *game)) fail(409, "not_playing", "You are not in a game now");
+            if (game->info.hidden && !user.admin()) fail(403, "hidden", "This game has been taken down by a moderator");
+            auto st = db().prepare("SELECT package_hash FROM versions WHERE game_id = ?1 AND number = ?2");
+            st.bind(1, where->gameId).bind(2, where->version);
+            if (!st.step()) fail(409, "not_found", "That version of the game is gone");
+            packageHash = st.text(0);
+            row = *game;
+        }
+        auto seat = s.m_fleet->reserveIn(where->session, std::to_string(user.id));
+        if (!seat) failSeat(seat.error());
+        addressSeat(req, *seat);
+        sendJson(res, 200, {{"ticket", issueTicket(user, row.info.id, where->version, packageHash, *seat, false)},
+                            {"gameId", row.info.id}});
+    }
+
     // Joining one server from the list.
     void joinServer(const httplib::Request& req, httplib::Response& res) {
         const User user = requireUser(req);
@@ -1676,6 +1704,7 @@ void PlatformService::registerRoutes(httplib::Server& http) {
     http.Get(R"(/api/v1/games/(\d+)/thumbnail)", bind(&Impl::getThumbnail));
     http.Post(R"(/api/v1/games/(\d+)/join)", bind(&Impl::join));
     http.Get(R"(/api/v1/games/(\d+)/servers)", bind(&Impl::listServers));
+    http.Post("/api/v1/me/rejoin", bind(&Impl::rejoin));
     http.Post(R"(/api/v1/games/(\d+)/servers/(\d{1,4})/join)", bind(&Impl::joinServer));
     http.Post(R"(/api/v1/games/(\d+)/reports)", bind(&Impl::reportGame));
     http.Put(R"(/api/v1/games/(\d+)/like)", bind(&Impl::like));

@@ -26,6 +26,18 @@ mouse and keyboard) and in CI on Windows and macOS.
 While the box is open, your keys go to the chat, not the game. The last
 lines show over the game for 10 seconds; open the box to see more.
 
+### On phones
+
+![Typing on a phone: the box at the top of the screen, with Send](images/chat-on-phone.png)
+
+The **Chat** button opens the box at the **top** of the screen, where the
+phone's keyboard does not cover it, with the latest lines under it and a
+**Send** button (the keyboard's Enter sends too). The keyboard starts
+sentences with a capital and may suggest and correct words: the word it is
+still putting together shows underlined, and is sent with the rest.
+Putting the keyboard away (or the back button) closes the box. While the
+box is open the touch controls and the pause button do nothing.
+
 **What you cannot say**: words on the platform's [word list](website.md#the-word-list)
 become `####`, and so do links, email addresses and phone numbers (numbers of
 7 digits or more), so nobody can be sent somewhere or contacted outside the
