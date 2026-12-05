@@ -1,12 +1,12 @@
 # Staying connected over real UDP (docs/multiplayer.md#staying-connected):
 # px-server and a bot at the same time (a pipeline runs both); the bot sends
-# and reads nothing for 12 seconds, so the server notices its connection is
-# lost and keeps its place, then it reconnects and must be back in that place.
+# and reads nothing for 20 seconds (servers give up on a connection after at
+# most 10), so the server notices its connection is lost and keeps its place, then it reconnects and must be back in that place.
 #   cmake -DSERVER=... -DBOT=... -DPROJECT=... -DPORT=... -P net_reconnect.cmake
 execute_process(
-    COMMAND "${SERVER}" "${PROJECT}" --port ${PORT} --ticks 1680 --no-lan --no-share --no-websocket
+    COMMAND "${SERVER}" "${PROJECT}" --port ${PORT} --ticks 2700 --no-lan --no-share --no-websocket
     COMMAND "${BOT}" "${PROJECT}" --connect 127.0.0.1:${PORT} --name Tunnel --ticks 600
-            --vanish-at 120 --vanish-for 12 --expect-resumed
+            --vanish-at 120 --vanish-for 20 --expect-resumed
     RESULTS_VARIABLE results
     OUTPUT_VARIABLE out
     ERROR_VARIABLE err)
