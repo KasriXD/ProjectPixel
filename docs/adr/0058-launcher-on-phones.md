@@ -31,8 +31,11 @@ decided 2026-12-06).
    window units, the system's or the one asked for.
 2. **Finger sizes for fingers only.** On phones and tablets (or with
    `--touch`) every button and field is at least 44 points tall: the frame
-   padding is worked out from the font size and the scale; the scrollbar is
-   a thin marker. Computers with a mouse keep the compact look.
+   padding is worked out from the font size and the scale (rounded up to
+   whole pixels); the scrollbar is a thin marker. Text is 15% larger on
+   phones and tablets at least 360 points across; the narrowest phones (320
+   points, `android-small`, like the CI emulator) keep it at its normal
+   size so everything fits. Computers with a mouse keep the compact look.
 3. **A phone layout when narrow** (safe width under 600 points): *Games*,
    *Friends* and *You* across the bottom with a number dot for new requests;
    the order of games as three buttons (a drop-down's choices are too small

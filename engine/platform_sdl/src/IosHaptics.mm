@@ -69,6 +69,13 @@ extern "C" void px_ios_update_orientation(void* uiWindow, int orientation) {
                                       : orientation == 1 ? UIInterfaceOrientationMaskPortrait
                                                          : UIInterfaceOrientationMaskAllButUpsideDown;
     [window.rootViewController setNeedsUpdateOfSupportedInterfaceOrientations];
+    // What iOS made of it, a moment later (the phone checks show it).
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
+      fprintf(stderr, "iOS screen: asked %d, showing orientation %ld, allowed mask %lu, device orientation %ld\n",
+              orientation, static_cast<long>(window.windowScene.interfaceOrientation),
+              static_cast<unsigned long>([window.rootViewController supportedInterfaceOrientations]),
+              static_cast<long>([UIDevice currentDevice].orientation));
+    });
     // Allowing every way needs no turn; a request for it, made while the app
     // opens, can be carried out late and undo a game's turn after it.
     if (orientation == 2) return;

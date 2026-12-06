@@ -171,7 +171,7 @@ left and right, its home bar at the bottom; add `--touch` for the touch
 controls). Insets are left, top, right, bottom in window points.
 
 Or name a device: `px-player PROJECT --device iphone-14-pro` (also
-`iphone-se`, `android-phone`, `ipad`, `android-tablet`, `computer`,
+`iphone-se`, `android-phone`, `android-small`, `ipad`, `android-tablet`, `computer`,
 `laptop`) gives the window that device's shape in points, held the way the
 game is, with its safe area, its density (so the touch controls have their
 real size in millimetres) and its text size, and counts it as a phone or

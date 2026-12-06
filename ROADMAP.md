@@ -32,7 +32,7 @@ CI checks every page on four phones. Milestone 33 (the launcher on phones)
 sizes the launcher for fingers (buttons at least 44 points), puts its tabs
 at the bottom on an upright phone, keeps it inside the safe area, scrolls
 with a flick, opens the right phone keyboard for each field, and checks
-every page on seven phone and tablet screens (`--check-layout`) in CI.
+every page on eight phone and tablet screens (`--check-layout`) in CI.
 Next: Milestones 34 and 35 (the test games).
 
 ## Blockers and open items
@@ -1596,8 +1596,9 @@ screens, upright and sideways, with fingers and the phone's keyboard
       off at the side and things under the notch are reported. New `--open`
       pages for it: `person:`, `report:`, `delete`, `forgot`.
 - [x] CI: the launcher check runs every page on an iPhone 14 Pro (upright,
-      sideways), an iPhone SE, an Android phone (upright, sideways) and an
-      iPad (upright, sideways), 70 runs; the emulated Android phone and the
+      sideways), an iPhone SE, an Android phone (upright, sideways), a small
+      Android phone (320 points across, new in `render::deviceScreens`) and
+      an iPad (upright, sideways), 80 runs; the emulated Android phone and the
       simulated iPhone check the launcher's pages with `--check-layout`;
       two new ctests check the login page on phones.
 - [x] Guide (On a phone, with a screenshot; trying the CI-built Android app
@@ -1608,7 +1609,7 @@ screens, upright and sideways, with fingers and the phone's keyboard
 Verified: the first layout check found buttons 24-30 points tall, the
 tabs and "Friends (1)" cut off, the "Stay logged in for 30 days" checkbox
 and "Keep my account" past the edge and the person's menu under the Dynamic
-Island; after the changes all 70 page runs on the 7 screens pass. Real
+Island; after the changes all 80 page runs on the 8 screens pass. Real
 input under Xvfb as an iPhone 14 Pro with the mouse as a finger: dragging
 and flicking scrolled the pages, typing a name and Enter moved to the
 password and Enter logged in, the bottom tabs and the friend request dot

@@ -132,7 +132,7 @@ phone() {
   fi
 }
 for phone in iphone-14-pro:upright iphone-14-pro:sideways iphone-se:upright android-phone:upright \
-  android-phone:sideways ipad:upright ipad:sideways; do
+  android-phone:sideways android-small:upright ipad:upright ipad:sideways; do
   device=${phone%%:*}
   held=${phone##*:}
   for page in games "game:$game" friends person:bob report:bob you account delete; do
@@ -145,7 +145,7 @@ for phone in iphone-14-pro:upright iphone-14-pro:sideways iphone-se:upright andr
 done
 grep -h "Launcher layout" "$out"/launcher-iphone-14-pro-upright-*.log | sed 's/.*INFO  //'
 [ $phone_failed -eq 0 ] || fail "the launcher on phones: $phone_failed of $phone_runs pages and popups had problems"
-echo "launcher on phones: $phone_runs pages and popups on 4 phones and tablets, upright and sideways: no problems"
+echo "launcher on phones: $phone_runs pages and popups on 5 phones and tablets, upright and sideways: no problems"
 if [ -n "${LAUNCHER_PHONES_ONLY:-}" ]; then
   echo "PASSED: the launcher on phones (LAUNCHER_PHONES_ONLY)"
   exit 0

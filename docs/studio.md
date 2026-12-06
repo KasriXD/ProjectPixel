@@ -441,7 +441,7 @@ and stop only the failing behaviour, as in `px-player`.
 
 While the game runs with *Game camera* on, the list next to it shows the
 game on another screen: **iPhone 14 Pro**, **iPhone SE** (a small phone),
-an **Android phone** (20:9), an **iPad**, an **Android tablet**, a
+an **Android phone** (20:9), a **small Android phone** (320 points across), an **iPad**, an **Android tablet**, a
 **computer** (1920 x 1080) or a **small laptop** (1366 x 768). The preview
 draws the device with its shape, rounded corners and notch or camera
 hole, and the game as that device shows it: inside the safe area, at the

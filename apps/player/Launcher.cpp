@@ -108,6 +108,9 @@ void applyStyle(float scale, float pointScale, bool touch) {
         style.TouchExtraPadding = {2.0f, 2.0f};
     }
     style.ScaleAllSizes(scale);
+    // ScaleAllSizes rounds down, which can leave a finger's button 43 points
+    // tall: the padding is rounded up to whole window units instead.
+    if (touch) style.FramePadding.y = std::ceil((kFingerPoints * pointScale - kFontSize * scale) * 0.5f);
     style.FontScaleDpi = scale;
 }
 
@@ -281,7 +284,13 @@ px::Status Launcher::initialize() {
     const float display = SDL_GetWindowDisplayScale(w);
     m_pointScale = density > 0.0f && display > 0.0f ? display / density : 1.0f;
     m_scale = m_pointScale;
-    if (m_window->handheld()) m_scale *= 1.15f; // phones and tablets (or trying one: --device)
+    // Phones and tablets (or trying one: --device) get 15% larger text, except
+    // the narrowest phones (under 360 points across), where it would not fit.
+    int ww = 0;
+    int wh = 0;
+    SDL_GetWindowSize(w, &ww, &wh);
+    const float across = static_cast<float>(std::min(ww, wh)) / m_pointScale;
+    if (m_window->handheld() && across >= 360.0f) m_scale *= 1.15f;
     if (const char* forced = std::getenv("PX_UI_SCALE"); forced != nullptr && std::atof(forced) > 0.0) {
         m_scale = static_cast<float>(std::atof(forced));
     }
@@ -307,11 +316,11 @@ px::Status Launcher::initialize() {
     g_launcher = this;
     g_backendImeData = ImGui::GetPlatformIO().Platform_SetImeDataFn;
     ImGui::GetPlatformIO().Platform_SetImeDataFn = launcherImeData;
-    // Phones and tablets: the launcher turns either way (games choose their own way).
-    m_window->setOrientation(platform::Orientation::Any);
+    // Phones and tablets: the launcher turns either way (games choose their own
+    // way), once it is drawing: allowed while the app opens, iOS then did not
+    // turn upright for an upright game started from it.
+    m_turnAfterFrames = 10;
     if (m_touch) {
-        int ww = 0;
-        int wh = 0;
         SDL_GetWindowSize(w, &ww, &wh);
         log::info("Launcher for fingers: buttons at least {:.0f} points, on a {:.0f} x {:.0f} point screen", kFingerPoints,
                   static_cast<float>(ww) / m_pointScale, static_cast<float>(wh) / m_pointScale);
@@ -418,6 +427,7 @@ void Launcher::resume(std::unique_ptr<platform::SdlPlatform> window, const std::
     m_window->reconfigure(launcherWindow(m_base, m_test));
     m_window->useWindowPixels();
     m_window->setOrientation(platform::Orientation::Any);
+    m_turnAfterFrames = 0;
     m_keyboardField = Field::None;
     ImGuiIO& io = ImGui::GetIO();
     io.ClearInputKeys();
@@ -1158,6 +1168,7 @@ Launcher::Status Launcher::iterate() {
     applyFinishedJobs();
     if (m_quit) return Status::Quit;
     if (m_launch) return Status::Play;
+    if (m_turnAfterFrames > 0 && --m_turnAfterFrames == 0) m_window->setOrientation(platform::Orientation::Any);
     if (m_me && !m_test && now - m_socialAt > kSocialPollSeconds) refreshSocial();
     if (m_page == Page::Friends && m_addFriend != m_searched && now - m_searchAt > kSearchDelaySeconds) searchPeople();
     if (m_me && !m_test && m_page == Page::Game && now - m_serversAt > kServersRefreshSeconds) refreshServers();

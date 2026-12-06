@@ -133,7 +133,7 @@ changing; never claim a result that was not tested** (say "untested" or
     "Launcher layout on the X page: ... no problems" (or ERROR lines: small
     buttons, words that don't fit, cut off, under the notch); a test run
     with problems fails. `px-player --launcher --device NAME --held
-    upright|sideways`. `tools/launcher/launcher_check.sh` runs 70 phone
+    upright|sideways`. `tools/launcher/launcher_check.sh` runs 80 phone
     page runs (`LAUNCHER_PHONES_ONLY=1` for only those); the Android and
     iOS checks run `--check-layout` too. **Run the phone part after any
     launcher change.** New `--open` pages: `person:NAME`, `report:NAME`,

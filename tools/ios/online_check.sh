@@ -120,7 +120,7 @@ for _ in $(seq 15); do
 done
 xcrun simctl io "$device" screenshot "$out/ios-portrait.png" > /dev/null
 echo "screens: ${shape#*INFO  }"
-grep "iOS did not turn" "$out/ios-tall.log" || true
+grep -E "iOS did not turn|iOS screen" "$out/ios-tall.log" || true
 [ "${sh:-0}" -gt "${sw:-0}" ] || failed "the app did not turn upright for a portrait game"
 # The player's text and menus size themselves for the screen (docs/input-devices.md#text-size).
 grep -q "Player text at .* a phone screen" "$out/ios-tall.log" || failed "the player did not size its text for a phone's screen"

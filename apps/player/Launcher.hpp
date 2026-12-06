@@ -166,6 +166,7 @@ private:
     double m_lastInput = 0.0; // a touch, click, key or pad: the launcher slows down 2 s after (docs/performance.md)
     bool m_quit = false;
     bool m_dragged = false;
+    int m_turnAfterFrames = 0;     // then the launcher turns either way (initialize)
     bool m_touch = false;          // fingers: buttons at least 44 points (phones, tablets, --touch)
     float m_fling = 0.0f;          // a finger-flicked page keeps scrolling (window units a second)
     float m_dragSpeed = 0.0f;

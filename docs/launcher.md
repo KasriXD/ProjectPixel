@@ -77,7 +77,7 @@ games, then leaves the app.
 | `--name NAME` | your name in games on the network when not logged in (also kept from the name box) |
 | `--frames N --screenshot FILE` | tests: draw N frames once nothing is loading, save the last one, quit; a game started with `--open` also plays N frames first, then returns to the launcher |
 | `--invite NAME` | with `--play ID`: invite this friend once in the game |
-| `--device NAME [--held upright\|sideways]` | the launcher as on a phone or tablet: its screen in points, its notch and home bar, fingers (`iphone-14-pro`, `iphone-se`, `android-phone`, `ipad`, `android-tablet`, `computer`, `laptop`); held upright unless `--held sideways`. A game started from it holds the phone its own way |
+| `--device NAME [--held upright\|sideways]` | the launcher as on a phone or tablet: its screen in points, its notch and home bar, fingers (`iphone-14-pro`, `iphone-se`, `android-phone`, `android-small`, `ipad`, `android-tablet`, `computer`, `laptop`); held upright unless `--held sideways`. A game started from it holds the phone its own way |
 | `--window-size WxH`, `--safe-area L,T,R,B` | any window shape, and the edges a notch and a home bar keep clear |
 | `--check-layout` | with `--frames`: check the last frame ([On a phone](#on-a-phone)) and fail if something is wrong |
 
@@ -132,7 +132,9 @@ The launcher is made for fingers on phones and tablets:
 - **Big enough to tap.** Every button, field, tab and menu item is at
   least 44 points tall and wide (about 7 mm), the size Apple asks for. On
   a computer with a mouse it stays as compact as before (`--touch` makes it
-  finger-sized there too).
+  finger-sized there too). Its text is 15% larger on phones and tablets,
+  except on the narrowest phones (under 360 points across, such as many
+  cheap Android phones), where everything must fit in 320 points.
 - **Tabs at the bottom.** Held upright (narrower than 600 points), *Games*,
   *Friends* and *You* sit across the bottom, under your thumb; a number in
   a dot on *Friends* counts new friend requests and invitations. Held
@@ -243,7 +245,7 @@ open scene* when publishing (what the game's camera shows), with
 | `tools/launcher/launcher_check.sh BUILD_DIR OUT_DIR` (Linux CI) | a platform with a published game, three accounts and a bot playing: every launcher page with screenshots, playing from the launcher, joining a friend, joining server 1 from the list, inviting a friend from a game, the saved login; a `px-server` game listed under *On your network*, joined, and the game got from it |
 | `tools/browser/social_test.sh NATIVE WEB OUT [desktop\|phone]` (CI, with the real WebAssembly player) | the browser page: pictures, a game's page and leaderboards, accepting and sending friend requests, the profile, links not starting the player, joining a friend and inviting one; nothing wider than the screen |
 | `tools/browser/accounts_test.sh NATIVE OUT [files\|smtp] [desktop\|phone]` (CI) | the page without a browser player: account settings, links from the mail, password reset and change, the data download, deleting the account |
-| `launcher_check.sh`, phones | every page and popup (games, a game, friends, a friend's menu, a report, you, account settings, deleting the account, the first page, *Forgot your password?*) on an iPhone 14 Pro, an iPhone SE and an Android phone (upright and sideways) and an iPad (both ways) with `--check-layout`: 70 runs |
+| `launcher_check.sh`, phones | every page and popup (games, a game, friends, a friend's menu, a report, you, account settings, deleting the account, the first page, *Forgot your password?*) on an iPhone 14 Pro, an iPhone SE and an Android phone (upright and sideways), a small Android phone (320 points across) and an iPad (both ways) with `--check-layout`: 80 runs |
 | `tools/android/emulator_check.sh`, the iOS job | the apps open the launcher, start the game on the device and go back to the launcher; the first page with `--check-layout` on the emulated phone |
 | `tools/android/online_check.sh`, `tools/ios/online_check.sh` (CI) | the apps find a game hosted on the computer, get it and play with a desktop bot; log in to a platform on the computer and join server 1 of a game from its list, where a desktop bot plays; then the launcher's pages, logged in, with `--check-layout` on the phone's own screen |
 
