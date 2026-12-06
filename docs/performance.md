@@ -133,7 +133,8 @@ Every change is tested in CI on a small, slow emulated phone: Android 11,
 app must:
 
 1. while playing (a thumb on the joystick), take at most 33 ms of work for
-   95% of frames, and use at most 256 MiB of memory (Android's own count);
+   95% of frames, and use at most 256 MiB of memory (Android's count or
+   the app's own, whichever is larger);
 2. behind the menu, where nothing moves, draw at most 5 frames a second;
 3. on the battery with 15% left, hold the game to 30 frames a second with
    the battery saver.

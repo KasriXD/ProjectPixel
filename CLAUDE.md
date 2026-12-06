@@ -6,7 +6,7 @@ the code and CI fit together, and what was learned the hard way. **Read it
 all before doing anything.** Then read the parts of `ROADMAP.md`,
 `ARCHITECTURE.md`, `CONTRIBUTING.md` and `docs/` that the task touches.
 
-Last updated: 2026-12-06, after Milestone 30 (v0.30.0). **Next: Milestone 31.**
+Last updated: 2026-12-06, after Milestone 31 (v0.31.0). **Next: Milestone 32.**
 Update this file whenever a rule, a habit or the state changes (at least
 the "Where we are" section after every milestone).
 
@@ -109,11 +109,10 @@ changing; never claim a result that was not tested** (say "untested" or
 
 ## 5. Where we are (update after every milestone)
 
-- **Version 0.30.0.** Milestones 0-30 are done. Next: **Milestone 31,
-  "Fast on cheap phones": frame pacing, lower frame rates when nothing
-  moves, battery, memory and download-size budgets, a performance test on
-  an emulated low-end phone in CI.** Then 32 (W, the website on phones),
-  33 (the launcher on phones and a test app on the founder's own phone).
+- **Version 0.31.0.** Milestones 0-31 are done. Next: **Milestone 32 (W),
+  "The website on phones": every page works on a phone screen, with
+  signing in and typing.** Then 33 (the launcher on phones and a test app
+  on the founder's own phone), 34 and 35 (the test games).
 - **Milestone 33 note:** the roadmap says "an Android test app the founder
   installs on his own phone", but **he has an iPhone 14 Pro and no Mac**.
   TestFlight needs a paid Apple Developer account, which **waits until
@@ -121,6 +120,21 @@ changing; never claim a result that was not tested** (say "untested" or
   keep the CI-built Android APK and iOS simulator checks, and note the
   real-iPhone test app as waiting for launch.
 - Recent milestones, so you know what exists:
+  - **31 Fast on cheap phones** (ADR 0056, docs/performance.md): the player
+    draws through `render::FrameRecorder` (`PlayerApp::gfx()`; draw calls
+    recorded, replayed only when different from the last frame shown;
+    forced once a second and after expose/resize/foreground events;
+    always in the browser); skipped frames sleep with `FrameLimiter`, 30
+    frames a second after 2 s without change or input; `FramePacer`
+    (refresh rate from `SdlPlatform::refreshRate`); **Battery saver**
+    setting (auto/on/off, 30 fps, auto at <= 20% via `SdlPlatform::onBattery`);
+    `px-player --performance` (a "Performance: ..." line every 5 s) and
+    `--battery-level N`; `FrameStats`, `processMemory()`,
+    `TextureCache::bytes()`; budgets (`project::checkBudgets`: download
+    50 MiB, textures 96 MiB, side 4096) in `px-headless --budgets`, Studio
+    Project Settings and ctest; CI: APK <= 30 MiB, browser player <= 6 MiB,
+    and the job "Android app (low-end phone)" (`tools/android/perf_check.sh`).
+    The launcher slows to 20 fps 2 s after the last input.
   - **25 Phones join online games** (ADR 0050): LAN discovery on the game
     port ("PXLQ"/"PXLA", answers only to local addresses, 50/s), the
     server gives its game package to players who don't have it (protocol
@@ -158,12 +172,12 @@ changing; never claim a result that was not tested** (say "untested" or
     side (top-down example uses it); `settings.display.orientation` per
     game (Android `setRequestedOrientation` via JNI, iOS hint +
     `requestGeometryUpdate`); `px-player --window-size WxH --safe-area L,T,R,B`.
-- **Pointers for Milestone 31:** the frame loop is `PlayerApp::iterate`
-  (frame limit via `SDL_DelayPrecise`, vsync setting, `--frames`
-  deterministic runs); the Android emulator CI job is in
-  `.github/workflows/ci.yml` with `tools/android/emulator_check.sh`; the
-  APK size comes from `platforms/android`; the browser build is the
-  WebAssembly job.
+- **Pointers for Milestone 32:** the website is served by px-platform from
+  `services/platform/web` (pages, CSS, JS; see ARCHITECTURE.md and
+  docs/website.md); the "Browser cross-play" CI job runs
+  `tools/browser/website_test.sh ... desktop|phone` (Playwright, the phone
+  is 390 x 844 with touch) and `accounts_test.js --phone`; Chromium and
+  Playwright are installed in the container for local runs.
 - **Known open issues** (keep honest about them):
   - Nothing has been tried on a **real phone**, gamepad or Mac yet (see the
     "Blockers and open items" table at the top of ROADMAP.md).
@@ -175,6 +189,8 @@ changing; never claim a result that was not tested** (say "untested" or
     HUD text (the Studio phone previews show it; the top-down example's
     score moved to the top centre).
   - On iPad, apps allowed to multitask may ignore orientation locks.
+  - Performance and memory are measured only on emulators (no real cheap
+    phone); the browser still draws every frame (skipping there untried).
   - Auto-placed touch buttons with a larger creator size keep the default
     centre (only clamped to the screen).
 
@@ -201,7 +217,7 @@ changing; never claim a result that was not tested** (say "untested" or
    line for anything a phone check must see.
 5. **ADR**: a new `docs/adr/00NN-name.md` (copy the style of the last one:
    Context, Decision, Consequences) and a line in `docs/adr/README.md`.
-   The last one is **0055**.
+   The last one is **0056**.
 6. **Version**: the minor version is the milestone number (Milestone 30 =
    `0.30.0`). Change it in:
    - `CMakeLists.txt` (`project(... VERSION x.y.z)`),
@@ -231,7 +247,7 @@ changing; never claim a result that was not tested** (say "untested" or
 
 All of these, every time:
 
-1. **All tests**: `cd build/dev && ctest -j4` (13 tests; `unit_tests` is
+1. **All tests**: `cd build/dev && ctest -j4` (15 tests; `unit_tests` is
    `build/dev/tests/px_tests`, run a subset with `-tc="Name*"`).
 2. **ASan+UBSan**: `cmake --preset asan` once, then
    `timeout 590 cmake --build build/asan -j2` (repeat until "no work to
@@ -262,7 +278,7 @@ All of these, every time:
    `~/.local/share/ProjectPixel/player/touch-layouts/` so manual runs don't
    change later runs. Runs with `--frames N` use default settings
    (deterministic) and can save `--screenshot path`.
-5. **Commit and push**, then **CI with all 14 jobs green** (section 8).
+5. **Commit and push**, then **CI with all 15 jobs green** (section 8).
 6. **Record the CI run ids** in ROADMAP.md, then the report.
 
 ## 8. Git, CI and releases
@@ -287,11 +303,12 @@ All of these, every time:
     (`gh run view --log` does not work here)
   - releases: `gh api repos/KasriXD/ProjectPixel/releases --jq '.[0].tag_name'`
     (`gh release list` fails: GraphQL)
-- **The 14 CI jobs** (`.github/workflows/ci.yml`): Linux GCC, Linux Clang,
+- **The 15 CI jobs** (`.github/workflows/ci.yml`): Linux GCC, Linux Clang,
   Linux ASan+UBSan, Linux headless (no SDL), Windows MSVC, macOS Apple
   Clang, Windows download, WebAssembly (experimental), Browser cross-play,
   Container image, Container image with the browser player (experimental),
-  Android app, Android app (emulator), iOS app (simulator). A run takes
+  Android app, Android app (emulator), Android app (low-end phone), iOS app
+  (simulator). A run takes
   about 30-35 minutes; Windows download, iOS and the Android emulator
   finish last. Wait with `sleep` in foreground commands (max 600 s each).
 - The Android emulator job runs `tools/android/emulator_check.sh` (launcher,
@@ -302,6 +319,11 @@ All of these, every time:
   an upright game that must turn the phone, a platform game's server
   list). The emulated phone is **640 x 320 at 160 dpi**, so a 320 x 180
   game shows at 1x with borders; it reaches the computer at `10.0.2.2`.
+  The low-end job runs `tools/android/perf_check.sh` on Android 11 with 2
+  cores and 2 GB: it reads the player's "Performance:" lines (frame work
+  p95 <= 33 ms, memory (larger of PSS and resident) <= 256 MiB, <= 5 frames drawn a second behind the
+  menu, <= 30 fps with the battery saver after `dumpsys battery unplug` and
+  `set level 15`).
   The iOS job runs `tools/ios/online_check.sh` on a simulated iPhone
   (1206 x 2622). The checks parse the player's log lines (for example
   "Touch controls on the screen: ...", "Screen WxH (safe area ...), the
@@ -396,6 +418,16 @@ Regenerated references (tests fail when stale):
   the first address found, prefers this computer and `10.0.2.2` on Android,
   and asks `10.0.2.2` every round.
 - `gh` GraphQL commands fail; use the REST forms in section 8.
+- **Phone checks pass options through two filters**: the Android app only
+  takes the start options listed in `PlayerActivity.getArguments()`
+  (a whitelist), and a game started by the launcher only gets what
+  `Launcher::gameOptions()` copies. A new option a phone test needs must
+  be added to both (M31 lost a CI round to this).
+- To try CI changes without making a release, push to the claude branch
+  first (`git push origin HEAD:claude/...`): the release only happens on
+  `main`. Then push to `main`.
+- Frames are skipped when nothing changed, so anything drawn must go
+  through `gfx()` (or `ui()`), never `m_platform->renderer()` directly.
 - Background commands are stopped a few minutes after a reply ends; run
   what must finish in the foreground.
 - Xvfb has no window manager: windows have no decorations and appear

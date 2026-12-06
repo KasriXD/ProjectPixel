@@ -53,7 +53,7 @@ memory, and no limits on what a game or the apps may weigh.
    (6 MiB without a game).
 7. **The phone test.** A CI job runs the APK on an emulated Android 11 phone
    with 2 cores and 2 GB (`tools/android/perf_check.sh`): frame work at most
-   33 ms for 95% of frames while playing, at most 256 MiB of memory (PSS),
+   33 ms for 95% of frames while playing, at most 256 MiB of memory (PSS or resident, the larger),
    at most 5 frames a second drawn behind the menu, and 30 frames a second
    with the battery saver at 15% battery.
 

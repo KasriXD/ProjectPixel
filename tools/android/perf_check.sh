@@ -4,7 +4,8 @@
 # within the budgets for cheap phones:
 #  1. playing (a thumb on the joystick), 95% of frames take at most 33 ms of
 #     work (30 frames a second at the very least) and the app uses at most
-#     256 MiB of memory (Android's own count, PSS);
+#     256 MiB of memory (Android's count, PSS, or the app's own, resident,
+#     whichever is larger);
 #  2. behind the menu, where nothing moves, it draws at most 5 frames a
 #     second (frames like the last one are not drawn again);
 #  3. on the battery with 15% left, the battery saver holds it to 30 frames
@@ -84,7 +85,11 @@ pss_mib=$(( ${pss:-0} / 1024 ))
 echo "playing: $fps frames a second, $drawn drawn; frame work $avg ms on average, $p95 ms for 95%, $worst ms at worst; memory $pss_mib MiB (Android's count), $mem MiB (the app's)"
 above "$p95" "$max_work_ms" && failed "95% of frames took up to $p95 ms of work, over the budget of $max_work_ms ms"
 [ "${pss:-0}" -gt 0 ] || failed "Android did not say how much memory the app uses"
-[ "$pss_mib" -le "$max_memory_mib" ] || failed "the app uses $pss_mib MiB of memory, over the budget of $max_memory_mib MiB"
+# Android's count (PSS) leaves out graphics memory on an emulator; the app's
+# own (resident, shared libraries in full) is larger: the larger must fit.
+used=$pss_mib
+[ "${mem:-0}" -gt "$used" ] && used=$mem
+[ "$used" -le "$max_memory_mib" ] || failed "the app uses $used MiB of memory, over the budget of $max_memory_mib MiB"
 [ "$drawn" -ge 10 ] || failed "only $drawn frames a second were drawn while the player moved"
 
 # --- 2. Nothing moves behind the menu ---------------------------------------------------------------

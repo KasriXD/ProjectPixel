@@ -1480,7 +1480,27 @@ phones, tested on a small, slow emulated phone in CI
       forgotten, lights), the examples within budgets; Studio's smoke test
       checks the budgets
 
-Verified: VERIFIED_PLACEHOLDER
+Verified: on Linux (all 15 tests, also under ASan+UBSan; the Windows build
+with MinGW). Under Xvfb (real keys, mouse and the mouse as a finger, with
+`--performance`): the platformer drew every frame while the player ran and
+about 1 frame a second behind the menu (the loop slowed to 32 a second);
+the menu showed *Battery saver: Auto*; with `--battery-level 15` the
+top-down example ran at 30 frames a second, drawn and moving at normal
+speed; a dragged joystick was drawn where the finger was; an instant tap
+on the jump button after the game sat still pressed it (and vibrated).
+`px-headless --budgets`: the top-down example's download is 200 KiB, its
+pictures 47 KiB in memory; Studio's Project Settings showed the same check.
+CI, first on the work branch (run 47612226341, all 15 jobs): the APK is
+23299 KiB of its 30 MiB budget, the browser player 4451 KiB of 6 MiB; on
+the emulated low-end phone (Android 11, 2 cores, 2 GB, 640 x 320) the
+platformer ran at 58 frames a second, all drawn, with 0.34 ms of frame work
+for 95% of frames (3.2 ms at worst), 27 MiB of memory by Android's count
+(122 MiB resident); behind the menu 1 frame a second was drawn; unplugged
+at 15% battery the saver turned on and held it to 30. The first branch
+runs found two problems, fixed before the release: the Android app and the
+launcher did not pass `--performance` on to the game, and a very quick tap
+pressed the jump button without the tap of vibration. CI_MAIN_PLACEHOLDER
+Not yet tried on a real phone.
 
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
 
