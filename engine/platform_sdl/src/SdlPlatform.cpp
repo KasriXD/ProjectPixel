@@ -47,7 +47,7 @@ Result<std::unique_ptr<SdlPlatform>> SdlPlatform::create(const WindowSettings& s
     const int width = settings.windowSize ? settings.windowSize->x : settings.virtualResolution.x * settings.windowScale;
     const int height = settings.windowSize ? settings.windowSize->y : settings.virtualResolution.y * settings.windowScale;
 #if defined(SDL_PLATFORM_IOS)
-    // Held sideways at first (the launcher); a game asks for its own way
+    // Held sideways at first; the launcher and each game then ask for their own way
     // (setOrientation). Info.plist allows every way, SDL keeps to this hint.
     SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
 #endif
@@ -518,7 +518,8 @@ void SdlPlatform::useWindowPixels() {
     SDL_SetRenderTarget(m_renderer, nullptr);
     SDL_SetRenderViewport(m_renderer, nullptr);
     SDL_SetRenderScale(m_renderer, 1.0f, 1.0f);
-    setOrientation(Orientation::Landscape); // the launcher is held sideways
+    // The launcher then asks for its own way (setOrientation): two requests
+    // at once can make iOS drop the next one (a game's).
 }
 
 void SdlPlatform::setOrientation(Orientation orientation) {

@@ -172,7 +172,8 @@ wait_for "Launcher finished" 120 || true
 app_log "$out/android-tall.txt"
 held=$(grep -E "Held (sideways|upright|either way)" "$out/android-tall.txt" | tail -1)
 echo "screens: back in the launcher: ${held#*INFO  }"
-echo "$held" | grep -q "Held sideways" || failed "the launcher did not turn sideways again after the upright game"
+# The launcher turns either way again (docs/launcher.md#on-a-phone).
+echo "$held" | grep -q "Held either way" || failed "the launcher was not free to turn again after the upright game"
 adb shell am force-stop dev.px.player
 
 # --- 2. A platform game, from its server list ------------------------------------------------------

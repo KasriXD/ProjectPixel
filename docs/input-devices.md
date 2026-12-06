@@ -160,9 +160,9 @@ borders around a game on a computer.
 **Phones held** (`settings.display.orientation`): **sideways** (landscape),
 **upright** (portrait), **either way** (turns with the phone; best with
 *Show more of the world*), or **as the resolution is shaped** (the default:
-a 320 x 180 game sideways, a 180 x 320 game upright). The launcher is held
-sideways; a game turns the phone its way when it starts, and back when it
-ends. On a computer the window simply has the game's shape. Turning a
+a 320 x 180 game sideways, a 180 x 320 game upright). The launcher turns
+either way; a game turns the phone its way when it starts, and the launcher
+is free to turn again when it ends. On a computer the window simply has the game's shape. Turning a
 phone or resizing a window lays everything out again.
 
 To see a phone's shape on a computer: `px-player PROJECT --window-size

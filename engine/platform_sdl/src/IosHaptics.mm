@@ -6,6 +6,7 @@
 #import <UIKit/UIKit.h>
 
 #include <algorithm>
+#include <cstdio>
 
 namespace {
 CHHapticEngine* g_engine = nil;
@@ -72,5 +73,10 @@ extern "C" void px_ios_update_orientation(void* uiWindow, int orientation) {
     if (scene == nil) return;
     UIWindowSceneGeometryPreferencesIOS* preferences =
         [[UIWindowSceneGeometryPreferencesIOS alloc] initWithInterfaceOrientations:mask];
-    [scene requestGeometryUpdateWithPreferences:preferences errorHandler:nil];
+    // A refused turn is written to the log (the phone checks read it).
+    [scene requestGeometryUpdateWithPreferences:preferences
+                                   errorHandler:^(NSError* error) {
+                                     fprintf(stderr, "iOS did not turn the screen: %s\n",
+                                             error.localizedDescription.UTF8String);
+                                   }];
 }
