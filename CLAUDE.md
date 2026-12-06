@@ -1,0 +1,411 @@
+# CLAUDE.md: everything a new session needs
+
+This file is the hand-off between chat sessions. It explains the project,
+the founder, the rules we work by, how a milestone is done and verified, how
+the code and CI fit together, and what was learned the hard way. **Read it
+all before doing anything.** Then read the parts of `ROADMAP.md`,
+`ARCHITECTURE.md`, `CONTRIBUTING.md` and `docs/` that the task touches.
+
+Last updated: 2026-12-06, after Milestone 29 (v0.29.2). **Next: Milestone 30.**
+Update this file whenever a rule, a habit or the state changes (at least
+the "Where we are" section after every milestone).
+
+---
+
+## 1. The project in one paragraph
+
+**Project Pixel** (working title; code prefix `px`) is a 2D user-generated
+game platform like Roblox, for 2D: a C++20 engine, a creator app (**Studio**),
+a player app (**px-player**, which is also the launcher, the Android app,
+the iPhone app and the browser player), a dedicated game server
+(**px-server**), a headless runner for tests and bots (**px-headless**) and
+the online platform service with its website (**px-platform**). Games are
+scripted in sandboxed **Luau** (and visual scripts compiled to Luau),
+multiplayer is server-authoritative with prediction, and everything is
+built with CMake. The vision is in `PROJECT_VISION.md`. The repository is
+`KasriXD/ProjectPixel` on GitHub (branch `main`).
+
+## 2. The founder (the user)
+
+- He is the founder and product owner. Not a programmer: **write to him in
+  plain, simple language**, no jargon unless he uses it. Casual tone is fine.
+- He lives in Sweden (Europe/Stockholm). Translations start with Swedish
+  (Milestone 139).
+- **His phone is an iPhone 14 Pro** (2556 x 1179, Dynamic Island). His
+  computer is a **Windows 11 PC**. He has **no Mac**.
+- **His usage is limited.** Keep replies short, don't narrate every step,
+  don't spawn sub-agents unless he asks, don't repeat things he can read.
+- He drives the work by writing **"Next milestone."**: do the next undone
+  milestone from the list (section 4) completely, start to finish, without
+  asking questions (decide sensibly, note the decision). One milestone per
+  "Next milestone.". If he was stopped by a usage limit mid-milestone and
+  writes again, continue where it stopped.
+- He may ask side questions between milestones: answer them briefly.
+
+### The report after each milestone (his format, agreed 2026-12-06)
+
+Short. Only:
+
+1. **Changes made**: what was implemented, in plain words (a short list).
+2. **Big limitations and risks**: only the really big ones.
+3. **Results**: a quick, simple line or two (tests, CI, what was tried).
+
+No "how to test" section, no long per-configuration tables, no recap of
+steps. Mention the version released. If something important is pending
+from him (an account, a decision), say so in one line at the end.
+
+## 3. Founder decisions (2026-12-05) and the goal
+
+The goal: Project Pixel can make **every kind of 2D game, and some 2.5D**,
+not only pixel games: the kinds on Steam's most popular 2D lists (Terraria,
+Stardew Valley, Hollow Knight, Celeste, Undertale, Vampire Survivors,
+Balatro, RimWorld, Cuphead, Age of Empires II...), on **phones as well as
+computers**, with a stronger website. **Launch (real servers, real money)
+waits until the list is done.**
+
+- Games are made for the Project Pixel platform and played on it; **no
+  export to stand-alone apps**. **Creators own the IP of their games**: they
+  may make the same game with the same assets in any other engine.
+- **Mobile is most players: every milestone works on phones.**
+- **On hold:** launch, voice chat, and making games on a phone or in a
+  browser.
+- **Out of reach by choice:** games whose core is a special engine of its
+  own (Noita's every-pixel simulation, Factorio's scale) and true 3D
+  (Inscryption). The 2.5D milestones cover fake depth only.
+
+## 4. The milestone list and the rules
+
+The list is in `ROADMAP.md`, section **"Next milestones: the ultimate 2D
+platform (agreed 2026-12-05)"**: Milestones **25 to 144**, grouped (Mobile,
+Measuring, Drawing, Physics, Animation and assets, Game systems, Scale,
+Multiplayer and input, Audio, Creators' tools, Stability and reach, The
+check). Website milestones are marked **(W)**. Done ones are marked
+`(**Done**)`. Milestones 0 to 24 were done before this list (their
+sections are earlier in ROADMAP.md).
+
+**Rules for every milestone** (from ROADMAP.md; follow them exactly):
+
+1. It works on phones (Android and iPhone) as well as on computers, or it
+   is not done.
+2. Pixel games stay a first-class mode: nothing that works today gets worse.
+3. Each feature comes with **Studio tools, docs, tests and an example**.
+4. The test games (Milestones 34 and 35, once they exist) keep passing, and
+   get the new feature where it fits.
+5. Verified as before: all tests, ASan+UBSan, the Windows build, real-input
+   runs, CI; then the concise report.
+6. **Splitting never cuts anything.** Big features are split into parts so
+   each gets full attention; nothing is dropped or simplified to make a
+   part smaller. Each part is finished and usable on its own, a part comes
+   only after the parts it builds on, and a part that turns out too big is
+   split again, never trimmed.
+
+Standing discipline: **inspect before changing; build and test after
+changing; never claim a result that was not tested** (say "untested" or
+"not tried" plainly). Read the code and the relevant ADRs first.
+
+## 5. Where we are (update after every milestone)
+
+- **Version 0.29.2.** Milestones 0-29 are done. Next: **Milestone 30,
+  "Screens that scale": the HUD and menus scale to the screen; Studio
+  previews games on phone and tablet screens.** Then 31 (fast on cheap
+  phones), 32 (W, the website on phones), 33 (the launcher on phones and a
+  test app on the founder's own phone).
+- **Milestone 33 note:** the roadmap says "an Android test app the founder
+  installs on his own phone", but **he has an iPhone 14 Pro and no Mac**.
+  The realistic route is TestFlight from CI, which needs an **Apple
+  Developer Program account (about $99/year)** and signing secrets in the
+  repository's GitHub settings. Tell him early in Milestone 33 (or before)
+  what he must set up; do everything else around it. (Free 7-day
+  provisioning needs a Mac with Xcode.)
+- Recent milestones, so you know what exists:
+  - **25 Phones join online games** (ADR 0050): LAN discovery on the game
+    port ("PXLQ"/"PXLA", answers only to local addresses, 50/s), the
+    server gives its game package to players who don't have it (protocol
+    9), the launcher's "On your network" list, `--open lan:N` and
+    `server:ID:N`, platform server numbers and join routes.
+  - **26 Phones stay connected** (ADR 0051): protocol 10 resume keys, a
+    lost player's place kept 60 s, Away status, reconnect with backoff,
+    phone keyboard chat; `--test-tools` (F4 away, F6 drop connection).
+  - **27 Touch controls built in** (ADR 0052): floating joystick (fixed and
+    D-pad are settings), round buttons sized in millimetres, analog
+    movement in every input frame (protocol 11, `InputFrame::moveX/moveY`),
+    `Input.moveVector`, `Input.vibrate` (Android vibrator via SDL haptic,
+    iPhone Core Haptics in `engine/platform_sdl/src/IosHaptics.mm`, gamepad
+    rumble), gamepads on phones.
+  - **28 Touch layouts** (ADR 0053): creators place controls in Studio
+    (File > Touch Controls, `settings.touchControls` in project.json);
+    players move/resize them in the menu ("Move touch controls...", kept
+    per game in `touch-layouts/<game id>.json` in the prefs folder).
+  - **29 Every screen shape** (ADR 0054): our own presentation
+    (`render::computePresentation`, applied in `SdlPlatform::applyPresentation`
+    with SDL render scale + viewport) draws the game inside the safe area;
+    `settings.display.fit: "expand"` grows the game's screen on the longer
+    side (top-down example uses it); `settings.display.orientation` per
+    game (Android `setRequestedOrientation` via JNI, iOS hint +
+    `requestGeometryUpdate`); `px-player --window-size WxH --safe-area L,T,R,B`.
+- **Pointers for Milestone 30:** the player's HUD, menu, chat, notices and
+  touch-layout editor draw with the 8-pixel debug font at game resolution
+  (`apps/player/PlayerApp.cpp` drawHud/drawMenu, `PlayerChat.cpp`,
+  `PlayerTouchLayout.cpp`); the screen size is `PlayerApp::screenSize()`
+  (from `SdlPlatform::screenSize()`), the scale is `SdlPlatform::gameScale()`
+  and the density `virtualPixelsPerMm()`. Scene screen items (`Text.screen`,
+  panels, bars, buttons) use `camera.viewport` and
+  `SceneRenderOptions::screenArea/screenScale` (`engine/render/src/SceneRenderer.cpp`,
+  docs/game-ui.md). Studio's game view is `apps/studio/ViewportPanel.cpp`
+  (uses the base virtual resolution); `apps/studio/TouchControlsPanel.cpp`
+  already previews a phone or tablet for the touch controls;
+  `render::computePresentation` can drive device previews.
+- **Known open issues** (keep honest about them):
+  - Nothing has been tried on a **real phone**, gamepad or Mac yet (see the
+    "Blockers and open items" table at the top of ROADMAP.md).
+  - The two-finger **pinch** to resize touch controls was never driven with
+    real input (Xvfb and `adb shell input` have one pointer).
+  - Once, a full ASan run reported `unit_tests` failed (output lost); two
+    reruns passed. Watch for a flaky test under load.
+  - The touch pause button (top right) can overlap a game's own top-right
+    HUD text.
+  - On iPad, apps allowed to multitask may ignore orientation locks.
+  - Auto-placed touch buttons with a larger creator size keep the default
+    centre (only clamped to the screen).
+
+## 6. How a milestone is done (the workflow)
+
+1. **Read** the milestone in ROADMAP.md, the code it touches, the relevant
+   ADRs and docs. Make a **task list** (TaskCreate) with the stages; the
+   last tasks are verification and the report.
+2. **Implement** in small steps, building as you go (`cmake --build build/dev`).
+   Engine logic in `engine/`, testable without UI; Studio editing logic in
+   `engine/editor`, drawing in `apps/studio`.
+3. **Studio tools, docs, an example** (rule 3): a Studio window or setting
+   for the feature, the guide in `docs/` (plain language, with a screenshot
+   when visual), the format in `docs/project-format.md` when project.json
+   changes, scripting API entries regenerate `docs/scripting-api.md`, and
+   an example (the examples in `examples/` or a template) that uses it.
+4. **Tests**: unit tests (doctest) in `tests/`; SDL-level tests in
+   `tests/test_sdl_platform.cpp` (ctest `sdl_platform_devices`, real SDL
+   with the dummy video driver, virtual gamepads); Studio's smoke test
+   (`StudioApp::runSmokeTest`, frame-numbered steps) when Studio changes;
+   CI scripts for phones (`tools/android/emulator_check.sh`,
+   `tools/android/online_check.sh`, `tools/ios/online_check.sh`) when
+   phones are involved: they read the player's log lines, so log a clear
+   line for anything a phone check must see.
+5. **ADR**: a new `docs/adr/00NN-name.md` (copy the style of the last one:
+   Context, Decision, Consequences) and a line in `docs/adr/README.md`.
+   The last one is **0054**.
+6. **Version**: the minor version is the milestone number (Milestone 30 =
+   `0.30.0`). Change it in:
+   - `CMakeLists.txt` (`project(... VERSION x.y.z)`),
+   - `platforms/android/app/build.gradle` (`versionCode` = minor*100 +
+     patch, e.g. 3000; `versionName '0.30.0'`),
+   - `README.md` ("Current status (version x.y.z)" and the sentence listing
+     done milestones),
+   - `ARCHITECTURE.md` (the "(vx.y.z)" mention; module rows if boundaries
+     moved),
+   - `docs/start-here.md` (the zip name `ProjectPixel-x.y.z-windows`),
+   - then reconfigure (`cmake -S . -B build/dev`), rebuild and **resave the
+     examples**: `build/dev/apps/headless/px-headless examples/platformer --resave`
+     and the same for `examples/topdown` (writes engineVersion).
+7. **ROADMAP.md**: update "Current focus"; add a section
+   `## Milestone NN: Title (**Done**)` just before "## Next milestones..."
+   with a short intro (ADR and guide links), a `- [x]` checklist of what
+   was built, and a **"Verified:"** paragraph (what ran where, what was
+   seen in real-input runs, then the CI run id and result); mark the item
+   in the list `NN. (**Done**) ...`.
+8. **Verify** (section 7), **commit, push, watch CI**, fix what CI finds
+   (a fix after the release was made = patch version, section 8), record
+   the CI run(s) in the roadmap's "Verified" paragraph in a follow-up
+   commit `Roadmap: Milestone NN verified in CI (vx.y.z)`, update section 5
+   of this file, then the **short report**.
+
+## 7. Verification, every milestone
+
+All of these, every time:
+
+1. **All tests**: `cd build/dev && ctest -j4` (13 tests; `unit_tests` is
+   `build/dev/tests/px_tests`, run a subset with `-tc="Name*"`).
+2. **ASan+UBSan**: `cmake --preset asan` once, then
+   `timeout 590 cmake --build build/asan -j2` (repeat until "no work to
+   do"; it is slow and **gets OOM-killed if built with more jobs or while
+   other heavy work runs**), then
+   `cd build/asan && SDL_AUDIO_DRIVER=dummy ctest -j2` (the dummy audio
+   driver avoids ALSA leak noise).
+3. **Windows build with MinGW** (compile only: **Wine is broken in this
+   container**, don't try to run the .exe):
+   `cmake -S . -B build/mingw -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/mingw-w64-x86_64.cmake`
+   then `timeout 590 cmake --build build/mingw -j2` until done (needs
+   `g++-mingw-w64-x86-64-posix`; install with apt if missing).
+4. **Real input under Xvfb, with screenshots you actually look at**:
+   ```sh
+   Xvfb :99 -screen 0 1280x800x24 >/dev/null 2>&1 &   # once
+   export DISPLAY=:99 SDL_AUDIO_DRIVER=dummy
+   ./build/dev/apps/player/px-player examples/platformer --touch --verbose > /tmp/p.log 2>&1 &
+   click(){ xdotool mousemove $1 $2 mousedown 1; sleep 0.12; xdotool mouseup 1; }
+   xdotool key Escape            # keys
+   import -window root /tmp/s.png; convert /tmp/s.png -crop 960x540+160+130 /tmp/s_c.png
+   ```
+   then view the PNG with the Read tool. A 960x540 window sits at (160,130)
+   on that screen. `--touch` makes the mouse a finger (drag with
+   `mousedown`, several `mousemove`, `mouseup`). Studio:
+   `./build/dev/apps/studio/px-studio <copy of a project>` (use a copy in
+   /tmp so nothing is saved into `examples/`). **Afterwards delete**
+   `~/.local/share/ProjectPixel/player/settings.txt` and
+   `~/.local/share/ProjectPixel/player/touch-layouts/` so manual runs don't
+   change later runs. Runs with `--frames N` use default settings
+   (deterministic) and can save `--screenshot path`.
+5. **Commit and push**, then **CI with all 14 jobs green** (section 8).
+6. **Record the CI run ids** in ROADMAP.md, then the report.
+
+## 8. Git, CI and releases
+
+- Push: `git push -q origin main` (a "repository moved" notice is harmless).
+  Commit straight to `main` (that is how this project works). Commit
+  messages: a title line, a plain paragraph, then **the attribution lines
+  the session's system reminder gives** (`Co-Authored-By: ...` and
+  `Claude-Session: ...` for the current session).
+- **Never push tags.** A tag push was refused (HTTP 403) by the proxy: do
+  not retry it or route around it. Releases are automatic: the **Windows
+  download** CI job tags `vX.Y.Z` and makes the GitHub release when
+  `CMakeLists.txt`'s VERSION is new and that job passes, **even if other
+  jobs fail**. Later pushes of the same version change nothing on the
+  Releases page. So **a fix that must ship after a release needs a patch
+  version** (as 0.25.1, 0.27.1, 0.29.1, 0.29.2 were): bump everything in
+  section 6 step 6 to x.y.(z+1).
+- The `gh` CLI works for runs but **GraphQL is not available** here:
+  - `gh run list --limit 1 --json databaseId,status,headSha`
+  - `gh run view <id> --json status,conclusion,jobs --jq '.jobs[] | "\(.name): \(.status) \(.conclusion)"'`
+  - job logs: `gh api repos/KasriXD/ProjectPixel/actions/jobs/<jobId>/logs > /tmp/job.log`
+    (`gh run view --log` does not work here)
+  - releases: `gh api repos/KasriXD/ProjectPixel/releases --jq '.[0].tag_name'`
+    (`gh release list` fails: GraphQL)
+- **The 14 CI jobs** (`.github/workflows/ci.yml`): Linux GCC, Linux Clang,
+  Linux ASan+UBSan, Linux headless (no SDL), Windows MSVC, macOS Apple
+  Clang, Windows download, WebAssembly (experimental), Browser cross-play,
+  Container image, Container image with the browser player (experimental),
+  Android app, Android app (emulator), iOS app (simulator). A run takes
+  about 30-35 minutes; Windows download, iOS and the Android emulator
+  finish last. Wait with `sleep` in foreground commands (max 600 s each).
+- The Android emulator job runs `tools/android/emulator_check.sh` (launcher,
+  the game on the device, touch joystick, jump, vibration via
+  `dumpsys vibrator_manager`, a moved touch button that stays moved) and
+  `tools/android/online_check.sh` (LAN game from a px-server on the
+  computer, chat with the phone keyboard, background and airplane mode,
+  an upright game that must turn the phone, a platform game's server
+  list). The emulated phone is **640 x 320 at 160 dpi**, so a 320 x 180
+  game shows at 1x with borders; it reaches the computer at `10.0.2.2`.
+  The iOS job runs `tools/ios/online_check.sh` on a simulated iPhone
+  (1206 x 2622). The checks parse the player's log lines (for example
+  "Touch controls on the screen: ...", "Screen WxH (safe area ...), the
+  game WxH at Nx", "Held sideways").
+
+## 9. The code map
+
+Read `ARCHITECTURE.md` for the full module table. In short:
+
+| Where | What |
+|---|---|
+| `engine/core` | logging, `Result`/`Status`/`makeError`, math (`Vec2`, `Vec2i`, `Rect` with `contains`), `Color`, `Guid`, file systems, `FixedStepClock`, `Key`, sandbox |
+| `engine/assets` | asset ids, registry, image decoding |
+| `engine/scene` | entities, components (`Components.hpp`), component descriptors (`ComponentInfo.cpp`) |
+| `engine/physics` | collision world, swept AABB movement, raycasts, A* |
+| `engine/project` | project.json (`ProjectFormat.cpp`), scenes, prefabs, packages, touch layouts, display settings |
+| `engine/scripting` | Luau VM sandbox, `ScriptSystem`, the API (`Api.cpp`, `kBindings`), visual scripts (`Graph.cpp`) |
+| `engine/runtime` | `GameSession` (implements `IScriptHost`), input (`Input.hpp`: actions, `InputFrame`), movement (`Movement.cpp`), `TouchControls`, client scripts (`ClientScripts`) |
+| `engine/render` | `IRenderer2D`, cameras, text, scene rendering, particles, lighting, `ShapeTextures` (smooth circles), `Presentation` |
+| `engine/platform_sdl` | `SdlPlatform` (window, input, fingers, gamepads, vibration, presentation, orientation), `SdlRenderer2D`, `SdlAudio`, `IosHaptics.mm` |
+| `engine/net` | protocol (`Protocol.hpp`, `kProtocolVersion` = **11**), `GameServer`, `GameClient`, replication, encryption, LAN (`Lan.cpp`), game sharing |
+| `engine/online` | the platform client, package checks, stores |
+| `engine/editor` | Studio's model without UI (`EditorProject`, `SceneDocument` with undo, library) |
+| `apps/player` | `PlayerApp.cpp` (the game: input, HUD, menu, touch controls), `PlayerChat.cpp`, `PlayerTouchLayout.cpp`, `PlayerSettings`, `Launcher.cpp` (ImGui launcher sharing the window), `main.cpp` |
+| `apps/studio` | Studio (Dear ImGui): `StudioApp.cpp` (menus, smoke test), `Ribbon.cpp` (tabs Home/Insert/Test/View/Publish), panels (`ProjectSettingsPanel`, `TouchControlsPanel`, `ViewportPanel`, ...) |
+| `apps/headless`, `apps/server` | px-headless, px-server |
+| `services/platform` | px-platform and the website (`web/`) |
+| `platforms/android` | the Android app (Gradle; `AndroidManifest.xml`, `PlayerActivity.java`); the iOS app is built from `apps/player` (`apps/player/ios/Info.plist.in`) |
+| `examples/` | `platformer`, `topdown` (generated by `tools/`, see CONTRIBUTING.md) |
+| `templates/`, `library/` | Studio's templates and Toolbox (generated) |
+| `tools/` | generators, CI scripts (android, ios, browser, launcher, net, package) |
+| `docs/` | guides (start-here, studio, input-devices, multiplayer, scripting, project-format, ...), `adr/` |
+
+Binaries after building `build/dev`: `apps/player/px-player`,
+`apps/studio/px-studio`, `apps/headless/px-headless`,
+`apps/server/px-server`, `services/platform/px-platform`,
+`tests/px_tests`, `tests/px_sdl_tests`.
+
+Useful px-player options: `--touch`, `--frames N`, `--screenshot FILE`,
+`--verbose`, `--window-size WxH`, `--safe-area L,T,R,B`, `--scale N`,
+`--window-pos X,Y`, `--test-tools`, `--connect HOST:PORT`, `--host`,
+`--name NAME`, `--launcher --open local:N|lan:N|server:ID:N`. Run with
+`--help` for all.
+
+Regenerated references (tests fail when stale):
+`px-headless --print-api-reference > docs/scripting-api.md` and
+`px-headless --print-component-reference > docs/components.md`.
+
+## 10. Conventions (from CONTRIBUTING.md, plus what we do)
+
+- C++20, `.clang-format` (4 spaces, 120 columns), warnings as errors in
+  `dev`/`asan`. `PascalCase` types, `camelCase` functions, `m_` members,
+  `kPascalCase` constants. One module = one folder, `px_<module>` library,
+  `namespace px::<module>`. Return `Result<T>`/`Status` across modules; no
+  exceptions across boundaries; errors that tell a creator what and where.
+- Comments explain **why**, in plain English. Docs are written for
+  beginners: short sentences, everyday words ("held sideways", "game
+  pixels"), examples, a screenshot for visual features.
+- New script API: one `kBindings` entry in `Api.cpp` (availability,
+  signature, description, and the **`pure` flag only for functions without
+  side effects**: visual scripts build "data" nodes from pure functions,
+  and a pure function that returns nothing crashes the graph test). Validate
+  every argument. Regenerate `docs/scripting-api.md`.
+- Changing a network message: raise `kProtocolVersion`, keep decoders
+  strict, add malformed cases to the fuzz test in `tests/test_net.cpp`.
+- project.json fields: new optional fields are written only when changed
+  (old projects stay byte-identical), validated on load with clear errors,
+  documented in `docs/project-format.md`, round-trip tested.
+- Keep the simulation deterministic (fixed ticks, input frames, no clock
+  reads in gameplay).
+- Big new features get an ADR. New dependencies: `docs/dependencies.md`,
+  pinned with hashes.
+
+## 11. Environment notes and lessons learned
+
+- Work in `/home/claude/projectpixel`. A new container may not have the
+  build folders: configure with `cmake --preset dev` (and `asan`, and the
+  MinGW command above). Builds are slow: use `timeout 590` and repeat.
+- Python edit scripts with `assert old in text` before replacing are a safe
+  way to make many exact edits at once.
+- **Apple's standard library has no `std::from_chars` for floating-point
+  numbers**: use `std::strtof` (this broke the macOS and iOS builds once).
+- Dear ImGui here is new: `ImDrawList::AddRect(min, max, col, rounding,
+  thickness, flags)`; the old order (flags before thickness) is deleted.
+- `SdlPlatform::mouse()` returns `std::optional<Vec2>`.
+- SDL is 3.4: `SDL_ConvertEventToRenderCoordinates` accounts for render
+  scale and viewport, which our presentation relies on. `SDL_RenderClear`
+  ignores the viewport. Screenshots (`SDL_RenderReadPixels`) read the
+  game's area only.
+- On the Android emulator, LAN answers can also arrive "from" `10.0.2.3`
+  (the emulator's own address, not joinable): the search keeps a server at
+  the first address found, prefers this computer and `10.0.2.2` on Android,
+  and asks `10.0.2.2` every round.
+- `gh` GraphQL commands fail; use the REST forms in section 8.
+- Background commands are stopped a few minutes after a reply ends; run
+  what must finish in the foreground.
+- Xvfb has no window manager: windows have no decorations and appear
+  centred.
+
+## 12. Milestone history (0-24, before the current list)
+
+0 repository and engineering foundation, 1 engine prototype, 2 gameplay
+and scripting (Luau), 3 native Studio foundation, 4 multiplayer prototype,
+5 visual scripting and expanded engine (prefabs, animation clips,
+tilesets), 6 platform backend and publishing, 7 cross-platform clients
+(browser cross-play, HTTPS, gamepads, touch, Android and iOS apps in CI),
+8 launcher and social, 9 internet readiness (encrypted game traffic,
+sandboxed servers, email), 10 game audio and text, 11 easy start (the
+ready-to-run Windows download, double-click start files, the tutorial in
+Studio, docs/start-here.md), 12 the website, 13
+avatars, catalog and Pixels, 14 website 2.0, 15 website 3.0, 16 the store
+(paid games, in-game purchases), 17 engine power (particles, lighting,
+game UI, physics, path-finding, tweens, bigger worlds), 18 Studio 2.0, 19 polish
+pass, 20 look and feel, 21 script editor 2.0, 22 game structure (services
+such as Server Scripts and Player Screen), 23 client scripts and players,
+24 text chat. ROADMAP.md has each section with its checklist and how it
+was verified.
