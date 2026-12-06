@@ -1499,7 +1499,10 @@ for 95% of frames (3.2 ms at worst), 27 MiB of memory by Android's count
 at 15% battery the saver turned on and held it to 30. The first branch
 runs found two problems, fixed before the release: the Android app and the
 launcher did not pass `--performance` on to the game, and a very quick tap
-pressed the jump button without the tap of vibration. CI_MAIN_PLACEHOLDER
+pressed the jump button without the tap of vibration. CI run 47613852946 on main (which made the release v0.31.0) passed all 15
+jobs; its low-end phone ran the platformer at 60 frames drawn a second with
+0.41 ms of frame work for 95% of frames, 129 MiB of memory at most, 1 frame
+a second behind the menu and 30 with the battery saver.
 Not yet tried on a real phone.
 
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
