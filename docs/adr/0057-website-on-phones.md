@@ -59,8 +59,8 @@ the wrong keys (a capital first letter in names, no **Next**/**Go**).
   size.
 - The audit is an emulation: real iPhone Safari and Android Chrome
   (keyboard behaviour, safe areas, text zoom) have not been tried. The CI
-  job's Playwright is older than the one here: if its Chromium cannot
-  emulate safe areas, the notch checks are skipped there with a note (they
-  ran here).
+  step installs its own, newer Playwright (1.63) because the one the other
+  browser tests pin (1.49) cannot emulate safe areas; with an older browser
+  the notch checks are skipped with a note.
 - The simulated keyboard is a smaller window, not a real keyboard covering
   the page.
