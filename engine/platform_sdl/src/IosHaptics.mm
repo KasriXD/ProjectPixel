@@ -69,6 +69,9 @@ extern "C" void px_ios_update_orientation(void* uiWindow, int orientation) {
                                       : orientation == 1 ? UIInterfaceOrientationMaskPortrait
                                                          : UIInterfaceOrientationMaskAllButUpsideDown;
     [window.rootViewController setNeedsUpdateOfSupportedInterfaceOrientations];
+    // Allowing every way needs no turn; a request for it, made while the app
+    // opens, can be carried out late and undo a game's turn after it.
+    if (orientation == 2) return;
     UIWindowScene* scene = window.windowScene;
     if (scene == nil) return;
     UIWindowSceneGeometryPreferencesIOS* preferences =

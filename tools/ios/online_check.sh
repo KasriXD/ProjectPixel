@@ -111,11 +111,16 @@ pids+=($!)
 sleep 2
 run "$out/ios-tall.log" --launcher --open lan:0 --frames 900 --name Upright
 wait_for "Joined" "$out/ios-tall.log" 120 || failed "the app did not join the upright game"
-sleep 5
+# The turn takes a moment: up to 15 s for the screen to be upright.
+for _ in $(seq 15); do
+  sleep 1
+  shape=$(grep "Screen [0-9]*x[0-9]*" "$out/ios-tall.log" | tail -1)
+  read -r sw sh <<< "$(echo "$shape" | sed -E 's/.*Screen ([0-9]+)x([0-9]+).*/\1 \2/')"
+  [ "${sh:-0}" -gt "${sw:-0}" ] && break
+done
 xcrun simctl io "$device" screenshot "$out/ios-portrait.png" > /dev/null
-shape=$(grep "Screen [0-9]*x[0-9]*" "$out/ios-tall.log" | tail -1)
 echo "screens: ${shape#*INFO  }"
-read -r sw sh <<< "$(echo "$shape" | sed -E 's/.*Screen ([0-9]+)x([0-9]+).*/\1 \2/')"
+grep "iOS did not turn" "$out/ios-tall.log" || true
 [ "${sh:-0}" -gt "${sw:-0}" ] || failed "the app did not turn upright for a portrait game"
 # The player's text and menus size themselves for the screen (docs/input-devices.md#text-size).
 grep -q "Player text at .* a phone screen" "$out/ios-tall.log" || failed "the player did not size its text for a phone's screen"

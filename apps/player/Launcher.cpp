@@ -1063,7 +1063,9 @@ void Launcher::pollLan() {
     } else {
         m_lan->poll(now);
     }
-    if (m_pendingLan >= 0 && !busy()) {
+    // --open lan:N waits a moment, so every address of a server can answer
+    // (an emulated phone's unjoinable 10.0.2.3 may answer before 10.0.2.2).
+    if (m_pendingLan >= 0 && !busy() && now - m_lanSince >= 1.5) {
         std::vector<const net::LanGame*> joinable;
         for (const auto& g : m_lan->games()) {
             if (g.compatible()) joinable.push_back(&g);
