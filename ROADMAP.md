@@ -1617,7 +1617,16 @@ showed, tapping Friends and Accept made a friend. Screenshots looked at on
 the iPhone 14 Pro (upright, sideways), iPhone SE, Android phone and iPad;
 the computer layout is unchanged. 17/17 tests, ASan+UBSan 17/17, the MinGW
 Windows build compiles, the launcher check (computer and phones) passes.
-CI: PENDING.
+The first CI runs found what the computer could not: the emulated Android
+phone is 320 points across (narrower than any screen checked), where the
+sort buttons, the Friends tab and a network game's details did not fit
+(now normal text size under 360 points, buttons rounded up to a full 44
+points, details on more lines, and a small Android phone in the check);
+and the simulated iPhone did not turn upright for an upright game once the
+launcher was allowed to turn while the app opened (it now allows that once
+it is drawing). Branch run 47658083778 then passed all 15 jobs, with every
+launcher page on the 320 x 640 point emulated phone and the 874 x 402 point
+simulated iPhone passing the layout check. CI: PENDING.
 Not yet tried on a real phone.
 
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
