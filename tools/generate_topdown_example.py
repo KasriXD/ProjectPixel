@@ -150,9 +150,10 @@ def main():
             "tag": "coin", "label": "GEMS", "message": "ALL GEMS FOUND!", "complete": False, "music": "Theme",
             "completeSound": "Complete", "scoreText": "Score"}},
             {"script": S["best_time"], "properties": {"board": "fastest"}}]}),
-        # The score in the top-right corner of the screen (the HUD).
-        e("hud/score", "Score", {"Transform": {"position": [-6, 6]},
-                                 "Text": {"text": "SCORE 0", "anchor": "top-right", "align": "right",
+        # The score at the top of the screen, in the middle (the HUD): the
+        # top-right corner is where phones show the touch controls' pause button.
+        e("hud/score", "Score", {"Transform": {"position": [0, 6]},
+                                 "Text": {"text": "SCORE 0", "anchor": "top", "align": "center",
                                           "color": "#fff3b0", "shadow": "#1d2b53", "screen": True}}),
         e("sign", "Sign", {"Transform": {"position": centre(4, 12)},
                            "Sprite": sprite("scenery", [16, 16], [16, 16, 16, 16], -1),
@@ -235,7 +236,8 @@ def main():
         "description": "Explore a little garden from above: collect the gems, find the gold key to open the gate and reach the stairs, and watch out for spike traps and the beetle. It is an example that comes with Project Pixel: open it in Studio to see how it is made.",
         "engineVersion": "0.8.0", "startScene": scene_id,
         "settings": {"gameType": "topdown", "tickRate": 60,
-                     "display": {"virtualResolution": [320, 180], "scaling": "integer", "windowScale": 3},
+                     "display": {"virtualResolution": [320, 180], "scaling": "integer", "windowScale": 3,
+                                 "fit": "expand", "screenScale": {"phones": 1.5}},
                      "scripting": {"apiVersion": 1}},
         "input": {"actions": {"move_left": ["Left", "A"], "move_right": ["Right", "D"],
                               "move_up": ["Up", "W"], "move_down": ["Down", "S"]}},

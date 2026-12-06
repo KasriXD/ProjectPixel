@@ -6,7 +6,7 @@ the code and CI fit together, and what was learned the hard way. **Read it
 all before doing anything.** Then read the parts of `ROADMAP.md`,
 `ARCHITECTURE.md`, `CONTRIBUTING.md` and `docs/` that the task touches.
 
-Last updated: 2026-12-06, after Milestone 29 (v0.29.2). **Next: Milestone 30.**
+Last updated: 2026-12-06, after Milestone 30 (v0.30.0). **Next: Milestone 31.**
 Update this file whenever a rule, a habit or the state changes (at least
 the "Where we are" section after every milestone).
 
@@ -105,11 +105,11 @@ changing; never claim a result that was not tested** (say "untested" or
 
 ## 5. Where we are (update after every milestone)
 
-- **Version 0.29.2.** Milestones 0-29 are done. Next: **Milestone 30,
-  "Screens that scale": the HUD and menus scale to the screen; Studio
-  previews games on phone and tablet screens.** Then 31 (fast on cheap
-  phones), 32 (W, the website on phones), 33 (the launcher on phones and a
-  test app on the founder's own phone).
+- **Version 0.30.0.** Milestones 0-30 are done. Next: **Milestone 31,
+  "Fast on cheap phones": frame pacing, lower frame rates when nothing
+  moves, battery, memory and download-size budgets, a performance test on
+  an emulated low-end phone in CI.** Then 32 (W, the website on phones),
+  33 (the launcher on phones and a test app on the founder's own phone).
 - **Milestone 33 note:** the roadmap says "an Android test app the founder
   installs on his own phone", but **he has an iPhone 14 Pro and no Mac**.
   The realistic route is TestFlight from CI, which needs an **Apple
@@ -136,6 +136,18 @@ changing; never claim a result that was not tested** (say "untested" or
     (File > Touch Controls, `settings.touchControls` in project.json);
     players move/resize them in the menu ("Move touch controls...", kept
     per game in `touch-layouts/<game id>.json` in the prefs folder).
+  - **30 Screens that scale** (ADR 0055): the player's HUD, menu, chat,
+    store, notices draw through `render::ScaledRenderer` in "UI pixels"
+    (`PlayerApp::ui()`, `uiScreen()`, `toUi()`), sized by
+    `render::computeUiScale` (16 points a letter, whole screen pixels,
+    never below the game's pixels, menu at least 200x112); Text size
+    setting; `IRenderer2D::drawDebugTextScaled` (SDL glyph atlas);
+    `settings.display.screenScale {phones, tablets}` for screen items;
+    `render::deviceScreens` (iPhone 14 Pro, iPhone SE, Android phone, iPad,
+    Android tablet, computer, laptop); Studio's game view previews them
+    (combo next to Game camera); `px-player --device NAME`; log line
+    "Player text at N screen pixels ... a phone screen" (checked on the
+    Android emulator and iOS simulator).
   - **29 Every screen shape** (ADR 0054): our own presentation
     (`render::computePresentation`, applied in `SdlPlatform::applyPresentation`
     with SDL render scale + viewport) draws the game inside the safe area;
@@ -143,18 +155,12 @@ changing; never claim a result that was not tested** (say "untested" or
     side (top-down example uses it); `settings.display.orientation` per
     game (Android `setRequestedOrientation` via JNI, iOS hint +
     `requestGeometryUpdate`); `px-player --window-size WxH --safe-area L,T,R,B`.
-- **Pointers for Milestone 30:** the player's HUD, menu, chat, notices and
-  touch-layout editor draw with the 8-pixel debug font at game resolution
-  (`apps/player/PlayerApp.cpp` drawHud/drawMenu, `PlayerChat.cpp`,
-  `PlayerTouchLayout.cpp`); the screen size is `PlayerApp::screenSize()`
-  (from `SdlPlatform::screenSize()`), the scale is `SdlPlatform::gameScale()`
-  and the density `virtualPixelsPerMm()`. Scene screen items (`Text.screen`,
-  panels, bars, buttons) use `camera.viewport` and
-  `SceneRenderOptions::screenArea/screenScale` (`engine/render/src/SceneRenderer.cpp`,
-  docs/game-ui.md). Studio's game view is `apps/studio/ViewportPanel.cpp`
-  (uses the base virtual resolution); `apps/studio/TouchControlsPanel.cpp`
-  already previews a phone or tablet for the touch controls;
-  `render::computePresentation` can drive device previews.
+- **Pointers for Milestone 31:** the frame loop is `PlayerApp::iterate`
+  (frame limit via `SDL_DelayPrecise`, vsync setting, `--frames`
+  deterministic runs); the Android emulator CI job is in
+  `.github/workflows/ci.yml` with `tools/android/emulator_check.sh`; the
+  APK size comes from `platforms/android`; the browser build is the
+  WebAssembly job.
 - **Known open issues** (keep honest about them):
   - Nothing has been tried on a **real phone**, gamepad or Mac yet (see the
     "Blockers and open items" table at the top of ROADMAP.md).
@@ -163,7 +169,8 @@ changing; never claim a result that was not tested** (say "untested" or
   - Once, a full ASan run reported `unit_tests` failed (output lost); two
     reruns passed. Watch for a flaky test under load.
   - The touch pause button (top right) can overlap a game's own top-right
-    HUD text.
+    HUD text (the Studio phone previews show it; the top-down example's
+    score moved to the top centre).
   - On iPad, apps allowed to multitask may ignore orientation locks.
   - Auto-placed touch buttons with a larger creator size keep the default
     centre (only clamped to the screen).
@@ -191,7 +198,7 @@ changing; never claim a result that was not tested** (say "untested" or
    line for anything a phone check must see.
 5. **ADR**: a new `docs/adr/00NN-name.md` (copy the style of the last one:
    Context, Decision, Consequences) and a line in `docs/adr/README.md`.
-   The last one is **0054**.
+   The last one is **0055**.
 6. **Version**: the minor version is the milestone number (Milestone 30 =
    `0.30.0`). Change it in:
    - `CMakeLists.txt` (`project(... VERSION x.y.z)`),

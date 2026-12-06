@@ -5,15 +5,20 @@ Status key: **Done** (implemented and verified), **Partial**, **Planned**.
 
 ## Current focus
 
-Milestones 0-29 are done. Milestone 29 (every screen shape) draws every
+Milestones 0-30 are done. Milestone 29 (every screen shape) draws every
 game **inside the screen's safe area** (away from notches, rounded corners
 and home bars), lets a game **show more of the world** on screens shaped
 unlike it (`"fit": "expand"`: a 320 x 180 game is 400 x 180 on a 20:9
 phone, 320 x 240 on a tablet; the top-down example does it) and lets each
 game choose **how phones are held** (sideways, upright, either way; the
 phone turns when the game starts). `px-player --window-size --safe-area`
-shows a phone's shape on a computer. Next: Milestone 30 (screens that
-scale).
+shows a phone's shape on a computer. Milestone 30 (screens that scale)
+sizes the player's text and menus for each screen (letters at least 16
+points, crisp, never smaller than before; a Text size setting), lets
+creators show their screen items larger on phones and tablets, and
+previews games on phones, tablets and computers in Studio
+(`px-player --device` does the same on a computer). Next: Milestone 31
+(fast on cheap phones).
 
 ## Blockers and open items
 
@@ -1365,6 +1370,65 @@ below the status bar) and was sideways again in the launcher; the
 simulated iPhone turned upright (180 x 389 at 6x). Not yet tried on a real
 phone with a notch.
 
+## Milestone 30: Screens that scale (**Done**)
+
+The player's HUD and menus size themselves for each screen, creators make
+their screen items larger on phones and tablets, and Studio previews games
+on phone, tablet and computer screens ([ADR 0055](docs/adr/0055-screens-that-scale.md);
+guides: [text size](docs/input-devices.md#text-size),
+[phones and tablets](docs/game-ui.md#phones-and-tablets),
+[previews](docs/studio.md#phone-and-tablet-previews)).
+
+- [x] The player's own text and menus (objective, hints, menu, invites,
+      chat, store, notices, connection box, debug lines, FPS, name tags)
+      laid out in UI pixels: `render::computeUiScale` (letters at least 16
+      points, whole screen pixels per letter pixel, never smaller than the
+      game's pixels, never so large the menu stops fitting),
+      `render::ScaledRenderer`, `IRenderer2D::drawDebugTextScaled` (SDL:
+      the debug font drawn once into a texture); touches and clicks mapped
+      to UI pixels; touch button labels and the layout editor's words at the
+      same size; taller menu rows with touch controls
+- [x] A **Text size** setting (normal, large, largest), saved with the
+      player's settings
+- [x] `settings.display.screenScale` (`phones`, `tablets`, 1 to 3): the
+      game's screen items larger on phones and tablets (a phone: the
+      shorter side under 100 mm), crisp at whole-number scales; Studio:
+      Project Settings > Screen items on phones / on tablets; the top-down
+      example shows its score at 150% on phones
+- [x] Device screens as data (`render::deviceScreens`: iPhone 14 Pro,
+      iPhone SE, a 20:9 Android phone, iPad, an Android tablet, a 1080p
+      computer, a small laptop) with safe areas, corners and cutouts
+- [x] Studio: while testing, the list next to *Game camera* previews the
+      game on any of them (frame, notch, safe area, Expand, scale, the
+      player's text size, screen-item size, touch controls), turning games
+      held either way; the game keeps running and its buttons work
+- [x] `px-player --device NAME`: a device's shape in points, safe area,
+      density and kind on a computer (`WindowSettings::pointsPerInch`,
+      `handheld`)
+- [x] The player logs "Player text at N screen pixels a letter pixel ...;
+      a phone screen"; the Android emulator and iOS simulator checks
+      require it
+- [x] Tests: the UI scale (pixel games unchanged, 720p games, phones,
+      larger text and its limit), screen kinds, screen-item rounding,
+      devices held both ways, project.json round trip and errors, the
+      scaled renderer, real SDL drawing the font three times larger in
+      whole pixels, `--device` settings; Studio's smoke test previews the
+      iPhone and the iPad while playing
+
+Verified: on Linux (all 13 tests, also under ASan+UBSan; the Windows build
+with MinGW). Under Xvfb: a 1280 x 720 copy of the platformer drew its menu
+at 2 screen pixels a letter pixel (crisp, 640 x 360 UI pixels) instead of
+8-pixel letters; with `--device iphone-14-pro --touch` (852 x 393 points,
+the Dynamic Island's 59 points kept clear) the menu had taller rows, taps
+landed on the right rows (VSYNC turned off), Text size Large and Largest
+made the letters 3 pixels (the menu then scrolled four rows), chat and the
+touch layout editor were drawn at the same size; the 320 x 180 platformer
+looked exactly as before (factor 1); the top-down example on the iPhone
+showed 367 x 180 of its world with its score at 150% (moved to the top
+centre, clear of the pause button). Studio previewed the running top-down
+example on the iPhone 14 Pro (6x, island, joystick) and the iPhone SE
+(333 x 180 at 4x). CI_PLACEHOLDER
+
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
 
 The founder's goal: Project Pixel can make **every kind of 2D game, and some
@@ -1419,7 +1483,7 @@ engine ones.
     (kept per game); creators place their own on-screen buttons in Studio.
 29. (**Done**) **Every screen shape**: notches and safe areas, tall and wide phones,
     tablets, portrait or landscape chosen per game.
-30. **Screens that scale**: the HUD and menus scale to the screen; Studio
+30. (**Done**) **Screens that scale**: the HUD and menus scale to the screen; Studio
     previews games on phone and tablet screens.
 31. **Fast on cheap phones**: frame pacing, lower frame rates when nothing
     moves, battery, memory and download-size budgets, a performance test on

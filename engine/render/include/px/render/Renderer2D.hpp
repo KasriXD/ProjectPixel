@@ -49,6 +49,12 @@ public:
     virtual void drawRect(const Rect& rect, Color color) = 0; // 1-pixel outline
     // Fixed 8x8 debug font, ASCII only. Not the final text system.
     virtual void drawDebugText(Vec2 position, std::string_view text, Color color) = 0;
+    // The same font `scale` times larger (letters scale * 8 pixels tall), for
+    // the player's text on large screens (docs/input-devices.md#text-size).
+    // Renderers that cannot scale draw it at its own size.
+    virtual void drawDebugTextScaled(Vec2 position, std::string_view text, Color color, float /*scale*/) {
+        drawDebugText(position, text, color);
+    }
     virtual void endFrame() = 0;
 
     // Lighting (docs/effects.md#lighting): beginLights starts a light map of `size`

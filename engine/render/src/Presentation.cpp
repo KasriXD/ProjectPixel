@@ -35,4 +35,46 @@ PresentationLayout computePresentation(const PresentationInput& in) {
     return out;
 }
 
+const char* screenKindName(ScreenKind kind) noexcept {
+    return kind == ScreenKind::Phone ? "phone" : kind == ScreenKind::Tablet ? "tablet" : "computer";
+}
+
+ScreenKind screenKind(Vec2 outputPixels, float outputPerMm, bool mobile) {
+    if (!mobile) return ScreenKind::Computer;
+    if (!(outputPerMm > 0.0f)) return ScreenKind::Phone;
+    const float shortMm = std::min(outputPixels.x, outputPixels.y) / outputPerMm;
+    return shortMm < 100.0f ? ScreenKind::Phone : ScreenKind::Tablet;
+}
+
+UiScale computeUiScale(const UiScaleInput& in) {
+    UiScale out;
+    const Vec2 screen{static_cast<float>(std::max(in.screen.x, 1)), static_cast<float>(std::max(in.screen.y, 1))};
+    const float gameScale = in.gameScale > 0.0f ? in.gameScale : 1.0f;
+    out.size = screen;
+    out.screenPerPixel = gameScale;
+    // Screen pixels per letter pixel (the font is 8 pixels tall), whole.
+    const float wanted = in.pointsPerLetter * std::max(in.displayScale, 0.1f) * std::max(in.textSize, 0.1f) / 8.0f;
+    float perPixel = std::ceil(wanted - 0.001f);
+    // The largest that still leaves the menu room: minSize UI pixels (or the
+    // whole screen when the game itself is smaller than that).
+    const float maxFactor = std::min(screen.x / static_cast<float>(std::max(in.minSize.x, 1)),
+                                     screen.y / static_cast<float>(std::max(in.minSize.y, 1)));
+    if (perPixel / gameScale > maxFactor) perPixel = std::floor(maxFactor * gameScale + 0.001f);
+    const float factor = perPixel / gameScale;
+    if (factor <= 1.0f) return out; // the game's own pixels are big enough
+    out.factor = factor;
+    out.size = {screen.x / factor, screen.y / factor};
+    out.screenPerPixel = perPixel;
+    return out;
+}
+
+float screenItemScale(float wanted, float gameScale, bool integer) {
+    if (!(wanted > 1.0f)) return 1.0f;
+    if (integer && gameScale >= 1.0f) {
+        const float whole = std::round(wanted * gameScale) / gameScale;
+        return std::max(1.0f, whole);
+    }
+    return wanted;
+}
+
 } // namespace px::render

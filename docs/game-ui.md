@@ -78,9 +78,41 @@ Because a button is an input action, it works in multiplayer without anything
 special: each player's presses travel with the rest of their input, and
 `Input.wasPressed("shop", player)` tells you who pressed it.
 
+## Phones and tablets
+
+Screen items are drawn in game pixels, so they grow and shrink with the
+game: on a phone, whose screen is small, they are small too. A pixel game
+shown at 6x on an iPhone has readable text; a high-resolution game's 20-pixel
+text is only about 1 mm tall there.
+
+**Project Settings > Screen items on phones** (and **on tablets**) draws
+every screen item larger on those screens: 100% (as designed) to 300%.
+Items keep their anchors: one in the top-right corner stays in that corner,
+just larger, and its position (measured from the corner) grows with it, so
+leave room between items. Buttons are pressed where they are drawn.
+For games drawn at whole-number scales (crisp pixels) the size is rounded
+to whole screen pixels, so 125% at 6x becomes 8 screen pixels a game pixel
+(133%). Computers always show screen items as designed. In project.json:
+`"display": {"screenScale": {"phones": 1.5, "tablets": 1.25}}`.
+
+A phone is a phone or tablet whose screen's shorter side is under 100 mm;
+anything larger is a tablet. The top-down example shows its score at 150% on
+phones:
+
+![The top-down example on an iPhone 14 Pro (px-player --device iphone-14-pro): the score at 150%, top centre, clear of the pause button](images/phone-screen-items.png)
+
+To see how your screen items look, test the game in Studio and pick a
+phone or tablet next to *Game camera* ([studio.md](studio.md#phone-and-tablet-previews)),
+or run `px-player --device iphone-14-pro`.
+
 ## Limitations
 
 - No text boxes, sliders, lists or layouts that arrange things by
   themselves; place each thing yourself.
 - Buttons respond to the mouse, fingers and taps, not to the keyboard focus
   or a gamepad (bind a key to the same action for those).
+- In a phone's web browser the game cannot tell a phone from a computer
+  yet, so screen items are shown as designed there.
+- The touch controls' pause button sits in the top-right corner and can
+  cover a screen item placed there (the phone previews show it); keep
+  top-right items a little lower or to the left for phones.

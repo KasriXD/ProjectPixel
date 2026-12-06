@@ -7,6 +7,7 @@
 #include <imgui_stdlib.h>
 
 #include <algorithm>
+#include <cmath>
 #include <format>
 #include <sstream>
 
@@ -110,6 +111,18 @@ void ProjectSettingsPanel::draw(StudioApp& app, bool& open) {
     ui::helpMarker("Phones and tablets come in many shapes. Borders: the game keeps its exact size, with black borders "
                    "where the screen is longer. Show more: the game's screen grows on the longer side (up to twice as "
                    "long), so a wide phone sees more of the level; place screen items from their corners (anchors).");
+    // Screen items larger on small screens (docs/game-ui.md#phones-and-tablets).
+    const auto percent = [&](const char* label, float& value) {
+        int p = static_cast<int>(std::lround(value * 100.0f));
+        ImGui::SetNextItemWidth(em * 12.0f);
+        if (ImGui::SliderInt(label, &p, 100, 300, "%d%%")) value = static_cast<float>(std::clamp(p / 5 * 5, 100, 300)) / 100.0f;
+    };
+    percent("Screen items on phones", m_edit.settings.display.phoneScreenScale);
+    ui::helpMarker("How large the game's screen items (texts, panels, bars and buttons on the screen) are on phones, "
+                   "whose screens are small. 100% is as designed. Pixel games stay crisp: the size is rounded to whole "
+                   "screen pixels. See it with the phone previews in the Scene view while testing.");
+    percent("Screen items on tablets", m_edit.settings.display.tabletScreenScale);
+    ui::helpMarker("The same for tablets. Computers always show screen items as designed.");
 
     ImGui::SeparatorText("Simulation");
     ImGui::SetNextItemWidth(em * 12.0f);

@@ -114,6 +114,9 @@ shape=$(grep "Screen [0-9]*x[0-9]*" "$out/ios-tall.log" | tail -1)
 echo "screens: ${shape#*INFO  }"
 read -r sw sh <<< "$(echo "$shape" | sed -E 's/.*Screen ([0-9]+)x([0-9]+).*/\1 \2/')"
 [ "${sh:-0}" -gt "${sw:-0}" ] || failed "the app did not turn upright for a portrait game"
+# The player's text and menus size themselves for the screen (docs/input-devices.md#text-size).
+grep -q "Player text at .* a phone screen" "$out/ios-tall.log" || failed "the player did not size its text for a phone's screen"
+echo "text: $(grep "Player text at" "$out/ios-tall.log" | tail -1 | sed 's/.*Player text/Player text/')"
 xcrun simctl terminate "$device" dev.px.player > /dev/null 2>&1
 
 # --- 2. A platform game, from its server list ------------------------------------------------------

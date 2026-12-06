@@ -46,6 +46,11 @@ struct DisplaySettings {
     int windowScale = 3; // initial desktop window size = virtualResolution * windowScale
     Orientation orientation = Orientation::Auto;
     ScreenFit fit = ScreenFit::Bars;
+    // How much larger the game's screen items (Text with `screen`, panels,
+    // bars, buttons) are drawn on phones and on tablets (docs/game-ui.md#phones-and-tablets):
+    // 1 = as designed, up to 3. Computers always draw them as designed.
+    float phoneScreenScale = 1.0f;
+    float tabletScreenScale = 1.0f;
     // Landscape or Portrait for Auto (by the resolution's shape); Any stays Any.
     [[nodiscard]] Orientation heldAs() const {
         if (orientation != Orientation::Auto) return orientation;

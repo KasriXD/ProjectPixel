@@ -188,12 +188,12 @@ bool PlayerApp::chatOnTop() const {
 }
 
 Rect PlayerApp::chatSendButton() const {
-    const Vec2i res = screenSize();
+    const Vec2i res = uiScreen();
     return {static_cast<float>(res.x) - 4 - 40, 4, 40, 12};
 }
 
 Rect PlayerApp::chatInputBox() const {
-    const Vec2i res = screenSize();
+    const Vec2i res = uiScreen();
     if (chatOnTop()) return {4, 4, static_cast<float>(res.x) - 8 - 44, 12};
     return {4, static_cast<float>(res.y) - 15, static_cast<float>(res.x) - 8, 12};
 }
@@ -217,14 +217,15 @@ void PlayerApp::handleChatInput(double now) {
         }
         while (m_chatDraft.size() > kChatDraftBytes) dropLastCharacter(m_chatDraft);
         const Rect box = chatInputBox();
-        m_platform->setTypingArea(box, box.x + 3);
+        m_platform->setTypingArea(ui().toGame(box), ui().toGame(Vec2{box.x + 3, 0}).x);
     }
     // Pointing: a name, a phrase, the chat button.
     std::vector<Vec2> points = m_platform->taps();
     points.insert(points.end(), m_platform->clicks().begin(), m_platform->clicks().end());
     if (points.empty()) return;
     bool used = false;
-    for (const Vec2 p : points) {
+    for (const Vec2 gamePoint : points) {
+        const Vec2 p = toUi(gamePoint);
         if (chatOnTop() && inside(chatSendButton(), p)) {
             handleChatKey(SDL_SCANCODE_RETURN); // Send, as Enter
             used = true;
@@ -232,7 +233,7 @@ void PlayerApp::handleChatInput(double now) {
         }
         if (m_chatPick) {
             // The buttons of the MUTE / REPORT / CANCEL panel.
-            const Vec2i res = screenSize();
+            const Vec2i res = uiScreen();
             const float cx = static_cast<float>(res.x) * 0.5f;
             const float y = static_cast<float>(res.y) * 0.5f + 4;
             for (int i = 0; i < 3; ++i) {
@@ -365,8 +366,8 @@ bool PlayerApp::handleChatKey(int scancode) {
 
 void PlayerApp::drawChat() {
     m_chatNameSpots.clear();
-    auto& r = m_platform->renderer();
-    const Vec2i res = screenSize();
+    auto& r = ui();
+    const Vec2i res = uiScreen();
     const float width = static_cast<float>(res.x);
     const float height = static_cast<float>(res.y);
     const project::FontData& font = render::builtInFontData();

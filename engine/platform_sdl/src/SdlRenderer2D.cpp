@@ -20,6 +20,7 @@ SdlRenderer2D::~SdlRenderer2D() {
     }
     if (m_lightMap != nullptr) SDL_DestroyTexture(m_lightMap);
     if (m_lightTexture != nullptr) SDL_DestroyTexture(m_lightTexture);
+    if (m_glyphs != nullptr) SDL_DestroyTexture(m_glyphs);
 }
 
 render::TextureHandle SdlRenderer2D::createTexture(const assets::Image& image, assets::TextureFilter filter) {
@@ -168,6 +169,62 @@ void SdlRenderer2D::drawDebugText(Vec2 position, std::string_view text, Color c)
     SDL_SetRenderDrawColor(m_renderer, c.r, c.g, c.b, c.a);
     const std::string copy(text); // SDL needs a NUL-terminated string
     SDL_RenderDebugText(m_renderer, position.x, position.y, copy.c_str());
+}
+
+namespace {
+constexpr int kFirstGlyph = 32;
+constexpr int kGlyphCount = 95; // ' ' to '~'
+} // namespace
+
+bool SdlRenderer2D::makeGlyphAtlas() {
+    if (m_glyphs != nullptr) return true;
+    if (m_glyphsBroken) return false;
+    m_glyphs = SDL_CreateTexture(m_renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, kGlyphCount * 8, 8);
+    SDL_Texture* previous = SDL_GetRenderTarget(m_renderer);
+    if (m_glyphs == nullptr || !SDL_SetRenderTarget(m_renderer, m_glyphs)) {
+        log::warn("Larger text is drawn small: no glyph texture ({})", SDL_GetError());
+        if (m_glyphs != nullptr) SDL_DestroyTexture(m_glyphs);
+        m_glyphs = nullptr;
+        m_glyphsBroken = true;
+        SDL_SetRenderTarget(m_renderer, previous);
+        return false;
+    }
+    SDL_SetTextureBlendMode(m_glyphs, SDL_BLENDMODE_NONE);
+    SDL_SetRenderDrawBlendMode(m_renderer, SDL_BLENDMODE_NONE);
+    SDL_SetRenderDrawColor(m_renderer, 255, 255, 255, 0);
+    SDL_RenderClear(m_renderer);
+    SDL_SetRenderDrawBlendMode(m_renderer, SDL_BLENDMODE_BLEND);
+    SDL_SetRenderDrawColor(m_renderer, 255, 255, 255, 255);
+    std::string all;
+    for (int i = 0; i < kGlyphCount; ++i) all.push_back(static_cast<char>(kFirstGlyph + i));
+    SDL_RenderDebugText(m_renderer, 0.0f, 0.0f, all.c_str());
+    SDL_SetRenderTarget(m_renderer, previous);
+    SDL_SetTextureBlendMode(m_glyphs, SDL_BLENDMODE_BLEND);
+    SDL_SetTextureScaleMode(m_glyphs, SDL_SCALEMODE_NEAREST);
+    return true;
+}
+
+void SdlRenderer2D::drawDebugTextScaled(Vec2 position, std::string_view text, Color c, float scale) {
+    if (std::fabs(scale - 1.0f) < 0.001f || !(scale > 0.0f) || !makeGlyphAtlas()) {
+        drawDebugText(position, text, c);
+        return;
+    }
+    SDL_SetTextureColorMod(m_glyphs, c.r, c.g, c.b);
+    SDL_SetTextureAlphaMod(m_glyphs, c.a);
+    const float size = 8.0f * scale;
+    float x = position.x;
+    for (const char ch : text) {
+        const int code = static_cast<unsigned char>(ch);
+        if ((code & 0xC0) == 0x80) continue; // the rest of a UTF-8 letter: one '?' for it
+        // Like SDL's own: anything outside plain ASCII shows as '?'.
+        const int index = (code >= kFirstGlyph && code < kFirstGlyph + kGlyphCount ? code : '?') - kFirstGlyph;
+        if (code != ' ') {
+            const SDL_FRect src{static_cast<float>(index * 8), 0.0f, 8.0f, 8.0f};
+            const SDL_FRect dst{x, position.y, size, size};
+            SDL_RenderTexture(m_renderer, m_glyphs, &src, &dst);
+        }
+        x += size;
+    }
 }
 
 void SdlRenderer2D::endFrame() { SDL_RenderPresent(m_renderer); }

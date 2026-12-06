@@ -11,6 +11,7 @@ enum class Scaling { GameDefault, PixelPerfect, Fit };
 enum class TouchMode { Auto, On, Off }; // Auto: shown after the screen is first touched, hidden while a gamepad is used
 enum class StickMode { Floating, Fixed, DPad }; // how the touch controls move the player
 enum class ControlSize { Small, Medium, Large };
+enum class TextSize { Normal, Large, Largest }; // the player's text and menus (docs/input-devices.md#text-size)
 
 struct PlayerSettings {
     bool vsync = true;
@@ -20,6 +21,7 @@ struct PlayerSettings {
     TouchMode touch = TouchMode::Auto;
     StickMode stick = StickMode::Floating;
     ControlSize controlSize = ControlSize::Medium;
+    TextSize textSize = TextSize::Normal;
     bool vibration = true; // games' vibrations and a tap when a touch button is pressed
     // Sound, in percent (steps of 10).
     int volume = 80;

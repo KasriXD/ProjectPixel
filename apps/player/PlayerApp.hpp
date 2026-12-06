@@ -12,6 +12,8 @@
 #include "px/platform_sdl/SdlPlatform.hpp"
 #include "px/project/Project.hpp"
 #include "px/render/Particles.hpp"
+#include "px/render/Presentation.hpp"
+#include "px/render/ScaledRenderer.hpp"
 #include "px/render/SceneRenderer.hpp"
 #include "px/render/AvatarTextures.hpp"
 #include "px/render/ShapeTextures.hpp"
@@ -60,6 +62,7 @@ struct PlayerOptions {
     std::optional<Vec2i> windowPosition;   // --window-pos X,Y (Studio tiles multiplayer test windows)
     std::optional<Vec2i> windowSize;       // --window-size WxH: a phone's shape on a computer
     std::optional<platform::SafeInsets> safeArea; // --safe-area L,T,R,B: a notch and a home bar
+    std::string device;                    // --device NAME: a phone or tablet's screen (render::deviceScreens)
     // The platform (docs/platform.md#playing): join a published game.
     std::string platformUrl;               // --platform URL
     long long playGame = 0;                // --play ID
@@ -207,8 +210,8 @@ private:
     void menuMove(int delta);
     void menuChange(int delta); // left/right or activate (0)
     enum class MenuItem {
-        Resume, Volume, Music, Effects, Vsync, FrameLimit, Scaling, ShowFps, Touch, Stick, ControlSize, Vibration,
-        EditLayout, Invite, Quit
+        Resume, Volume, Music, Effects, Vsync, FrameLimit, Scaling, TextSize, ShowFps, Touch, Stick, ControlSize,
+        Vibration, EditLayout, Invite, Quit
     };
     [[nodiscard]] int menuShownRows() const; // rows that fit on the screen (the menu scrolls)
     [[nodiscard]] int firstMenuRow() const;
@@ -316,6 +319,27 @@ private:
     [[nodiscard]] Vec2i screenSize() const {
         return m_platform ? m_platform->screenSize() : m_game.manifest.settings.display.virtualResolution;
     }
+    // The player's own text and menus (the HUD, the menu, chat, notices) are
+    // laid out in UI pixels, as large as the screen needs
+    // (docs/input-devices.md#text-size): ui() draws them in game pixels.
+    render::ScaledRenderer& ui();
+    void updateUiScale();
+    [[nodiscard]] Vec2 uiSize() const { return m_uiScale.size; }
+    [[nodiscard]] Vec2i uiScreen() const {
+        return {static_cast<int>(std::floor(m_uiScale.size.x)), static_cast<int>(std::floor(m_uiScale.size.y))};
+    }
+    [[nodiscard]] float uiFactor() const { return m_uiScale.factor; }
+    [[nodiscard]] Vec2 toUi(Vec2 p) const { return {p.x / m_uiScale.factor, p.y / m_uiScale.factor}; }
+    // The menu's rows: taller with touch controls, so a thumb hits the right one.
+    [[nodiscard]] float menuPitch() const { return touchVisible() ? 18.0f : 12.0f; }
+    [[nodiscard]] float menuRowLift() const { return (menuPitch() - render::IRenderer2D::kDebugGlyphSize) * 0.5f; }
+    // The game's screen items larger on phones and tablets (docs/game-ui.md#phones-and-tablets).
+    void applyScreenItemScale(render::SceneRenderOptions& options) const;
+    std::unique_ptr<render::ScaledRenderer> m_ui;
+    render::UiScale m_uiScale;
+    float m_screenItemScale = 1.0f;
+    render::ScreenKind m_screenKind = render::ScreenKind::Computer;
+    std::string m_uiLogged; // the last "Player text" line, logged when it changes
     project::TouchSettings m_touchMine;      // this player's layout for this game
     std::filesystem::path m_touchLayoutFile; // empty: not kept (runs with --frames)
     bool m_layoutEditing = false;

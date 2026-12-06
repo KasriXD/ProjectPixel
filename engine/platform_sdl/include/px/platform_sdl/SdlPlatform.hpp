@@ -47,6 +47,11 @@ struct WindowSettings {
     bool vsync = true;
     std::optional<Vec2i> position; // screen position of the window's top-left corner (default: centred)
     bool mouseAsTouch = false;     // the mouse acts as a finger (trying touch controls on a desktop)
+    // Trying a phone or tablet on a computer (px-player --device): how many
+    // window points make an inch there (0: this screen's own), and that the
+    // screen counts as a phone's or tablet's.
+    float pointsPerInch = 0.0f;
+    bool handheld = false;
 };
 
 // Owns the SDL window and renderer and tracks keyboard state.
@@ -97,6 +102,15 @@ public:
     // How many of the game's virtual pixels make a millimetre on this screen
     // (an estimate from the display's scale: sizes touch controls); 0 if unknown.
     [[nodiscard]] float virtualPixelsPerMm() const;
+    // The same in the screen's own pixels; 0 if unknown.
+    [[nodiscard]] float outputPixelsPerMm() const;
+    // Screen pixels per point: the system's own scale for text (1 on a plain
+    // computer screen, 2 or 3 on phones).
+    [[nodiscard]] float displayScale() const;
+    // A phone or a tablet (or trying one: WindowSettings::handheld).
+    [[nodiscard]] bool handheld() const;
+    // The window in the screen's own pixels.
+    [[nodiscard]] Vec2i outputSize() const { return m_lastOutput; }
     // Where a point of the game (virtual pixels) is in the window, in the
     // screen's own pixels (for tests that touch the screen from outside).
     [[nodiscard]] Vec2 screenPoint(Vec2 virtualPoint) const;
@@ -217,6 +231,8 @@ private:
     std::optional<SafeInsets> m_safeOverride;
     Rect m_gameArea;
     float m_gameScale = 1.0f;
+    float m_pointsPerInch = 0.0f;
+    bool m_handheld = false;
     int m_screenChanges = 0;
     Rect m_lastSafe;
     Vec2i m_lastOutput;

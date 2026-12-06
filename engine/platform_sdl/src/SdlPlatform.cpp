@@ -73,6 +73,8 @@ Result<std::unique_ptr<SdlPlatform>> SdlPlatform::create(const WindowSettings& s
     platform->m_presentation = settings.presentation;
     platform->m_expand = settings.expand;
     platform->m_safeOverride = settings.safeArea;
+    platform->m_pointsPerInch = settings.pointsPerInch;
+    platform->m_handheld = settings.handheld;
     platform->m_presenting = true;
     platform->applyPresentation();
     log::info("Window {}x{} ({})", width, height, platform->description());
@@ -358,21 +360,36 @@ Vec2 SdlPlatform::screenPoint(Vec2 p) const {
     return {x * density, y * density};
 }
 
-float SdlPlatform::virtualPixelsPerMm() const {
+float SdlPlatform::outputPixelsPerMm() const {
     // SDL reports a display scale relative to each system's base density:
     // 160 dots per inch on Android, about 163 per point on iPhones, 96 on
     // Windows and Linux, about 110 for macOS points.
     const float scale = SDL_GetWindowDisplayScale(m_window);
     if (!(scale > 0.0f)) return 0.0f;
     const std::string_view platform = SDL_GetPlatform();
-    const float baseDpi = platform == "Android" ? 160.0f
-                          : platform == "iOS"   ? 163.0f
-                          : platform == "macOS" ? 110.0f
-                                                : 96.0f;
-    const float outputPerMm = scale * baseDpi / 25.4f; // output pixels per millimetre
+    const float baseDpi = m_pointsPerInch > 0.0f    ? m_pointsPerInch
+                          : platform == "Android" ? 160.0f
+                          : platform == "iOS"     ? 163.0f
+                          : platform == "macOS"   ? 110.0f
+                                                  : 96.0f;
+    return scale * baseDpi / 25.4f;
+}
+
+float SdlPlatform::virtualPixelsPerMm() const {
     // Output pixels per virtual pixel: the scale the game is drawn at.
     if (!(m_gameScale > 0.0f)) return 0.0f;
-    return outputPerMm / m_gameScale;
+    return outputPixelsPerMm() / m_gameScale;
+}
+
+float SdlPlatform::displayScale() const {
+    const float scale = SDL_GetWindowDisplayScale(m_window);
+    return scale > 0.0f ? scale : 1.0f;
+}
+
+bool SdlPlatform::handheld() const {
+    static const bool mobile =
+        std::string_view(SDL_GetPlatform()) == "Android" || std::string_view(SDL_GetPlatform()) == "iOS";
+    return mobile || m_handheld;
 }
 
 std::vector<SdlPlatform::Finger> SdlPlatform::fingers() const {
@@ -457,6 +474,8 @@ void SdlPlatform::reconfigure(const WindowSettings& settings) {
     m_presentation = settings.presentation;
     m_expand = settings.expand;
     m_safeOverride = settings.safeArea;
+    m_pointsPerInch = settings.pointsPerInch;
+    m_handheld = settings.handheld;
     m_presenting = true;
     applyPresentation();
     setVsync(settings.vsync);

@@ -435,6 +435,27 @@ view to give the game keyboard input. *Game camera* switches between what
 the player sees and a free editor camera. Script errors appear in Output
 and stop only the failing behaviour, as in `px-player`.
 
+### Phone and tablet previews
+
+![The top-down example previewed on an iPhone 14 Pro while testing: the Dynamic Island on the left, more of the world (367 x 180), the score at 150% and the touch joystick](images/studio-phone-preview.png)
+
+While the game runs with *Game camera* on, the list next to it shows the
+game on another screen: **iPhone 14 Pro**, **iPhone SE** (a small phone),
+an **Android phone** (20:9), an **iPad**, an **Android tablet**, a
+**computer** (1920 x 1080) or a **small laptop** (1366 x 768). The preview
+draws the device with its shape, rounded corners and notch or camera
+hole, and the game as that device shows it: inside the safe area, at the
+scale it would get, seeing more of the world if the game *shows more* on
+other shapes, the player's text at its real size there
+([input-devices.md](input-devices.md#text-size)), your screen items at their
+phone or tablet size ([game-ui.md](game-ui.md#phones-and-tablets)), and on
+phones and tablets the touch controls where players get them. Games held
+*either way* have a **Turn upright** button. The line under the device says
+what it shows ("the game 367 x 180 at 6.00x; text 6 pixels a letter pixel;
+screen items 150%"). *Game window* goes back to the game at its own size.
+The game keeps running: you can play it in the preview, and its buttons
+work under the mouse.
+
 ### Testing multiplayer
 
 *Play > Test Multiplayer > Server + N Players* (1 to 4) saves the project

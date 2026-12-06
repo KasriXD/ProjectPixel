@@ -1,5 +1,7 @@
 #include "PlayerApp.hpp"
 
+#include "px/render/DeviceScreens.hpp"
+
 #include "px/project/Package.hpp"
 #if defined(PX_HAVE_PLATFORM)
 #include "px/online/PlatformClient.hpp"
@@ -91,6 +93,9 @@ const char* playerUsage() {
            "  --window-pos X,Y    place the window at this screen position\n"
            "  --window-size WxH   the window's size in points (try a phone's shape: 844x390)\n"
            "  --safe-area L,T,R,B keep the game this far from the window's edges (a notch: 47,0,47,21)\n"
+           "  --device NAME       show the game as on a phone or tablet: its shape, safe area, density\n"
+           "                      and text size, scaled to points (iphone-14-pro, iphone-se,\n"
+           "                      android-phone, ipad, android-tablet, computer, laptop)\n"
            "  --frames N          run exactly N frames, one simulation tick per frame, then exit\n"
            "                      (online: N ticks on the server, at its pace)\n"
            "  --screenshot FILE   with --frames: save the last frame as a PNG\n"
@@ -221,6 +226,15 @@ std::optional<PlayerOptions> parsePlayerArgs(int argc, char** argv, std::string&
                 }
                 o.safeArea = platform::SafeInsets{numbers[0], numbers[1], numbers[2], numbers[3]};
             }
+        } else if (arg == "--device") {
+            const char* v = value();
+            if (v == nullptr || render::findDeviceScreen(v) == nullptr) {
+                std::string names;
+                for (const auto& d : render::deviceScreens()) names += std::string(names.empty() ? "" : ", ") + std::string(d.id);
+                error = "--device needs one of: " + names;
+                return std::nullopt;
+            }
+            o.device = v;
         } else if (arg == "--port") {
             const char* v = value();
             if (v == nullptr || !parseInt(v, o.port) || o.port < 1 || o.port > 65535) {
@@ -475,6 +489,23 @@ Result<std::unique_ptr<PlayerApp>> PlayerApp::create(PlayerOptions options, std:
     window.expand = display.fit == project::ScreenFit::Expand;
     window.windowSize = app->m_options.windowSize;
     window.safeArea = app->m_options.safeArea;
+    if (const render::DeviceScreen* device = render::findDeviceScreen(app->m_options.device)) {
+        // A phone or tablet on a computer: its screen in points (its pixels
+        // divided by its own scale), held the way the game is, its safe area,
+        // and how many points make an inch there (touch controls in mm).
+        const bool sideways = display.heldAs() != project::Orientation::Portrait;
+        const render::DeviceView view = render::deviceView(*device, sideways);
+        const float s = device->displayScale;
+        window.windowSize = Vec2i{static_cast<int>(std::lround(static_cast<float>(view.pixels.x) / s)),
+                                  static_cast<int>(std::lround(static_cast<float>(view.pixels.y) / s))};
+        window.safeArea = platform::SafeInsets{view.safe.x / s, view.safe.y / s,
+                                               (static_cast<float>(view.pixels.x) - view.safe.x - view.safe.w) / s,
+                                               (static_cast<float>(view.pixels.y) - view.safe.y - view.safe.h) / s};
+        window.pointsPerInch = device->pixelsPerInch / s;
+        window.handheld = device->kind != render::ScreenKind::Computer;
+        log::info("Showing the game as on {} ({}x{} points{})", device->name, window.windowSize->x, window.windowSize->y,
+                  device->kind == render::ScreenKind::Computer ? "" : sideways ? ", held sideways" : ", held upright");
+    }
     app->m_deterministic = app->m_options.frames > 0;
     // Saved settings; runs with --frames (tests, screenshots) use the defaults.
     const char* prefs = app->m_deterministic ? nullptr : SDL_GetPrefPath("ProjectPixel", "player");
@@ -793,6 +824,7 @@ render::SceneRenderOptions PlayerApp::uiOptions() {
     // Online, the loading screen (Loads First) shows until the game has loaded.
     options.screenItems = networked() && !m_net->loaded() ? scene::ScreenItems::LoadingScreen
                                                           : scene::ScreenItems::PlayerScreen;
+    applyScreenItemScale(options);
     return options;
 }
 
@@ -920,6 +952,7 @@ PlayerApp::Status PlayerApp::iterate() {
     m_lastTime = now;
 
     processLifecycle(now);
+    updateUiScale();
     handleMenuInput();
     handleChatInput(now);
     if (m_quitRequested) return Status::Success;
@@ -1017,6 +1050,7 @@ void PlayerApp::drawFrame() {
     drawing.screenItems = uiOptions().screenItems;
     drawing.particles = &m_particles;
     drawing.time = m_effectsTime;
+    applyScreenItemScale(drawing);
     if (!m_menuOpen && !m_storeAsk) {
         if (const auto fingers = m_platform->touches(); !fingers.empty()) {
             drawing.pointer = fingers.front();
@@ -1036,22 +1070,23 @@ void PlayerApp::drawFrame() {
     if (!m_menuOpen) drawChat();
     if (m_settings.showFps) {
         const std::string fps = std::format("{:.0f} FPS", m_fps);
-        const float width = static_cast<float>(screenSize().x);
-        const Vec2 at{width - 6 - render::IRenderer2D::kDebugGlyphSize * static_cast<float>(fps.size()),
-                      touchVisible() ? std::round(m_touch.pauseButton().y + m_touch.pauseButton().h + 4) : 6.0f};
-        renderer.drawDebugText({at.x + 1, at.y + 1}, fps, kHudShadow);
-        renderer.drawDebugText(at, fps, colors::white);
+        // In UI pixels, below the touch controls' pause button (game pixels).
+        const float width = uiSize().x;
+        const Vec2 at{std::round(width - 6 - render::IRenderer2D::kDebugGlyphSize * static_cast<float>(fps.size())),
+                      touchVisible() ? std::round(toUi({0, m_touch.pauseButton().y + m_touch.pauseButton().h}).y + 4) : 6.0f};
+        ui().drawDebugText({at.x + 1, at.y + 1}, fps, kHudShadow);
+        ui().drawDebugText(at, fps, colors::white);
     }
     if (m_storeAsk && !m_menuOpen) drawStore();
     if (!m_storeNotice.empty() && m_platform->secondsSinceStart() < m_storeNoticeUntil) {
-        const float width = static_cast<float>(screenSize().x);
+        const float width = static_cast<float>(uiScreen().x);
         constexpr float g = render::IRenderer2D::kDebugGlyphSize;
         const std::string text = upper(m_storeNotice);
         const float w = g * static_cast<float>(text.size()) + 12;
         const Rect box{std::round((width - w) * 0.5f), 20, w, g + 8};
-        renderer.fillRect(box, Color{20, 16, 40, 220});
-        renderer.drawRect(box, kHudText);
-        renderer.drawDebugText({box.x + 6, box.y + 4}, text, colors::white);
+        ui().fillRect(box, Color{20, 16, 40, 220});
+        ui().drawRect(box, kHudText);
+        ui().drawDebugText({box.x + 6, box.y + 4}, text, colors::white);
     }
     if (m_layoutEditing) drawLayoutEdit();
     if (m_menuOpen) drawMenu();
@@ -1066,14 +1101,14 @@ void PlayerApp::drawFrame() {
 }
 
 void PlayerApp::drawHud() {
-    auto& r = m_platform->renderer();
+    auto& r = ui();
     const HudState state = hudState();
     const auto text = [&](Vec2 p, const std::string& s, Color c) {
         r.drawDebugText({p.x + 1, p.y + 1}, s, kHudShadow);
         r.drawDebugText(p, s, c);
     };
-    const float width = static_cast<float>(screenSize().x);
-    const float height = static_cast<float>(screenSize().y);
+    const float width = static_cast<float>(uiScreen().x);
+    const float height = static_cast<float>(uiScreen().y);
     constexpr float g = render::IRenderer2D::kDebugGlyphSize;
 
     // The objective line is set by scripts (Game.setObjective).
@@ -1151,7 +1186,7 @@ void PlayerApp::drawHud() {
 }
 
 void PlayerApp::drawNameTags(const render::Camera2D& camera) {
-    auto& r = m_platform->renderer();
+    auto& r = ui();
     scene::Scene& scene = m_net->view();
     const scene::Entity own = m_net->character();
     constexpr float g = render::IRenderer2D::kDebugGlyphSize;
@@ -1161,7 +1196,7 @@ void PlayerApp::drawNameTags(const render::Camera2D& camera) {
         const Vec2 position = scene.worldPosition(e);
         float top = position.y;
         if (const auto* sprite = scene.tryGet<scene::Sprite>(e)) top -= sprite->size.y * sprite->pivot.y;
-        const Vec2 at = camera.worldToScreen({position.x, top});
+        const Vec2 at = toUi(camera.worldToScreen({position.x, top}));
         // Away (their app is in the background, or their connection was lost): greyed.
         const std::string name = upper(player->name) + (player->away ? " (AWAY)" : "");
         const Vec2 p{std::round(at.x - g * static_cast<float>(name.size()) * 0.5f), std::round(at.y - g - 3.0f)};
@@ -1285,9 +1320,9 @@ void PlayerApp::startReconnectAttempt(double now) {
 }
 
 void PlayerApp::drawConnectionStatus() {
-    auto& r = m_platform->renderer();
-    const float width = static_cast<float>(screenSize().x);
-    const float height = static_cast<float>(screenSize().y);
+    auto& r = ui();
+    const float width = static_cast<float>(uiScreen().x);
+    const float height = static_cast<float>(uiScreen().y);
     constexpr float g = render::IRenderer2D::kDebugGlyphSize;
     const std::size_t maxChars = static_cast<std::size_t>((width - 24) / g);
     std::vector<std::string> lines;
@@ -1327,7 +1362,7 @@ void PlayerApp::drawConnectionStatus() {
 }
 
 void PlayerApp::drawDebugInfo() {
-    auto& r = m_platform->renderer();
+    auto& r = ui();
     std::vector<std::string> lines;
     if (networked()) {
         const net::ClientStats st = m_net->stats();
@@ -1503,7 +1538,52 @@ const char* scalingName(Scaling s) {
 const char* touchName(TouchMode t) { return t == TouchMode::On ? "ON" : t == TouchMode::Off ? "OFF" : "AUTO"; }
 const char* stickName(StickMode s) { return s == StickMode::Fixed ? "FIXED" : s == StickMode::DPad ? "D-PAD" : "FLOATING"; }
 const char* sizeName(ControlSize s) { return s == ControlSize::Small ? "SMALL" : s == ControlSize::Large ? "LARGE" : "MEDIUM"; }
+const char* textSizeName(TextSize s) { return s == TextSize::Large ? "LARGE" : s == TextSize::Largest ? "LARGEST" : "NORMAL"; }
 } // namespace
+
+render::ScaledRenderer& PlayerApp::ui() {
+    // The window (and its renderer) can be handed over to the launcher and back.
+    if (!m_ui || &m_ui->target() != &m_platform->renderer()) {
+        m_ui = std::make_unique<render::ScaledRenderer>(m_platform->renderer(), m_uiScale.factor);
+    }
+    return *m_ui;
+}
+
+void PlayerApp::updateUiScale() {
+    render::UiScaleInput in;
+    in.screen = screenSize();
+    in.gameScale = m_platform->gameScale();
+    in.displayScale = m_platform->displayScale();
+    in.textSize = m_settings.textSize == TextSize::Large ? 1.5f : m_settings.textSize == TextSize::Largest ? 2.0f : 1.0f;
+    m_uiScale = render::computeUiScale(in);
+    ui().setFactor(m_uiScale.factor);
+    // The game's own screen items: larger on phones and tablets if the creator asked.
+    const Vec2i output = m_platform->outputSize();
+    m_screenKind = render::screenKind({static_cast<float>(output.x), static_cast<float>(output.y)},
+                                      m_platform->outputPixelsPerMm(), m_platform->handheld());
+    const auto& display = m_game.manifest.settings.display;
+    const float wanted = m_screenKind == render::ScreenKind::Phone    ? display.phoneScreenScale
+                         : m_screenKind == render::ScreenKind::Tablet ? display.tabletScreenScale
+                                                                      : 1.0f;
+    const float gameScale = m_platform->gameScale();
+    m_screenItemScale = render::screenItemScale(wanted, gameScale, gameScale == std::floor(gameScale));
+    // For tests on phones (tools/android/emulator_check.sh, tools/ios/online_check.sh).
+    std::string line = std::format("Player text at {:.0f} screen pixels a letter pixel (menus {:.0f}x{:.0f}); a {} "
+                                   "screen, the game's screen items at {:.2f}x",
+                                   m_uiScale.screenPerPixel, m_uiScale.size.x, m_uiScale.size.y,
+                                   render::screenKindName(m_screenKind), m_screenItemScale);
+    if (line != m_uiLogged) {
+        log::info("{}", line);
+        m_uiLogged = std::move(line);
+    }
+}
+
+void PlayerApp::applyScreenItemScale(render::SceneRenderOptions& options) const {
+    if (m_screenItemScale == 1.0f) return;
+    const Vec2i res = screenSize();
+    options.screenArea = {0.0f, 0.0f, static_cast<float>(res.x), static_cast<float>(res.y)};
+    options.screenScale = m_screenItemScale;
+}
 
 void PlayerApp::layoutTouchControls() {
     const Vec2i res = screenSize();
@@ -1561,8 +1641,7 @@ void PlayerApp::collectDevices(double now) {
 bool PlayerApp::touchVisible() const {
     if (m_scriptPlayer) return false;
     // Auto: from the first touch, or from the start on phones and tablets.
-    static const bool mobile = std::string_view(SDL_GetPlatform()) == "Android" ||
-                               std::string_view(SDL_GetPlatform()) == "iOS";
+    const bool mobile = m_platform->handheld(); // or trying one (--device)
     if (m_settings.touch != TouchMode::Auto) return m_settings.touch == TouchMode::On;
     if (!mobile && !m_platform->touchUsed()) return false;
     // A gamepad in use: the controls step aside until the screen is touched again.
@@ -1572,7 +1651,7 @@ bool PlayerApp::touchVisible() const {
 std::vector<PlayerApp::MenuItem> PlayerApp::menuItems() const {
     std::vector<MenuItem> items{MenuItem::Resume,  MenuItem::Volume,  MenuItem::Music,
                                 MenuItem::Effects, MenuItem::Vsync,   MenuItem::FrameLimit,
-                                MenuItem::Scaling, MenuItem::ShowFps, MenuItem::Touch,
+                                MenuItem::Scaling, MenuItem::TextSize, MenuItem::ShowFps, MenuItem::Touch,
                                 MenuItem::Stick,   MenuItem::ControlSize, MenuItem::Vibration};
     if (canEditLayout()) items.push_back(MenuItem::EditLayout);
     if (canInvite()) items.push_back(MenuItem::Invite);
@@ -1581,8 +1660,10 @@ std::vector<PlayerApp::MenuItem> PlayerApp::menuItems() const {
 }
 
 int PlayerApp::menuShownRows() const {
-    const int height = screenSize().y;
-    return std::max(4, (height - 40) / 12);
+    const int height = uiScreen().y;
+    // Room above for the title, which moves up with taller rows.
+    const int pitch = static_cast<int>(menuPitch());
+    return std::max(4, (height - 40 - 2 * (pitch - 12)) / pitch);
 }
 
 int PlayerApp::firstMenuRow() const {
@@ -1649,6 +1730,9 @@ void PlayerApp::menuChange(int delta) {
         }
         case MenuItem::Scaling:
             m_settings.scaling = static_cast<Scaling>((static_cast<int>(m_settings.scaling) + step + 3) % 3);
+            break;
+        case MenuItem::TextSize:
+            m_settings.textSize = static_cast<TextSize>((static_cast<int>(m_settings.textSize) + step + 3) % 3);
             break;
         case MenuItem::ShowFps: m_settings.showFps = !m_settings.showFps; break;
         case MenuItem::Touch:
@@ -1808,10 +1892,11 @@ void PlayerApp::handleMenuInput() {
                 break; // one tap, one action
             }
             if (m_menuOpen) {
-                const float height = static_cast<float>(screenSize().y);
+                const float height = static_cast<float>(uiScreen().y);
                 const int rows = menuRows();
-                const float top = std::round(height * 0.5f - static_cast<float>(rows) * 6.0f);
-                const int row = static_cast<int>(std::floor((t.y - top) / 12.0f));
+                const float pitch = menuPitch();
+                const float top = std::round(height * 0.5f - static_cast<float>(rows) * pitch * 0.5f);
+                const int row = static_cast<int>(std::floor((toUi(t).y - top + menuRowLift()) / pitch));
                 if (row >= 0 && row < rows) {
                     if (m_inviteOpen) {
                         const int shown = rows - 1; // friends, then BACK
@@ -1862,7 +1947,9 @@ void PlayerApp::drawTouchControls() {
     const auto label = [&](Vec2 centre, float width, const std::string& text, Color color) {
         const render::TextLayout layout = render::layoutText(font, text);
         if (layout.size.x <= 0.0f) return;
-        const float scale = std::clamp(width / layout.size.x, 0.5f, width >= 80.0f ? 2.0f : 1.0f);
+        // Never smaller than the player's other text (a high-resolution game's buttons).
+        const float u = uiFactor();
+        const float scale = std::clamp(width / layout.size.x, 0.5f * u, std::max(u, width >= 80.0f ? 2.0f : 1.0f));
         scene::Text style;
         style.color = color;
         style.shadow = Color{0, 0, 0, 160};
@@ -1912,8 +1999,8 @@ void PlayerApp::drawTouchControls() {
 }
 
 void PlayerApp::drawMenu() {
-    auto& r = m_platform->renderer();
-    const Vec2i res = screenSize();
+    auto& r = ui();
+    const Vec2i res = uiScreen();
     const float width = static_cast<float>(res.x);
     const float height = static_cast<float>(res.y);
     constexpr float g = render::IRenderer2D::kDebugGlyphSize;
@@ -1937,6 +2024,7 @@ void PlayerApp::drawMenu() {
                                                            : std::format("FRAME LIMIT: {}", m_settings.frameLimit));
                 break;
             case MenuItem::Scaling: items.push_back(std::format("SCALING: {}", scalingName(m_settings.scaling))); break;
+            case MenuItem::TextSize: items.push_back(std::format("TEXT SIZE: {}", textSizeName(m_settings.textSize))); break;
             case MenuItem::ShowFps: items.push_back(std::format("SHOW FPS: {}", m_settings.showFps ? "ON" : "OFF")); break;
             case MenuItem::Touch: items.push_back(std::format("TOUCH CONTROLS: {}", touchName(m_settings.touch))); break;
             case MenuItem::Stick: items.push_back(std::format("JOYSTICK: {}", stickName(m_settings.stick))); break;
@@ -1957,26 +2045,34 @@ void PlayerApp::drawMenu() {
     const int all = static_cast<int>(items.size());
     const int count = menuRows();
     const int first = firstMenuRow();
-    const float top = std::round(height * 0.5f - static_cast<float>(count) * 6.0f);
+    const float pitch = menuPitch();
+    const float top = std::round(height * 0.5f - static_cast<float>(count) * pitch * 0.5f);
     const std::string title = networked() ? "MENU (THE GAME GOES ON)" : "PAUSED";
-    r.drawDebugText({std::round((width - g * static_cast<float>(title.size())) * 0.5f), top - 16}, title, kHudText);
+    r.drawDebugText({std::round((width - g * static_cast<float>(title.size())) * 0.5f), top - 8 - pitch * 0.5f - menuRowLift()}, title, kHudText);
     for (int row = 0; row < count; ++row) {
         const int i = first + row;
         const std::string& s = items[static_cast<std::size_t>(i)];
-        const float y = top + static_cast<float>(row) * 12.0f;
-        if (i == m_menuItem) r.fillRect({width * 0.15f, y - 2, width * 0.7f, 12}, Color{255, 255, 255, 50});
+        const float y = top + static_cast<float>(row) * pitch;
+        if (i == m_menuItem) {
+            // As wide as the row's text when that is wider (large text on a small screen).
+            const float w = std::min(width, std::max(width * 0.7f, g * static_cast<float>(s.size()) + 12.0f));
+            r.fillRect({std::round((width - w) * 0.5f), y - menuRowLift(), w, pitch}, Color{255, 255, 255, 50});
+        }
         r.drawDebugText({std::round((width - g * static_cast<float>(s.size())) * 0.5f), y}, s,
                         i == m_menuItem ? kHudText : colors::white);
     }
-    if (first > 0) r.drawDebugText({std::round(width * 0.85f - g), top}, "^", kHudText);
-    if (first + count < all) {
-        r.drawDebugText({std::round(width * 0.85f - g), top + static_cast<float>(count - 1) * 12.0f}, "v", kHudText);
-    }
+    // The arrows clear of the longest row (at the right edge when it is wide).
+    std::size_t longest = 0;
+    for (const auto& s : items) longest = std::max(longest, s.size());
+    const float arrowX = std::round(std::min(std::max(width * 0.85f - g, (width + g * static_cast<float>(longest)) * 0.5f + 4.0f),
+                                             width - g - 2.0f));
+    if (first > 0) r.drawDebugText({arrowX, top}, "^", kHudText);
+    if (first + count < all) r.drawDebugText({arrowX, top + static_cast<float>(count - 1) * pitch}, "v", kHudText);
 }
 
 void PlayerApp::drawInviteMenu() {
-    auto& r = m_platform->renderer();
-    const Vec2i res = screenSize();
+    auto& r = ui();
+    const Vec2i res = uiScreen();
     const float width = static_cast<float>(res.x);
     const float height = static_cast<float>(res.y);
     constexpr float g = render::IRenderer2D::kDebugGlyphSize;
@@ -1986,23 +2082,24 @@ void PlayerApp::drawInviteMenu() {
         r.drawDebugText({std::round((width - g * static_cast<float>(text.size())) * 0.5f), y}, text, color);
     };
     const int rows = menuRows();
-    const float top = std::round(height * 0.5f - static_cast<float>(rows) * 6.0f);
-    centred("INVITE A FRIEND TO THIS GAME", top - 16, kHudText);
+    const float pitch = menuPitch();
+    const float top = std::round(height * 0.5f - static_cast<float>(rows) * pitch * 0.5f);
+    centred("INVITE A FRIEND TO THIS GAME", top - 8 - pitch * 0.5f - menuRowLift(), kHudText);
     const int first = firstInvite();
     const int shown = rows - 1;
     for (int row = 0; row < rows; ++row) {
         const bool back = row == shown;
         const int index = back ? static_cast<int>(m_inviteFriends.size()) : first + row;
-        const float y = top + static_cast<float>(row) * 12.0f;
+        const float y = top + static_cast<float>(row) * pitch;
         const bool selected = index == m_inviteItem;
-        if (selected) r.fillRect({width * 0.1f, y - 2, width * 0.8f, 12}, Color{255, 255, 255, 50});
+        if (selected) r.fillRect({width * 0.1f, y - menuRowLift(), width * 0.8f, pitch}, Color{255, 255, 255, 50});
         const std::string label =
             back ? std::string("BACK")
                  : std::format("{}  {}", upper(m_inviteFriends[static_cast<std::size_t>(index)].name),
                                m_inviteFriends[static_cast<std::size_t>(index)].state);
         centred(label, y, selected ? kHudText : colors::white);
     }
-    if (!m_inviteStatus.empty()) centred(m_inviteStatus, top + static_cast<float>(rows) * 12.0f + 6.0f, kHudText);
+    if (!m_inviteStatus.empty()) centred(m_inviteStatus, top + static_cast<float>(rows) * pitch + 6.0f, kHudText);
 }
 
 // --- The store (docs/store.md) --------------------------------------------------------------
@@ -2054,7 +2151,7 @@ void PlayerApp::answerStore(bool yes) {
 }
 
 std::pair<Rect, Rect> PlayerApp::storeButtons() const {
-    const Vec2i res = screenSize();
+    const Vec2i res = uiScreen();
     const float width = static_cast<float>(res.x);
     const float height = static_cast<float>(res.y);
     const float y = std::round(height * 0.5f + 28);
@@ -2078,7 +2175,8 @@ void PlayerApp::handleStoreInput() {
     const auto [buy, no] = storeButtons();
     std::vector<Vec2> points = m_platform->taps();
     points.insert(points.end(), m_platform->clicks().begin(), m_platform->clicks().end());
-    for (const Vec2 p : points) {
+    for (const Vec2 gamePoint : points) {
+        const Vec2 p = toUi(gamePoint);
         if (buy.contains(p)) {
             answerStore(true);
             return;
@@ -2094,8 +2192,8 @@ void PlayerApp::handleStoreInput() {
 }
 
 void PlayerApp::drawStore() {
-    auto& r = m_platform->renderer();
-    const Vec2i res = screenSize();
+    auto& r = ui();
+    const Vec2i res = uiScreen();
     const float width = static_cast<float>(res.x);
     const float height = static_cast<float>(res.y);
     constexpr float g = render::IRenderer2D::kDebugGlyphSize;

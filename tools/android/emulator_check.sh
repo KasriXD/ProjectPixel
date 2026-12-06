@@ -80,6 +80,13 @@ if ! grep -q "Loaded project" "$out/android-log-game.txt" || [ -z "$alive" ]; th
   exit 1
 fi
 echo "the launcher started the game on this device (pid $alive)"
+# The player's text and menus size themselves for the screen (docs/input-devices.md#text-size).
+if ! grep -q "Player text at .* a phone screen" "$out/android-log-game.txt"; then
+  grep "Player text" "$out/android-log-game.txt" | tail -2
+  echo "FAILED: the player did not size its text for a phone's screen"
+  exit 1
+fi
+echo "text: $(grep "Player text at" "$out/android-log-game.txt" | tail -1 | sed 's/.*Player text/Player text/')"
 adb exec-out screencap -p > "$out/android-game.png"
 adb shell input keyevent KEYCODE_BACK
 sleep 2

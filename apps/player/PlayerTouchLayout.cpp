@@ -136,11 +136,11 @@ std::vector<PlayerApp::LayoutTool> PlayerApp::layoutTools() const {
                                   {"BIGGER", {}, selected},
                                   {"RESET", {}, m_touchMine != project::TouchSettings{}},
                                   {"DONE", {}, true}};
-    constexpr float g = render::IRenderer2D::kDebugGlyphSize;
+    const float g = render::IRenderer2D::kDebugGlyphSize * uiFactor(); // letters as large as the menu's
     const float gap = std::round(h * 0.25f);
     float total = 0.0f;
     for (auto& t : tools) {
-        t.area.w = std::round(std::max(h * 1.4f, g * static_cast<float>(t.label.size()) + 12.0f));
+        t.area.w = std::round(std::max(h * 1.4f, g * static_cast<float>(t.label.size()) + 12.0f * uiFactor()));
         t.area.h = h;
         total += t.area.w;
     }
@@ -245,7 +245,9 @@ void PlayerApp::drawLayoutEdit() {
     const Vec2i res = screenSize();
     const float width = static_cast<float>(res.x);
     const float height = static_cast<float>(res.y);
-    constexpr float g = render::IRenderer2D::kDebugGlyphSize;
+    // Game pixels (the controls are); letters as large as the menu's.
+    const float u = uiFactor();
+    const float g = render::IRenderer2D::kDebugGlyphSize * u;
     r.fillRect({0, 0, width, height}, Color{0, 0, 0, 110});
     drawTouchControls();
     // The chosen control: a ring around it (a box around the direction pad).
@@ -266,22 +268,23 @@ void PlayerApp::drawLayoutEdit() {
             const float y = below + g < height ? below : c->centre.y - c->height * 0.5f - 6.0f - g;
             const float x = std::clamp(std::round(c->centre.x - g * static_cast<float>(size.size()) * 0.5f), 2.0f,
                                        width - g * static_cast<float>(size.size()) - 2.0f);
-            r.drawDebugText({x + 1, y + 1}, size, Color{0, 0, 0, 200});
-            r.drawDebugText({x, y}, size, kSelected);
+            r.drawDebugTextScaled({x + u, y + u}, size, Color{0, 0, 0, 200}, u);
+            r.drawDebugTextScaled({x, y}, size, kSelected, u);
         }
     }
     for (const LayoutTool& t : layoutTools()) {
         r.fillRect(t.area, kToolBack);
         r.drawRect(t.area, t.enabled ? kToolText : Color{120, 120, 140, 255});
-        r.drawDebugText({std::round(t.area.x + (t.area.w - g * static_cast<float>(t.label.size())) * 0.5f),
+        r.drawDebugTextScaled({std::round(t.area.x + (t.area.w - g * static_cast<float>(t.label.size())) * 0.5f),
                          std::round(t.area.y + (t.area.h - g) * 0.5f)},
-                        t.label, t.enabled ? colors::white : Color{120, 120, 140, 255});
+                        t.label, t.enabled ? colors::white : Color{120, 120, 140, 255}, u);
     }
     const std::string hint = m_layoutSelected.empty() ? "DRAG A CONTROL TO MOVE IT" : "DRAG TO MOVE, PINCH TO RESIZE";
     const float hintY = std::round(height * 0.03f + layoutTools().front().area.h + 6.0f);
-    r.drawDebugText({std::round((width - g * static_cast<float>(hint.size())) * 0.5f) + 1, hintY + 1}, hint,
-                    Color{0, 0, 0, 200});
-    r.drawDebugText({std::round((width - g * static_cast<float>(hint.size())) * 0.5f), hintY}, hint, colors::white);
+    r.drawDebugTextScaled({std::round((width - g * static_cast<float>(hint.size())) * 0.5f) + u, hintY + u}, hint,
+                          Color{0, 0, 0, 200}, u);
+    r.drawDebugTextScaled({std::round((width - g * static_cast<float>(hint.size())) * 0.5f), hintY}, hint, colors::white,
+                          u);
 }
 
 } // namespace px::player

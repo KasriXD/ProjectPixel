@@ -158,6 +158,20 @@ ProjectSettings readSettings(const Json& j, const std::string& path) {
         } else {
             fail(detail::childPath(displayPath, "fit"), std::format("unknown fit '{}'; use \"bars\" or \"expand\"", fit));
         }
+        if (const Json* scale = d.find("screenScale")) {
+            // {"phones": 1.5, "tablets": 1.25} (docs/game-ui.md#phones-and-tablets)
+            const std::string scalePath = detail::childPath(displayPath, "screenScale");
+            ObjectReader sr(*scale, scalePath);
+            sr.optional("phones", settings.display.phoneScreenScale);
+            sr.optional("tablets", settings.display.tabletScreenScale);
+            for (const auto& [key, value] : {std::pair{"phones", settings.display.phoneScreenScale},
+                                             std::pair{"tablets", settings.display.tabletScreenScale}}) {
+                if (!(value >= 1.0f && value <= 3.0f)) {
+                    fail(detail::childPath(scalePath, key), "must be between 1 (as designed) and 3");
+                }
+            }
+            sr.finish();
+        }
         d.finish();
     }
     if (const Json* scripting = r.find("scripting")) {
@@ -521,6 +535,14 @@ std::string serializeProjectManifest(const ProjectManifest& m) {
         display["orientation"] = std::string(orientationName(m.settings.display.orientation));
     }
     if (m.settings.display.fit == ScreenFit::Expand) display["fit"] = "expand";
+    if (m.settings.display.phoneScreenScale != 1.0f || m.settings.display.tabletScreenScale != 1.0f) {
+        Json scale = Json::object();
+        // Two decimals: 1.35, not 1.350000023841858.
+        const auto tidy = [](float v) { return std::round(static_cast<double>(v) * 100.0) / 100.0; };
+        if (m.settings.display.phoneScreenScale != 1.0f) scale["phones"] = tidy(m.settings.display.phoneScreenScale);
+        if (m.settings.display.tabletScreenScale != 1.0f) scale["tablets"] = tidy(m.settings.display.tabletScreenScale);
+        display["screenScale"] = scale;
+    }
     root["settings"] = Json{{"gameType", std::string(gameTypeName(m.settings.gameType))},
                             {"tickRate", m.settings.tickRate},
                             {"display", display},

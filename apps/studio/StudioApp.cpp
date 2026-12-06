@@ -2380,6 +2380,24 @@ void StudioApp::runSmokeTest() {
         m_gameHasFocus = true;
         m_keysDown[static_cast<std::size_t>(Key::Right)] = true;
     }
+    // Phone and tablet previews of the running game (docs/studio.md#phone-and-tablet-previews).
+    if (m_frame == 40 && !m_viewport->previewDevice("iphone-14-pro")) return fail("no iPhone preview");
+    if (m_frame == 44) {
+        const auto& p = m_viewport->preview();
+        if (!p.sideways || p.scale < 5.0f || p.screen.x < 320) {
+            return fail(std::format("the iPhone preview shows the game {}x{} at {:.2f}x", p.screen.x, p.screen.y, p.scale));
+        }
+        log::info("Smoke test: previewed on an iPhone: {}x{} at {:.0f}x", p.screen.x, p.screen.y, p.scale);
+        m_viewport->previewDevice("ipad");
+    }
+    if (m_frame == 48) {
+        const auto& p = m_viewport->preview();
+        if (p.scale < 4.0f) return fail("the iPad preview did not scale the game");
+        if (!m_viewport->previewDevice("") || m_viewport->previewDevice("toaster")) return fail("preview choices");
+    }
+    if (m_frame == 52 && m_viewport->preview().screen != m_project->manifest().settings.display.virtualResolution) {
+        return fail("the game window preview is not the game's own size");
+    }
     if (m_frame == 135) {
         m_keysDown = {};
         if (!m_play) return fail("play mode stopped by itself");

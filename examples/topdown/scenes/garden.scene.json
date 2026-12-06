@@ -103,7 +103,7 @@
       "name": "Score",
       "components": {
         "Transform": {
-          "position": [-6, 6],
+          "position": [0, 6],
           "rotation": 0,
           "scale": [1, 1]
         },
@@ -111,8 +111,8 @@
           "text": "SCORE 0",
           "scale": 1,
           "color": "#fff3b0",
-          "anchor": "top-right",
-          "align": "right",
+          "anchor": "top",
+          "align": "center",
           "wrapWidth": 0,
           "lineSpacing": 0,
           "shadow": "#1d2b53",

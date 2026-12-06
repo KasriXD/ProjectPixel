@@ -94,6 +94,7 @@ the game) is the game's picture on a website: Studio and
 | `settings.chat.mode` | no (`"free"`) | what players may say in the chat: `"free"`, `"phrases"` (only the quick phrases) or `"off"` ([chat.md](chat.md)); written only when not the default |
 | `settings.chat.phrases` | no (the default ones) | the quick phrases: up to 24 texts of 1 to 40 bytes |
 | `settings.display.orientation` | no (`"auto"`) | how phones and tablets are held: `"landscape"`, `"portrait"`, `"any"` (turns with the phone) or `"auto"` (landscape when the resolution is wider than tall); written only when not `"auto"` ([input-devices.md](input-devices.md#screen-shapes)) |
+| `settings.display.screenScale` | no | how much larger the game's screen items are drawn on phones and tablets: `{"phones": 1.5, "tablets": 1.25}`, each 1 to 3 (1: as designed, the default); written only when not 1 ([game-ui.md](game-ui.md#phones-and-tablets)) |
 | `settings.display.fit` | no (`"bars"`) | screens shaped unlike the game: `"bars"` (its exact size, black borders) or `"expand"` (its screen grows on the longer side, up to twice as long); written only when `"expand"` |
 | `settings.touchControls.show` | no (`true`) | `false`: no built-in touch controls on phones (the game draws its own; the pause button stays) ([input-devices.md](input-devices.md#your-layout)) |
 | `settings.touchControls.stick` | no (automatic) | the joystick's (or direction pad's) resting place: `"at": [x, y]`, its centre as a share of the screen (0 to 1), and `"size"`, its width in millimetres (14 to 40) |

@@ -35,6 +35,8 @@ PlayerSettings PlayerSettings::load(const std::filesystem::path& file) {
             s.stick = value == "fixed" ? StickMode::Fixed : value == "dpad" ? StickMode::DPad : StickMode::Floating;
         } else if (key == "controlSize") {
             s.controlSize = value == "small" ? ControlSize::Small : value == "large" ? ControlSize::Large : ControlSize::Medium;
+        } else if (key == "textSize") {
+            s.textSize = value == "large" ? TextSize::Large : value == "largest" ? TextSize::Largest : TextSize::Normal;
         } else if (key == "vibration") {
             s.vibration = value != "off";
         } else if (key == "touch") {
@@ -56,6 +58,8 @@ bool PlayerSettings::save(const std::filesystem::path& file) const {
         << "stick=" << (stick == StickMode::Fixed ? "fixed" : stick == StickMode::DPad ? "dpad" : "floating") << "\n"
         << "controlSize="
         << (controlSize == ControlSize::Small ? "small" : controlSize == ControlSize::Large ? "large" : "medium") << "\n"
+        << "textSize="
+        << (textSize == TextSize::Large ? "large" : textSize == TextSize::Largest ? "largest" : "normal") << "\n"
         << "vibration=" << (vibration ? "on" : "off") << "\n"
         << "volume=" << volume << "\n"
         << "musicVolume=" << musicVolume << "\n"

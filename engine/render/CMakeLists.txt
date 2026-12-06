@@ -15,6 +15,8 @@ px_add_module(render
         src/SceneRenderer.cpp
         src/ShapeTextures.cpp
         src/Presentation.cpp
+        src/DeviceScreens.cpp
+        src/ScaledRenderer.cpp
         src/Text.cpp
         src/TextureCache.cpp
         "${CMAKE_CURRENT_BINARY_DIR}/BuiltInFontFiles.generated.cpp"

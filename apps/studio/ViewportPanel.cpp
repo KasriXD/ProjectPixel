@@ -2,7 +2,10 @@
 #include "StudioApp.hpp"
 
 #include "px/editor/Picking.hpp"
+#include "px/render/DeviceScreens.hpp"
+#include "px/render/ScaledRenderer.hpp"
 #include "px/render/SceneRenderer.hpp"
+#include "px/runtime/TouchControls.hpp"
 
 #include <imgui.h>
 
@@ -197,6 +200,10 @@ void ViewportPanel::drawToolbar(StudioApp& app) {
         ImGui::SameLine();
         ImGui::Checkbox("Game camera", &app.gameCameraInPlay);
         ui::tooltip("Show what the player sees, or a free editor camera to inspect the running game");
+        if (app.gameCameraInPlay) {
+            ImGui::SameLine();
+            drawDeviceChoice(app);
+        }
         ImGui::SameLine();
         ImGui::TextColored(ui::kPlayColor, "%s", app.play()->paused() ? "PAUSED" : "PLAYING");
     }
@@ -297,14 +304,89 @@ void ViewportPanel::drawSceneView(StudioApp& app, ImVec2 size) {
     dl->PopClipRect();
 }
 
+bool ViewportPanel::previewDevice(std::string_view id) {
+    if (id.empty()) {
+        m_device = 0;
+        return true;
+    }
+    const auto devices = render::deviceScreens();
+    for (std::size_t i = 0; i < devices.size(); ++i) {
+        if (devices[i].id == id) {
+            m_device = static_cast<int>(i) + 1;
+            return true;
+        }
+    }
+    return false;
+}
+
+void ViewportPanel::drawDeviceChoice(StudioApp& app) {
+    const auto devices = render::deviceScreens();
+    const char* current = m_device > 0 ? devices[static_cast<std::size_t>(m_device - 1)].name.data() : "Game window";
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12.0f);
+    if (ImGui::BeginCombo("##screen", current)) {
+        if (ImGui::Selectable("Game window", m_device == 0)) m_device = 0;
+        for (std::size_t i = 0; i < devices.size(); ++i) {
+            const bool chosen = m_device == static_cast<int>(i) + 1;
+            if (ImGui::Selectable(devices[i].name.data(), chosen)) m_device = static_cast<int>(i) + 1;
+        }
+        ImGui::EndCombo();
+    }
+    ui::tooltip("Preview the game on a phone, tablet or computer screen: its shape, notch and safe area, the "
+                "player's text and menus at their real size, touch controls, and your screen items' phone or "
+                "tablet size (Project Settings)");
+    const auto* project = app.project();
+    if (m_device > 0 && project != nullptr &&
+        devices[static_cast<std::size_t>(m_device - 1)].kind != render::ScreenKind::Computer &&
+        project->manifest().settings.display.heldAs() == project::Orientation::Any) {
+        ImGui::SameLine();
+        if (ImGui::SmallButton(m_upright ? "Turn sideways" : "Turn upright")) m_upright = !m_upright;
+        ui::tooltip("This game can be held either way (Project Settings > Phones held)");
+    }
+}
+
 void ViewportPanel::drawGameView(StudioApp& app, ImVec2 size) {
     auto* play = app.play();
     const auto* project = app.project();
     if (play == nullptr || project == nullptr) return;
     Scene& scene = play->session().scene();
-    const Vec2i res = project->manifest().settings.display.virtualResolution;
-    ensureTarget(app, res, m_gameTarget, m_gameTargetSize);
+    const auto& display = project->manifest().settings.display;
+    const Vec2i base = display.virtualResolution;
+
+    // The screen previewed: the game window, or a device held the way the game is.
+    const render::DeviceScreen* device =
+        m_device > 0 && m_device <= static_cast<int>(render::deviceScreens().size())
+            ? &render::deviceScreens()[static_cast<std::size_t>(m_device - 1)]
+            : nullptr;
+    Vec2i res = base;
+    render::DeviceView deviceView;
+    render::PresentationLayout layout;
+    m_preview = {};
+    if (device != nullptr) {
+        const project::Orientation held = display.heldAs();
+        m_preview.sideways = held == project::Orientation::Landscape || (held == project::Orientation::Any && !m_upright);
+        deviceView = render::deviceView(*device, m_preview.sideways);
+        render::PresentationInput in;
+        in.base = base;
+        in.safe = deviceView.safe;
+        in.integer = display.scaling == project::ScalingMode::Integer;
+        in.expand = display.fit == project::ScreenFit::Expand;
+        layout = render::computePresentation(in);
+        res = layout.size;
+        render::UiScaleInput ui;
+        ui.screen = res;
+        ui.gameScale = layout.scale;
+        ui.displayScale = device->displayScale;
+        m_preview.uiFactor = render::computeUiScale(ui).factor;
+        const float wanted = device->kind == render::ScreenKind::Phone    ? display.phoneScreenScale
+                             : device->kind == render::ScreenKind::Tablet ? display.tabletScreenScale
+                                                                          : 1.0f;
+        m_preview.itemScale = render::screenItemScale(wanted, layout.scale, in.integer && layout.scale >= 1.0f);
+        m_preview.scale = layout.scale;
+    }
+    m_preview.screen = res;
     const Vec2 view{static_cast<float>(res.x), static_cast<float>(res.y)};
+    play->session().setViewSize(view); // the camera shows as much of the world as that screen would
+    ensureTarget(app, res, m_gameTarget, m_gameTargetSize);
     const render::Camera2D camera = render::cameraForScene(scene, view);
     auto& r = app.renderer();
     r.setRenderTarget(m_gameTarget);
@@ -317,48 +399,158 @@ void ViewportPanel::drawGameView(StudioApp& app, ImVec2 size) {
     drawing.time = m_effectsTime;
     drawing.pointer = m_gamePointer;
     drawing.pointerDown = m_gamePointer.has_value() && ImGui::IsMouseDown(ImGuiMouseButton_Left);
+    if (m_preview.itemScale != 1.0f) {
+        drawing.screenArea = {0.0f, 0.0f, view.x, view.y};
+        drawing.screenScale = m_preview.itemScale;
+    }
     render::renderScene(scene, camera, r, *app.textures(), drawing);
     if (app.settings().showColliders && !app.gameCameraInPlay) render::renderCollisionOverlay(scene, camera, r);
 
-    // A minimal HUD, like px-player's: objective, win banner, script errors.
+    // A minimal HUD, like px-player's (objective, win banner, script errors),
+    // at the size the player's text has on the previewed screen.
+    render::ScaledRenderer hud(r, m_preview.uiFactor);
+    const Vec2 hudView{view.x / m_preview.uiFactor, view.y / m_preview.uiFactor};
     const auto& state = play->session().state();
     constexpr float g = render::IRenderer2D::kDebugGlyphSize;
-    if (!state.objective.empty()) hudText(r, {6, 6}, state.objective, Color{255, 236, 140, 255});
+    if (!state.objective.empty()) hudText(hud, {6, 6}, state.objective, Color{255, 236, 140, 255});
     if (state.levelComplete) {
         std::string line = state.completionMessage.empty() ? std::string("LEVEL COMPLETE!") : state.completionMessage;
-        const std::size_t maxChars = static_cast<std::size_t>(std::max(1.0f, (view.x - 32.0f) / g));
+        const std::size_t maxChars = static_cast<std::size_t>(std::max(1.0f, (hudView.x - 32.0f) / g));
         if (line.size() > maxChars) line.resize(maxChars);
         const float w = g * static_cast<float>(line.size()) + 24.0f;
-        const Rect box{(view.x - w) * 0.5f, view.y * 0.5f - 14.0f, w, 28.0f};
-        r.fillRect(box, Color{20, 16, 40, 200});
-        r.drawRect(box, Color{255, 236, 140, 255});
-        hudText(r, {(view.x - g * static_cast<float>(line.size())) * 0.5f, box.y + 10.0f}, line,
+        const Rect box{std::round((hudView.x - w) * 0.5f), std::round(hudView.y * 0.5f - 14.0f), w, 28.0f};
+        hud.fillRect(box, Color{20, 16, 40, 200});
+        hud.drawRect(box, Color{255, 236, 140, 255});
+        hudText(hud, {std::round((hudView.x - g * static_cast<float>(line.size())) * 0.5f), box.y + 10.0f}, line,
                 Color{255, 236, 140, 255});
     }
     if (state.scriptErrors > 0) {
         const std::string line = std::format("SCRIPT ERRORS: {} (SEE CONSOLE)", state.scriptErrors);
-        r.fillRect({0, view.y - 12.0f, view.x, 12.0f}, Color{120, 20, 30, 220});
-        r.drawDebugText({4, view.y - 10.0f}, line, colors::white);
+        hud.fillRect({0, std::floor(hudView.y) - 12.0f, std::ceil(hudView.x), 12.0f}, Color{120, 20, 30, 220});
+        hud.drawDebugText({4, std::floor(hudView.y) - 10.0f}, line, colors::white);
     }
     r.setRenderTarget(render::kNoTexture);
 
-    // Largest whole-number scale that fits, centred (crisp pixels, like px-player).
-    const float fit = std::min(size.x * m_dpi / view.x, size.y * m_dpi / view.y);
-    const float scale = fit >= 1.0f ? std::floor(fit) : fit;
-    const ImVec2 shown{view.x * scale / m_dpi, view.y * scale / m_dpi};
     const ImVec2 cursor = ImGui::GetCursorScreenPos();
     ImGui::InvisibleButton("game", size);
-    const ImVec2 p0{cursor.x + (size.x - shown.x) * 0.5f, cursor.y + (size.y - shown.y) * 0.5f};
     ImDrawList* dl = ImGui::GetWindowDrawList();
     dl->AddRectFilled(cursor, {cursor.x + size.x, cursor.y + size.y}, color(12, 12, 16));
-    ui::addPixelImage(dl, ui::textureId(app, m_gameTarget), p0, {p0.x + shown.x, p0.y + shown.y});
+    ImVec2 p0;
+    ImVec2 shown;
+    // Panel pixels per game pixel, for drawing over the game.
+    float perGamePixel = 1.0f;
+    if (device == nullptr) {
+        // Largest whole-number scale that fits, centred (crisp pixels, like px-player).
+        const float fit = std::min(size.x * m_dpi / view.x, size.y * m_dpi / view.y);
+        const float scale = fit >= 1.0f ? std::floor(fit) : fit;
+        shown = {view.x * scale / m_dpi, view.y * scale / m_dpi};
+        p0 = {cursor.x + (size.x - shown.x) * 0.5f, cursor.y + (size.y - shown.y) * 0.5f};
+    } else {
+        // The device, as large as fits with room for its frame and a line of text.
+        const float line = ImGui::GetTextLineHeightWithSpacing();
+        const float bezel = std::max(8.0f, std::min(size.x, size.y) * 0.03f);
+        const Vec2 px{static_cast<float>(deviceView.pixels.x), static_cast<float>(deviceView.pixels.y)};
+        const float s = std::max(0.01f, std::min((size.x - bezel * 2.0f - 16.0f) / px.x,
+                                                 (size.y - bezel * 2.0f - line * 2.0f - 16.0f) / px.y));
+        const ImVec2 screen0{std::round(cursor.x + (size.x - px.x * s) * 0.5f),
+                             std::round(cursor.y + (size.y - line * 2.0f - px.y * s) * 0.5f)};
+        const ImVec2 screen1{screen0.x + px.x * s, screen0.y + px.y * s};
+        const float corner = device->cornerRadius * s;
+        if (device->kind == render::ScreenKind::Computer) {
+            dl->AddRectFilled({screen0.x - bezel, screen0.y - bezel}, {screen1.x + bezel, screen1.y + bezel},
+                              color(40, 42, 50), 4.0f);
+        } else {
+            dl->AddRectFilled({screen0.x - bezel, screen0.y - bezel}, {screen1.x + bezel, screen1.y + bezel},
+                              color(40, 42, 50), corner + bezel);
+        }
+        dl->AddRectFilled(screen0, screen1, color(0, 0, 0), corner);
+        p0 = {screen0.x + layout.area.x * s, screen0.y + layout.area.y * s};
+        shown = {layout.area.w * s, layout.area.h * s};
+        // The image is drawn below; the notch or camera hole goes over it.
+        ui::addPixelImage(dl, ui::textureId(app, m_gameTarget), p0, {p0.x + shown.x, p0.y + shown.y});
+        // Rounded corners hide the game's corners when it reaches them.
+        if (corner > 0.5f) {
+            const ImU32 black = color(0, 0, 0);
+            dl->PathClear();
+            for (int c = 0; c < 4; ++c) {
+                const bool right = c == 1 || c == 2;
+                const bool bottom = c >= 2;
+                const ImVec2 corner0{right ? screen1.x : screen0.x, bottom ? screen1.y : screen0.y};
+                const ImVec2 centre{right ? corner0.x - corner : corner0.x + corner,
+                                    bottom ? corner0.y - corner : corner0.y + corner};
+                const float start = c == 0 ? IM_PI : c == 1 ? IM_PI * 1.5f : c == 2 ? 0.0f : IM_PI * 0.5f;
+                dl->PathLineTo(corner0);
+                dl->PathArcTo(centre, corner, start, start + IM_PI * 0.5f, 12);
+                dl->PathFillConvex(black);
+            }
+        }
+        if (deviceView.cutout.w > 0.0f) {
+            const Rect c = deviceView.cutout;
+            dl->AddRectFilled({screen0.x + c.x * s, screen0.y + c.y * s},
+                              {screen0.x + (c.x + c.w) * s, screen0.y + (c.y + c.h) * s}, color(30, 30, 36), // seen on the black
+                              std::min(c.w, c.h) * s * 0.5f);
+        }
+        // The safe area's edge, faintly, where the game keeps clear.
+        const Rect sa = deviceView.safe;
+        if (sa.x > 0.0f || sa.y > 0.0f || sa.w < px.x || sa.h < px.y) {
+            dl->AddRect({screen0.x + sa.x * s, screen0.y + sa.y * s},
+                        {screen0.x + (sa.x + sa.w) * s, screen0.y + (sa.y + sa.h) * s}, color(90, 160, 255, 70));
+        }
+        const std::string about =
+            std::format("{}{}: the game {} x {} at {:.2f}x; text {:.0f} pixels a letter pixel{}", device->name,
+                        device->kind == render::ScreenKind::Computer ? ""
+                        : m_preview.sideways                         ? " held sideways"
+                                                                     : " held upright",
+                        res.x, res.y, layout.scale, m_preview.uiFactor * layout.scale,
+                        m_preview.itemScale != 1.0f ? std::format("; screen items {:.0f}%", m_preview.itemScale * 100.0f)
+                                                    : std::string());
+        dl->AddText({cursor.x + 8.0f, screen1.y + bezel + 6.0f}, color(170, 175, 185), about.c_str());
+    }
+    if (device == nullptr) ui::addPixelImage(dl, ui::textureId(app, m_gameTarget), p0, {p0.x + shown.x, p0.y + shown.y});
+    perGamePixel = view.x > 0.0f ? shown.x / view.x : 1.0f;
+
+    // Phones and tablets: the built-in touch controls where the player puts
+    // them (runtime::TouchControls, at the device's density).
+    if (device != nullptr && device->kind != render::ScreenKind::Computer && project->manifest().settings.touch.show) {
+        runtime::TouchLayout touchLayout;
+        touchLayout.pixelsPerMm = deviceView.pixelsPerMm(*device) / std::max(layout.scale, 0.01f);
+        touchLayout.game = &project->manifest().settings.touch;
+        const runtime::TouchControls touch(play->session().actions(), view, touchLayout);
+        const auto at = [&](Vec2 p) { return ImVec2{p0.x + p.x * perGamePixel, p0.y + p.y * perGamePixel}; };
+        const ImU32 fill = color(16, 16, 28, 90);
+        const ImU32 edge = color(255, 255, 255, 150);
+        const auto stick = touch.stick();
+        if (stick.shown) {
+            dl->AddCircleFilled(at(stick.base), stick.radius * perGamePixel, fill);
+            dl->AddCircle(at(stick.base), stick.radius * perGamePixel, edge, 0, 1.5f);
+            dl->AddCircleFilled(at(stick.knob), stick.knobRadius * perGamePixel, color(255, 255, 255, 90));
+        }
+        for (const runtime::TouchButton& b : touch.buttons()) {
+            const Vec2 c{b.area.x + b.area.w * 0.5f, b.area.y + b.area.h * 0.5f};
+            if (b.round) {
+                dl->AddCircleFilled(at(c), b.area.w * 0.5f * perGamePixel, fill);
+                dl->AddCircle(at(c), b.area.w * 0.5f * perGamePixel, edge, 0, 1.5f);
+            } else {
+                dl->AddRectFilled(at({b.area.x, b.area.y}), at({b.area.x + b.area.w, b.area.y + b.area.h}), fill);
+                dl->AddRect(at({b.area.x, b.area.y}), at({b.area.x + b.area.w, b.area.y + b.area.h}), edge);
+            }
+            const ImVec2 ts = ImGui::CalcTextSize(b.label.c_str());
+            const ImVec2 cc = at(c);
+            dl->AddText({cc.x - ts.x * 0.5f, cc.y - ts.y * 0.5f}, color(255, 255, 255, 220), b.label.c_str());
+        }
+        const Rect& pause = touch.pauseButton();
+        const Vec2 pc{pause.x + pause.w * 0.5f, pause.y + pause.h * 0.5f};
+        dl->AddCircleFilled(at(pc), pause.w * 0.5f * perGamePixel, fill);
+        dl->AddCircle(at(pc), pause.w * 0.5f * perGamePixel, edge, 0, 1.5f);
+    }
+
     if (ImGui::IsItemClicked()) ImGui::SetWindowFocus();
     // The game's own buttons, under the mouse.
     m_gamePointer.reset();
     if (ImGui::IsItemHovered() && shown.x > 0.0f && shown.y > 0.0f) {
         const ImVec2 mouse = ImGui::GetMousePos();
-        const Vec2 at{(mouse.x - p0.x) / shown.x * view.x, (mouse.y - p0.y) / shown.y * view.y};
-        if (at.x >= 0.0f && at.y >= 0.0f && at.x < view.x && at.y < view.y) m_gamePointer = at;
+        const Vec2 pointAt{(mouse.x - p0.x) / shown.x * view.x, (mouse.y - p0.y) / shown.y * view.y};
+        if (pointAt.x >= 0.0f && pointAt.y >= 0.0f && pointAt.x < view.x && pointAt.y < view.y) m_gamePointer = pointAt;
     }
     std::uint32_t held = 0;
     std::uint32_t clicked = 0;

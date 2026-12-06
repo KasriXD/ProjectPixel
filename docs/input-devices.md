@@ -170,7 +170,44 @@ To see a phone's shape on a computer: `px-player PROJECT --window-size
 left and right, its home bar at the bottom; add `--touch` for the touch
 controls). Insets are left, top, right, bottom in window points.
 
+Or name a device: `px-player PROJECT --device iphone-14-pro` (also
+`iphone-se`, `android-phone`, `ipad`, `android-tablet`, `computer`,
+`laptop`) gives the window that device's shape in points, held the way the
+game is, with its safe area, its density (so the touch controls have their
+real size in millimetres) and its text size, and counts it as a phone or
+tablet (touch controls on, screen items at the game's phone or tablet size).
+Studio previews the same devices while you test
+([studio.md](studio.md#phone-and-tablet-previews)).
+
 ![A 20:9 phone shape with a notch: the top-down example shows 375 x 180 of its world inside the safe area](images/screen-shapes-expand.png)
+
+## Text size
+
+The player's own text and menus (the objective line, hints, the menu,
+chat, notices, the connection box, the touch layout editor's words) size
+themselves for the screen:
+
+- Letters are at least **16 points** tall, in the system's own points:
+  about 2.5 mm on a phone, about 4 mm on a computer screen (which is seen
+  from further away). A pixel game drawn large already has big letters, so
+  it looks exactly as before; a high-resolution game (1280 x 720, say) gets
+  its menu drawn two or three times larger instead of tiny.
+- The size is always a whole number of screen pixels per letter pixel, so
+  the pixel font stays crisp.
+- It never grows so large that the menu stops fitting: at least about 25
+  letters across and four rows of the menu (it scrolls).
+- With touch controls on, the menu's rows are half again as tall, so a thumb
+  hits the right one.
+
+The **Text size** setting (normal, large, largest) makes it 1.5 or 2 times
+larger, as far as the screen allows. The player logs the size it chose
+("Player text at 6 screen pixels a letter pixel (menus 320x180); a phone
+screen, ...").
+
+A game's own screen items (its HUD made of texts, panels, bars and buttons)
+are the creator's: they are drawn in game pixels as designed, and the
+creator can make them larger on phones and tablets
+([game-ui.md](game-ui.md#phones-and-tablets)).
 
 ## Analog movement
 
@@ -222,6 +259,7 @@ Windows and `~/.local/share/ProjectPixel/player` on Linux):
 | VSync | on, off | off can tear but has less delay |
 | Frame limit | none, 30, 60, 120 | saves battery; not in browsers, which pace frames themselves |
 | Scaling | game default, pixel perfect, fit screen | pixel perfect keeps every pixel the same size, with borders; fit screen fills more of it |
+| Text size | normal, large, largest | the player's text and menus ([text size](#text-size)) |
 | Show FPS | on, off | frames per second, top right |
 | Touch controls | auto, on, off | auto: shown once the screen is touched (and always on phones and tablets), hidden while a gamepad is used |
 | Joystick | floating, fixed, D-pad | how the touch controls move the player |

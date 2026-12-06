@@ -9,6 +9,7 @@
 
 #include <SDL3/SDL.h>
 
+#include <algorithm>
 #include <cmath>
 #include <memory>
 
@@ -202,6 +203,59 @@ TEST_CASE("SDL platform: a phone's shape with a notch; Expand; touches land in g
     SDL_Rect viewport{};
     SDL_GetRenderViewport(platform.sdlRenderer(), &viewport);
     CHECK(viewport.w == 844);
+}
+
+TEST_CASE("SDL platform: the player's text drawn larger stays crisp; a phone tried on a computer") {
+    auto platform = makePlatform();
+    auto& r = platform->renderer();
+    r.beginFrame(Color{0, 0, 0, 255});
+    // An "I" at three times its size: its stroke three screen pixels per font pixel.
+    r.drawDebugTextScaled({10, 10}, "I", Color{255, 255, 255, 255}, 3.0f);
+    SDL_Surface* shot = SDL_RenderReadPixels(platform->sdlRenderer(), nullptr);
+    REQUIRE(shot != nullptr);
+    SDL_Surface* rgba = SDL_ConvertSurface(shot, SDL_PIXELFORMAT_RGBA32);
+    SDL_DestroySurface(shot);
+    REQUIRE(rgba != nullptr);
+    // The window is drawn at 2x: game pixels (10..34) are screen pixels (20..68).
+    int lit = 0;
+    int minX = 1 << 20;
+    int maxX = -1;
+    int minY = 1 << 20;
+    int maxY = -1;
+    for (int y = 0; y < rgba->h; ++y) {
+        const auto* row = static_cast<const Uint8*>(rgba->pixels) + y * rgba->pitch;
+        for (int x = 0; x < rgba->w; ++x) {
+            if (row[x * 4] > 128) {
+                ++lit;
+                minX = std::min(minX, x);
+                maxX = std::max(maxX, x);
+                minY = std::min(minY, y);
+                maxY = std::max(maxY, y);
+            }
+        }
+    }
+    SDL_DestroySurface(rgba);
+    CHECK(lit > 0);
+    CHECK(minX >= 20);
+    CHECK(maxX < 68);
+    CHECK(minY >= 20);
+    CHECK(maxY < 68);
+    CHECK(maxY - minY + 1 > 24); // taller than the font's own 8 pixels at 2x (16)
+    CHECK((maxY - minY + 1) % 6 == 0); // whole font pixels of 6 screen pixels
+    r.endFrame();
+
+    // --device: a phone's density and kind on a computer.
+    WindowSettings phone;
+    phone.title = "phone";
+    phone.virtualResolution = {320, 180};
+    phone.windowSize = Vec2i{852, 393};
+    phone.pointsPerInch = 460.0f / 3.0f;
+    phone.handheld = true;
+    phone.vsync = false;
+    platform->reconfigure(phone);
+    CHECK(platform->handheld());
+    CHECK(platform->outputPixelsPerMm() == doctest::Approx(460.0f / 3.0f / 25.4f).epsilon(0.01));
+    CHECK(platform->displayScale() >= 1.0f);
 }
 
 int main(int argc, char** argv) {

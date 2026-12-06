@@ -28,6 +28,7 @@ public:
     void fillRect(const Rect& rect, Color color) override;
     void drawRect(const Rect& rect, Color color) override;
     void drawDebugText(Vec2 position, std::string_view text, Color color) override;
+    void drawDebugTextScaled(Vec2 position, std::string_view text, Color color, float scale) override;
     void endFrame() override;
     void fillRectAdditive(const Rect& rect, Color color) override;
     bool beginLights(Vec2 size, Color ambient) override;
@@ -64,6 +65,11 @@ private:
     Vec2 m_lightSize{};
     bool m_lighting = false;
     bool m_lightingBroken = false;
+    // SDL's debug font drawn once into a texture, so it can be drawn larger
+    // (letters 32 to 126 side by side, 8 x 8 pixels each).
+    [[nodiscard]] bool makeGlyphAtlas();
+    SDL_Texture* m_glyphs = nullptr;
+    bool m_glyphsBroken = false;
 };
 
 } // namespace px::platform

@@ -110,6 +110,20 @@ public:
     void frameSelection(StudioApp& app);
     void resetCamera() { m_cameraReady = false; }
     [[nodiscard]] Vec2 viewCenter() const { return m_camera.center; }
+    // Previewing the running game on a phone, tablet or computer screen
+    // (docs/studio.md#phone-and-tablet-previews): an id from render::deviceScreens(), or empty for the
+    // game window. Returns false for an unknown id.
+    bool previewDevice(std::string_view id);
+    // What the last preview showed: the game's screen, its scale on the
+    // device, the player's text factor and the screen items' scale.
+    struct PreviewInfo {
+        Vec2i screen{};
+        float scale = 1.0f;
+        float uiFactor = 1.0f;
+        float itemScale = 1.0f;
+        bool sideways = true;
+    };
+    [[nodiscard]] const PreviewInfo& preview() const { return m_preview; }
 
 private:
     void drawToolbar(StudioApp& app);
@@ -130,6 +144,10 @@ private:
     render::ParticleSystem m_gameParticles;  // what the game view shows
     double m_effectsTime = 0.0;
     std::optional<Vec2> m_gamePointer; // the mouse over the game view, in game pixels
+    int m_device = 0;        // 0: the game window; else 1 + an index into render::deviceScreens()
+    bool m_upright = false;  // a game held either way: previewed upright
+    PreviewInfo m_preview;
+    void drawDeviceChoice(StudioApp& app);
     render::TextureHandle m_sceneTarget = render::kNoTexture;
     Vec2i m_sceneTargetSize{};
     render::TextureHandle m_gameTarget = render::kNoTexture;

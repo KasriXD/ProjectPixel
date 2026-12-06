@@ -1,0 +1,46 @@
+#pragma once
+
+#include "px/render/Renderer2D.hpp"
+
+// Draws through another renderer with everything `factor` times larger: the
+// player's HUD and menus lay themselves out in "UI pixels" and this turns them
+// into game pixels (docs/input-devices.md#text-size). Outlines get thicker with
+// the factor, so a menu looks the same at every size.
+namespace px::render {
+
+class ScaledRenderer final : public IRenderer2D {
+public:
+    explicit ScaledRenderer(IRenderer2D& target, float factor = 1.0f) : m_target(target), m_factor(factor) {}
+
+    void setFactor(float factor) { m_factor = factor > 0.0f ? factor : 1.0f; }
+    [[nodiscard]] float factor() const { return m_factor; }
+    [[nodiscard]] IRenderer2D& target() { return m_target; }
+    // A UI pixel position or rectangle in game pixels.
+    [[nodiscard]] Vec2 toGame(Vec2 p) const { return {p.x * m_factor, p.y * m_factor}; }
+    [[nodiscard]] Rect toGame(const Rect& r) const { return {r.x * m_factor, r.y * m_factor, r.w * m_factor, r.h * m_factor}; }
+    // A game pixel position in UI pixels (touches, the mouse).
+    [[nodiscard]] Vec2 fromGame(Vec2 p) const { return {p.x / m_factor, p.y / m_factor}; }
+    [[nodiscard]] Rect fromGame(const Rect& r) const {
+        return {r.x / m_factor, r.y / m_factor, r.w / m_factor, r.h / m_factor};
+    }
+
+    [[nodiscard]] TextureHandle createTexture(const assets::Image& image, assets::TextureFilter filter) override {
+        return m_target.createTexture(image, filter);
+    }
+    void destroyTexture(TextureHandle texture) override { m_target.destroyTexture(texture); }
+    [[nodiscard]] Vec2i textureSize(TextureHandle texture) const override { return m_target.textureSize(texture); }
+    void beginFrame(Color clearColor) override { m_target.beginFrame(clearColor); }
+    void endFrame() override { m_target.endFrame(); }
+    void drawSprite(const SpriteDraw& draw) override;
+    void fillRect(const Rect& rect, Color color) override { m_target.fillRect(toGame(rect), color); }
+    void fillRectAdditive(const Rect& rect, Color color) override { m_target.fillRectAdditive(toGame(rect), color); }
+    void drawRect(const Rect& rect, Color color) override;
+    void drawDebugText(Vec2 position, std::string_view text, Color color) override;
+    void drawDebugTextScaled(Vec2 position, std::string_view text, Color color, float scale) override;
+
+private:
+    IRenderer2D& m_target;
+    float m_factor = 1.0f;
+};
+
+} // namespace px::render
