@@ -1626,7 +1626,8 @@ and the simulated iPhone did not turn upright for an upright game once the
 launcher was allowed to turn while the app opened (it now allows that once
 it is drawing). Branch run 47658083778 then passed all 15 jobs, with every
 launcher page on the 320 x 640 point emulated phone and the 874 x 402 point
-simulated iPhone passing the layout check. CI: PENDING.
+simulated iPhone passing the layout check. CI run 47660488243 on main
+(which made the release v0.33.0) passed all 15 jobs.
 Not yet tried on a real phone.
 
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)

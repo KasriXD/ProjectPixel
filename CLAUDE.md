@@ -138,6 +138,13 @@ changing; never claim a result that was not tested** (say "untested" or
     iOS checks run `--check-layout` too. **Run the phone part after any
     launcher change.** New `--open` pages: `person:NAME`, `report:NAME`,
     `delete`, `forgot`.
+    Lessons: the CI emulator is **320 points across** (`--device
+    android-small`), narrower than any other screen; the 15% larger text
+    is only for phones >= 360 points. On iOS, allowing every orientation
+    while the app opens made iOS ignore a game's later "upright" request:
+    the launcher allows it after 10 frames, and "Any" sends no geometry
+    request (`IosHaptics.mm` logs "iOS screen: ..." 2 s after each turn).
+    `--open lan:N` waits 1.5 s so the emulator does not join 10.0.2.3.
   - **32 The website on phones** (ADR 0057, docs/website.md#on-a-phone):
     touch sizes (44 px targets, 16 px fields) only inside
     `@media (pointer: coarse)` in play.css, so desktop is unchanged;
