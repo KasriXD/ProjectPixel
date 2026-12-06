@@ -492,10 +492,17 @@ jobs:
         shell: bash
         run: |
           set +e
+          # A newer Playwright than the other browser tests: its Chromium can pretend a
+          # notch and a home bar (older ones skip those checks with a note).
+          pw="$RUNNER_TEMP/playwright-phones"
+          mkdir -p "$pw"
+          (cd "$pw" && npm install --no-save --no-audit --no-fund playwright@1.63.0 &&
+           npx playwright install --with-deps chromium) > website-phones-setup.log 2>&1 || cat website-phones-setup.log
+          [ -f "$pw/node_modules/playwright/package.json" ] && export PX_PLAYWRIGHT="$pw/node_modules/playwright"
           tools/browser/phone_test.sh build/headless website-phones > website-phones.log 2>&1
           status=$?
           cat website-phones.log
-          body=$(grep -E '^(PROBLEM|PASSED|FAILED)' website-phones.log | head -40 | sed -e 's/%/%25/g' -e 's/\r//g' | awk '{printf "%s%%0A", $0}')
+          body=$(grep -E '^(NOTE|PROBLEM|PASSED|FAILED)' website-phones.log | head -40 | sed -e 's/%/%25/g' -e 's/\r//g' | awk '{printf "%s%%0A", $0}')
           if [ $status -ne 0 ]; then echo "::error title=Website on phones::${body}"; exit 1;
           else echo "::notice title=Website on phones::${body}"; fi
 

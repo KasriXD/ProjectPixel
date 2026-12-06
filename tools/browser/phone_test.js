@@ -15,7 +15,9 @@
 //
 // Usage: node phone_test.js <platform-url> <out-dir>
 // Screenshots: phone-<device>-<page>.png in out-dir (one device: all pages).
-const { chromium } = require('playwright');
+// PX_PLAYWRIGHT: another Playwright to use (CI uses a newer one here than the other browser
+// tests: Chromium 136 and later can pretend a notch and a home bar).
+const { chromium } = require(process.env.PX_PLAYWRIGHT || 'playwright');
 const path = require('path');
 
 // CSS pixels (points) and the screen's density; `sideways` adds the sideways view.
