@@ -118,7 +118,10 @@ How it works:
   ports 7777 to 7792, and every address of its own network (up to 254) on
   ports 7777 to 7780; the second way finds games from iPhones (which may
   not send broadcasts) and from emulated phones (on Android, 10.0.2.2, the
-  computer an emulator runs on, is asked too). Questions are padded so an
+  computer an emulator runs on, is asked every time too). A server that
+  answers at two addresses is listed once, at the address it answered at
+  first, unless this computer's address (or 10.0.2.2 on Android) answers:
+  that one is kept. Questions are padded so an
   answer is never larger than its question; servers answer only addresses
   of local networks (10/8, 172.16/12, 192.168/16, 169.254/16, 100.64/10
   and this computer), at most 50 a second. A server on another port, or a

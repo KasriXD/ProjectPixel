@@ -1350,7 +1350,15 @@ pixels kept clear) and was 180 x 616; macOS and iOS did not build, because
 Apple's standard library has no `from_chars` for floating-point numbers
 (the new `--safe-area` option). 0.29.1 reads those numbers with `strtof`,
 logs how the phone is held, and the Android check makes sure the launcher
-turns sideways again after the upright game. CI: (to be recorded).
+turns sideways again after the upright game. CI run 47595056844 (which
+made v0.29.1) built everywhere; the simulated iPhone turned upright for the
+upright game (1206 x 2622, the safe area 186 pixels from the top, the game
+180 x 389 at 6x). The Android emulator check failed for a reason older
+than this milestone: the network search listed the server at 10.0.2.3
+(the emulator's own address for it, which answers but cannot be joined)
+instead of 10.0.2.2. 0.29.2: a server reached at two addresses keeps the
+address it was found at first, 10.0.2.2 wins on Android, and Android asks
+10.0.2.2 every round. CI: (to be recorded).
 
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
 

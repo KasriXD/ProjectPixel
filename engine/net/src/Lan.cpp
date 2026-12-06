@@ -315,13 +315,13 @@ void LanSearch::planRound(bool sweep) {
     if (m_options.loopback) {
         for (const std::uint16_t port : ports(m_options.broadcastPorts)) add(0x7F000001u, port, false);
     }
+#if defined(__ANDROID__)
+    // An emulated phone reaches the computer it runs on at 10.0.2.2, whatever
+    // its own network looks like (creators test there too): asked every round.
+    for (const std::uint16_t port : ports(m_options.broadcastPorts)) add(0x0A000202u, port, false);
+#endif
     if (m_options.sweep && sweep) {
         const auto sweepPorts = ports(m_options.sweepPorts);
-#if defined(__ANDROID__)
-        // An emulated phone reaches the computer it runs on at 10.0.2.2,
-        // whatever its own network looks like (creators test there too).
-        for (const std::uint16_t port : sweepPorts) add(0x0A000202u, port, false);
-#endif
         for (const auto& n : networks) {
             for (const std::uint32_t ip : sweepAddresses(n)) {
                 for (const std::uint16_t port : sweepPorts) add(ip, port, false);
@@ -386,13 +386,23 @@ void LanSearch::receive(double now) {
         game.port = asked.broadcast ? (game.info.port != 0 ? game.info.port : from.port) : asked.port;
         game.thisComputer = (ip >> 24) == 127;
         game.pingMs = std::max(0.0, (now - asked.askedAt) * 1000.0);
-        // One server reached at two addresses is one game; this computer's address wins.
+        // One server reached at two addresses is one game, kept at the address
+        // it was found at first, unless this computer's address answers (or,
+        // on an emulated phone, 10.0.2.2: its other addresses, such as the
+        // emulator's 10.0.2.3, answer through address translation but cannot
+        // be joined).
+        const auto preferred = [](const LanGame& g) {
+#if defined(__ANDROID__)
+            if (g.host == "10.0.2.2") return true;
+#endif
+            return g.thisComputer;
+        };
         auto it = std::find_if(m_found.begin(), m_found.end(), [&](const Found& f) {
             return f.game.info.serverId == game.info.serverId && f.game.port == game.port;
         });
         if (it == m_found.end()) {
             m_found.push_back({std::move(game), m_round});
-        } else if (game.thisComputer || !it->game.thisComputer || it->game.host == game.host) {
+        } else if (it->game.host == game.host || (preferred(game) && !preferred(it->game))) {
             if (it->round == m_round && it->game.host == game.host) game.pingMs = std::min(game.pingMs, it->game.pingMs);
             it->game = std::move(game);
             it->round = m_round;
