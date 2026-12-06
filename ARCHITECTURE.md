@@ -1,6 +1,6 @@
 # Architecture
 
-This describes the system **as it exists now** (v0.32.0). Planned parts are
+This describes the system **as it exists now** (v0.33.0). Planned parts are
 marked as such. Decisions and their alternatives are recorded in
 [docs/adr/](docs/adr/).
 
@@ -92,7 +92,12 @@ Applications compose modules:
   log in, browse games, friends and leaderboards, play; the launcher and
   the game share one window, handed between `Launcher` and `PlayerApp` in
   `main.cpp` ([ADR 0029](docs/adr/0029-launcher-in-the-player.md),
-  [docs/launcher.md](docs/launcher.md)).
+  [docs/launcher.md](docs/launcher.md)). On phones the launcher sizes
+  itself in points (44-point buttons, tabs at the bottom when upright,
+  inside the safe area); `--check-layout` reads every item of a frame
+  through Dear ImGui's test-engine hooks (`third_party/imgui_hooks`) and
+  reports small buttons, cut-off words and the notch
+  ([ADR 0058](docs/adr/0058-launcher-on-phones.md)).
 - **px-headless** = project + runtime + net + audio (+ fontbake). Runs
   games with no graphics (automated playthroughs, mixing their sound with
   `--audio-out`), joins servers as a scripted bot (`--connect`), runs a

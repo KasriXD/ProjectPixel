@@ -64,6 +64,8 @@ struct PlayerOptions {
     std::optional<Vec2i> windowSize;       // --window-size WxH: a phone's shape on a computer
     std::optional<platform::SafeInsets> safeArea; // --safe-area L,T,R,B: a notch and a home bar
     std::string device;                    // --device NAME: a phone or tablet's screen (render::deviceScreens)
+    std::string held;                      // --held upright|sideways: how the launcher's --device is held
+    bool checkLayout = false;              // --check-layout: the launcher's test run checks sizes and edges
     // The platform (docs/platform.md#playing): join a published game.
     std::string platformUrl;               // --platform URL
     long long playGame = 0;                // --play ID
@@ -90,6 +92,11 @@ struct PlayerOptions {
 // Whether these options start the launcher rather than a game: nothing to
 // play was given (no project, package, server, platform game or --frames).
 [[nodiscard]] bool wantsLauncher(const PlayerOptions& options);
+
+// --window-size, --safe-area and --device (a phone's screen on a computer)
+// applied to a window held this way; logs the device shown.
+void applyScreenOptions(platform::WindowSettings& window, const PlayerOptions& options, bool sideways,
+                        std::string_view what);
 
 // Games that come with this player and play without a platform: the
 // bundled examples (desktop), or the game in the app (phones and tablets).

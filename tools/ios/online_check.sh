@@ -5,6 +5,9 @@
 #     network), gets the game from the server and joins.
 #  2. px-platform runs here with the example published and a desktop bot
 #     playing; the app logs in and joins server 1 from the game's server list.
+#  3. The launcher on an iPhone (docs/launcher.md#on-a-phone): its first page
+#     and, logged in, its pages with --check-layout: buttons a finger can tap,
+#     nothing cut off or under the Dynamic Island or the home bar.
 # Screenshots: ios-lan-list.png, ios-lan-game.png, ios-platform-game.png.
 #   tools/ios/online_check.sh DEVICE HOST_BIN_DIR OUT_DIR
 set -u
@@ -147,4 +150,19 @@ xcrun simctl io "$device" screenshot "$out/ios-platform-game.png" > /dev/null
 wait_for "Launcher finished" "$out/ios-platform.log" 120 || failed "the platform game did not go back to the launcher"
 grep -q "on server 1" "$out/ios-platform.log" || failed "the app did not join server 1"
 wait "$desk" || failed "the desktop bot did not see two players on the platform"
-echo "PASSED: the simulated iPhone found a game on the network, got it from the server and played with a computer; came back to its place after 15 s behind another app; it joined server 1 of a platform game from its server list and played with a computer there"
+
+# The launcher's pages on this iPhone's screen.
+for page in first games "game:$game" friends you account; do
+  name=${page%%:*}
+  if [ "$page" = first ]; then
+    run "$out/ios-launcher-$name.log" --launcher --frames 30 --check-layout
+  else
+    run "$out/ios-launcher-$name.log" --launcher --platform http://127.0.0.1:8730 --user phone1 \
+      --password phone-pass-123 --open "$page" --frames 30 --check-layout
+  fi
+  wait_for "Launcher finished" "$out/ios-launcher-$name.log" 90 || failed "the launcher's $name page did not finish"
+  grep -q "Launcher layout on the .* page: .*no problems" "$out/ios-launcher-$name.log" ||
+    { grep -E "Launcher|ERROR" "$out/ios-launcher-$name.log" | tail -20; failed "the launcher's $name page on the iPhone"; }
+  echo "launcher $name: $(grep "Launcher layout" "$out/ios-launcher-$name.log" | sed 's/.*INFO  //')"
+done
+echo "PASSED: the simulated iPhone found a game on the network, got it from the server and played with a computer; came back to its place after 15 s behind another app; it joined server 1 of a platform game from its server list and played with a computer there; the launcher's pages suit fingers on its screen"

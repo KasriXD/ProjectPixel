@@ -7,6 +7,7 @@
 #     and the back button opens its menu, not close the app;
 #  3. a test run (--launcher --open local:0 --frames N) plays the game, goes
 #     back to the launcher in the same window and ends by itself.
+#  5. the launcher's first page with --check-layout (docs/launcher.md#on-a-phone).
 #  4. touch controls: a thumb on the left pushes the joystick, the jump button
 #     is pressed and (with a vibrator) vibrates; the jump button moved in the
 #     menu's "Move touch controls..." is there again after a new start.
@@ -185,6 +186,19 @@ if ! adb logcat -d -s SDL/APP:I | grep -q "your layout for this game" || [ $((bx
   echo "FAILED: the moved jump button was not where it was put after a new start"
   exit 1
 fi
+
+# The launcher's first page on this phone's screen, checked (docs/launcher.md#on-a-phone):
+# buttons at least 44 points, nothing cut off or under the system bars.
+start --launcher --frames 30 --check-layout
+wait_for "Launcher finished" 90
+adb logcat -d -s SDL:V SDL/APP:V > "$out/android-log-layout.txt"
+if ! grep -q "Launcher layout on the login page: .*no problems" "$out/android-log-layout.txt" ||
+  ! grep -q "Launcher for fingers" "$out/android-log-layout.txt"; then
+  grep -E "Launcher|ERROR" "$out/android-log-layout.txt" | tail -20
+  echo "FAILED: the launcher's first page does not suit fingers on this phone"
+  exit 1
+fi
+echo "launcher on the phone: $(grep "Launcher layout" "$out/android-log-layout.txt" | sed 's/.*INFO  //')"
 
 # The round trip, in one window: launcher -> game (300 ticks) -> launcher -> quit.
 start --launcher --open local:0 --frames 300

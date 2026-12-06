@@ -97,7 +97,11 @@ mechanism: [ADR 0002](adr/0002-dependency-management.md)).
 - **Build impact:** about 20 seconds on 2 cores; `IMGUI_DISABLE_OBSOLETE_FUNCTIONS`
   is defined so removed APIs are caught at compile time.
 - **Not used:** the multi-viewport feature (the SDL_Renderer backend does not
-  support it) and `imgui_test_engine` (separate, non-MIT license).
+  support it) and `imgui_test_engine` (separate, non-MIT license). Only its
+  hooks are switched on (`IMGUI_ENABLE_TEST_ENGINE`, part of Dear ImGui
+  itself): our own `third_party/imgui_hooks/px_imgui_hooks.cpp` receives
+  the items Dear ImGui adds, so the launcher can check its layout on phone
+  screens ([ADR 0058](adr/0058-launcher-on-phones.md)).
 
 #### Updating Dear ImGui
 1. Read the "Breaking Changes" section of the new release's changelog.

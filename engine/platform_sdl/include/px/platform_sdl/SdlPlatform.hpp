@@ -115,6 +115,9 @@ public:
     [[nodiscard]] static bool onBattery(int& percent);
     // A phone or a tablet (or trying one: WindowSettings::handheld).
     [[nodiscard]] bool handheld() const;
+    // The window's safe area (away from a notch, rounded corners and the home
+    // bar) in window units: the system's, or WindowSettings::safeArea.
+    [[nodiscard]] Rect safeWindowArea() const;
     // The window in the screen's own pixels.
     [[nodiscard]] Vec2i outputSize() const { return m_lastOutput; }
     // Where a point of the game (virtual pixels) is in the window, in the

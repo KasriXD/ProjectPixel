@@ -14,6 +14,8 @@
 #  4. Every screen shape (docs/input-devices.md#screen-shapes): a game made
 #     to be held upright (180 x 320, portrait) from the network: the phone
 #     turns upright and the game fills the screen's height.
+#  5. The launcher on a phone (docs/launcher.md#on-a-phone): logged in, its
+#     pages with --check-layout (buttons a finger can tap, nothing cut off).
 # Screenshots: android-lan-list.png, android-lan-game.png, android-chat-keyboard.png,
 # android-reconnected.png, android-portrait.png, android-platform-game.png.
 #   tools/android/online_check.sh pixel-player.apk HOST_BIN_DIR OUT_DIR
@@ -210,4 +212,17 @@ wait "$desk"
 desk_status=$?
 [ "$desk_status" -eq 0 ] || failed "the desktop bot did not see two players on the platform (exit $desk_status)"
 echo "platform: $(grep -m1 "on server 1" "$out/android-platform.txt" | sed 's/.*INFO  //')"
-echo "PASSED: the phone found a game on the network, got it from the server and played with a computer; typed in the chat with its keyboard; came back to its place after 15 s in the background and after 12 s without a network; turned upright for a portrait game; joined server 1 of a platform game from its server list and played with a computer there"
+
+# --- 3. The launcher's pages, logged in, on this phone (docs/launcher.md#on-a-phone) ---------------
+# Every button and field at least 44 points, nothing cut off or under the system bars.
+for page in games "game:$game" friends you account; do
+  name=${page%%:*}
+  start --launcher --platform http://10.0.2.2:8730 --user phone1 --password phone-pass-123 --open "$page" \
+    --frames 30 --check-layout
+  wait_for "Launcher finished" 90 || true
+  app_log "$out/android-launcher-$name.txt"
+  grep -q "Launcher layout on the .* page: .*no problems" "$out/android-launcher-$name.txt" ||
+    { grep -E "Launcher|ERROR" "$out/android-launcher-$name.txt" | tail -20; failed "the launcher's $name page on the phone"; }
+  echo "launcher $name: $(grep "Launcher layout" "$out/android-launcher-$name.txt" | sed 's/.*INFO  //')"
+done
+echo "PASSED: the phone found a game on the network, got it from the server and played with a computer; typed in the chat with its keyboard; came back to its place after 15 s in the background and after 12 s without a network; turned upright for a portrait game; joined server 1 of a platform game from its server list and played with a computer there; the launcher's pages suit fingers on its screen"

@@ -18,7 +18,7 @@
 | JetBrains Mono (`JetBrainsMono-Regular.ttf`) | 2.211 | https://github.com/JetBrains/JetBrainsMono | SIL Open Font License 1.1, no reserved name (`fonts/jetbrains-mono/OFL.txt`) | Studio's font for scripts and Output. Subset like Inter |
 | doctest.h | v2.5.3 | https://github.com/doctest/doctest | MIT (`doctest/LICENSE.txt`) | Unit test framework |
 
-Files are copied unmodified (the build files `luau/CMakeLists.txt`, `imgui/CMakeLists.txt` and `enet/CMakeLists.txt` are ours). To update, replace the header, update this table,
+Files are copied unmodified (the build files `luau/CMakeLists.txt`, `imgui/CMakeLists.txt` and `enet/CMakeLists.txt` are ours, and so is `imgui_hooks/`). To update, replace the header, update this table,
 rebuild, and run the full test suite.
 
 Fetched (not vendored) dependencies are pinned in `cmake/PxDependencies.cmake`.

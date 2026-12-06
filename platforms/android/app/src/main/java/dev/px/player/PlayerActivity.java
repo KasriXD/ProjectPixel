@@ -41,9 +41,10 @@ public class PlayerActivity extends SDLActivity {
         for (int i = 0; i < words.length; ++i) {
             String w = words[i];
             String next = i + 1 < words.length ? words[i + 1] : "";
-            if (w.equals("--verbose") || w.equals("--touch") || w.equals("--launcher") || w.equals("--performance")) {
+            if (w.equals("--verbose") || w.equals("--touch") || w.equals("--launcher") || w.equals("--performance")
+                || w.equals("--check-layout")) {
                 args.add(w);
-            } else if (w.equals("--open") && next.matches("local:[0-9]{1,2}|game:[0-9]{1,18}|friends|you")) {
+            } else if (w.equals("--open") && next.matches("local:[0-9]{1,2}|game:[0-9]{1,18}|friends|you|account|forgot")) {
                 args.add(w);
                 args.add(words[++i]);
             } else if (w.equals("--battery-level") && next.matches("[0-9]{1,2}|100")) {

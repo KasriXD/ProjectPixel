@@ -73,10 +73,13 @@ games, then leaves the app.
 | `--launcher` | open the launcher even with other options |
 | `--platform URL` | the platform's address (without `--play`: for the launcher) |
 | `--user NAME --password TEXT [--register]` | log in (or make the account) at once; with `--frames` the login is not saved |
-| `--open PAGE` | the first page: `game:ID`, `friends`, `you`, `account` (your page, at its account settings); or start `play:ID`, `join:NAME`, `server:ID:N` (server N of the game's list), `local:N` (the Nth game on this device) or `lan:N` (the Nth game found on the network, once it is found) |
+| `--open PAGE` | the first page: `game:ID`, `friends`, `you`, `account` (your page, at its account settings), `person:NAME` (a friend's menu open), `report:NAME`, `delete` (the popups), `forgot` (the login page's *Forgot your password?*); or start `play:ID`, `join:NAME`, `server:ID:N` (server N of the game's list), `local:N` (the Nth game on this device) or `lan:N` (the Nth game found on the network, once it is found) |
 | `--name NAME` | your name in games on the network when not logged in (also kept from the name box) |
 | `--frames N --screenshot FILE` | tests: draw N frames once nothing is loading, save the last one, quit; a game started with `--open` also plays N frames first, then returns to the launcher |
 | `--invite NAME` | with `--play ID`: invite this friend once in the game |
+| `--device NAME [--held upright\|sideways]` | the launcher as on a phone or tablet: its screen in points, its notch and home bar, fingers (`iphone-14-pro`, `iphone-se`, `android-phone`, `ipad`, `android-tablet`, `computer`, `laptop`); held upright unless `--held sideways`. A game started from it holds the phone its own way |
+| `--window-size WxH`, `--safe-area L,T,R,B` | any window shape, and the edges a notch and a home bar keep clear |
+| `--check-layout` | with `--frames`: check the last frame ([On a phone](#on-a-phone)) and fail if something is wrong |
 
 `PX_PLATFORM_DIR` changes where the login and downloaded games are kept
 (normally `~/.config/projectpixel/platform`, `%APPDATA%\ProjectPixel\platform`
@@ -120,6 +123,65 @@ puts you on that server (*Full* and *You are here* cannot be pressed);
 or who blocked you, are not listed. The list refreshes every 10 seconds
 while the page is open, and with *Refresh*.
 
+### On a phone
+
+![The launcher on an iPhone 14 Pro: the first page, the games, friends and a friend's menu](images/launcher-phone.png)
+
+The launcher is made for fingers on phones and tablets:
+
+- **Big enough to tap.** Every button, field, tab and menu item is at
+  least 44 points tall and wide (about 7 mm), the size Apple asks for. On
+  a computer with a mouse it stays as compact as before (`--touch` makes it
+  finger-sized there too).
+- **Tabs at the bottom.** Held upright (narrower than 600 points), *Games*,
+  *Friends* and *You* sit across the bottom, under your thumb; a number in
+  a dot on *Friends* counts new friend requests and invitations. Held
+  sideways and on tablets they stay at the top.
+- **Nothing off the edge.** Buttons that do not fit beside a name go on
+  the next line; the order of games is three buttons instead of a
+  drop-down; long messages wrap.
+- **Clear of the notch.** The launcher stays inside the screen's safe area
+  (away from the notch or Dynamic Island, the rounded corners and the home
+  bar), upright and sideways; menus open beside their button and popups in
+  the middle of the safe area.
+- **Either way.** The launcher turns with the phone, upright or sideways.
+  A game then holds the phone the way it was made for, and leaving it
+  turns the launcher back to either way.
+- **Scrolling.** Drag the page with a finger; flick it and it keeps
+  going for a moment, slowing down. A touch stops it.
+- **Typing.** The phone's keyboard suits the field: no capital letter or
+  corrections in names, addresses and searches; a password keyboard for
+  passwords; an email keyboard for email addresses; sentences for *About
+  you* and reports. **Enter** after your name moves to the password. The
+  phone keeps the field you type in above its keyboard (SDL tells it where
+  the field is).
+
+#### Checking the layout
+
+`--check-layout` (with `--frames`) checks every button, field and menu item
+of the last frame and logs each problem, then fails the run:
+
+```
+px-player --launcher --device iphone-se --open friends --frames 30 --check-layout
+Launcher layout on the friends page: 15 items checked on a 375 x 667 point screen (fingers: 44 points), no problems
+```
+
+It finds buttons smaller than a finger (44 points, on phones, tablets and
+with `--touch`), words that do not fit on their button, items cut off at
+the side, and items under the notch, a rounded corner or the home bar.
+Dear ImGui reports every item it adds through its test hooks
+([ADR 0058](adr/0058-launcher-on-phones.md)).
+
+#### Trying the Android app on your own phone
+
+Every CI run builds the Android app. On the run's page on GitHub
+(*Actions*, the run, *Artifacts*), download **android-apk**, unzip it and
+open `pixel-player.apk` on the phone (Android asks to allow apps from that
+source once). It is a test build: it updates over itself, and its game on
+the device is the platformer. The same app on an iPhone needs a paid Apple
+developer account to install outside the App Store (TestFlight), which
+waits until the launch.
+
 ### Phones and tablets
 
 The Android and iOS apps open the launcher. The game built into the app is
@@ -139,8 +201,8 @@ platform on a computer at home is reached at its network address
 Test runs on Android pass options as an extra:
 `adb shell am start -n dev.px.player/.PlayerActivity --es args "--open local:0"`.
 Other apps can start the app the same way, so only `--open` with pages or
-games on the device, `--frames`, `--verbose`, `--touch` and `--launcher`
-are taken from it, and the options that join games online (`--open lan:N`,
+games on the device, `--frames`, `--verbose`, `--touch`, `--launcher`,
+`--performance`, `--battery-level` and `--check-layout` are taken from it, and the options that join games online (`--open lan:N`,
 `--open server:ID:N`, `--name`, `--user`, `--password`, `--register`, and
 `--platform` for `http://10.0.2.2` or the phone itself) only in test runs
 (with `--frames`, which save nothing and end by themselves).
@@ -181,8 +243,9 @@ open scene* when publishing (what the game's camera shows), with
 | `tools/launcher/launcher_check.sh BUILD_DIR OUT_DIR` (Linux CI) | a platform with a published game, three accounts and a bot playing: every launcher page with screenshots, playing from the launcher, joining a friend, joining server 1 from the list, inviting a friend from a game, the saved login; a `px-server` game listed under *On your network*, joined, and the game got from it |
 | `tools/browser/social_test.sh NATIVE WEB OUT [desktop\|phone]` (CI, with the real WebAssembly player) | the browser page: pictures, a game's page and leaderboards, accepting and sending friend requests, the profile, links not starting the player, joining a friend and inviting one; nothing wider than the screen |
 | `tools/browser/accounts_test.sh NATIVE OUT [files\|smtp] [desktop\|phone]` (CI) | the page without a browser player: account settings, links from the mail, password reset and change, the data download, deleting the account |
-| `tools/android/emulator_check.sh`, the iOS job | the apps open the launcher, start the game on the device and go back to the launcher |
-| `tools/android/online_check.sh`, `tools/ios/online_check.sh` (CI) | the apps find a game hosted on the computer, get it and play with a desktop bot; log in to a platform on the computer and join server 1 of a game from its list, where a desktop bot plays |
+| `launcher_check.sh`, phones | every page and popup (games, a game, friends, a friend's menu, a report, you, account settings, deleting the account, the first page, *Forgot your password?*) on an iPhone 14 Pro, an iPhone SE and an Android phone (upright and sideways) and an iPad (both ways) with `--check-layout`: 70 runs |
+| `tools/android/emulator_check.sh`, the iOS job | the apps open the launcher, start the game on the device and go back to the launcher; the first page with `--check-layout` on the emulated phone |
+| `tools/android/online_check.sh`, `tools/ios/online_check.sh` (CI) | the apps find a game hosted on the computer, get it and play with a desktop bot; log in to a platform on the computer and join server 1 of a game from its list, where a desktop bot plays; then the launcher's pages, logged in, with `--check-layout` on the phone's own screen |
 
 ## Limitations
 
@@ -193,6 +256,10 @@ open scene* when publishing (what the game's camera shows), with
   the page or the game's menu next asks the platform (every 10 to 15
   seconds).
 - One platform at a time; switching means logging out.
+- On phones the launcher was checked on emulated and simulated phones and
+  with phone screens on a computer, not yet on a real phone. The phone's
+  keyboard kinds and keeping the field above the keyboard are left to the
+  phone (through SDL) and are untested.
 - *On your network* finds games on the same network only, IPv4 only, on
   ports 7777 to 7792 (others by address). Networks that keep devices apart
   (many guest and public Wi-Fi networks) hide them entirely.

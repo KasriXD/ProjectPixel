@@ -97,6 +97,7 @@ launch() {
     --screenshot "$out/launcher-$name.png" > "$out/launcher-$name.log" 2>&1
   local status=$?
   if [ $status -ne 0 ] || ! grep -q "Launcher finished" "$out/launcher-$name.log"; then
+    grep -E "ERROR" "$out/launcher-$name.log" | head -30
     tail -30 "$out/launcher-$name.log"
     fail "launcher run '$name' (exit $status)"
   fi
@@ -109,6 +110,46 @@ launch friends --open friends --frames 30
 launch you --open you --frames 30
 launch account --open account --frames 30
 grep -q "Saved screenshot" "$out/launcher-games.log" || fail "no screenshot"
+
+# Phones and tablets (docs/launcher.md#on-a-phone): every page and popup on
+# their screens, upright and sideways, with --check-layout: every button and
+# field at least 44 points (a finger), nothing cut off at the side or under the
+# notch, the rounded corners or the home bar. All runs go; then the problems.
+phone_runs=0
+phone_failed=0
+# phone NAME ARGS...: one launcher run on a phone's screen.
+phone() {
+  local name=$1
+  shift
+  "$player" --launcher "$@" --frames 30 --check-layout --screenshot "$out/launcher-$name.png" \
+    > "$out/launcher-$name.log" 2>&1
+  local status=$?
+  phone_runs=$((phone_runs + 1))
+  if [ $status -ne 0 ] || ! grep -q "Launcher finished" "$out/launcher-$name.log"; then
+    echo "PROBLEM: $name (exit $status):"
+    grep -E "ERROR" "$out/launcher-$name.log" | sed 's/.*ERROR /    /' | head -20
+    phone_failed=$((phone_failed + 1))
+  fi
+}
+for phone in iphone-14-pro:upright iphone-14-pro:sideways iphone-se:upright android-phone:upright \
+  android-phone:sideways ipad:upright ipad:sideways; do
+  device=${phone%%:*}
+  held=${phone##*:}
+  for page in games "game:$game" friends person:bob report:bob you account delete; do
+    phone "$device-$held-${page%%:*}" --device "$device" --held "$held" --platform "$url" --user ana \
+      --password ana-pass-123 --open "$page"
+  done
+  # Not logged in: the first page (games on this device and on the network), and "forgot your password?".
+  PX_PLATFORM_DIR="$out/no-login" phone "$device-$held-first" --device "$device" --held "$held"
+  PX_PLATFORM_DIR="$out/no-login" phone "$device-$held-forgot" --device "$device" --held "$held" --open forgot
+done
+grep -h "Launcher layout" "$out"/launcher-iphone-14-pro-upright-*.log | sed 's/.*INFO  //'
+[ $phone_failed -eq 0 ] || fail "the launcher on phones: $phone_failed of $phone_runs pages and popups had problems"
+echo "launcher on phones: $phone_runs pages and popups on 4 phones and tablets, upright and sideways: no problems"
+if [ -n "${LAUNCHER_PHONES_ONLY:-}" ]; then
+  echo "PASSED: the launcher on phones (LAUNCHER_PHONES_ONLY)"
+  exit 0
+fi
 
 # Playing from the launcher: the game, then back to the launcher.
 launch play --open "play:$game" --frames 240

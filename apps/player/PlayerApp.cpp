@@ -98,6 +98,9 @@ const char* playerUsage() {
            "  --device NAME       show the game as on a phone or tablet: its shape, safe area, density\n"
            "                      and text size, scaled to points (iphone-14-pro, iphone-se,\n"
            "                      android-phone, ipad, android-tablet, computer, laptop)\n"
+           "  --held HOW          the launcher on --device held upright (the default) or sideways\n"
+           "  --check-layout      with --launcher --frames: fail if a button is smaller than a finger\n"
+           "                      (44 points on phones) or anything is cut off (docs/launcher.md)\n"
            "  --frames N          run exactly N frames, one simulation tick per frame, then exit\n"
            "                      (online: N ticks on the server, at its pace)\n"
            "  --screenshot FILE   with --frames: save the last frame as a PNG\n"
@@ -240,6 +243,14 @@ std::optional<PlayerOptions> parsePlayerArgs(int argc, char** argv, std::string&
                 return std::nullopt;
             }
             o.device = v;
+        } else if (arg == "--held") {
+            const char* v = value();
+            const std::string_view held = v != nullptr ? v : "";
+            if (held != "upright" && held != "sideways") {
+                error = "--held needs upright or sideways";
+                return std::nullopt;
+            }
+            o.held = held;
         } else if (arg == "--port") {
             const char* v = value();
             if (v == nullptr || !parseInt(v, o.port) || o.port < 1 || o.port > 65535) {
@@ -293,6 +304,8 @@ std::optional<PlayerOptions> parsePlayerArgs(int argc, char** argv, std::string&
                 return std::nullopt;
             }
             o.open = v;
+        } else if (arg == "--check-layout") {
+            o.checkLayout = true;
         } else if (arg == "--touch") {
             o.touch = true;
         } else if (arg == "--test-tools") {
@@ -429,6 +442,28 @@ std::vector<DeviceGame> gamesOnThisDevice() {
     return out;
 }
 
+void applyScreenOptions(platform::WindowSettings& window, const PlayerOptions& options, bool sideways,
+                        std::string_view what) {
+    window.windowSize = options.windowSize;
+    window.safeArea = options.safeArea;
+    const render::DeviceScreen* device = render::findDeviceScreen(options.device);
+    if (device == nullptr) return;
+    // A phone or tablet on a computer: its screen in points (its pixels
+    // divided by its own scale), held the way asked, its safe area, and how
+    // many points make an inch there (touch controls in mm).
+    const render::DeviceView view = render::deviceView(*device, sideways);
+    const float s = device->displayScale;
+    window.windowSize = Vec2i{static_cast<int>(std::lround(static_cast<float>(view.pixels.x) / s)),
+                              static_cast<int>(std::lround(static_cast<float>(view.pixels.y) / s))};
+    window.safeArea = platform::SafeInsets{view.safe.x / s, view.safe.y / s,
+                                           (static_cast<float>(view.pixels.x) - view.safe.x - view.safe.w) / s,
+                                           (static_cast<float>(view.pixels.y) - view.safe.y - view.safe.h) / s};
+    window.pointsPerInch = device->pixelsPerInch / s;
+    window.handheld = device->kind != render::ScreenKind::Computer;
+    log::info("Showing {} as on {} ({}x{} points{})", what, device->name, window.windowSize->x, window.windowSize->y,
+              device->kind == render::ScreenKind::Computer ? "" : sideways ? ", held sideways" : ", held upright");
+}
+
 bool wantsLauncher(const PlayerOptions& o) {
     if (o.launcher) return true;
 #if defined(PX_HAVE_LAUNCHER)
@@ -500,25 +535,7 @@ Result<std::unique_ptr<PlayerApp>> PlayerApp::create(PlayerOptions options, std:
     window.presentation = gamePresentation(display.scaling);
     window.windowScale = app->m_options.windowScale > 0 ? app->m_options.windowScale : display.windowScale;
     window.expand = display.fit == project::ScreenFit::Expand;
-    window.windowSize = app->m_options.windowSize;
-    window.safeArea = app->m_options.safeArea;
-    if (const render::DeviceScreen* device = render::findDeviceScreen(app->m_options.device)) {
-        // A phone or tablet on a computer: its screen in points (its pixels
-        // divided by its own scale), held the way the game is, its safe area,
-        // and how many points make an inch there (touch controls in mm).
-        const bool sideways = display.heldAs() != project::Orientation::Portrait;
-        const render::DeviceView view = render::deviceView(*device, sideways);
-        const float s = device->displayScale;
-        window.windowSize = Vec2i{static_cast<int>(std::lround(static_cast<float>(view.pixels.x) / s)),
-                                  static_cast<int>(std::lround(static_cast<float>(view.pixels.y) / s))};
-        window.safeArea = platform::SafeInsets{view.safe.x / s, view.safe.y / s,
-                                               (static_cast<float>(view.pixels.x) - view.safe.x - view.safe.w) / s,
-                                               (static_cast<float>(view.pixels.y) - view.safe.y - view.safe.h) / s};
-        window.pointsPerInch = device->pixelsPerInch / s;
-        window.handheld = device->kind != render::ScreenKind::Computer;
-        log::info("Showing the game as on {} ({}x{} points{})", device->name, window.windowSize->x, window.windowSize->y,
-                  device->kind == render::ScreenKind::Computer ? "" : sideways ? ", held sideways" : ", held upright");
-    }
+    applyScreenOptions(window, app->m_options, display.heldAs() != project::Orientation::Portrait, "the game");
     app->m_deterministic = app->m_options.frames > 0;
     // Saved settings; runs with --frames (tests, screenshots) use the defaults.
     const char* prefs = app->m_deterministic ? nullptr : SDL_GetPrefPath("ProjectPixel", "player");

@@ -13,10 +13,14 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
 union SDL_Event;
+struct ImGuiContext;
+struct ImGuiViewport;
+struct ImGuiPlatformImeData;
 
 // The launcher (docs/launcher.md): what px-player shows when it is started
 // without a game. Log in to a platform, browse its games and their
@@ -25,6 +29,8 @@ union SDL_Event;
 // with a phone app) play without a platform. Dear ImGui draws it, in the
 // window the games then use.
 namespace px::player {
+
+void launcherImeData(ImGuiContext* context, ImGuiViewport* viewport, ImGuiPlatformImeData* data);
 
 class Launcher {
 public:
@@ -125,6 +131,24 @@ private:
     [[nodiscard]] bool gameCard(const online::GameInfo& game, float width);
     void picture(std::int64_t gameId, const std::string& hash, const std::string& label, float width);
     void touchScroll();
+    void drawTabBar(float height);
+    [[nodiscard]] bool narrow() const; // a phone held upright: tabs at the bottom, fewer things side by side
+    [[nodiscard]] float tabBarHeight() const;
+    [[nodiscard]] float messagesHeight() const;
+    // On the same line if they fit, else on the next line: buttons ending at the right edge.
+    void alignRightWrap(float width);
+    void alignRightWrap(std::initializer_list<const char*> labels);
+    [[nodiscard]] bool menuItem(const char* label); // a finger-sized item in a popup menu
+    [[nodiscard]] bool linkButton(const char* label);
+    [[nodiscard]] const char* deviceName() const; // "computer" or "device"
+    void centreInSafeArea(float width);           // the next popup
+    // The phone's keyboard suits the field typed in (docs/launcher.md#on-a-phone).
+    enum class Field { None, Text, Plain, Name, Username, Password, Email };
+    void field(Field kind); // after each text field: notes the one being typed in
+    void keyboardFor(bool wanted);
+    friend void launcherImeData(ImGuiContext*, ImGuiViewport*, ImGuiPlatformImeData*);
+    void startLayoutCheck();
+    [[nodiscard]] int finishLayoutCheck(); // the problems found in the last frame
     [[nodiscard]] bool tapped() const; // the last click was not the end of a drag-scroll
     [[nodiscard]] float px(float logical) const { return logical * m_scale; }
 
@@ -135,12 +159,20 @@ private:
     std::filesystem::path m_dataDir; // login and package cache
     bool m_imgui = false;
     float m_scale = 1.0f;
+    float m_pointScale = 1.0f; // window units per point (a phone's points: 44 make a finger's tap)
     int m_frame = 0;
     double m_startedAt = 0.0;
     double m_frameStart = 0.0;
     double m_lastInput = 0.0; // a touch, click, key or pad: the launcher slows down 2 s after (docs/performance.md)
     bool m_quit = false;
     bool m_dragged = false;
+    bool m_touch = false;          // fingers: buttons at least 44 points (phones, tablets, --touch)
+    float m_fling = 0.0f;          // a finger-flicked page keeps scrolling (window units a second)
+    float m_dragSpeed = 0.0f;
+    Field m_field = Field::None;        // being typed in, this frame
+    Field m_keyboardField = Field::None; // the keyboard was opened for
+    bool m_focusPassword = false;  // Enter in the name moves to the password
+    std::string m_openPersonMenu;  // --open person:NAME (tests)
     bool m_scrollTop = false;
     std::optional<PlayerOptions> m_launch;
     std::string m_pendingOpen; // --open, once logged in
@@ -232,6 +264,18 @@ private:
     };
     std::map<std::int64_t, Picture> m_pictures;
     unsigned int m_avatars = 0; // the 4x4 sheet of portraits
+
+    // --check-layout: the items of the frame being drawn (docs/launcher.md#on-a-phone).
+    struct LayoutItem {
+        unsigned int id = 0;
+        float x0 = 0, y0 = 0, x1 = 0, y1 = 0;     // the item (window units)
+        float cx0 = 0, cy0 = 0, cx1 = 0, cy1 = 0; // what its window shows
+        bool scrollsSideways = false;             // its window scrolls sideways
+        bool popup = false;
+    };
+    std::vector<LayoutItem> m_layoutItems;
+    std::map<unsigned int, std::string> m_layoutLabels;
+    std::map<unsigned int, float> m_layoutWords; // buttons and tabs: the width of their words, which must fit
 };
 
 } // namespace px::player

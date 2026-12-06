@@ -142,6 +142,18 @@ if(PX_LAUNCHER_ENABLED)
     set_tests_properties(launcher_smoke_headless_display PROPERTIES
         ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_RENDER_DRIVER=software;SDL_FRAMEBUFFER_ACCELERATION=0;SDL_AUDIO_DRIVER=dummy;PX_PLATFORM_DIR=${CMAKE_CURRENT_BINARY_DIR}/launcher_smoke_data"
         PASS_REGULAR_EXPRESSION "Launcher finished 60 frames")
+    # The launcher on phones (docs/launcher.md#on-a-phone): its first page on
+    # an iPhone SE upright and an iPhone 14 Pro sideways (notch and home bar),
+    # checked: buttons a finger can tap, nothing cut off or under the notch.
+    foreach(phone "iphone-se;upright" "iphone-14-pro;sideways")
+        list(GET phone 0 device)
+        list(GET phone 1 held)
+        add_test(NAME launcher_phone_${device}_${held}
+            COMMAND px_player --launcher --device ${device} --held ${held} --frames 30 --check-layout)
+        set_tests_properties(launcher_phone_${device}_${held} PROPERTIES
+            ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_RENDER_DRIVER=software;SDL_FRAMEBUFFER_ACCELERATION=0;SDL_AUDIO_DRIVER=dummy;PX_PLATFORM_DIR=${CMAKE_CURRENT_BINARY_DIR}/launcher_phone_data"
+            PASS_REGULAR_EXPRESSION "Launcher layout on the login page: .*fingers.*no problems")
+    endforeach()
 endif()
 
 # Studio smoke test: the real editor UI with SDL's "dummy" video driver. It

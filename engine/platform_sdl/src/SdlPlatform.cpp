@@ -399,6 +399,22 @@ bool SdlPlatform::onBattery(int& percent) {
     return state == SDL_POWERSTATE_ON_BATTERY;
 }
 
+Rect SdlPlatform::safeWindowArea() const {
+    int winW = 0;
+    int winH = 0;
+    SDL_GetWindowSize(m_window, &winW, &winH);
+    const Rect whole{0.0f, 0.0f, static_cast<float>(winW), static_cast<float>(winH)};
+    if (m_safeOverride) {
+        return {m_safeOverride->left, m_safeOverride->top, whole.w - m_safeOverride->left - m_safeOverride->right,
+                whole.h - m_safeOverride->top - m_safeOverride->bottom};
+    }
+    if (SDL_Rect area{}; SDL_GetWindowSafeArea(m_window, &area) && area.w > 0 && area.h > 0) {
+        return {static_cast<float>(area.x), static_cast<float>(area.y), static_cast<float>(area.w),
+                static_cast<float>(area.h)};
+    }
+    return whole;
+}
+
 bool SdlPlatform::handheld() const {
     static const bool mobile =
         std::string_view(SDL_GetPlatform()) == "Android" || std::string_view(SDL_GetPlatform()) == "iOS";

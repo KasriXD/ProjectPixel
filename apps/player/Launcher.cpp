@@ -14,6 +14,7 @@
 #include <imgui_impl_sdl3.h>
 #include <imgui_impl_sdlrenderer3.h>
 #include <imgui_stdlib.h>
+#include <px_imgui_hooks.h>
 
 #include <algorithm>
 #include <cctype>
@@ -25,6 +26,7 @@
 #include <format>
 #include <fstream>
 #include <initializer_list>
+#include <set>
 #include <utility>
 
 namespace px::player {
@@ -41,6 +43,7 @@ constexpr double kLanRoundSeconds = 10.0;     // a new round of questions while 
 constexpr double kServersRefreshSeconds = 10.0; // a game's server list, while its page is open
 constexpr const char* kSorts[] = {"popular", "recent", "playing"};
 constexpr const char* kSortNames[] = {"Popular", "New", "Playing now"};
+constexpr const char* kShortSortNames[] = {"Popular", "New", "Playing"}; // three buttons across a phone
 
 ImVec4 rgb(int r, int g, int b, float a = 1.0f) { return {r / 255.0f, g / 255.0f, b / 255.0f, a}; }
 
@@ -51,7 +54,10 @@ const ImVec4 kErrorColor = rgb(255, 118, 104);
 const ImVec4 kGood = rgb(128, 222, 146);
 const ImVec4 kPlaying = rgb(120, 196, 255);
 
-void applyStyle(float scale) {
+constexpr float kFontSize = 17.0f;
+constexpr float kFingerPoints = 44.0f; // a finger's tap (Apple's guide; Android asks 48 dp)
+
+void applyStyle(float scale, float pointScale, bool touch) {
     ImGui::StyleColorsDark();
     ImGuiStyle& style = ImGui::GetStyle();
     style.WindowRounding = 0.0f;
@@ -93,6 +99,14 @@ void applyStyle(float scale) {
     c[ImGuiCol_TableBorderLight] = rgb(56, 52, 78);
     c[ImGuiCol_NavCursor] = kAccent;
     c[ImGuiCol_ModalWindowDimBg] = rgb(0, 0, 0, 0.55f);
+    if (touch) {
+        // Every button and field at least 44 points tall (docs/launcher.md#on-a-phone);
+        // a thin scrollbar that only shows where the page is (fingers drag the page).
+        style.FramePadding = {14.0f, std::ceil((kFingerPoints * pointScale / scale - kFontSize) * 4.0f) / 8.0f};
+        style.ItemSpacing = {10.0f, 10.0f};
+        style.ScrollbarSize = 5.0f;
+        style.TouchExtraPadding = {2.0f, 2.0f};
+    }
     style.ScaleAllSizes(scale);
     style.FontScaleDpi = scale;
 }
@@ -112,12 +126,17 @@ std::string toUtf8(const std::filesystem::path& path) {
 
 double nowSeconds() { return static_cast<double>(SDL_GetTicksNS()) * 1.0e-9; }
 
-platform::WindowSettings launcherWindow(bool test) {
+platform::WindowSettings launcherWindow(const PlayerOptions& base, bool test) {
     platform::WindowSettings w;
     w.title = std::format("{} Player", version::productName);
     w.virtualResolution = {320, 180};
     w.windowScale = 3;
     w.vsync = !test;
+    w.position = base.windowPosition;
+    if (base.windowScale > 0) w.windowScale = base.windowScale;
+    // A phone on a computer (--device, held upright unless --held sideways),
+    // or any window shape (--window-size, --safe-area).
+    applyScreenOptions(w, base, base.held == "sideways", "the launcher");
     return w;
 }
 
@@ -183,19 +202,7 @@ float radioWidth(const char* label) {
     return ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x + ImGui::CalcTextSize(label, nullptr, true).x;
 }
 
-// On the same line, moves the cursor so that items `width` wide end at the right edge.
-void alignRightWidth(float width) {
-    ImGui::SameLine();
-    const float right = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
-    ImGui::SetCursorPosX(std::max(ImGui::GetCursorPosX(), right - width));
-}
 
-// The same for buttons with these labels.
-void alignRight(std::initializer_list<const char*> labels) {
-    float width = 0.0f;
-    for (const char* l : labels) width += buttonWidth(l) + ImGui::GetStyle().ItemSpacing.x;
-    alignRightWidth(width - ImGui::GetStyle().ItemSpacing.x);
-}
 
 bool accentButton(const char* label, ImVec2 size = {0, 0}) {
     ImGui::PushStyleColor(ImGuiCol_Button, kAccent);
@@ -236,7 +243,17 @@ ImU32 placeholderColor(std::int64_t id) {
     return colors[static_cast<std::size_t>(id) % std::size(colors)];
 }
 
+Launcher* g_launcher = nullptr; // the one whose keyboard launcherImeData opens
+void (*g_backendImeData)(ImGuiContext*, ImGuiViewport*, ImGuiPlatformImeData*) = nullptr;
+
 } // namespace
+
+// Dear ImGui asks for the keyboard (or a new text position): the keyboard is
+// first opened for the kind of field, then the SDL backend does the rest.
+void launcherImeData(ImGuiContext* context, ImGuiViewport* viewport, ImGuiPlatformImeData* data) {
+    if (g_launcher != nullptr && g_launcher->m_window) g_launcher->keyboardFor(data->WantVisible || data->WantTextInput);
+    if (g_backendImeData != nullptr) g_backendImeData(context, viewport, data);
+}
 
 // --- Life cycle ---------------------------------------------------------------------------------------
 
@@ -251,9 +268,7 @@ Launcher::Launcher(PlayerOptions base) : m_base(std::move(base)) {}
 px::Status Launcher::initialize() {
     if (m_base.verbose) log::setMinLevel(log::Level::Debug);
     m_test = m_base.frames > 0;
-    auto settings = launcherWindow(m_test);
-    settings.position = m_base.windowPosition;
-    if (m_base.windowScale > 0) settings.windowScale = m_base.windowScale;
+    auto settings = launcherWindow(m_base, m_test);
     auto window = platform::SdlPlatform::create(settings);
     if (!window) return window.error();
     m_window = std::move(window.value());
@@ -264,10 +279,9 @@ px::Status Launcher::initialize() {
     SDL_Window* w = m_window->sdlWindow();
     const float density = SDL_GetWindowPixelDensity(w);
     const float display = SDL_GetWindowDisplayScale(w);
-    m_scale = density > 0.0f && display > 0.0f ? display / density : 1.0f;
-#if defined(SDL_PLATFORM_ANDROID) || defined(SDL_PLATFORM_IOS)
-    m_scale *= 1.15f;
-#endif
+    m_pointScale = density > 0.0f && display > 0.0f ? display / density : 1.0f;
+    m_scale = m_pointScale;
+    if (m_window->handheld()) m_scale *= 1.15f; // phones and tablets (or trying one: --device)
     if (const char* forced = std::getenv("PX_UI_SCALE"); forced != nullptr && std::atof(forced) > 0.0) {
         m_scale = static_cast<float>(std::atof(forced));
     }
@@ -279,14 +293,28 @@ px::Status Launcher::initialize() {
     io.IniFilename = nullptr;
     io.LogFilename = nullptr;
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad;
-    applyStyle(m_scale);
+    m_touch = m_window->handheld() || m_base.touch;
+    applyStyle(m_scale, m_pointScale, m_touch);
     ImFontConfig font;
-    font.SizePixels = 17.0f;
+    font.SizePixels = kFontSize;
     io.Fonts->AddFontDefaultVector(&font);
     m_imgui = true;
     if (!ImGui_ImplSDL3_InitForSDLRenderer(w, m_window->sdlRenderer()) ||
         !ImGui_ImplSDLRenderer3_Init(m_window->sdlRenderer())) {
         return makeError(ErrorCode::Unsupported, "Could not start the launcher's user interface");
+    }
+    // The phone's keyboard opens for the kind of field typed in (keyboardFor).
+    g_launcher = this;
+    g_backendImeData = ImGui::GetPlatformIO().Platform_SetImeDataFn;
+    ImGui::GetPlatformIO().Platform_SetImeDataFn = launcherImeData;
+    // Phones and tablets: the launcher turns either way (games choose their own way).
+    m_window->setOrientation(platform::Orientation::Any);
+    if (m_touch) {
+        int ww = 0;
+        int wh = 0;
+        SDL_GetWindowSize(w, &ww, &wh);
+        log::info("Launcher for fingers: buttons at least {:.0f} points, on a {:.0f} x {:.0f} point screen", kFingerPoints,
+                  static_cast<float>(ww) / m_pointScale, static_cast<float>(wh) / m_pointScale);
     }
 
     if (const auto file = findLauncherFile("avatars.png")) {
@@ -343,6 +371,10 @@ px::Status Launcher::initialize() {
         m_testGame = m_test;
         playLocal(index);
     }
+    if (m_pendingOpen == "forgot") { // the login page's "forgot your password?" (tests)
+        m_pendingOpen.clear();
+        m_forgot = true;
+    }
     if (!m_base.user.empty()) {
         m_username = m_base.user;
         m_password = m_base.password;
@@ -358,6 +390,7 @@ px::Status Launcher::initialize() {
 
 Launcher::~Launcher() {
     m_jobs.clear(); // waits for requests still running
+    if (g_launcher == this) g_launcher = nullptr;
     if (m_window) {
         clearPictures();
         if (m_avatars != 0) m_window->sdlRenderer2D().destroyTexture(m_avatars);
@@ -382,8 +415,10 @@ std::unique_ptr<platform::SdlPlatform> Launcher::takeWindow() {
 
 void Launcher::resume(std::unique_ptr<platform::SdlPlatform> window, const std::string& message, bool failed) {
     m_window = std::move(window);
-    m_window->reconfigure(launcherWindow(m_test));
+    m_window->reconfigure(launcherWindow(m_base, m_test));
     m_window->useWindowPixels();
+    m_window->setOrientation(platform::Orientation::Any);
+    m_keyboardField = Field::None;
     ImGuiIO& io = ImGui::GetIO();
     io.ClearInputKeys();
     io.ClearInputMouse();
@@ -571,10 +606,19 @@ void Launcher::openStartPage() {
     } else if (open == "account") {
         openPage(Page::You);
         m_scrollToAccount = 3;
+    } else if (open.starts_with("person:")) {
+        openPage(Page::Friends); // with that friend's menu open (tests: docs/launcher.md#on-a-phone)
+        m_openPersonMenu = open.substr(7);
+    } else if (open.starts_with("report:")) {
+        openPage(Page::Friends);
+        m_reportName = open.substr(7);
+    } else if (open == "delete") {
+        openPage(Page::You);
+        m_deleting = true;
     } else {
         if (!open.empty()) {
             fail(std::format("--open {}: not a page (game:ID, play:ID, join:NAME, server:ID:N, lan:N, local:N, friends, "
-                             "you, account)", open));
+                             "you, account, person:NAME, report:NAME, delete, forgot)", open));
         }
         openPage(Page::Games);
     }
@@ -868,6 +912,10 @@ PlayerOptions Launcher::gameOptions(const std::string& title) {
     o.performance = m_base.performance;   // the phone test (tools/android/perf_check.sh)
     o.batteryLevel = m_base.batteryLevel;
     o.inputScriptPath = m_base.inputScriptPath;
+    // The same screen as the launcher's (a phone on a computer); the game holds it its own way.
+    o.device = m_base.device;
+    o.windowSize = m_base.windowSize;
+    o.safeArea = m_base.safeArea;
     if (m_testGame) o.frames = m_base.frames;
     if (m_me) {
         o.playerName = m_me->username;
@@ -1116,7 +1164,10 @@ Launcher::Status Launcher::iterate() {
     ImGui_ImplSDLRenderer3_NewFrame();
     ImGui_ImplSDL3_NewFrame();
     ImGui::NewFrame();
+    m_field = Field::None;
+    if (m_test && m_base.checkLayout) startLayoutCheck();
     drawFrame();
+    if (m_test && m_base.checkLayout) ImGui::LogFinish();
     ImGui::Render();
 
     SDL_Renderer* r = m_window->sdlRenderer();
@@ -1144,6 +1195,7 @@ Launcher::Status Launcher::iterate() {
                 }
             }
             SDL_RenderPresent(r);
+            if (m_base.checkLayout && finishLayoutCheck() > 0) status = Status::Failed;
             if (!m_error.empty()) {
                 log::error("Launcher: {}", m_error);
                 status = Status::Failed;
@@ -1177,16 +1229,251 @@ Launcher::Status Launcher::iterate() {
 
 bool Launcher::tapped() const { return !m_dragged; }
 
+// --- The layout check (--check-layout; docs/launcher.md#on-a-phone) ---------------------------------------
+
+void Launcher::startLayoutCheck() {
+    // Dear ImGui reports each item it adds (px_imgui_hooks.h); this frame's are kept.
+    m_layoutItems.clear();
+    m_layoutLabels.clear();
+    m_layoutWords.clear();
+    ImGui::GetCurrentContext()->TestEngineHookItems = true;
+    // While Dear ImGui logs, it lays out (and reports) items scrolled out of
+    // view too, with their labels: the whole page is checked, not only what shows.
+    ImGui::LogToBuffer();
+    imgui_hooks::setItemHooks(
+        [this](ImGuiID id, const ImRect& bb, const ImGuiLastItemData* item) {
+            // Windows themselves, child windows (their scrolling areas) and
+            // scrollbars are not something a finger taps.
+            if (item == nullptr || id == 0 || ImGui::FindWindowByID(id) != nullptr) return;
+            if ((item->ItemFlags & ImGuiItemFlags_NoNav) != 0) return;
+            const ImGuiWindow* window = ImGui::GetCurrentWindow();
+            // What shows of its window: inside each window around it (a page's scrollbar too).
+            ImRect shows = window->InnerClipRect;
+            for (const ImGuiWindow* w = window; (w->Flags & ImGuiWindowFlags_ChildWindow) != 0 && w->ParentWindow != nullptr;
+                 w = w->ParentWindow) {
+                shows.ClipWithFull(w->ParentWindow->InnerClipRect);
+            }
+            LayoutItem entry;
+            entry.id = id;
+            entry.x0 = bb.Min.x;
+            entry.y0 = bb.Min.y;
+            entry.x1 = bb.Max.x;
+            entry.y1 = bb.Max.y;
+            entry.cx0 = shows.Min.x;
+            entry.cy0 = shows.Min.y;
+            entry.cx1 = shows.Max.x;
+            entry.cy1 = shows.Max.y;
+            entry.scrollsSideways = window->ScrollbarX; // a row a finger can scroll (not one that is merely too wide)
+            entry.popup = (window->RootWindow->Flags & ImGuiWindowFlags_Popup) != 0;
+            m_layoutItems.push_back(entry);
+        },
+        [this](ImGuiID id, const char* label, ImGuiItemStatusFlags flags) {
+            if (label == nullptr) return;
+            std::string text = label;
+            if (const auto hidden = text.find("##"); hidden != std::string::npos) text.resize(hidden);
+            m_layoutLabels[id] = trim(text);
+            // A button's words are drawn inside it (a field's label is its hint, a
+            // checkbox's sits beside the box, in its rectangle).
+            const ImGuiContext& g = *ImGui::GetCurrentContext();
+            if ((flags & (ImGuiItemStatusFlags_Inputable | ImGuiItemStatusFlags_Checkable | ImGuiItemStatusFlags_Openable)) == 0 &&
+                g.LastItemData.ID == id && !trim(text).empty()) {
+                // In the font the button uses; Dear ImGui cuts words off at its padding.
+                m_layoutWords[id] = ImGui::CalcTextSize(trim(text).c_str()).x + ImGui::GetStyle().FramePadding.x;
+            }
+        });
+}
+
+int Launcher::finishLayoutCheck() {
+    ImGui::GetCurrentContext()->TestEngineHookItems = false;
+    imgui_hooks::setItemHooks({}, {});
+    // Fingers need about 44 points (Apple's guide; Android asks 48 dp) on
+    // phones and tablets; a mouse is happy with less.
+    const bool finger = m_window->handheld() || m_base.touch;
+    const float least = kFingerPoints * m_pointScale - 0.5f; // a mouse is happy with less: only fingers are checked
+    const Rect safe = m_window->safeWindowArea();
+    std::vector<std::string> problems;
+    std::set<unsigned int> seen;
+    for (const ImGuiWindow* w : ImGui::GetCurrentContext()->Windows) {
+        seen.insert(w->ChildId); // a page's scrolling area is not something to tap
+    }
+    int checked = 0;
+    for (const LayoutItem& item : m_layoutItems) {
+        if (!seen.insert(item.id).second) continue;
+        ++checked;
+        const auto label = m_layoutLabels.find(item.id);
+        const std::string name = label == m_layoutLabels.end()
+                                     ? std::format("the item {:.0f} points down the page", (item.y0 - item.cy0) / m_pointScale)
+                                 : label->second.empty()
+                                     ? std::format("the text field {:.0f} points down the page", (item.y0 - item.cy0) / m_pointScale)
+                                     : std::format("\"{}\"", label->second);
+        const float w = item.x1 - item.x0;
+        const float h = item.y1 - item.y0;
+        // Items scrolled away up or down count too: a finger scrolls to them.
+        if (finger && (w < least || h < least)) {
+            problems.push_back(std::format("{} is {:.0f} x {:.0f} points: smaller than a finger ({:.0f})", name,
+                                           w / m_pointScale, h / m_pointScale, (least + 0.5f) / m_pointScale));
+        }
+        if (const auto words_ = m_layoutWords.find(item.id); words_ != m_layoutWords.end()) {
+            const float words = words_->second;
+            if (words > w + 0.5f) {
+                problems.push_back(std::format("the words on {} do not fit ({:.0f} points of words on a {:.0f} point button)",
+                                               name, words / m_pointScale, w / m_pointScale));
+            }
+        }
+        if (!item.scrollsSideways && (item.x0 < item.cx0 - 1.0f || item.x1 > item.cx1 + 1.0f)) {
+            problems.push_back(std::format("{} is cut off at the side ({:.0f} to {:.0f}, its area {:.0f} to {:.0f})",
+                                           name, item.x0 / m_pointScale, item.x1 / m_pointScale,
+                                           item.cx0 / m_pointScale, item.cx1 / m_pointScale));
+        }
+        // What shows of it (inside its window) keeps clear of the notch, the corners and the home bar.
+        const float vx0 = std::max(item.x0, item.cx0);
+        const float vy0 = std::max(item.y0, item.cy0);
+        const float vx1 = std::min(item.x1, item.cx1);
+        const float vy1 = std::min(item.y1, item.cy1);
+        if (vx1 > vx0 && vy1 > vy0 &&
+            (vx0 < safe.x - 1.0f || vy0 < safe.y - 1.0f || vx1 > safe.x + safe.w + 1.0f || vy1 > safe.y + safe.h + 1.0f)) {
+            problems.push_back(std::format("{} is under the notch, a rounded corner or the home bar", name));
+        }
+    }
+    const char* page = m_me ? (m_page == Page::Games  ? "games"
+                               : m_page == Page::Game ? "game"
+                               : m_page == Page::Friends ? "friends"
+                                                         : "you")
+                            : "login";
+    for (const std::string& p : problems) log::error("Launcher layout on the {} page: {}", page, p);
+    log::info("Launcher layout on the {} page: {} items checked on a {:.0f} x {:.0f} point screen ({}), {}", page,
+              checked, ImGui::GetIO().DisplaySize.x / m_pointScale, ImGui::GetIO().DisplaySize.y / m_pointScale,
+              finger ? "fingers: 44 points" : "a mouse", problems.empty() ? std::string("no problems")
+                                                                          : countText(static_cast<std::int64_t>(problems.size()), "problem", "problems"));
+    return static_cast<int>(problems.size());
+}
+
 void Launcher::touchScroll() {
-    // Fingers scroll by dragging (the mouse has its wheel).
+    // Fingers scroll by dragging (the mouse has its wheel); a flick keeps the
+    // page going for a moment, slowing down, as phones do.
     const ImGuiIO& io = ImGui::GetIO();
-    if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) m_dragged = false;
+    const float dt = std::max(io.DeltaTime, 1.0f / 240.0f);
+    if (ImGui::IsMouseClicked(ImGuiMouseButton_Left)) {
+        m_dragged = false;
+        m_fling = 0.0f; // a touch stops a flicked page
+        m_dragSpeed = 0.0f;
+    }
     if (io.MouseSource != ImGuiMouseSource_TouchScreen && !m_base.touch) return;
-    if (!ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows | ImGuiHoveredFlags_AllowWhenBlockedByActiveItem)) return;
-    if (ImGui::IsMouseDragging(ImGuiMouseButton_Left, px(8.0f))) {
+    if (ImGui::IsMouseDragging(ImGuiMouseButton_Left, px(8.0f)) &&
+        ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows | ImGuiHoveredFlags_AllowWhenBlockedByActiveItem)) {
         m_dragged = true;
         ImGui::SetScrollY(ImGui::GetScrollY() - io.MouseDelta.y);
+        m_dragSpeed = m_dragSpeed * 0.6f + 0.4f * (io.MouseDelta.y / dt); // smoothed
+    } else if (ImGui::IsMouseReleased(ImGuiMouseButton_Left) && m_dragged) {
+        m_fling = std::abs(m_dragSpeed) > px(150.0f) ? m_dragSpeed : 0.0f;
+    } else if (m_fling != 0.0f) {
+        const float before = ImGui::GetScrollY();
+        ImGui::SetScrollY(std::clamp(before - m_fling * dt, 0.0f, ImGui::GetScrollMaxY()));
+        m_fling *= std::exp(-3.0f * dt);
+        const bool atEnd = (m_fling > 0.0f && before <= 0.0f) || (m_fling < 0.0f && before >= ImGui::GetScrollMaxY());
+        if (std::abs(m_fling) < px(30.0f) || atEnd) m_fling = 0.0f;
+        m_lastInput = nowSeconds(); // smooth frames while it moves
     }
+}
+
+bool Launcher::narrow() const {
+    // Narrower than 600 points (a phone held upright; small windows too).
+    return m_window && m_window->safeWindowArea().w / m_pointScale < 600.0f;
+}
+
+float Launcher::tabBarHeight() const {
+    return std::max(ImGui::GetFrameHeight(), std::round(52.0f * m_pointScale)) + ImGui::GetStyle().ItemSpacing.y;
+}
+
+void Launcher::alignRightWrap(float width) {
+    // Buttons that do not fit after what is on the line go on the next line
+    // (narrow phones) instead of past the edge.
+    ImGui::SameLine();
+    if (ImGui::GetContentRegionAvail().x < width) ImGui::NewLine();
+    const float right = ImGui::GetCursorPosX() + ImGui::GetContentRegionAvail().x;
+    ImGui::SetCursorPosX(std::max(ImGui::GetCursorPosX(), right - width));
+}
+
+void Launcher::alignRightWrap(std::initializer_list<const char*> labels) {
+    float width = 0.0f;
+    for (const char* l : labels) width += buttonWidth(l) + ImGui::GetStyle().ItemSpacing.x;
+    alignRightWrap(width - ImGui::GetStyle().ItemSpacing.x);
+}
+
+bool Launcher::menuItem(const char* label) {
+    if (!m_touch) return ImGui::MenuItem(label);
+    // Fingers: full-width buttons as tall as the others, without a frame.
+    ImGui::PushStyleColor(ImGuiCol_Button, rgb(0, 0, 0, 0.0f));
+    ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, {0.0f, 0.5f});
+    const bool pressed = ImGui::Button(label, {std::max(px(220.0f), ImGui::GetContentRegionAvail().x), 0.0f});
+    ImGui::PopStyleVar();
+    ImGui::PopStyleColor();
+    if (pressed) ImGui::CloseCurrentPopup();
+    return pressed;
+}
+
+bool Launcher::linkButton(const char* label) {
+    ImGui::PushStyleColor(ImGuiCol_Button, rgb(0, 0, 0, 0.0f));
+    ImGui::PushStyleColor(ImGuiCol_Text, kMuted);
+    const bool pressed = m_touch ? ImGui::Button(label) : ImGui::SmallButton(label);
+    ImGui::PopStyleColor(2);
+    return pressed;
+}
+
+const char* Launcher::deviceName() const { return m_window && m_window->handheld() ? "device" : "computer"; }
+
+void Launcher::centreInSafeArea(float width) {
+    const Rect safe = m_window->safeWindowArea();
+    const ImVec2 origin = ImGui::GetMainViewport()->Pos;
+    ImGui::SetNextWindowPos({origin.x + safe.x + safe.w * 0.5f, origin.y + safe.y + safe.h * 0.5f}, ImGuiCond_Always,
+                            {0.5f, 0.5f});
+    ImGui::SetNextWindowSize({std::min(width, safe.w - px(20.0f)), 0.0f});
+}
+
+void Launcher::field(Field kind) {
+    if (ImGui::IsItemActive()) m_field = kind;
+}
+
+void Launcher::keyboardFor(bool wanted) {
+    // Opens the phone's keyboard for the field being typed in: names and
+    // addresses without a capital letter or corrections, a password keyboard,
+    // an email keyboard. Before Dear ImGui's SDL backend would open a plain one.
+    SDL_Window* window = m_window->sdlWindow();
+    if (!wanted || m_field == Field::None) {
+        m_keyboardField = Field::None;
+        return;
+    }
+    if (m_field == m_keyboardField && SDL_TextInputActive(window)) return;
+    const SDL_PropertiesID props = SDL_CreateProperties();
+    SDL_TextInputType type = SDL_TEXTINPUT_TYPE_TEXT;
+    SDL_Capitalization caps = SDL_CAPITALIZE_NONE;
+    bool correct = false;
+    switch (m_field) {
+        case Field::Text:
+            caps = SDL_CAPITALIZE_SENTENCES;
+            correct = true;
+            break;
+        case Field::Name:
+            type = SDL_TEXTINPUT_TYPE_TEXT_NAME;
+            caps = SDL_CAPITALIZE_WORDS;
+            break;
+        case Field::Username: type = SDL_TEXTINPUT_TYPE_TEXT_USERNAME; break;
+        case Field::Password: type = SDL_TEXTINPUT_TYPE_TEXT_PASSWORD_HIDDEN; break;
+        case Field::Email: type = SDL_TEXTINPUT_TYPE_TEXT_EMAIL; break;
+        case Field::Plain:
+        case Field::None: break;
+    }
+    SDL_SetNumberProperty(props, SDL_PROP_TEXTINPUT_TYPE_NUMBER, type);
+    SDL_SetNumberProperty(props, SDL_PROP_TEXTINPUT_CAPITALIZATION_NUMBER, caps);
+    SDL_SetBooleanProperty(props, SDL_PROP_TEXTINPUT_AUTOCORRECT_BOOLEAN, correct);
+    SDL_SetBooleanProperty(props, SDL_PROP_TEXTINPUT_MULTILINE_BOOLEAN, m_field == Field::Text);
+#if !defined(SDL_PLATFORM_IOS)
+    // Android shows a new kind of keyboard only when it opens again (iOS changes it in place).
+    if (SDL_TextInputActive(window) && m_keyboardField != Field::None) SDL_StopTextInput(window);
+#endif
+    SDL_StartTextInputWithProperties(window, props);
+    SDL_DestroyProperties(props);
+    m_keyboardField = m_field;
 }
 
 void Launcher::drawFrame() {
@@ -1194,10 +1481,10 @@ void Launcher::drawFrame() {
     const ImGuiViewport* viewport = ImGui::GetMainViewport();
     ImVec2 pos = viewport->WorkPos;
     ImVec2 size = viewport->WorkSize;
-    SDL_Rect safe{};
-    if (SDL_GetWindowSafeArea(m_window->sdlWindow(), &safe) && safe.w > 0 && safe.h > 0) {
-        pos = {pos.x + static_cast<float>(safe.x), pos.y + static_cast<float>(safe.y)};
-        size = {std::min(size.x, static_cast<float>(safe.w)), std::min(size.y, static_cast<float>(safe.h))};
+    const Rect safe = m_window->safeWindowArea(); // the system's, or --safe-area / --device
+    if (safe.w > 0.0f && safe.h > 0.0f) {
+        pos = {pos.x + safe.x, pos.y + safe.y};
+        size = {std::min(size.x, safe.w), std::min(size.y, safe.h)};
     }
     ImGui::SetNextWindowPos(pos);
     ImGui::SetNextWindowSize(size);
@@ -1206,7 +1493,9 @@ void Launcher::drawFrame() {
     ImGui::Begin("##launcher", nullptr, flags);
     if (m_me) drawTopBar();
     const bool messages = busy() || !m_error.empty() || !m_notice.empty();
-    const float bottom = messages ? ImGui::GetFrameHeightWithSpacing() + ImGui::GetStyle().ItemSpacing.y : 0.0f;
+    // A phone held upright has the tabs at the bottom, under the thumb.
+    const float tabs = m_me && narrow() ? tabBarHeight() : 0.0f;
+    const float bottom = (messages ? messagesHeight() : 0.0f) + tabs;
     ImGui::BeginChild("##page", {0.0f, -bottom});
     if (std::exchange(m_scrollTop, false)) ImGui::SetScrollY(0.0f);
     touchScroll();
@@ -1223,7 +1512,56 @@ void Launcher::drawFrame() {
     drawDeletePopup();
     ImGui::EndChild();
     if (messages) drawMessages();
+    if (tabs > 0.0f) drawTabBar(tabs - ImGui::GetStyle().ItemSpacing.y);
     ImGui::End();
+}
+
+void Launcher::drawTabBar(float height) {
+    // Games, Friends and You side by side across the bottom.
+    // New friend requests and invitations: a number in a dot on the Friends tab.
+    const std::size_t alerts = m_social.incoming.size() + m_social.invitations.size();
+    const struct {
+        const char* label;
+        Page page;
+        bool active;
+    } tabs[] = {{"Games", Page::Games, m_page == Page::Games || m_page == Page::Game},
+                {"Friends", Page::Friends, m_page == Page::Friends},
+                {"You", Page::You, m_page == Page::You}};
+    const float spacing = ImGui::GetStyle().ItemSpacing.x;
+    const float width = std::floor((ImGui::GetContentRegionAvail().x - spacing * 2.0f) / 3.0f);
+    ImGui::BeginDisabled(busy());
+    for (std::size_t i = 0; i < std::size(tabs); ++i) {
+        if (i > 0) ImGui::SameLine();
+        if (tabs[i].active) {
+            ImGui::PushStyleColor(ImGuiCol_Button, rgb(88, 76, 130));
+            ImGui::PushStyleColor(ImGuiCol_Text, kAccent);
+        }
+        const bool badge = tabs[i].page == Page::Friends && alerts > 0;
+        if (!badge) {
+            if (ImGui::Button(tabs[i].label, {width, height})) openPage(tabs[i].page);
+        } else {
+            // The word and the number side by side, in the middle of the tab.
+            if (ImGui::Button("##friends-tab", {width, height})) openPage(tabs[i].page);
+            const std::string count = std::to_string(std::min<std::size_t>(alerts, 99));
+            ImFont* font = ImGui::GetFont();
+            const float small = ImGui::GetFontSize() * 0.8f;
+            const ImVec2 word = ImGui::CalcTextSize(tabs[i].label);
+            const ImVec2 number = font->CalcTextSizeA(small, FLT_MAX, 0.0f, count.c_str());
+            const float r = std::max(number.x, number.y) * 0.5f + px(2.0f);
+            const float gap = px(5.0f);
+            const ImVec2 a = ImGui::GetItemRectMin();
+            const ImVec2 b = ImGui::GetItemRectMax();
+            const float x = std::floor((a.x + b.x - (word.x + gap + r * 2.0f)) * 0.5f);
+            const float y = std::floor((a.y + b.y - word.y) * 0.5f);
+            ImDrawList* dl = ImGui::GetWindowDrawList();
+            dl->AddText({x, y}, ImGui::GetColorU32(ImGuiCol_Text), tabs[i].label);
+            const ImVec2 c{x + word.x + gap + r, (a.y + b.y) * 0.5f};
+            dl->AddCircleFilled(c, r, ImGui::GetColorU32(kAccent));
+            dl->AddText(font, small, {c.x - number.x * 0.5f, c.y - number.y * 0.5f}, IM_COL32(34, 26, 16, 255), count.c_str());
+        }
+        if (tabs[i].active) ImGui::PopStyleColor(2);
+    }
+    ImGui::EndDisabled();
 }
 
 void Launcher::drawTopBar() {
@@ -1243,11 +1581,13 @@ void Launcher::drawTopBar() {
     ImGui::TextUnformatted("PIXEL");
     ImGui::PopStyleColor();
     ImGui::SameLine(0.0f, px(18.0f));
-    tab("Games", Page::Games, m_page == Page::Games || m_page == Page::Game);
-    const std::size_t alerts = m_social.incoming.size() + m_social.invitations.size();
-    tab(alerts > 0 ? std::format("Friends ({})###friends", alerts) : std::string("Friends###friends"), Page::Friends,
-        m_page == Page::Friends);
-    tab("You", Page::You, m_page == Page::You);
+    if (!narrow()) { // else at the bottom (drawTabBar)
+        tab("Games", Page::Games, m_page == Page::Games || m_page == Page::Game);
+        const std::size_t alerts = m_social.incoming.size() + m_social.invitations.size();
+        tab(alerts > 0 ? std::format("Friends ({})###friends", alerts) : std::string("Friends###friends"), Page::Friends,
+            m_page == Page::Friends);
+        tab("You", Page::You, m_page == Page::You);
+    }
 
     const std::string& name = m_me->username;
     const float size = ImGui::GetFrameHeight();
@@ -1259,6 +1599,19 @@ void Launcher::drawTopBar() {
     ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted(name.c_str());
     ImGui::Separator();
+}
+
+float Launcher::messagesHeight() const {
+    // One line, or more for a long message on a narrow screen (wrapped beside its OK button).
+    const ImGuiStyle& style = ImGui::GetStyle();
+    float text = ImGui::GetFrameHeight();
+    if (!busy()) {
+        const std::string& message = m_error.empty() ? m_notice : m_error;
+        const float wrap = ImGui::GetContentRegionAvail().x - buttonWidth("OK") - style.ItemSpacing.x;
+        text = std::max(text, ImGui::CalcTextSize(message.c_str(), nullptr, false, std::max(wrap, px(80.0f))).y +
+                                  style.FramePadding.y);
+    }
+    return text + style.ItemSpacing.y * 2.0f + 1.0f;
 }
 
 void Launcher::drawMessages() {
@@ -1280,11 +1633,16 @@ void Launcher::drawMessages() {
         return;
     }
     const bool error = !m_error.empty();
+    const float okWidth = buttonWidth("OK");
+    const float wrap = ImGui::GetContentRegionAvail().x - okWidth - ImGui::GetStyle().ItemSpacing.x;
+    const ImVec2 start = ImGui::GetCursorPos();
     ImGui::AlignTextToFramePadding();
     ImGui::PushStyleColor(ImGuiCol_Text, error ? kErrorColor : kGood);
+    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + std::max(wrap, px(80.0f)));
     ImGui::TextUnformatted(error ? m_error.c_str() : m_notice.c_str());
+    ImGui::PopTextWrapPos();
     ImGui::PopStyleColor();
-    alignRight({"OK"});
+    ImGui::SetCursorPos({start.x + ImGui::GetContentRegionAvail().x - okWidth, start.y});
     if (ImGui::Button("OK")) {
         m_error.clear();
         m_notice.clear();
@@ -1352,6 +1710,7 @@ void Launcher::drawLogin() {
     ImGui::TextUnformatted("Platform");
     ImGui::SetNextItemWidth(-FLT_MIN);
     ImGui::InputTextWithHint("##url", "https://example.com", &m_url);
+    field(Field::Plain);
     if (m_forgot) {
         ImGui::Dummy({0.0f, px(4.0f)});
         heading("Forgot your password?", 20.0f);
@@ -1360,6 +1719,7 @@ void Launcher::drawLogin() {
         ImGui::TextUnformatted("Name or email address");
         ImGui::SetNextItemWidth(-FLT_MIN);
         const bool send = ImGui::InputText("##forgot", &m_forgotName, ImGuiInputTextFlags_EnterReturnsTrue);
+        field(Field::Email);
         const float halfWidth = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
         if (accentButton("Send the link", {halfWidth, 0.0f}) || send) requestPasswordReset();
         ImGui::SameLine();
@@ -1373,37 +1733,53 @@ void Launcher::drawLogin() {
     ImGui::TextUnformatted("Name");
     ImGui::SetNextItemWidth(-FLT_MIN);
     bool submit = ImGui::InputText("##name", &m_username, ImGuiInputTextFlags_EnterReturnsTrue);
+    field(Field::Username);
+    if (submit && m_password.empty()) {
+        submit = false; // Enter after the name moves on to the password
+        m_focusPassword = true;
+    }
     ImGui::TextUnformatted("Password");
     ImGui::SetNextItemWidth(-FLT_MIN);
+    if (std::exchange(m_focusPassword, false)) ImGui::SetKeyboardFocusHere();
     submit |= ImGui::InputText("##password", &m_password, ImGuiInputTextFlags_Password | ImGuiInputTextFlags_EnterReturnsTrue);
-    ImGui::Checkbox("Stay logged in on this device", &m_remember);
+    field(Field::Password);
+    ImGui::Checkbox(narrow() ? "Stay logged in" : "Stay logged in on this device", &m_remember);
     ImGui::Dummy({0.0f, px(4.0f)});
+    // Side by side, or one under the other when the words do not fit (phones).
     const float half = (ImGui::GetContentRegionAvail().x - ImGui::GetStyle().ItemSpacing.x) * 0.5f;
-    if (accentButton("Log in", {half, 0.0f}) || submit) tryLogin(false);
-    ImGui::SameLine();
-    if (ImGui::Button("Create an account", {half, 0.0f})) tryLogin(true);
-    ImGui::PushStyleColor(ImGuiCol_Button, rgb(0, 0, 0, 0.0f));
-    ImGui::PushStyleColor(ImGuiCol_Text, kMuted);
-    if (ImGui::SmallButton("Forgot your password?")) {
+    const bool stacked = buttonWidth("Create an account") > half;
+    const float width = stacked ? ImGui::GetContentRegionAvail().x : half;
+    if (accentButton("Log in", {width, 0.0f}) || submit) tryLogin(false);
+    if (!stacked) ImGui::SameLine();
+    if (ImGui::Button("Create an account", {width, 0.0f})) tryLogin(true);
+    if (linkButton("Forgot your password?")) {
         m_forgot = true;
         m_forgotName = trim(m_username);
         m_error.clear();
         m_notice.clear();
     }
-    ImGui::PopStyleColor(2);
     endColumn();
 }
 
 void Launcher::drawLocalGames(bool first) {
     if (m_local.empty()) return;
     ImGui::SeparatorText(first ? "Play now" : "On this device");
-    mutedText(first ? "Games on this computer. Click one to play; no account needed."
-                    : "These games play without a platform.");
+    mutedText(first ? std::format("Games on this {}. {} one to play; no account needed.", deviceName(),
+                                  m_touch ? "Tap" : "Click")
+                    : std::string("These games play without a platform."));
+    // The kind of game beside the title, or under it (on every button) when one has no room (phones).
+    bool twoLines = false;
+    for (const auto& g : m_local) {
+        twoLines = twoLines || ImGui::CalcTextSize(std::format("{}   ({})", g.title, g.gameType).c_str()).x +
+                                       ImGui::GetStyle().FramePadding.x * 2.0f >
+                                   ImGui::GetContentRegionAvail().x;
+    }
     for (std::size_t i = 0; i < m_local.size(); ++i) {
         ImGui::PushID(static_cast<int>(i));
         const auto& g = m_local[i];
-        const std::string label = std::format("{}   ({})", g.title, g.gameType);
-        const bool clicked = first ? accentButton(label.c_str(), {-FLT_MIN, px(40.0f)})
+        const std::string label =
+            twoLines ? std::format("{}\n{}", g.title, g.gameType) : std::format("{}   ({})", g.title, g.gameType);
+        const bool clicked = first ? accentButton(label.c_str(), {-FLT_MIN, twoLines ? 0.0f : px(40.0f)})
                                    : ImGui::Button(label.c_str(), {-FLT_MIN, 0.0f});
         if (clicked && tapped()) playLocal(i);
         ImGui::PopID();
@@ -1418,6 +1794,7 @@ void Launcher::drawNetworkGames() {
     if (!m_me) {
         ImGui::SetNextItemWidth(std::min(ImGui::GetContentRegionAvail().x, px(260.0f)));
         if (ImGui::InputTextWithHint("##lanname", "Your name", &m_lanName)) limitUtf8(m_lanName, 20);
+        field(Field::Name);
     }
     const auto& games = m_lan ? m_lan->games() : std::vector<net::LanGame>{};
     if (games.empty()) {
@@ -1445,8 +1822,10 @@ void Launcher::drawNetworkGames() {
     // Joining by address: when the network keeps the search from finding it.
     const float join = buttonWidth("Join") + ImGui::GetStyle().ItemSpacing.x;
     ImGui::SetNextItemWidth(std::max(px(120.0f), ImGui::GetContentRegionAvail().x - join));
-    const bool enter = ImGui::InputTextWithHint("##address", "Or type an address, like 192.168.1.20", &m_joinAddress,
+    const char* hint = narrow() ? "Or type its address" : "Or type an address, like 192.168.1.20";
+    const bool enter = ImGui::InputTextWithHint("##address", hint, &m_joinAddress,
                                                 ImGuiInputTextFlags_EnterReturnsTrue);
+    field(Field::Plain);
     ImGui::SameLine();
     if ((ImGui::Button("Join##address") || enter) && !trim(m_joinAddress).empty()) {
         joinNetworkGame(trim(m_joinAddress), {}, {});
@@ -1464,7 +1843,7 @@ void Launcher::drawInvitations() {
         ImGui::SameLine();
         ImGui::AlignTextToFramePadding();
         ImGui::Text("%s invites you to play %s", inv.from.c_str(), inv.gameTitle.c_str());
-        alignRight({"Join", "Not now"});
+        alignRightWrap({"Join", "Not now"});
         if (accentButton("Join")) joinFriend(inv.from, inv.gameTitle);
         ImGui::SameLine();
         if (ImGui::Button("Not now")) {
@@ -1487,15 +1866,45 @@ void Launcher::drawInvitations() {
 
 void Launcher::drawGames() {
     drawInvitations();
-    const float sortWidth = px(150.0f);
-    ImGui::SetNextItemWidth(std::max(px(120.0f), ImGui::GetContentRegionAvail().x - sortWidth - buttonWidth("Refresh") -
-                                                     ImGui::GetStyle().ItemSpacing.x * 2.0f));
-    const bool searched = ImGui::InputTextWithHint("##search", "Search games", &m_search, ImGuiInputTextFlags_EnterReturnsTrue);
-    ImGui::SameLine();
-    ImGui::SetNextItemWidth(sortWidth);
-    const bool sorted = ImGui::Combo("##sort", &m_sort, kSortNames, 3);
-    ImGui::SameLine();
-    if (ImGui::Button("Refresh") || searched || sorted) refreshGames();
+    const float spacingX = ImGui::GetStyle().ItemSpacing.x;
+    bool searched = false;
+    bool sorted = false;
+    bool refresh = false;
+    if (narrow() || m_touch) {
+        // Phones: the search on its own line, then the order as three buttons
+        // (a drop-down's choices are too small for a finger).
+        ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - buttonWidth("Refresh") - spacingX);
+        searched = ImGui::InputTextWithHint("##search", "Search games", &m_search, ImGuiInputTextFlags_EnterReturnsTrue);
+        field(Field::Plain);
+        ImGui::SameLine();
+        refresh = ImGui::Button("Refresh");
+        const float third = std::floor((ImGui::GetContentRegionAvail().x - spacingX * 2.0f) / 3.0f);
+        for (int i = 0; i < 3; ++i) {
+            if (i > 0) ImGui::SameLine();
+            const bool active = m_sort == i;
+            if (active) {
+                ImGui::PushStyleColor(ImGuiCol_Button, rgb(88, 76, 130));
+                ImGui::PushStyleColor(ImGuiCol_Text, kAccent);
+            }
+            if (ImGui::Button(narrow() ? kShortSortNames[i] : kSortNames[i], {third, 0.0f}) && !active) {
+                m_sort = i;
+                sorted = true;
+            }
+            if (active) ImGui::PopStyleColor(2);
+        }
+    } else {
+        const float sortWidth = px(150.0f);
+        ImGui::SetNextItemWidth(std::max(px(120.0f), ImGui::GetContentRegionAvail().x - sortWidth - buttonWidth("Refresh") -
+                                                         spacingX * 2.0f));
+        searched = ImGui::InputTextWithHint("##search", "Search games", &m_search, ImGuiInputTextFlags_EnterReturnsTrue);
+        field(Field::Plain);
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(sortWidth);
+        sorted = ImGui::Combo("##sort", &m_sort, kSortNames, 3);
+        ImGui::SameLine();
+        refresh = ImGui::Button("Refresh");
+    }
+    if (refresh || searched || sorted) refreshGames();
     ImGui::Dummy({0.0f, px(4.0f)});
 
     if (m_games.empty()) {
@@ -1607,7 +2016,7 @@ void Launcher::drawGamePage() {
         ImGui::Text("%s is playing", f.username.c_str());
         ImGui::PopStyleColor();
         if (f.presence.joinable) {
-            ImGui::SameLine();
+            alignRightWrap({"Join"});
             if (ImGui::Button("Join")) joinFriend(f.username, g.title);
         }
         ImGui::PopID();
@@ -1622,7 +2031,7 @@ void Launcher::drawGamePage() {
         return;
     }
     heading("Leaderboards", 21.0f);
-    alignRightWidth(radioWidth("Everyone") + ImGui::GetStyle().ItemSpacing.x + radioWidth("Friends"));
+    alignRightWrap(radioWidth("Everyone") + ImGui::GetStyle().ItemSpacing.x + radioWidth("Friends"));
     if (ImGui::RadioButton("Everyone", !m_friendsBoards)) m_friendsBoards = false;
     ImGui::SameLine();
     if (ImGui::RadioButton("Friends", m_friendsBoards)) m_friendsBoards = true;
@@ -1642,7 +2051,7 @@ void Launcher::drawGamePage() {
 
 void Launcher::drawServers() {
     heading("Servers", 21.0f);
-    alignRightWidth(buttonWidth("Refresh"));
+    alignRightWrap({"Refresh"});
     if (ImGui::Button("Refresh##servers")) refreshServers();
     if (!m_serversLoaded) {
         mutedText("Loading...");
@@ -1664,7 +2073,7 @@ void Launcher::drawServers() {
             ImGui::PopStyleColor();
         }
         const char* action = server.you ? "You are here" : server.full ? "Full" : "Join";
-        alignRight({action});
+        alignRightWrap({action});
         ImGui::BeginDisabled(server.you || server.full);
         if (ImGui::Button(action) && tapped() && m_game) joinServer(m_game->id, server.number, m_game->title);
         ImGui::EndDisabled();
@@ -1716,9 +2125,16 @@ void Launcher::drawLeaderboard(const online::LeaderboardView& board) {
 // --- Friends ---------------------------------------------------------------------------------------------------
 
 void Launcher::drawPersonMenu(const std::string& name, bool isFriend) {
-    if (ImGui::Button("...")) ImGui::OpenPopup("##person");
+    if (ImGui::Button("...") || m_openPersonMenu == name) ImGui::OpenPopup("##person");
+    if (m_openPersonMenu == name) m_openPersonMenu.clear();
+    // The menu opens beside its button (below it, or above it in the lower half of
+    // the screen), not where the finger was: clear of the notch and the home bar.
+    const Rect safe = m_window->safeWindowArea();
+    const bool lower = ImGui::GetItemRectMax().y > ImGui::GetMainViewport()->Pos.y + safe.y + safe.h * 0.5f;
+    ImGui::SetNextWindowPos({ImGui::GetItemRectMax().x, lower ? ImGui::GetItemRectMin().y : ImGui::GetItemRectMax().y},
+                            ImGuiCond_Appearing, {1.0f, lower ? 1.0f : 0.0f});
     if (!ImGui::BeginPopup("##person")) return;
-    if (isFriend && ImGui::MenuItem("Remove from friends")) {
+    if (isFriend && menuItem("Remove from friends")) {
         run([name](online::PlatformClient& c) -> Apply {
             if (auto removed = c.removeFriend(name); !removed) return [m = removed.error().message](Launcher& l) { l.fail(m); };
             return [name](Launcher& l) {
@@ -1727,7 +2143,7 @@ void Launcher::drawPersonMenu(const std::string& name, bool isFriend) {
             };
         });
     }
-    if (ImGui::MenuItem("Block")) {
+    if (menuItem("Block")) {
         run([name](online::PlatformClient& c) -> Apply {
             if (auto blocked = c.block(name); !blocked) return [m = blocked.error().message](Launcher& l) { l.fail(m); };
             return [name](Launcher& l) {
@@ -1736,7 +2152,7 @@ void Launcher::drawPersonMenu(const std::string& name, bool isFriend) {
             };
         });
     }
-    if (ImGui::MenuItem("Report...")) {
+    if (menuItem("Report...")) {
         m_reportName = name;
         m_reportReason.clear();
     }
@@ -1746,11 +2162,12 @@ void Launcher::drawPersonMenu(const std::string& name, bool isFriend) {
 void Launcher::drawReportPopup() {
     if (m_reportName.empty()) return;
     if (!ImGui::IsPopupOpen("Report")) ImGui::OpenPopup("Report");
-    ImGui::SetNextWindowSize({std::min(px(460.0f), ImGui::GetIO().DisplaySize.x - px(20.0f)), 0.0f});
+    centreInSafeArea(px(460.0f));
     if (!ImGui::BeginPopupModal("Report", nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoTitleBar)) return;
     ImGui::TextWrapped("Report %s to the moderators", m_reportName.c_str());
     mutedText("What did they do? A moderator reads every report.");
     ImGui::InputTextMultiline("##reason", &m_reportReason, {-FLT_MIN, px(90.0f)});
+    field(Field::Text);
     limitUtf8(m_reportReason, online::kMaxReportLength);
     ImGui::BeginDisabled(trim(m_reportReason).empty());
     if (accentButton("Send")) {
@@ -1784,6 +2201,7 @@ void Launcher::drawFriends() {
         requestFriend(trim(m_addFriend));
     }
     if (ImGui::IsItemEdited()) m_searchAt = nowSeconds();
+    field(Field::Username);
     ImGui::SameLine();
     ImGui::BeginDisabled(trim(m_addFriend).empty());
     if (ImGui::Button("Send a request")) requestFriend(trim(m_addFriend));
@@ -1793,7 +2211,8 @@ void Launcher::drawFriends() {
         ImGui::PushID(p.username.c_str());
         avatar(p.avatar, size * 0.8f);
         ImGui::SameLine();
-        if (ImGui::Selectable(p.username.c_str())) {
+        // As tall as a button: fingers pick from this list.
+        if (ImGui::Selectable(p.username.c_str(), false, ImGuiSelectableFlags_None, {0.0f, m_touch ? size : 0.0f})) {
             m_addFriend = p.username;
             m_searched = m_addFriend;
             m_suggestions.clear();
@@ -1812,7 +2231,7 @@ void Launcher::drawFriends() {
             ImGui::SameLine();
             ImGui::AlignTextToFramePadding();
             ImGui::TextUnformatted(r.username.c_str());
-            alignRight({"Accept", "Decline", "..."});
+            alignRightWrap({"Accept", "Decline", "..."});
             const std::string name = r.username;
             if (accentButton("Accept")) {
                 run([name](online::PlatformClient& c) -> Apply {
@@ -1851,13 +2270,13 @@ void Launcher::drawFriends() {
         ImGui::EndGroup();
         const std::string name = f.username;
         if (f.presence.joinable) {
-            alignRight({"Join", "..."});
+            alignRightWrap({"Join", "..."});
             if (accentButton("Join")) joinFriend(name, f.presence.gameTitle);
         } else if (f.presence.state == "playing" && f.presence.gameId != 0) {
-            alignRight({"See the game", "..."});
+            alignRightWrap({"See the game", "..."});
             if (ImGui::Button("See the game")) openGame(f.presence.gameId);
         } else {
-            alignRight({"..."});
+            alignRightWrap({"..."});
         }
         ImGui::SameLine();
         drawPersonMenu(name, true);
@@ -1873,7 +2292,7 @@ void Launcher::drawFriends() {
             ImGui::SameLine();
             ImGui::AlignTextToFramePadding();
             ImGui::TextUnformatted(r.username.c_str());
-            alignRight({"Take back"});
+            alignRightWrap({"Take back"});
             const std::string name = r.username;
             if (ImGui::Button("Take back")) {
                 run([name](online::PlatformClient& c) -> Apply {
@@ -1931,6 +2350,7 @@ void Launcher::drawYou() {
 
     ImGui::SeparatorText("About you");
     ImGui::InputTextMultiline("##bio", &m_bio, {-FLT_MIN, px(80.0f)});
+    field(Field::Text);
     limitUtf8(m_bio, online::kMaxBioLength);
     mutedText(std::format("{} / {}", m_bio.size(), online::kMaxBioLength));
 
@@ -1951,7 +2371,7 @@ void Launcher::drawYou() {
         ImGui::SameLine();
         ImGui::AlignTextToFramePadding();
         ImGui::TextUnformatted(b.username.c_str());
-        alignRight({"Unblock"});
+        alignRightWrap({"Unblock"});
         if (ImGui::Button("Unblock")) {
             const std::string name = b.username;
             run([name](online::PlatformClient& c) -> Apply {
@@ -2006,10 +2426,12 @@ void Launcher::drawAccount() {
             ImGui::TextUnformatted("Email address");
             ImGui::SetNextItemWidth(-FLT_MIN);
             ImGui::InputTextWithHint("##email", "you@example.com", &m_email);
+            field(Field::Email);
             limitUtf8(m_email, 254);
             ImGui::TextUnformatted("Your password");
             ImGui::SetNextItemWidth(-FLT_MIN);
             ImGui::InputText("##email-password", &m_emailPassword, ImGuiInputTextFlags_Password);
+            field(Field::Password);
             ImGui::BeginDisabled(trim(m_email) == a.email || m_emailPassword.empty());
             if (accentButton("Save the address")) saveEmail();
             ImGui::EndDisabled();
@@ -2020,9 +2442,11 @@ void Launcher::drawAccount() {
     ImGui::TextUnformatted("Current password");
     ImGui::SetNextItemWidth(-FLT_MIN);
     ImGui::InputText("##current-password", &m_currentPassword, ImGuiInputTextFlags_Password);
+    field(Field::Password);
     ImGui::TextUnformatted("New password");
     ImGui::SetNextItemWidth(-FLT_MIN);
     ImGui::InputText("##new-password", &m_newPassword, ImGuiInputTextFlags_Password);
+    field(Field::Password);
     ImGui::BeginDisabled(m_currentPassword.empty() || m_newPassword.empty());
     if (accentButton("Change the password")) changePassword();
     ImGui::EndDisabled();
@@ -2045,7 +2469,7 @@ void Launcher::drawAccount() {
 void Launcher::drawDeletePopup() {
     if (!m_deleting) return;
     if (!ImGui::IsPopupOpen("Delete")) ImGui::OpenPopup("Delete");
-    ImGui::SetNextWindowSize({std::min(px(460.0f), ImGui::GetIO().DisplaySize.x - px(20.0f)), 0.0f});
+    centreInSafeArea(px(460.0f));
     if (!ImGui::BeginPopupModal("Delete", nullptr, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoTitleBar)) return;
     heading("Delete your account?", 20.0f);
     mutedText("Your games, friends, scores and saved progress go for good. Nobody can undo this.");
@@ -2053,6 +2477,7 @@ void Launcher::drawDeletePopup() {
     ImGui::SetNextItemWidth(-FLT_MIN);
     const bool enter = ImGui::InputText("##delete-password", &m_deletePassword,
                                         ImGuiInputTextFlags_Password | ImGuiInputTextFlags_EnterReturnsTrue);
+    field(Field::Password);
     ImGui::BeginDisabled(m_deletePassword.empty());
     ImGui::PushStyleColor(ImGuiCol_Button, kErrorColor);
     ImGui::PushStyleColor(ImGuiCol_Text, rgb(34, 12, 10));
@@ -2063,6 +2488,7 @@ void Launcher::drawDeletePopup() {
     ImGui::PopStyleColor(2);
     ImGui::EndDisabled();
     ImGui::SameLine();
+    if (ImGui::GetContentRegionAvail().x < buttonWidth("Keep my account")) ImGui::NewLine(); // narrow phones
     if (ImGui::Button("Keep my account")) {
         m_deleting = false;
         m_deletePassword.clear();

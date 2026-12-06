@@ -5,7 +5,7 @@ Status key: **Done** (implemented and verified), **Partial**, **Planned**.
 
 ## Current focus
 
-Milestones 0-32 are done. Milestone 29 (every screen shape) draws every
+Milestones 0-33 are done. Milestone 29 (every screen shape) draws every
 game **inside the screen's safe area** (away from notches, rounded corners
 and home bars), lets a game **show more of the world** on screens shaped
 unlike it (`"fit": "expand"`: a 320 x 180 game is 400 x 180 on a 20:9
@@ -28,8 +28,12 @@ slow emulated phone in CI. Milestone 32 (the website on phones) makes
 every page and dialog of the website fit a phone: buttons and links at least
 44 points on touch screens, 16-point fields (no zoom on iPhone), clear of
 the notch and home bar, the right keyboard keys for signing in and typing;
-CI checks every page on four phones. Next: Milestone 33 (the launcher on
-phones).
+CI checks every page on four phones. Milestone 33 (the launcher on phones)
+sizes the launcher for fingers (buttons at least 44 points), puts its tabs
+at the bottom on an upright phone, keeps it inside the safe area, scrolls
+with a flick, opens the right phone keyboard for each field, and checks
+every page on seven phone and tablet screens (`--check-layout`) in CI.
+Next: Milestones 34 and 35 (the test games).
 
 ## Blockers and open items
 
@@ -1562,6 +1566,59 @@ release v0.32.0) passed all 15 jobs, with all 186 phone pages and views
 passing, notch and home bar included.
 Not yet tried on a real phone.
 
+## Milestone 33: The launcher on phones (**Done**)
+
+The launcher (log in, games, friends, your page) works on phone and tablet
+screens, upright and sideways, with fingers and the phone's keyboard
+([ADR 0058](docs/adr/0058-launcher-on-phones.md); guide:
+[launcher.md, On a phone](docs/launcher.md#on-a-phone)).
+
+- [x] Sizes in points: on phones and tablets (and with `--touch`) buttons,
+      fields, tabs, checkboxes and menu items are at least 44 points tall;
+      computers with a mouse look as before.
+- [x] An upright phone: the tabs Games / Friends / You at the bottom (a
+      number in a dot for friend requests), the sort as three buttons,
+      buttons that do not fit side by side go on the next line, shorter
+      words where needed ("Stay logged in", "Or type its address").
+- [x] Safe areas: the launcher and its popups keep clear of the notch, the
+      Dynamic Island, rounded corners and the home bar; a person's menu
+      opens beside its button.
+- [x] Fingers: drag to scroll, a flick keeps scrolling and slows down.
+- [x] The keyboard: names and emails without capital letters or
+      autocorrect, an email keyboard for emails, a password keyboard for
+      passwords; Enter in the name moves to the password.
+- [x] The launcher turns with the phone (a game still picks its own way).
+- [x] A phone's screen on a computer: `--device`, `--held upright|sideways`,
+      `--window-size`, `--safe-area` (the game started from it keeps them).
+- [x] A layout check (`--check-layout`): every item of a page is read
+      through Dear ImGui's test-engine hooks (our own `third_party/imgui_hooks`)
+      and buttons smaller than 44 points, words that do not fit, things cut
+      off at the side and things under the notch are reported. New `--open`
+      pages for it: `person:`, `report:`, `delete`, `forgot`.
+- [x] CI: the launcher check runs every page on an iPhone 14 Pro (upright,
+      sideways), an iPhone SE, an Android phone (upright, sideways) and an
+      iPad (upright, sideways), 70 runs; the emulated Android phone and the
+      simulated iPhone check the launcher's pages with `--check-layout`;
+      two new ctests check the login page on phones.
+- [x] Guide (On a phone, with a screenshot; trying the CI-built Android app
+      on your own phone), ADR 0058. No Studio part: the launcher is not made
+      in Studio. The iPhone test app (TestFlight) needs a paid Apple
+      account and waits until launch.
+
+Verified: the first layout check found buttons 24-30 points tall, the
+tabs and "Friends (1)" cut off, the "Stay logged in for 30 days" checkbox
+and "Keep my account" past the edge and the person's menu under the Dynamic
+Island; after the changes all 70 page runs on the 7 screens pass. Real
+input under Xvfb as an iPhone 14 Pro with the mouse as a finger: dragging
+and flicking scrolled the pages, typing a name and Enter moved to the
+password and Enter logged in, the bottom tabs and the friend request dot
+showed, tapping Friends and Accept made a friend. Screenshots looked at on
+the iPhone 14 Pro (upright, sideways), iPhone SE, Android phone and iPad;
+the computer layout is unchanged. 17/17 tests, ASan+UBSan 17/17, the MinGW
+Windows build compiles, the launcher check (computer and phones) passes.
+CI: PENDING.
+Not yet tried on a real phone.
+
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
 
 The founder's goal: Project Pixel can make **every kind of 2D game, and some
@@ -1623,7 +1680,7 @@ engine ones.
     an emulated low-end phone in CI.
 32. (**Done**) **(W) The website on phones**: every page works on a phone screen, with
     signing in and typing.
-33. **The launcher on phones**: the launcher on small screens; an Android
+33. (**Done**) **The launcher on phones**: the launcher on small screens; an Android
     test app the founder installs on his own phone. (The founder has an
     iPhone; a test app on it needs a paid Apple account, which waits until
     launch: nothing that costs money before launch, decided 2026-12-06.)

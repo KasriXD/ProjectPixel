@@ -176,6 +176,12 @@ TEST_CASE("SDL platform: a phone's shape with a notch; Expand; touches land in g
     CHECK(area.x >= 47.0f);
     CHECK(area.x + area.w <= 844.0f - 47.0f);
     CHECK(area.y + area.h <= 390.0f - 21.0f);
+    // The safe area in window units (the launcher keeps inside it).
+    const Rect safe = platform.safeWindowArea();
+    CHECK(safe.x == doctest::Approx(47.0f));
+    CHECK(safe.y == doctest::Approx(0.0f));
+    CHECK(safe.w == doctest::Approx(750.0f));
+    CHECK(safe.h == doctest::Approx(369.0f));
     // A finger at the game's top-left corner is at (0, 0) in game pixels.
     SDL_Event e{};
     e.type = SDL_EVENT_FINGER_DOWN;

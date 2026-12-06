@@ -25,7 +25,7 @@ the programs, play a game, make your first game and play together.
   double-click `Start website` in the download ([guide](docs/website.md)).
 - **Linux and macOS:** [Building](#building) below.
 
-## Current status (version 0.32.0)
+## Current status (version 0.33.0)
 
 Milestones 0 (engineering foundation), 1 (engine prototype), 2 (Luau
 scripting), 3 (Studio foundation), 4 (multiplayer prototype), 5 (visual
@@ -84,7 +84,9 @@ that scale: the player's text and menus sized for each screen, screen items larg
 tablet previews in Studio) and 31 (fast on cheap phones: frames like the last one are not drawn again,
 smooth frame pacing, a battery saver, memory and download budgets, a performance test on a small emulated
 phone) and 32 (the website on phones: every page fits a phone screen, large tap targets, clear of the notch,
-the right keyboard keys for signing in and typing, checked on four phones in CI) are complete. See
+the right keyboard keys for signing in and typing, checked on four phones in CI) and 33 (the launcher on
+phones: finger-sized buttons, tabs at the bottom, clear of the notch, the right keyboard for each field,
+every page checked on seven phone and tablet screens in CI) are complete. See
 [ROADMAP.md](ROADMAP.md) for detail.
 
 | Area | Status |
@@ -129,6 +131,7 @@ the right keyboard keys for signing in and typing, checked on four phones in CI)
 | Staying connected: a player whose connection is lost keeps their place for a minute (character, score, data) and their program reconnects by itself; going to the background shows them as away (`PlayerAway`/`PlayerBack`); chat with the phone's keyboard | Implemented; network tests, a real-UDP ctest, and in CI the Android emulator (keyboard chat, 15 s in the background, 12 s without a network) and the iOS simulator (behind another app) ([guide](docs/multiplayer.md#staying-connected)) |
 | Games on your network: the launcher lists games hosted on the same Wi-Fi (`px-server`, `--host`, Studio's test with *Phones Join*) and joins them; players without the game get it from the server (no server scripts), checked by its hash | Implemented; unit tests over simulated and real UDP, the launcher joining a `px-server` game in Linux CI, the phone apps in CI ([guide](docs/multiplayer.md#games-on-your-network)) |
 | Launcher: log in, browse games with pictures, a game's page with its servers and leaderboards, friends, profile, play, pick a server and join friends; in px-player (Dear ImGui) and on the browser page | Implemented; tested against a real platform in CI (every page, playing, joining a friend, inviting from a game, saved login; the browser page at computer and phone sizes with the real WebAssembly player); used with mouse and keyboard on Linux ([guide](docs/launcher.md)) |
+| The launcher on phones: buttons at least 44 points, tabs at the bottom on an upright phone, inside the safe area, flick scrolling, the phone keyboard suited to each field, upright or sideways | Implemented; every page checked for small buttons, cut-off words and the notch on seven phone and tablet screens (`--check-layout`), on the emulated Android phone and the simulated iPhone in CI; tried with a mouse as a finger under Xvfb. **Not tried on a real phone** ([guide](docs/launcher.md#on-a-phone)) |
 | Friends and profiles: portraits, about text, requests, presence (online, playing what), joining friends, invitations, blocking (never on one server), reports about accounts | Implemented in the platform; tested with real game servers ([guide](docs/social.md)) |
 | Leaderboards: declared in `project.json`, submitted by server scripts (`Leaderboard.submit`), each player's best kept by the platform for everyone | Implemented; scores travel from game servers to the platform and back in tests; the examples' best times appear in the launcher ([guide](docs/leaderboards.md)) |
 | The website: anyone looks at the games, game pages with likes, people's pages, communities (posts, owners, moderators, bans), reports and a Moderation page, a word list; `Start website` in the download runs it on your computer with the examples and makes the first account its administrator | Implemented; tested against a real platform (C++), driven in headless Chromium at computer and phone sizes, started from the unzipped Windows download in CI with a bot playing through a game server. **Not yet used by several people** ([guide](docs/website.md)) |
