@@ -1358,7 +1358,12 @@ than this milestone: the network search listed the server at 10.0.2.3
 (the emulator's own address for it, which answers but cannot be joined)
 instead of 10.0.2.2. 0.29.2: a server reached at two addresses keeps the
 address it was found at first, 10.0.2.2 wins on Android, and Android asks
-10.0.2.2 every round. CI: (to be recorded).
+10.0.2.2 every round. CI run 47597663390 (which made the release
+v0.29.2) passed all 14 jobs: the emulated Android phone joined at 10.0.2.2,
+turned upright for the upright game (180 x 616 inside its 320 x 640 screen
+below the status bar) and was sideways again in the launcher; the
+simulated iPhone turned upright (180 x 389 at 6x). Not yet tried on a real
+phone with a notch.
 
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
 
