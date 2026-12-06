@@ -168,7 +168,9 @@ read -r gw gh <<< "$(echo "$shape" | sed -E 's/.*the game ([0-9]+)x([0-9]+).*/\1
 [ "${gw:-0}" -eq 180 ] && [ "${gh:-0}" -ge 320 ] || failed "the upright game was not 180 wide and at least 320 tall (${gw}x${gh})"
 wait_for "Launcher finished" 120 || true
 app_log "$out/android-tall.txt"
-echo "screens: back in the launcher, $(adb shell dumpsys window displays | grep -o 'cur=[0-9]*x[0-9]*' | head -1)"
+held=$(grep -E "Held (sideways|upright|either way)" "$out/android-tall.txt" | tail -1)
+echo "screens: back in the launcher: ${held#*INFO  }"
+echo "$held" | grep -q "Held sideways" || failed "the launcher did not turn sideways again after the upright game"
 adb shell am force-stop dev.px.player
 
 # --- 2. A platform game, from its server list ------------------------------------------------------

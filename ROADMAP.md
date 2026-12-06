@@ -1343,7 +1343,14 @@ notch insets 47 left and right, 21 at the bottom) was drawn at 2x inside
 the safe area with its touch controls; the top-down example (Expand)
 showed 375 x 180 there, and 320 x 360 in a square window; an upright copy
 (180 x 320, portrait) in a tall phone's shape filled its height (180 x
-349); the launcher drew normally after a game. CI: (to be recorded).
+349); the launcher drew normally after a game. CI run 47593102375 (which
+made the release v0.29.0) passed 12 of 14 jobs: on the emulated Android
+phone the upright game turned the phone (320 x 640, the status bar's 24
+pixels kept clear) and was 180 x 616; macOS and iOS did not build, because
+Apple's standard library has no `from_chars` for floating-point numbers
+(the new `--safe-area` option). 0.29.1 reads those numbers with `strtof`,
+logs how the phone is held, and the Android check makes sure the launcher
+turns sideways again after the upright game. CI: (to be recorded).
 
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
 

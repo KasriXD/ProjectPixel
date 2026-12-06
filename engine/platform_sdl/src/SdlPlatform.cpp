@@ -474,6 +474,11 @@ void SdlPlatform::useWindowPixels() {
 }
 
 void SdlPlatform::setOrientation(Orientation orientation) {
+    if (hasScreenKeyboard()) {
+        log::info("Held {}", orientation == Orientation::Landscape  ? "sideways"
+                             : orientation == Orientation::Portrait ? "upright"
+                                                                    : "either way");
+    }
 #if defined(__ANDROID__)
     // Activity.setRequestedOrientation: the user's rotation lock is kept
     // within the ways allowed (USER_LANDSCAPE 11, USER_PORTRAIT 12, FULL_USER 13).

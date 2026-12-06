@@ -195,9 +195,12 @@ std::optional<PlayerOptions> parsePlayerArgs(int argc, char** argv, std::string&
             std::string_view text = v != nullptr ? v : "";
             while (!text.empty()) {
                 const auto cut = text.find_first_of(",x");
-                float n = 0.0f;
-                const std::string_view part = text.substr(0, cut);
-                if (std::from_chars(part.data(), part.data() + part.size(), n).ec != std::errc() || n < 0.0f) break;
+                // strtof, not from_chars: Apple's standard library has no
+                // from_chars for floating-point numbers.
+                const std::string part(text.substr(0, cut));
+                char* end = nullptr;
+                const float n = std::strtof(part.c_str(), &end);
+                if (part.empty() || end != part.c_str() + part.size() || !(n >= 0.0f)) break;
                 numbers.push_back(n);
                 if (cut == std::string_view::npos) {
                     text = {};
