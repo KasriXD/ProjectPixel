@@ -41,10 +41,13 @@ public class PlayerActivity extends SDLActivity {
         for (int i = 0; i < words.length; ++i) {
             String w = words[i];
             String next = i + 1 < words.length ? words[i + 1] : "";
-            if (w.equals("--verbose") || w.equals("--touch") || w.equals("--launcher")) {
+            if (w.equals("--verbose") || w.equals("--touch") || w.equals("--launcher") || w.equals("--performance")) {
                 args.add(w);
             } else if (w.equals("--open") && next.matches("local:[0-9]{1,2}|game:[0-9]{1,18}|friends|you")) {
                 args.add(w);
+                args.add(words[++i]);
+            } else if (w.equals("--battery-level") && next.matches("[0-9]{1,2}|100")) {
+                args.add(w); // the battery saver, tried without a battery (docs/performance.md)
                 args.add(words[++i]);
             } else if (w.equals("--frames") && next.matches("[0-9]{1,7}")) {
                 args.add(w);

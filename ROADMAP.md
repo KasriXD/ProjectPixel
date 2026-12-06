@@ -17,8 +17,14 @@ sizes the player's text and menus for each screen (letters at least 16
 points, crisp, never smaller than before; a Text size setting), lets
 creators show their screen items larger on phones and tablets, and
 previews games on phones, tablets and computers in Studio
-(`px-player --device` does the same on a computer). Next: Milestone 31
-(fast on cheap phones).
+(`px-player --device` does the same on a computer). Milestone 31 (fast
+on cheap phones) stops drawing frames that are the same as the last one
+(behind the menu the player draws about 1 frame a second), keeps movement
+even with frame pacing, adds a battery saver (30 frames a second, on by
+itself at 20% battery), measures frame times and memory
+(`px-player --performance`), checks budgets for downloads and picture
+memory (Studio, `px-headless --budgets`, CI) and tests the app on a small,
+slow emulated phone in CI. Next: Milestone 32 (the website on phones).
 
 ## Blockers and open items
 
@@ -1434,6 +1440,48 @@ larger there); the simulated iPhone, in the upright game, drew the
 player's text at 6 screen pixels a letter pixel and the screen items of
 an upright copy of the top-down example at 1.50x. Not yet tried on a real phone.
 
+## Milestone 31: Fast on cheap phones (**Done**)
+
+The player stops drawing frames that did not change, keeps movement even,
+saves the battery, and every game and app is held to budgets for cheap
+phones, tested on a small, slow emulated phone in CI
+([ADR 0056](docs/adr/0056-fast-on-cheap-phones.md); guide:
+[performance.md](docs/performance.md)).
+
+- [x] Frames like the last one are not drawn again: the player draws
+      through `render::FrameRecorder` (draw calls recorded, compared with
+      the last frame shown, replayed only when different); drawn anyway
+      once a second, after the window is uncovered, resized or turned, when
+      the app comes back, for screenshots, and always in the browser
+- [x] A skipped frame waits for the next screen refresh
+      (`FrameLimiter`, fixed deadlines), and the loop slows to 30 frames a
+      second after 2 s without a change; the launcher slows to 20 frames a
+      second 2 s after the last touch
+- [x] Frame pacing: `FramePacer` rounds frame times to whole refreshes of
+      the screen (its rate from SDL) and hands the difference back, so the
+      game moves the same each frame; `FixedStepClock` tolerates rounding
+- [x] **Battery saver** setting (auto, on, off; auto: on the battery with
+      20% or less, checked every 20 s): at most 30 frames a second
+- [x] `px-player --performance`: a line every 5 s (frames a second, drawn
+      and skipped, frame work average, 95% and worst, memory now and at
+      most from the system, the pictures' memory, battery saver);
+      `--battery-level N` for tests; the FPS counter shows frames drawn
+- [x] Budgets (`project::checkBudgets`): the players' download at most
+      50 MiB, pictures in memory at most 96 MiB, no picture side over 4096;
+      `px-headless --budgets` (ctest on both examples) and Studio's
+      Project Settings > *Budgets for cheap phones* (with the largest
+      files); CI holds the Android app to 30 MiB and the browser player to
+      6 MiB
+- [x] A CI job "Android app (low-end phone)": Android 11, 2 cores, 2 GB
+      (`tools/android/perf_check.sh`): frame work, memory, frames drawn
+      behind the menu, the battery saver at 15%
+- [x] Tests: pacing of uneven 60 Hz and 120 Hz frames, the limiter, frame
+      statistics, the process's memory, the recorder (same, changed,
+      forgotten, lights), the examples within budgets; Studio's smoke test
+      checks the budgets
+
+Verified: VERIFIED_PLACEHOLDER
+
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
 
 The founder's goal: Project Pixel can make **every kind of 2D game, and some
@@ -1490,7 +1538,7 @@ engine ones.
     tablets, portrait or landscape chosen per game.
 30. (**Done**) **Screens that scale**: the HUD and menus scale to the screen; Studio
     previews games on phone and tablet screens.
-31. **Fast on cheap phones**: frame pacing, lower frame rates when nothing
+31. (**Done**) **Fast on cheap phones**: frame pacing, lower frame rates when nothing
     moves, battery, memory and download-size budgets, a performance test on
     an emulated low-end phone in CI.
 32. **(W) The website on phones**: every page works on a phone screen, with

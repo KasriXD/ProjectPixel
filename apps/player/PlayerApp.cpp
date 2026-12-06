@@ -903,7 +903,8 @@ runtime::InputFrame PlayerApp::nextInput() {
             m_stickLogged = true; // once: for tests on phones (tools/android/emulator_check.sh)
             log::info("Touch joystick pushed ({:.2f}, {:.2f})", stick->x, stick->y);
         }
-        if (m_settings.vibration && m_touch.newlyPressed() != 0) {
+        // A quick tap (down and up between two frames) counts as pressed too.
+        if (m_settings.vibration && (m_touch.newlyPressed() | touchTapped) != 0) {
             if (!m_tapLogged) log::info("Touch button pressed (a tap of vibration)");
             m_tapLogged = true;
             m_platform->tapFeedback();
@@ -1583,6 +1584,11 @@ PlayerApp::Status PlayerApp::handleEvent(const SDL_Event& event) {
         case SDL_EVENT_RENDER_TARGETS_RESET:
         case SDL_EVENT_RENDER_DEVICE_RESET: m_redraw = true; break;
         default: break;
+    }
+    // A key, a touch, the mouse or a pad: back to full speed at once (the
+    // loop slows down only when nothing has changed or been touched for a while).
+    if (event.type >= SDL_EVENT_KEY_DOWN && event.type < SDL_EVENT_CLIPBOARD_UPDATE) {
+        m_sameSince = m_platform->secondsSinceStart();
     }
     if (m_platform->processEvent(event)) return Status::Success;
     // The chat box takes the keyboard while it is open (docs/chat.md).
