@@ -1555,6 +1555,11 @@ areas emulated). The iPhone 14 Pro screenshots were looked at: nothing
 under the Dynamic Island, the menus inside the screen. The website tests
 (computer and phone) and the accounts tests (files and SMTP) still pass;
 15/15 tests, ASan+UBSan 15/15, the MinGW Windows build compiles.
+The first branch run passed but its Playwright (1.49) could not emulate the
+notch, so those checks were skipped there; the phone step now installs
+Playwright 1.63 and checks them. CI run 47621077316 on main (which made the
+release v0.32.0) passed all 15 jobs, with all 186 phone pages and views
+passing, notch and home bar included.
 Not yet tried on a real phone.
 
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)

@@ -6,7 +6,7 @@ the code and CI fit together, and what was learned the hard way. **Read it
 all before doing anything.** Then read the parts of `ROADMAP.md`,
 `ARCHITECTURE.md`, `CONTRIBUTING.md` and `docs/` that the task touches.
 
-Last updated: 2026-12-06, after Milestone 31 (v0.31.0). **Next: Milestone 32.**
+Last updated: 2026-12-06, after Milestone 32 (v0.32.0). **Next: Milestone 33.**
 Update this file whenever a rule, a habit or the state changes (at least
 the "Where we are" section after every milestone).
 
@@ -109,10 +109,9 @@ changing; never claim a result that was not tested** (say "untested" or
 
 ## 5. Where we are (update after every milestone)
 
-- **Version 0.31.0.** Milestones 0-31 are done. Next: **Milestone 32 (W),
-  "The website on phones": every page works on a phone screen, with
-  signing in and typing.** Then 33 (the launcher on phones and a test app
-  on the founder's own phone), 34 and 35 (the test games).
+- **Version 0.32.0.** Milestones 0-32 are done. Next: **Milestone 33,
+  "The launcher on phones"** (the launcher on small screens; the real-iPhone
+  test app waits for launch, see below). Then 34 and 35 (the test games).
 - **Milestone 33 note:** the roadmap says "an Android test app the founder
   installs on his own phone", but **he has an iPhone 14 Pro and no Mac**.
   TestFlight needs a paid Apple Developer account, which **waits until
@@ -120,6 +119,17 @@ changing; never claim a result that was not tested** (say "untested" or
   keep the CI-built Android APK and iOS simulator checks, and note the
   real-iPhone test app as waiting for launch.
 - Recent milestones, so you know what exists:
+  - **32 The website on phones** (ADR 0057, docs/website.md#on-a-phone):
+    touch sizes (44 px targets, 16 px fields) only inside
+    `@media (pointer: coarse)` in play.css, so desktop is unchanged;
+    `env(safe-area-inset-*)` padding; rows scroll sideways; `enterkeyhint`
+    etc. in play.html; `keepFieldInView()` and `keepMenuOnScreen()` in
+    play.js. **`tools/browser/phone_test.sh build/dev OUT`** audits every
+    page on 4 phones (run it after any website change; `PHONE_TEST_ONLY=
+    iphone-se` for one phone; locally `NODE_PATH=$(npm root -g)`). In CI it
+    uses its own Playwright 1.63 (`PX_PLAYWRIGHT`) because 1.49's Chromium
+    cannot emulate safe areas. The accounts SMTP test needs `pip install
+    aiosmtpd==1.4.6` locally.
   - **31 Fast on cheap phones** (ADR 0056, docs/performance.md): the player
     draws through `render::FrameRecorder` (`PlayerApp::gfx()`; draw calls
     recorded, replayed only when different from the last frame shown;
@@ -172,12 +182,12 @@ changing; never claim a result that was not tested** (say "untested" or
     side (top-down example uses it); `settings.display.orientation` per
     game (Android `setRequestedOrientation` via JNI, iOS hint +
     `requestGeometryUpdate`); `px-player --window-size WxH --safe-area L,T,R,B`.
-- **Pointers for Milestone 32:** the website is served by px-platform from
-  `services/platform/web` (pages, CSS, JS; see ARCHITECTURE.md and
-  docs/website.md); the "Browser cross-play" CI job runs
-  `tools/browser/website_test.sh ... desktop|phone` (Playwright, the phone
-  is 390 x 844 with touch) and `accounts_test.js --phone`; Chromium and
-  Playwright are installed in the container for local runs.
+- **Pointers for Milestone 33:** the launcher is `apps/player/Launcher.cpp`
+  (Dear ImGui sharing the player's window; it slows to 20 fps when idle);
+  `tools/launcher/` has its CI checks; the Android emulator and iOS
+  simulator checks (`tools/android/emulator_check.sh`, `tools/ios/online_check.sh`)
+  start the launcher. Use the screen sizes from `render::deviceScreens` and
+  the UI scale from Milestone 30.
 - **Known open issues** (keep honest about them):
   - Nothing has been tried on a **real phone**, gamepad or Mac yet (see the
     "Blockers and open items" table at the top of ROADMAP.md).
@@ -189,6 +199,8 @@ changing; never claim a result that was not tested** (say "untested" or
     HUD text (the Studio phone previews show it; the top-down example's
     score moved to the top centre).
   - On iPad, apps allowed to multitask may ignore orientation locks.
+  - The website on phones is checked in emulated Chromium only (no real
+    Safari or Android Chrome, no real keyboard).
   - Performance and memory are measured only on emulators (no real cheap
     phone); the browser still draws every frame (skipping there untried).
   - Auto-placed touch buttons with a larger creator size keep the default
@@ -217,7 +229,7 @@ changing; never claim a result that was not tested** (say "untested" or
    line for anything a phone check must see.
 5. **ADR**: a new `docs/adr/00NN-name.md` (copy the style of the last one:
    Context, Decision, Consequences) and a line in `docs/adr/README.md`.
-   The last one is **0056**.
+   The last one is **0057**.
 6. **Version**: the minor version is the milestone number (Milestone 30 =
    `0.30.0`). Change it in:
    - `CMakeLists.txt` (`project(... VERSION x.y.z)`),
