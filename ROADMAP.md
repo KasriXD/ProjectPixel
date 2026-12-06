@@ -1427,7 +1427,12 @@ looked exactly as before (factor 1); the top-down example on the iPhone
 showed 367 x 180 of its world with its score at 150% (moved to the top
 centre, clear of the pause button). Studio previewed the running top-down
 example on the iPhone 14 Pro (6x, island, joystick) and the iPhone SE
-(333 x 180 at 4x). CI_PLACEHOLDER
+(333 x 180 at 4x). CI run 47605987713 (which made the release v0.30.0) passed all 14
+jobs: the emulated Android phone (640 x 320 at 160 dpi) counted as a phone
+and kept the platformer's text at its own 1x (the menu would not fit
+larger there); the simulated iPhone, in the upright game, drew the
+player's text at 6 screen pixels a letter pixel and the screen items of
+an upright copy of the top-down example at 1.50x. Not yet tried on a real phone.
 
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
 
