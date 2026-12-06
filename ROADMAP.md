@@ -1496,7 +1496,9 @@ engine ones.
 32. **(W) The website on phones**: every page works on a phone screen, with
     signing in and typing.
 33. **The launcher on phones**: the launcher on small screens; an Android
-    test app the founder installs on his own phone.
+    test app the founder installs on his own phone. (The founder has an
+    iPhone; a test app on it needs a paid Apple account, which waits until
+    launch: nothing that costs money before launch, decided 2026-12-06.)
 
 ### Measuring
 

@@ -69,6 +69,10 @@ waits until the list is done.**
 - **Mobile is most players: every milestone works on phones.**
 - **On hold:** launch, voice chat, and making games on a phone or in a
   browser.
+- **Nothing that costs real money before launch (2026-12-06).** Paid
+  accounts and services (the Apple Developer Program, app stores, servers,
+  domains, paid APIs) wait until launch. Do the free part of a milestone,
+  and note the paid part as waiting for launch; don't ask him to pay.
 - **Out of reach by choice:** games whose core is a special engine of its
   own (Noita's every-pixel simulation, Factorio's scale) and true 3D
   (Inscryption). The 2.5D milestones cover fake depth only.
@@ -112,11 +116,10 @@ changing; never claim a result that was not tested** (say "untested" or
   33 (the launcher on phones and a test app on the founder's own phone).
 - **Milestone 33 note:** the roadmap says "an Android test app the founder
   installs on his own phone", but **he has an iPhone 14 Pro and no Mac**.
-  The realistic route is TestFlight from CI, which needs an **Apple
-  Developer Program account (about $99/year)** and signing secrets in the
-  repository's GitHub settings. Tell him early in Milestone 33 (or before)
-  what he must set up; do everything else around it. (Free 7-day
-  provisioning needs a Mac with Xcode.)
+  TestFlight needs a paid Apple Developer account, which **waits until
+  launch** (his decision, 2026-12-06). Do the launcher on small screens,
+  keep the CI-built Android APK and iOS simulator checks, and note the
+  real-iPhone test app as waiting for launch.
 - Recent milestones, so you know what exists:
   - **25 Phones join online games** (ADR 0050): LAN discovery on the game
     port ("PXLQ"/"PXLA", answers only to local addresses, 50/s), the
