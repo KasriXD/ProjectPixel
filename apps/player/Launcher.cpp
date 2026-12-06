@@ -865,6 +865,8 @@ PlayerOptions Launcher::gameOptions(const std::string& title) {
     o.verbose = m_base.verbose;
     o.debugOverlay = m_base.debugOverlay;
     o.touch = m_base.touch;
+    o.performance = m_base.performance;   // the phone test (tools/android/perf_check.sh)
+    o.batteryLevel = m_base.batteryLevel;
     o.inputScriptPath = m_base.inputScriptPath;
     if (m_testGame) o.frames = m_base.frames;
     if (m_me) {
@@ -1074,6 +1076,11 @@ void Launcher::clearPictures() {
 Launcher::Status Launcher::handleEvent(const SDL_Event& event) {
     if (!m_window) return Status::Continue;
     ImGui_ImplSDL3_ProcessEvent(&event);
+    if ((event.type >= SDL_EVENT_KEY_DOWN && event.type < SDL_EVENT_CLIPBOARD_UPDATE) ||
+        event.type == SDL_EVENT_WINDOW_EXPOSED || event.type == SDL_EVENT_WINDOW_RESIZED ||
+        event.type == SDL_EVENT_DID_ENTER_FOREGROUND) {
+        m_lastInput = nowSeconds(); // keys, text, mouse, pads, fingers, pens
+    }
     if (m_window->processEvent(event)) {
         m_quit = true;
         return Status::Quit;
@@ -1156,9 +1163,12 @@ Launcher::Status Launcher::iterate() {
     }
     SDL_RenderPresent(r);
     if (!m_test) {
-        // No faster than 60 frames a second (and slowly when hidden).
+        // No faster than 60 frames a second, slowly when hidden, and 20 frames
+        // a second once nobody has touched it for 2 s and nothing is loading
+        // (docs/performance.md#nothing-moves).
         const bool hidden = (SDL_GetWindowFlags(m_window->sdlWindow()) & (SDL_WINDOW_MINIMIZED | SDL_WINDOW_HIDDEN)) != 0;
-        const double frame = hidden ? 0.1 : 1.0 / 60.0;
+        const bool idle = now - m_lastInput > 2.0 && m_jobs.empty();
+        const double frame = hidden ? 0.1 : idle ? 1.0 / 20.0 : 1.0 / 60.0;
         const double spent = nowSeconds() - now;
         if (spent < frame) SDL_DelayPrecise(static_cast<Uint64>((frame - spent) * 1.0e9));
     }

@@ -138,6 +138,7 @@ private:
     int m_frame = 0;
     double m_startedAt = 0.0;
     double m_frameStart = 0.0;
+    double m_lastInput = 0.0; // a touch, click, key or pad: the launcher slows down 2 s after (docs/performance.md)
     bool m_quit = false;
     bool m_dragged = false;
     bool m_scrollTop = false;

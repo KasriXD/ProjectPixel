@@ -25,7 +25,7 @@ the programs, play a game, make your first game and play together.
   double-click `Start website` in the download ([guide](docs/website.md)).
 - **Linux and macOS:** [Building](#building) below.
 
-## Current status (version 0.30.0)
+## Current status (version 0.31.0)
 
 Milestones 0 (engineering foundation), 1 (engine prototype), 2 (Luau
 scripting), 3 (Studio foundation), 4 (multiplayer prototype), 5 (visual
@@ -81,7 +81,9 @@ millimetres, analog movement, vibration from scripts, gamepads on phones) and 28
 layouts: creators place the controls in Studio, players move and resize them per game), 29 (every
 screen shape: safe areas, wide and tall phones, tablets, portrait or landscape per game) and 30 (screens
 that scale: the player's text and menus sized for each screen, screen items larger on phones, phone and
-tablet previews in Studio) are complete. See
+tablet previews in Studio) and 31 (fast on cheap phones: frames like the last one are not drawn again,
+smooth frame pacing, a battery saver, memory and download budgets, a performance test on a small emulated
+phone) are complete. See
 [ROADMAP.md](ROADMAP.md) for detail.
 
 | Area | Status |
@@ -89,6 +91,7 @@ tablet previews in Studio) are complete. See
 | CMake/C++20 build, pinned dependencies, warnings-as-errors | Implemented, verified on Linux (GCC 13, Clang 18) |
 | Window, main loop, keyboard input (SDL3) | Implemented, verified on Linux (X11 + OpenGL) and Windows (Direct3D, under Wine); windowless smoke test passes in CI on Linux, Windows and macOS |
 | Gamepads and touch screens: every game playable with a pad (buttons stand for the usual keys) and with on-screen controls made from its actions; a menu with VSync, frame limit, scaling, FPS and touch settings | Implemented; touch controls and the menu used on Linux (mouse as a finger), layouts unit tested. **No real gamepad or touch screen tried yet** ([guide](docs/input-devices.md)) |
+| Fast on cheap phones: frames like the last one are not drawn again, smooth frame pacing, a battery saver (30 frames a second), `px-player --performance`, budgets for downloads and picture memory (Studio's Project Settings, `px-headless --budgets`, CI) | Implemented; tried on Linux and in CI on an emulated low-end Android phone. **No real cheap phone tried yet** ([guide](docs/performance.md)) |
 | 2D rendering: sprites, tilemaps, layers, camera, pixel-perfect scaling, debug text | Implemented, verified by screenshots |
 | Sound: effects and music from scripts (`Sound.play`, `entity:playSound`, `Sound.playMusic`, ...) and sound sources, heard from where they happen, mixed by the engine (32 voices, music and effects volumes), sent to each player in multiplayer; WAV, Ogg Vorbis and QOA, stored as QOA by the platform; volume settings in the player; listening in Studio | Implemented; the examples' playthroughs are mixed and checked in CI, the real player plays through SDL's disk driver, unit tests cover decoders (fuzzed), mixer, scripts and network. **Not yet heard by a person on a speaker** ([guide](docs/audio.md)) |
 | Text: a Text component in the world or on the screen (the HUD, only to its player in multiplayer), UTF-8 with wrapping, alignment, shadows and boxes; a built-in pixel font (Latin, Greek, Cyrillic) and fonts made in Studio from TrueType/OpenType files | Implemented; verified by screenshots of both examples, layout and fonts unit tested ([guide](docs/text.md)) |
@@ -367,6 +370,7 @@ third_party/       vendored libraries (stb, qoa, doctest, Luau subset, Dear ImGu
 - [docs/engine.md](docs/engine.md): coordinates, scene model, simulation loop, rendering
 - [docs/platform-support.md](docs/platform-support.md): desktop, mobile and browser: what is verified, how to build, what is planned
 - [docs/input-devices.md](docs/input-devices.md): keyboard, gamepads, touch controls and the player's settings
+- [docs/performance.md](docs/performance.md): fast on cheap phones: smooth frames, nothing drawn twice, the battery saver, memory and download budgets, the phone test
 - [docs/scripting.md](docs/scripting.md): Luau scripting guide: lifecycle, sandbox, limits, realms, versioning
 - [docs/scripting-api.md](docs/scripting-api.md): generated API reference
 - [docs/visual-scripting.md](docs/visual-scripting.md): visual scripts (node graphs) and the graph editor

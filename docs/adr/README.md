@@ -57,5 +57,6 @@
 | [0053](0053-touch-layouts.md) | Touch layouts: the creator's in project.json, each player's per game on top | Accepted |
 | [0054](0054-screen-shapes.md) | The game drawn inside the safe area; Expand grows its screen; each game chooses how phones are held | Accepted |
 | [0055](0055-screens-that-scale.md) | The player's text sized in points; creators scale screen items on phones; Studio previews devices | Accepted |
+| [0056](0056-fast-on-cheap-phones.md) | Frames like the last one are not drawn again; pacing, a battery saver and budgets for cheap phones | Accepted |
 
 New ADRs: copy [0000-template.md](0000-template.md).

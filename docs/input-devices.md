@@ -258,9 +258,10 @@ Windows and `~/.local/share/ProjectPixel/player` on Linux):
 | Effects | 0-100% | everything else |
 | VSync | on, off | off can tear but has less delay |
 | Frame limit | none, 30, 60, 120 | saves battery; not in browsers, which pace frames themselves |
+| Battery saver | auto, on, off | at most 30 frames a second; auto: on when on the battery with 20% or less left ([battery saver](performance.md#battery-saver)) |
 | Scaling | game default, pixel perfect, fit screen | pixel perfect keeps every pixel the same size, with borders; fit screen fills more of it |
 | Text size | normal, large, largest | the player's text and menus ([text size](#text-size)) |
-| Show FPS | on, off | frames per second, top right |
+| Show FPS | on, off | frames drawn per second, top right (about 1 when nothing moves: [why](performance.md#nothing-moves)) |
 | Touch controls | auto, on, off | auto: shown once the screen is touched (and always on phones and tablets), hidden while a gamepad is used |
 | Joystick | floating, fixed, D-pad | how the touch controls move the player |
 | Button size | small, medium, large | the touch controls' size (medium: about 12 mm buttons) |
