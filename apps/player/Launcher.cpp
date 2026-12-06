@@ -1820,11 +1820,22 @@ void Launcher::drawNetworkGames() {
         const net::LanGame& g = games[i];
         ImGui::PushID(static_cast<int>(i));
         const std::string where = g.thisComputer ? std::string("this computer") : g.host;
-        const std::string details =
-            g.compatible()
-                ? std::format("{} · {}/{} players · {}", g.info.serverName, g.info.players, g.info.maxPlayers, where)
-                : std::format("{} · needs Pixel Player {} · {}", g.info.serverName, g.info.engineVersion, where);
-        const std::string label = std::format("{}\n{}", g.info.gameTitle, details);
+        const std::string middle = g.compatible() ? std::format("{}/{} players", g.info.players, g.info.maxPlayers)
+                                                  : std::format("needs Pixel Player {}", g.info.engineVersion);
+        // The details on one line if they fit the button, else on more (narrow phones).
+        const float room = ImGui::GetContentRegionAvail().x - ImGui::GetStyle().FramePadding.x * 2.0f;
+        std::string label = g.info.gameTitle;
+        std::string line;
+        for (const std::string& part : {g.info.serverName, middle, where}) {
+            const std::string longer = line.empty() ? part : line + " · " + part;
+            if (!line.empty() && ImGui::CalcTextSize(longer.c_str()).x > room) {
+                label += "\n" + line;
+                line = part;
+            } else {
+                line = longer;
+            }
+        }
+        label += "\n" + line;
         ImGui::BeginDisabled(!g.compatible());
         const bool clicked = ImGui::Button(label.c_str(), {-FLT_MIN, 0.0f});
         ImGui::EndDisabled();
