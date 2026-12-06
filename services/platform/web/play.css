@@ -656,3 +656,59 @@ a.balance { margin-left: 0; }
   #me-name, .me-button .chevron { display: none; }
   .me-button { padding: .2rem; }
 }
+
+/* --- Phones and tablets (docs/website.md#on-a-phone) ---
+   The page keeps clear of the notch or Dynamic Island, rounded corners and the home
+   bar (the page is drawn under them: viewport-fit=cover). */
+header {
+  padding-top: calc(.75rem + env(safe-area-inset-top)); padding-right: max(1rem, env(safe-area-inset-right));
+}
+main {
+  padding-left: max(2rem, env(safe-area-inset-left)); padding-right: max(2rem, env(safe-area-inset-right));
+  padding-bottom: calc(2rem + env(safe-area-inset-bottom));
+}
+@media (min-width: 64.01rem) { header { padding-top: calc(.55rem + env(safe-area-inset-top)); } }
+@media (max-width: 64rem) {
+  #side {
+    padding-top: calc(.8rem + env(safe-area-inset-top)); padding-left: max(.6rem, env(safe-area-inset-left));
+    padding-bottom: calc(1rem + env(safe-area-inset-bottom));
+  }
+}
+@media (max-width: 40rem) {
+  main { padding-left: max(.5rem, env(safe-area-inset-left)); padding-right: max(.5rem, env(safe-area-inset-right)); }
+}
+/* Touch screens: everything a finger taps is at least 44 x 44 points (Apple's
+   guide; Android asks 48 dp), and fields have 16-point text: with smaller text an
+   iPhone zooms the page in when the field is tapped. Computers with a mouse keep
+   the smaller, denser controls. */
+@media (pointer: coarse) {
+  input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]), select, textarea {
+    font-size: 1rem; min-height: 2.75rem;
+  }
+  button, a.button, .menu summary, .find-menu li, .me-menu a, .me-menu button, nav a, #side-nav a, a.balance,
+  .swatch, .toggle label, label.check, .tabs button, button.small, a.button.small, button.quiet {
+    min-height: 2.75rem;
+  }
+  button, a.button, .menu summary, .swatch, a.balance { min-width: 2.75rem; }
+  /* Links that stand alone (not inside a sentence) get the same height. */
+  a.button, .brand, .back, .row-head > a, a.person, .people .title, .thread-with, #login-link, .game-chip,
+  .conversations .open, .side-me {
+    display: inline-flex; align-items: center; min-height: 2.75rem;
+  }
+  button.link { min-height: 2.75rem; padding: 0 .2rem; }
+  a.person { min-width: 2.75rem; justify-content: center; }
+  form.inline > .grow { flex-basis: 9rem; }
+  .swatch { width: 2.75rem; height: 2.75rem; }
+  .swatches { gap: .55rem; }
+  .chips { gap: .5rem; }
+  .menu-button { padding: .5rem; }
+  .me-button { min-width: 2.75rem; justify-content: center; }
+  .post-actions { gap: .45rem; }
+  .menu-items { gap: .4rem; }
+  .plus-badge { font-size: max(.8em, .75rem); }
+  /* A row of choices that does not fit scrolls sideways instead of making tiny buttons. */
+  #item-slots, #wardrobe-slots, #inventory-slots, #search-tabs, #types, #chart-types {
+    flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; overscroll-behavior-x: contain; padding-bottom: .2rem;
+  }
+  #item-slots > *, #wardrobe-slots > *, #inventory-slots > *, #search-tabs > *, #types > *, #chart-types > * { flex: none; }
+}

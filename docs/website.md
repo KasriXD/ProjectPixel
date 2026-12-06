@@ -269,6 +269,45 @@ website starts get the file when they start ([chat.md](chat.md)). Reports
 players make from a game's chat appear among the reports about accounts,
 with what that player said lately.
 
+## On a phone
+
+Most people visit the website on a phone, so every page is made for a phone
+screen as well as a computer:
+
+![The website on an iPhone 14 Pro: Home, a conversation, the account menu and Log in](images/website-phone.png)
+
+- **Nothing is wider than the screen.** Rows that do not fit (the avatar's
+  slots, the search tabs, the kinds of items) scroll sideways with a finger.
+- **Everything you tap is at least 44 points** (about 7 mm), the size Apple
+  asks for, with room between buttons, so a thumb hits the right one. On a
+  computer with a mouse the buttons stay smaller.
+- **Clear of the notch.** The page keeps away from the notch or Dynamic
+  Island, the rounded corners and the home bar, upright and sideways.
+- **Typing.** Fields use 16-point text, so an iPhone does not zoom in when
+  you tap one. The phone's keyboard shows the right key: **Next** after
+  your name, **Go** after your password, **Search**, **Send** for messages,
+  numbers for prices. Names are not given a capital letter or "corrected".
+  When the keyboard comes up, the field you type in stays in view.
+- **Signing in.** Type your name, press **Next**, type your password and
+  press **Go**. Phones can fill in and save your name and password.
+- **Menus.** **☰** opens the sidebar; tap outside it to close it. Your
+  portrait (top right) opens the account menu, which always stays on the
+  screen.
+
+### How it is tested
+
+`tools/browser/phone_test.sh` (in CI, the "Browser cross-play" job) opens
+every page and dialog of a website with people, friends, messages, a
+community and a report, on four phones: an **iPhone 14 Pro** (upright and
+sideways, with the Dynamic Island and the home bar), an **iPhone SE**, an
+**Android phone** (upright and sideways) and a small **320-point** phone.
+On each it checks that nothing goes past the screen's edge, that every
+button and link is large enough to tap, that fields have 16-point text and
+other text is readable, that nothing is under the notch or the home bar,
+and that the field stays in view with the keyboard up. It also makes an
+account and logs in by tapping and typing. It runs in Chromium pretending
+to be each phone; real phones have not been tried yet.
+
 ## Without the Windows download
 
 `Start website` runs this:
@@ -362,6 +401,8 @@ account would become the administrator.
 
 ## Limitations
 
+- On phones the website was tested in a browser pretending to be each
+  phone (Chromium), not yet on a real iPhone or Android phone.
 - The website on your computer is for trying things out and for people on
   your Wi-Fi. For the internet it needs a server, an address and HTTPS
   ([deployment guide](deployment.md)).

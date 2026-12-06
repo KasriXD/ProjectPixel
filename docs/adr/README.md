@@ -58,5 +58,6 @@
 | [0054](0054-screen-shapes.md) | The game drawn inside the safe area; Expand grows its screen; each game chooses how phones are held | Accepted |
 | [0055](0055-screens-that-scale.md) | The player's text sized in points; creators scale screen items on phones; Studio previews devices | Accepted |
 | [0056](0056-fast-on-cheap-phones.md) | Frames like the last one are not drawn again; pacing, a battery saver and budgets for cheap phones | Accepted |
+| [0057](0057-website-on-phones.md) | The website on phones: touch sizes only for touch, safe areas, keyboard hints and a phone audit in CI | Accepted |
 
 New ADRs: copy [0000-template.md](0000-template.md).

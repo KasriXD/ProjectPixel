@@ -42,7 +42,7 @@
   </div>
   <div class="find" role="search">
     <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
-    <input id="find" type="search" placeholder="Search" maxlength="100" autocomplete="off" spellcheck="false"
+    <input id="find" type="search" placeholder="Search" maxlength="100" autocomplete="off" spellcheck="false" enterkeyhint="search"
       aria-label="Search games, people, the catalog and communities" aria-controls="find-menu" aria-expanded="false" aria-autocomplete="list">
     <ul id="find-menu" class="find-menu" role="listbox" hidden></ul>
   </div>
@@ -93,8 +93,8 @@
     <p class="lead">Log in, or make an account, to play, like games, join communities and add friends.</p>
     <p id="first-account" class="note" hidden>This website is new: the first account you make here is its administrator.</p>
     <form id="login-form">
-      <label>Name <input id="username" autocomplete="username" required maxlength="20" spellcheck="false" autocapitalize="off"></label>
-      <label>Password <input id="password" type="password" autocomplete="current-password" required maxlength="200"></label>
+      <label>Name <input id="username" autocomplete="username" required maxlength="20" spellcheck="false" autocapitalize="none" autocorrect="off" enterkeyhint="next"></label>
+      <label>Password <input id="password" type="password" autocomplete="current-password" required maxlength="200" enterkeyhint="go"></label>
       <div class="buttons">
         <button type="submit">Log in</button>
         <button type="button" id="register" class="secondary">Create account</button>
@@ -107,7 +107,7 @@
     <h1>Forgot your password?</h1>
     <p class="lead">Give your name or your email address. If your account has a confirmed email address, a link to choose a new password is sent there.</p>
     <form id="forgot-form">
-      <label>Name or email address <input id="forgot-name" autocomplete="username" required maxlength="254" spellcheck="false" autocapitalize="off"></label>
+      <label>Name or email address <input id="forgot-name" autocomplete="username" required maxlength="254" spellcheck="false" autocapitalize="none" autocorrect="off" enterkeyhint="send"></label>
       <div class="buttons">
         <button type="submit">Send the link</button>
         <button type="button" id="forgot-back" class="secondary">Back to logging in</button>
@@ -119,8 +119,8 @@
     <h1>Choose a new password</h1>
     <p class="lead">You will be logged out everywhere, then you can log in with the new password.</p>
     <form id="reset-form">
-      <label>New password <input id="reset-password" type="password" autocomplete="new-password" required minlength="8" maxlength="200"></label>
-      <label>The same again <input id="reset-repeat" type="password" autocomplete="new-password" required minlength="8" maxlength="200"></label>
+      <label>New password <input id="reset-password" type="password" autocomplete="new-password" required minlength="8" maxlength="200" enterkeyhint="next"></label>
+      <label>The same again <input id="reset-repeat" type="password" autocomplete="new-password" required minlength="8" maxlength="200" enterkeyhint="done"></label>
       <div class="buttons"><button type="submit">Save the new password</button></div>
     </form>
   </section>
@@ -200,7 +200,7 @@
         <ul id="thread" class="thread" aria-live="polite"></ul>
         <p id="thread-empty" class="meta" hidden>No messages yet: say hello!</p>
         <form id="message-form" class="message-form">
-          <label class="grow"><span class="sr-only">Your message</span><textarea id="message-body" maxlength="1000" rows="2" placeholder="Write a message" required></textarea></label>
+          <label class="grow"><span class="sr-only">Your message</span><textarea id="message-body" maxlength="1000" rows="2" placeholder="Write a message" required enterkeyhint="send" autocapitalize="sentences"></textarea></label>
           <button type="submit">Send</button>
         </form>
         <p id="message-cannot" class="meta" hidden></p>
@@ -261,7 +261,7 @@
     <div class="bar">
       <h1>Games</h1>
       <span class="buttons">
-        <input id="search" type="search" placeholder="Search" maxlength="100" aria-label="Search games">
+        <input id="search" type="search" placeholder="Search" maxlength="100" aria-label="Search games" enterkeyhint="search">
         <select id="sort" aria-label="Order">
           <option value="popular">Popular</option>
           <option value="recent">New</option>
@@ -301,7 +301,7 @@
         <form id="details-edit" hidden>
           <label>Title <input id="edit-title" maxlength="60" required></label>
           <label>Description <textarea id="edit-description" maxlength="1000" rows="4"></textarea></label>
-          <label>Price in Pixels <input id="edit-price" type="number" min="0" max="100000" step="1" required>
+          <label>Price in Pixels <input id="edit-price" type="number" min="0" max="100000" step="1" required inputmode="numeric">
             <span class="meta">0 is free. People buy a paid game once and keep it; you get <span id="edit-share">70</span>% of each sale.</span></label>
           <div class="buttons">
             <button type="submit">Save</button>
@@ -394,7 +394,7 @@
     <div class="bar">
       <h1>Communities</h1>
       <span class="buttons">
-        <input id="community-search" type="search" placeholder="Search" maxlength="100" aria-label="Search communities">
+        <input id="community-search" type="search" placeholder="Search" maxlength="100" aria-label="Search communities" enterkeyhint="search">
         <select id="community-sort" aria-label="Order">
           <option value="members">Biggest</option>
           <option value="active">Active</option>
@@ -521,14 +521,14 @@
     <p id="no-people-reports" class="meta" hidden>No open reports.</p>
     <h2>Give or take Pixels</h2>
     <form id="grant-form" class="inline">
-      <label class="grow">Name <input id="grant-name" maxlength="20" required spellcheck="false" autocapitalize="off"></label>
-      <label>Pixels <input id="grant-amount" type="number" step="1" required value="100"></label>
+      <label class="grow">Name <input id="grant-name" maxlength="20" required spellcheck="false" autocapitalize="none" autocorrect="off"></label>
+      <label>Pixels <input id="grant-amount" type="number" step="1" required value="100" inputmode="numeric"></label>
       <label class="grow">Why <input id="grant-note" maxlength="200"></label>
       <button type="submit">Give</button>
     </form>
     <p class="meta">A negative number takes Pixels away (never below zero).</p>
     <form id="lookup-form" class="inline">
-      <label class="grow">See an account's Pixels <input id="lookup-name" maxlength="20" required spellcheck="false" autocapitalize="off"></label>
+      <label class="grow">See an account's Pixels <input id="lookup-name" maxlength="20" required spellcheck="false" autocapitalize="none" autocorrect="off" enterkeyhint="search"></label>
       <button type="submit" class="secondary">Look up</button>
     </form>
     <div id="lookup-result" hidden>
@@ -540,7 +540,7 @@
     </div>
     <h2>Ban or unban an account</h2>
     <form id="ban-form" class="inline">
-      <label class="grow">Name <input id="ban-name" maxlength="20" required spellcheck="false" autocapitalize="off"></label>
+      <label class="grow">Name <input id="ban-name" maxlength="20" required spellcheck="false" autocapitalize="none" autocorrect="off"></label>
       <label class="grow">Why <input id="ban-note" maxlength="500"></label>
       <button type="submit">Ban</button>
       <button type="button" id="unban" class="secondary">Unban</button>
@@ -556,7 +556,7 @@
         <a href="#items" class="button secondary">Get more in the Catalog</a>
       </span>
     </div>
-    <p class="lead">What you look like in games that use avatars. Click something to wear it or take it off, then save.</p>
+    <p class="lead">What you look like in games that use avatars. Choose something to wear it or take it off, then save.</p>
     <div class="avatar-editor">
       <div class="avatar-stage">
         <div id="avatar-preview" class="avatar-preview"></div>
@@ -583,7 +583,7 @@
     <div class="bar">
       <h1>Catalog</h1>
       <span class="buttons">
-        <input id="item-search" type="search" placeholder="Search" maxlength="60" aria-label="Search the catalog">
+        <input id="item-search" type="search" placeholder="Search" maxlength="60" aria-label="Search the catalog" enterkeyhint="search">
         <select id="item-sort" aria-label="Order">
           <option value="featured">Featured</option>
           <option value="cheap">Price: low to high</option>
@@ -641,7 +641,7 @@
   <section id="friends" hidden>
     <h1>Friends</h1>
     <form id="add-friend" class="inline">
-      <label class="grow">Add a friend <input id="add-name" list="suggestions" maxlength="20" spellcheck="false" autocapitalize="off" autocomplete="off" placeholder="Their name"></label>
+      <label class="grow">Add a friend <input id="add-name" list="suggestions" maxlength="20" spellcheck="false" autocapitalize="none" autocorrect="off" autocomplete="off" placeholder="Their name" enterkeyhint="send"></label>
       <datalist id="suggestions"></datalist>
       <button type="submit">Send a request</button>
     </form>
@@ -717,7 +717,7 @@
         <p id="email-state" class="meta"></p>
         <p class="buttons"><button type="button" id="resend-email" class="secondary" hidden>Send the link again</button></p>
         <form id="email-form">
-          <label>Email address <input id="email" type="email" autocomplete="email" maxlength="254" spellcheck="false" autocapitalize="off"></label>
+          <label>Email address <input id="email" type="email" autocomplete="email" maxlength="254" spellcheck="false" autocapitalize="none" autocorrect="off" enterkeyhint="next"></label>
           <label>Your password <input id="email-password" type="password" autocomplete="current-password" required maxlength="200"></label>
           <div class="buttons"><button type="submit">Save the address</button></div>
         </form>
@@ -726,7 +726,7 @@
       <section aria-labelledby="password-heading">
         <h3 id="password-heading">Password</h3>
         <form id="password-form">
-          <label>Current password <input id="current-password" type="password" autocomplete="current-password" required maxlength="200"></label>
+          <label>Current password <input id="current-password" type="password" autocomplete="current-password" required maxlength="200" enterkeyhint="next"></label>
           <label>New password <input id="new-password" type="password" autocomplete="new-password" required minlength="8" maxlength="200"></label>
           <div class="buttons"><button type="submit">Change the password</button></div>
         </form>

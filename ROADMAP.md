@@ -5,7 +5,7 @@ Status key: **Done** (implemented and verified), **Partial**, **Planned**.
 
 ## Current focus
 
-Milestones 0-30 are done. Milestone 29 (every screen shape) draws every
+Milestones 0-32 are done. Milestone 29 (every screen shape) draws every
 game **inside the screen's safe area** (away from notches, rounded corners
 and home bars), lets a game **show more of the world** on screens shaped
 unlike it (`"fit": "expand"`: a 320 x 180 game is 400 x 180 on a 20:9
@@ -24,7 +24,12 @@ even with frame pacing, adds a battery saver (30 frames a second, on by
 itself at 20% battery), measures frame times and memory
 (`px-player --performance`), checks budgets for downloads and picture
 memory (Studio, `px-headless --budgets`, CI) and tests the app on a small,
-slow emulated phone in CI. Next: Milestone 32 (the website on phones).
+slow emulated phone in CI. Milestone 32 (the website on phones) makes
+every page and dialog of the website fit a phone: buttons and links at least
+44 points on touch screens, 16-point fields (no zoom on iPhone), clear of
+the notch and home bar, the right keyboard keys for signing in and typing;
+CI checks every page on four phones. Next: Milestone 33 (the launcher on
+phones).
 
 ## Blockers and open items
 
@@ -1505,6 +1510,53 @@ jobs; its low-end phone ran the platformer at 60 frames drawn a second with
 a second behind the menu and 30 with the battery saver.
 Not yet tried on a real phone.
 
+## Milestone 32: The website on phones (**Done**)
+
+Every page and dialog of the website works on a phone screen, with signing
+in and typing, checked on four phones in CI
+([ADR 0057](docs/adr/0057-website-on-phones.md); guide:
+[website.md, On a phone](docs/website.md#on-a-phone)).
+
+- [x] A phone audit of every page (`tools/browser/phone_test.sh` and
+      `phone_test.js`): a website with friends, messages, a community, a
+      report and purchases; every page as a visitor and as the
+      administrator, the sidebar, the account menu, search suggestions, an
+      item dialog and a report dialog; on an iPhone 14 Pro (upright and
+      sideways, the Dynamic Island and home bar emulated), an iPhone SE, an
+      Android phone (upright and sideways) and a 320-point phone. It checks
+      that nothing is wider than the screen, tap targets are at least 44
+      points, fields have 16-point text and other text at least 12, dialogs
+      fit, nothing is under the notch or the home bar (after scrolling, by
+      what is seen there), and that the field stays in view with the
+      keyboard up. It makes an account and logs in by typing.
+- [x] Touch sizes on touch screens only (`@media (pointer: coarse)`):
+      buttons, links that stand alone, menus, tabs, swatches and checkboxes
+      at least 44 x 44; fields with 16-point text. Computers with a mouse
+      look as before.
+- [x] Safe areas: the top bar, the page and the sidebar keep clear of the
+      notch, the rounded corners and the home bar.
+- [x] Rows that do not fit (avatar slots, search tabs, item kinds, chart
+      kinds) scroll sideways.
+- [x] Typing: `enterkeyhint` (Next, Go, Search, Send, Done), no capital
+      letter or autocorrect in names and emails, number keys for amounts;
+      Enter in the name moves to the password; a focused field is scrolled
+      back into view when the keyboard comes up.
+- [x] The account menu stays on the screen when the top bar wraps.
+- [x] CI: the step "The website on phones" in the Browser cross-play job.
+- [x] Guide (On a phone, with a screenshot), ADR 0057. No Studio part: the
+      website is not made in Studio; the examples appear on it with
+      `--examples`.
+
+Verified: the first audit found 3267 problems (mostly 24-36 pixel buttons
+and 14-pixel fields, the page under the Dynamic Island, the account menu
+past the left edge on 360- and 375-point phones); after the changes all 186
+pages and views on the 4 phones pass (Chromium 158 with touch, the safe
+areas emulated). The iPhone 14 Pro screenshots were looked at: nothing
+under the Dynamic Island, the menus inside the screen. The website tests
+(computer and phone) and the accounts tests (files and SMTP) still pass;
+15/15 tests, ASan+UBSan 15/15, the MinGW Windows build compiles.
+Not yet tried on a real phone.
+
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
 
 The founder's goal: Project Pixel can make **every kind of 2D game, and some
@@ -1564,7 +1616,7 @@ engine ones.
 31. (**Done**) **Fast on cheap phones**: frame pacing, lower frame rates when nothing
     moves, battery, memory and download-size budgets, a performance test on
     an emulated low-end phone in CI.
-32. **(W) The website on phones**: every page works on a phone screen, with
+32. (**Done**) **(W) The website on phones**: every page works on a phone screen, with
     signing in and typing.
 33. **The launcher on phones**: the launcher on small screens; an Android
     test app the founder installs on his own phone. (The founder has an

@@ -482,6 +482,23 @@ jobs:
           done
           exit $failed
 
+      # Every page of the website on phones (docs/website.md#on-a-phone): an
+      # iPhone 14 Pro (upright and sideways, with the Dynamic Island and the
+      # home bar), an iPhone SE, an Android phone and a small 320-point phone.
+      # Nothing wider than the screen, every tap target at least 44 points,
+      # 16-point text in fields, nothing under the notch, and typing with the
+      # keyboard up (the field stays in view).
+      - name: The website on phones
+        shell: bash
+        run: |
+          set +e
+          tools/browser/phone_test.sh build/headless website-phones > website-phones.log 2>&1
+          status=$?
+          cat website-phones.log
+          body=$(grep -E '^(PROBLEM|PASSED|FAILED)' website-phones.log | head -40 | sed -e 's/%/%25/g' -e 's/\r//g' | awk '{printf "%s%%0A", $0}')
+          if [ $status -ne 0 ]; then echo "::error title=Website on phones::${body}"; exit 1;
+          else echo "::notice title=Website on phones::${body}"; fi
+
       - name: Upload cross-play results
         if: always()
         uses: actions/upload-artifact@v4
@@ -498,6 +515,7 @@ jobs:
             accounts-*/*.png
             accounts-*/*.log
             website-*.log
+            website-phones/*.png
             website-*/*.png
 
   # The platform's container image (docs/deployment.md): built from the

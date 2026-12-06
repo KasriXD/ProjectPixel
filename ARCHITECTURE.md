@@ -1,6 +1,6 @@
 # Architecture
 
-This describes the system **as it exists now** (v0.31.0). Planned parts are
+This describes the system **as it exists now** (v0.32.0). Planned parts are
 marked as such. Decisions and their alternatives are recorded in
 [docs/adr/](docs/adr/).
 
@@ -108,7 +108,7 @@ Applications compose modules:
   cpp-httplib, Mbed TLS): the platform service ([docs/platform.md](docs/platform.md),
   [ADR 0021](docs/adr/0021-platform-service.md)), over HTTP and HTTPS. It
   also serves the website (`/play`, built into it from
-  `services/platform/web`: games, people's pages, communities, moderation;
+  `services/platform/web`: games, people's pages, communities, moderation, made for phones too: [ADR 0057](docs/adr/0057-website-on-phones.md);
   [docs/website.md](docs/website.md)) and the WebAssembly player.
   Communities, posts and reports about them (`Communities.cpp`) and the
   word list (`TextFilter.cpp`, [ADR 0037](docs/adr/0037-website-communities-and-moderation.md))

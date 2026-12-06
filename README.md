@@ -25,7 +25,7 @@ the programs, play a game, make your first game and play together.
   double-click `Start website` in the download ([guide](docs/website.md)).
 - **Linux and macOS:** [Building](#building) below.
 
-## Current status (version 0.31.0)
+## Current status (version 0.32.0)
 
 Milestones 0 (engineering foundation), 1 (engine prototype), 2 (Luau
 scripting), 3 (Studio foundation), 4 (multiplayer prototype), 5 (visual
@@ -83,7 +83,8 @@ screen shape: safe areas, wide and tall phones, tablets, portrait or landscape p
 that scale: the player's text and menus sized for each screen, screen items larger on phones, phone and
 tablet previews in Studio) and 31 (fast on cheap phones: frames like the last one are not drawn again,
 smooth frame pacing, a battery saver, memory and download budgets, a performance test on a small emulated
-phone) are complete. See
+phone) and 32 (the website on phones: every page fits a phone screen, large tap targets, clear of the notch,
+the right keyboard keys for signing in and typing, checked on four phones in CI) are complete. See
 [ROADMAP.md](ROADMAP.md) for detail.
 
 | Area | Status |
@@ -92,6 +93,7 @@ phone) are complete. See
 | Window, main loop, keyboard input (SDL3) | Implemented, verified on Linux (X11 + OpenGL) and Windows (Direct3D, under Wine); windowless smoke test passes in CI on Linux, Windows and macOS |
 | Gamepads and touch screens: every game playable with a pad (buttons stand for the usual keys) and with on-screen controls made from its actions; a menu with VSync, frame limit, scaling, FPS and touch settings | Implemented; touch controls and the menu used on Linux (mouse as a finger), layouts unit tested. **No real gamepad or touch screen tried yet** ([guide](docs/input-devices.md)) |
 | Fast on cheap phones: frames like the last one are not drawn again, smooth frame pacing, a battery saver (30 frames a second), `px-player --performance`, budgets for downloads and picture memory (Studio's Project Settings, `px-headless --budgets`, CI) | Implemented; tried on Linux and in CI on an emulated low-end Android phone. **No real cheap phone tried yet** ([guide](docs/performance.md)) |
+| The website on phones: every page and dialog fits a phone screen, buttons and links at least 44 points, 16-point fields (no zoom on iPhone), clear of the notch and home bar, the right keyboard keys (Next, Go, Search, Send), the field kept above the keyboard | Implemented; every page checked in CI in Chromium pretending to be four phones (iPhone 14 Pro upright and sideways, iPhone SE, Android, a 320-point phone). **No real phone tried yet** ([guide](docs/website.md#on-a-phone)) |
 | 2D rendering: sprites, tilemaps, layers, camera, pixel-perfect scaling, debug text | Implemented, verified by screenshots |
 | Sound: effects and music from scripts (`Sound.play`, `entity:playSound`, `Sound.playMusic`, ...) and sound sources, heard from where they happen, mixed by the engine (32 voices, music and effects volumes), sent to each player in multiplayer; WAV, Ogg Vorbis and QOA, stored as QOA by the platform; volume settings in the player; listening in Studio | Implemented; the examples' playthroughs are mixed and checked in CI, the real player plays through SDL's disk driver, unit tests cover decoders (fuzzed), mixer, scripts and network. **Not yet heard by a person on a speaker** ([guide](docs/audio.md)) |
 | Text: a Text component in the world or on the screen (the HUD, only to its player in multiplayer), UTF-8 with wrapping, alignment, shadows and boxes; a built-in pixel font (Latin, Greek, Cyrillic) and fonts made in Studio from TrueType/OpenType files | Implemented; verified by screenshots of both examples, layout and fonts unit tested ([guide](docs/text.md)) |
@@ -357,7 +359,7 @@ third_party/       vendored libraries (stb, qoa, doctest, Luau subset, Dear ImGu
 - [docs/accounts.md](docs/accounts.md): email addresses, password resets and changes, deleting an account, downloading its data; email for operators
 - [docs/launcher.md](docs/launcher.md): the launcher in px-player and on the browser page; game pictures
 - [docs/avatars.md](docs/avatars.md): avatars, the Catalog and Pixels, for players, creators and website owners
-- [docs/website.md](docs/website.md): the website: game pages, likes, people's pages, communities, moderation, the word list, `Start website`
+- [docs/website.md](docs/website.md): the website: game pages, likes, people's pages, communities, moderation, the word list, `Start website`, on a phone
 - [docs/social.md](docs/social.md): profiles, friends, presence, joining and inviting, blocking, reports
 - [docs/leaderboards.md](docs/leaderboards.md): declaring leaderboards, the script API, where scores are kept
 - [docs/store.md](docs/store.md): paid games, passes and things sold in games, the creator's share, Creations

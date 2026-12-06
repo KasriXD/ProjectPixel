@@ -2426,7 +2426,23 @@
     const open = $('me-menu').hidden;
     $('me-menu').hidden = !open;
     $('me-button').setAttribute('aria-expanded', open ? 'true' : 'false');
-    if (open) $('me-menu').querySelector('a, button').focus();
+    if (open) {
+      keepMenuOnScreen($('me-menu'));
+      $('me-menu').querySelector('a, button').focus();
+    }
+  }
+
+  // On a narrow phone the account button can sit on the left of the top bar, and the
+  // menu (lined up with the button's right edge) would go past the screen's edge:
+  // move it in, keeping clear of rounded corners (docs/website.md#on-a-phone).
+  function keepMenuOnScreen(menu) {
+    menu.style.transform = '';
+    const r = menu.getBoundingClientRect();
+    const margin = 8;
+    let shift = 0;
+    if (r.left < margin) shift = margin - r.left;
+    else if (r.right > window.innerWidth - margin) shift = window.innerWidth - margin - r.right;
+    if (shift) menu.style.transform = `translateX(${Math.round(shift)}px)`;
   }
 
   async function loadProfile() {
@@ -2884,11 +2900,45 @@
     }).catch(() => {});
   }
 
+  // The on-screen keyboard takes part of a phone's screen: the field being typed
+  // in stays in the part that is left (most browsers do this themselves, but
+  // not when the page or a dialog was laid out for the taller screen).
+  function keepFieldInView() {
+    const typing = () => {
+      const e = document.activeElement;
+      return e && (e.tagName === 'TEXTAREA' || (e.tagName === 'INPUT' && !['checkbox', 'radio', 'button', 'submit'].includes(e.type))) ? e : null;
+    };
+    let pending = 0;
+    const show = () => {
+      cancelAnimationFrame(pending);
+      pending = requestAnimationFrame(() => {
+        const e = typing();
+        if (!e) return;
+        const r = e.getBoundingClientRect();
+        const v = window.visualViewport;
+        const top = v ? v.offsetTop : 0;
+        const bottom = top + (v ? v.height : innerHeight);
+        if (r.top < top || r.bottom > bottom) e.scrollIntoView({ block: 'center', inline: 'nearest' });
+      });
+    };
+    if (window.visualViewport) window.visualViewport.addEventListener('resize', show);
+    window.addEventListener('resize', show);
+  }
+
   // --- Start -------------------------------------------------------------------------------------
 
   async function start() {
     $('login-form').addEventListener('submit', (e) => { e.preventDefault(); logIn(false); });
     $('register').addEventListener('click', () => logIn(true));
+    // Phones (docs/website.md#on-a-phone): Enter (Next) in the name goes to the
+    // password; Enter (Go) there logs in.
+    $('username').addEventListener('keydown', (e) => {
+      if (e.key === 'Enter' && !$('password').value) {
+        e.preventDefault();
+        $('password').focus();
+      }
+    });
+    keepFieldInView();
     $('logout').addEventListener('click', logOut);
     $('me-logout').addEventListener('click', logOut);
     centreSearch();
