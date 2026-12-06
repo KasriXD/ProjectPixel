@@ -1,0 +1,24 @@
+{
+  "format": "px.tileset",
+  "formatVersion": 1,
+  "texture": "f75b9fe4-a663-5562-a989-361bb1b54edf",
+  "tileSize": [64, 64],
+  "tiles": [
+    {
+      "tile": 6,
+      "collision": "slopeUpRight"
+    },
+    {
+      "tile": 7,
+      "collision": "slopeUpLeft"
+    },
+    {
+      "tile": 8,
+      "collision": "oneWay"
+    },
+    {
+      "tile": 9,
+      "collision": "oneWay"
+    }
+  ]
+}

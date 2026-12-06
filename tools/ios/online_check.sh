@@ -5,10 +5,13 @@
 #     network), gets the game from the server and joins.
 #  2. px-platform runs here with the example published and a desktop bot
 #     playing; the app logs in and joins server 1 from the game's server list.
-#  3. The launcher on an iPhone (docs/launcher.md#on-a-phone): its first page
+#  3. The test games (docs/test-games.md): the HD platformer and the
+#     rotating shooter from the network, held sideways, played to the end.
+#  4. The launcher on an iPhone (docs/launcher.md#on-a-phone): its first page
 #     and, logged in, its pages with --check-layout: buttons a finger can tap,
 #     nothing cut off or under the Dynamic Island or the home bar.
-# Screenshots: ios-lan-list.png, ios-lan-game.png, ios-platform-game.png.
+# Screenshots: ios-lan-list.png, ios-lan-game.png, ios-test-hd-platformer.png,
+# ios-test-shooter.png, ios-platform-game.png.
 #   tools/ios/online_check.sh DEVICE HOST_BIN_DIR OUT_DIR
 set -u
 device=$1
@@ -107,7 +110,8 @@ project["name"] = "Tall Test"
 json.dump(project, open(path, "w"), indent=2)
 PY
 "$bin/px-server" "$tall" --port 7777 --name Tall-computer --verbose > "$out/tall-server.log" 2>&1 &
-pids+=($!)
+tallserver=$!
+pids+=($tallserver)
 sleep 2
 run "$out/ios-tall.log" --launcher --open lan:0 --frames 900 --name Upright
 wait_for "Joined" "$out/ios-tall.log" 120 || failed "the app did not join the upright game"
@@ -126,6 +130,39 @@ grep -E "iOS did not turn|iOS screen" "$out/ios-tall.log" || true
 grep -q "Player text at .* a phone screen" "$out/ios-tall.log" || failed "the player did not size its text for a phone's screen"
 echo "text: $(grep "Player text at" "$out/ios-tall.log" | tail -1 | sed 's/.*Player text/Player text/')"
 xcrun simctl terminate "$device" dev.px.player > /dev/null 2>&1
+
+# --- The test games (docs/test-games.md) ----------------------------------------------------------
+# The high-resolution platformer and the rotating shooter, each hosted here:
+# the app joins from the launcher, turns sideways for it and plays it.
+kill "$tallserver" 2> /dev/null || true
+wait "$tallserver" 2> /dev/null || true
+for testgame in hd-platformer shooter; do
+  "$bin/px-server" "$root/testgames/$testgame" --port 7777 --name Test-computer --verbose \
+    > "$out/test-$testgame-server.log" 2>&1 &
+  testserver=$!
+  pids+=($testserver)
+  sleep 2
+  run "$out/ios-test-$testgame.log" --launcher --open lan:0 --frames 900 --name Tester
+  wait_for "Joined" "$out/ios-test-$testgame.log" 120 || failed "the app did not join the test game $testgame"
+  # The turn takes a moment: up to 15 s for the screen to be sideways.
+  for _ in $(seq 15); do
+    sleep 1
+    shape=$(grep "Screen [0-9]*x[0-9]*" "$out/ios-test-$testgame.log" | tail -1)
+    read -r sw sh <<< "$(echo "$shape" | sed -E 's/.*Screen ([0-9]+)x([0-9]+).*/\1 \2/')"
+    [ "${sw:-0}" -gt "${sh:-0}" ] && break
+  done
+  sleep 2
+  xcrun simctl io "$device" screenshot "$out/ios-test-$testgame.png" > /dev/null
+  [ "${sw:-0}" -gt "${sh:-0}" ] || failed "the app did not turn sideways for the test game $testgame"
+  wait_for "Finished .* ticks online" "$out/ios-test-$testgame.log" 60 ||
+    failed "the app did not play the test game $testgame to the end"
+  ! grep -q "ERROR" "$out/test-$testgame-server.log" ||
+    { grep "ERROR" "$out/test-$testgame-server.log" | head; failed "errors (script errors) in the test game $testgame"; }
+  echo "test game $testgame: ${shape#*INFO  }"
+  xcrun simctl terminate "$device" dev.px.player > /dev/null 2>&1
+  kill "$testserver" 2> /dev/null || true
+  wait "$testserver" 2> /dev/null || true
+done
 
 # --- 2. A platform game, from its server list ------------------------------------------------------
 data="$out/platform-data"
@@ -170,4 +207,4 @@ for page in first games "game:$game" friends you account; do
     { grep -E "Launcher|ERROR" "$out/ios-launcher-$name.log" | tail -20; failed "the launcher's $name page on the iPhone"; }
   echo "launcher $name: $(grep "Launcher layout" "$out/ios-launcher-$name.log" | sed 's/.*INFO  //')"
 done
-echo "PASSED: the simulated iPhone found a game on the network, got it from the server and played with a computer; came back to its place after 15 s behind another app; it joined server 1 of a platform game from its server list and played with a computer there; the launcher's pages suit fingers on its screen"
+echo "PASSED: the simulated iPhone found a game on the network, got it from the server and played with a computer; came back to its place after 15 s behind another app; it played both test games from the network, held sideways; it joined server 1 of a platform game from its server list and played with a computer there; the launcher's pages suit fingers on its screen"

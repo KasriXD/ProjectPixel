@@ -1,6 +1,6 @@
 # Architecture
 
-This describes the system **as it exists now** (v0.33.0). Planned parts are
+This describes the system **as it exists now** (v0.34.0). Planned parts are
 marked as such. Decisions and their alternatives are recorded in
 [docs/adr/](docs/adr/).
 
@@ -183,6 +183,14 @@ lines (`ChatSay` / `ChatLine`), skipping pairs where one blocked the other
 (blocks come in the join ticket), and forwards reports with the reported
 player's recent lines through `runtime::IChatReports`
 ([ADR 0049](docs/adr/0049-chat.md)).
+
+**Generated content.** `examples/` (what beginners start from, listed by
+the launcher), `library/` (Studio's Toolbox), `templates/` and `testgames/`
+(the test games, [docs/test-games.md](docs/test-games.md),
+[ADR 0059](docs/adr/0059-test-games.md)) are written by scripts in `tools/`
+and saved through `px-headless --resave`. The test games are played to the
+end in ctest and on the phone checks, so every engine change is tried on a
+smooth high-resolution game and on sprites turning to any angle.
 
 ## Key boundaries
 

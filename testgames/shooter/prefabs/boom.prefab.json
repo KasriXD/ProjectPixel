@@ -1,0 +1,49 @@
+{
+  "format": "px.prefab",
+  "formatVersion": 1,
+  "sceneFormatVersion": 5,
+  "entities": [
+    {
+      "id": "cb8a2fa5-ee12-54dd-bf81-80bcaf1b1785",
+      "name": "Boom",
+      "components": {
+        "Transform": {
+          "position": [0, 0],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Scripts": [
+          {
+            "script": "618a8021-7163-5653-a04d-caf652232658",
+            "properties": {
+              "count": 28,
+              "lifetime": 0.8
+            }
+          }
+        ],
+        "ParticleEmitter": {
+          "texture": "af1a32ea-9d2f-50cd-96b3-7bfb4cf5f46c",
+          "source": [0, 0, 0, 0],
+          "emitting": false,
+          "rate": 20,
+          "lifetime": 0.6,
+          "lifetimeVariance": 0.3,
+          "speed": 280,
+          "speedVariance": 0.6,
+          "direction": -90,
+          "spread": 360,
+          "gravity": [0, 0],
+          "drag": 2.5,
+          "area": [0, 0],
+          "startSize": 26,
+          "endSize": 2,
+          "startColor": "#ffc46b",
+          "endColor": "#e2475b00",
+          "maxParticles": 80,
+          "layer": 20,
+          "additive": true
+        }
+      }
+    }
+  ]
+}

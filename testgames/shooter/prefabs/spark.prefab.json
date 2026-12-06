@@ -1,0 +1,49 @@
+{
+  "format": "px.prefab",
+  "formatVersion": 1,
+  "sceneFormatVersion": 5,
+  "entities": [
+    {
+      "id": "39919f22-2da8-554e-9c94-abdaec38a70a",
+      "name": "Spark",
+      "components": {
+        "Transform": {
+          "position": [0, 0],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Scripts": [
+          {
+            "script": "618a8021-7163-5653-a04d-caf652232658",
+            "properties": {
+              "count": 6,
+              "lifetime": 0.4
+            }
+          }
+        ],
+        "ParticleEmitter": {
+          "texture": "af1a32ea-9d2f-50cd-96b3-7bfb4cf5f46c",
+          "source": [0, 0, 0, 0],
+          "emitting": false,
+          "rate": 20,
+          "lifetime": 0.25,
+          "lifetimeVariance": 0.3,
+          "speed": 160,
+          "speedVariance": 0.6,
+          "direction": -90,
+          "spread": 360,
+          "gravity": [0, 0],
+          "drag": 2.5,
+          "area": [0, 0],
+          "startSize": 12,
+          "endSize": 2,
+          "startColor": "#ffe08a",
+          "endColor": "#ffb34700",
+          "maxParticles": 80,
+          "layer": 20,
+          "additive": true
+        }
+      }
+    }
+  ]
+}

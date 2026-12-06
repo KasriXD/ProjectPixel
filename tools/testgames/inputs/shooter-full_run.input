@@ -1,0 +1,16 @@
+# A full playthrough of the rotating shooter: drive around the arena with the
+# fire button held; the turret aims itself. All three waves (15 drones) are
+# shot down and the arena is cleared. One line = <ticks> <actions>.
+120 fire
+40 move_up+fire
+120 fire
+40 move_left+fire
+120 fire
+40 move_down+fire
+120 fire
+40 move_right+fire
+120 fire
+40 move_right+fire
+120 fire
+40 move_up+fire
+900 fire

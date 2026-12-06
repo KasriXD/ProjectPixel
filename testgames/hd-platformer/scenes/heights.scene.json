@@ -1,0 +1,1426 @@
+{
+  "format": "px.scene",
+  "formatVersion": 5,
+  "name": "Sunset Heights",
+  "settings": {
+    "backgroundColor": "#f6c7a0",
+    "killPlaneY": 888
+  },
+  "entities": [
+    {
+      "id": "9b2797be-2096-5599-8e6f-e839a96f616c",
+      "name": "Main Camera",
+      "components": {
+        "Transform": {
+          "position": [640, 360],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Camera": {
+          "follow": "0e9336b3-79ec-57c3-a777-c99aee67ef5e",
+          "zoom": 1,
+          "clampToBounds": true
+        }
+      }
+    },
+    {
+      "id": "17a8d444-c3e0-53f4-bad8-4392ac2864b2",
+      "name": "Level",
+      "components": {
+        "Transform": {
+          "position": [0, 0],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Tilemap": {
+          "tileset": "f75b9fe4-a663-5562-a989-361bb1b54edf",
+          "tileSize": [64, 64],
+          "tilesetColumns": 4,
+          "solid": true,
+          "layer": 0,
+          "tint": "#ffffff",
+          "rows": [
+            "2 2 . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 2 2",
+            "2 2 . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 2 2",
+            "2 2 . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 2 2",
+            "2 2 . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 2 2",
+            "2 2 . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 8 8 8 8 . . . 2 2",
+            "2 2 . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 2 2",
+            "2 2 . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 8 8 8 . . . . . . . . . . . . . . . . . . . . . . . 2 2",
+            "2 2 . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 2 2",
+            "2 2 . . . . . . . . . . . . . 6 0 0 0 0 0 0 4 . . . 3 0 0 0 0 0 0 0 7 . . . . . . . . . . . . . . . . . . . . . . . . . . . 2 2",
+            "2 2 0 0 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 1 1 . . . 1 1 1 1 1 1 1 1 1 0 0 0 0 0 0 0 0 0 4 . . . . . . 3 0 0 0 0 0 0 0 0 0 0 2 2",
+            "2 2 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 . . . 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 . . . . . . 1 1 1 1 1 1 1 1 1 1 1 2 2",
+            "2 2 5 5 5 5 5 5 5 5 5 5 5 5 5 5 5 5 5 5 5 5 5 . . . 5 5 5 5 5 5 5 5 5 5 5 5 5 5 5 5 5 5 5 . . . . . . 5 5 5 5 5 5 5 5 5 5 5 2 2"
+          ]
+        }
+      }
+    },
+    {
+      "id": "2bdcc356-ab8c-56d4-82ba-fae0042a3d60",
+      "name": "Scenery",
+      "components": {}
+    },
+    {
+      "id": "bb62d95e-7d61-5b63-8090-e6a66f9b49e5",
+      "name": "Sun",
+      "parent": "2bdcc356-ab8c-56d4-82ba-fae0042a3d60",
+      "components": {
+        "Transform": {
+          "position": [900, 150],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "4b8e9fa4-b4ae-5c3b-b07d-52fad39f4d56",
+          "source": [0, 0, 0, 0],
+          "size": [192, 192],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": -40,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        }
+      }
+    },
+    {
+      "id": "de0b94a6-cebe-580c-847a-1b924c4768fd",
+      "name": "Hills",
+      "parent": "2bdcc356-ab8c-56d4-82ba-fae0042a3d60",
+      "components": {
+        "Transform": {
+          "position": [512, 436],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "39f7929a-981c-5495-b85b-5301c4657680",
+          "source": [0, 0, 0, 0],
+          "size": [1024, 360],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": -30,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        }
+      }
+    },
+    {
+      "id": "7b30b17d-0f78-59d0-9c3e-57ee64a1e4b5",
+      "name": "Hills",
+      "parent": "2bdcc356-ab8c-56d4-82ba-fae0042a3d60",
+      "components": {
+        "Transform": {
+          "position": [1536, 436],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "39f7929a-981c-5495-b85b-5301c4657680",
+          "source": [0, 0, 0, 0],
+          "size": [1024, 360],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": -30,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        }
+      }
+    },
+    {
+      "id": "f2377969-9b3c-5fa4-b66e-c7c2cf621439",
+      "name": "Hills",
+      "parent": "2bdcc356-ab8c-56d4-82ba-fae0042a3d60",
+      "components": {
+        "Transform": {
+          "position": [2560, 436],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "39f7929a-981c-5495-b85b-5301c4657680",
+          "source": [0, 0, 0, 0],
+          "size": [1024, 360],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": -30,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        }
+      }
+    },
+    {
+      "id": "abe1416c-2e50-5b0a-89fb-426429c47141",
+      "name": "Hills",
+      "parent": "2bdcc356-ab8c-56d4-82ba-fae0042a3d60",
+      "components": {
+        "Transform": {
+          "position": [3584, 436],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "39f7929a-981c-5495-b85b-5301c4657680",
+          "source": [0, 0, 0, 0],
+          "size": [1024, 360],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": -30,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        }
+      }
+    },
+    {
+      "id": "0ed8921a-2676-5330-aae6-d71362c6a220",
+      "name": "Cloud",
+      "parent": "2bdcc356-ab8c-56d4-82ba-fae0042a3d60",
+      "components": {
+        "Transform": {
+          "position": [300, 120],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "e7a98073-9001-5443-ad39-44b162f168c0",
+          "source": [0, 0, 0, 0],
+          "size": [256, 112],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": -20,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "Scripts": [
+          {
+            "script": "baad4f7b-624a-5720-90d4-116cf8010971",
+            "properties": {
+              "speed": 14
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "941710b1-4fc7-51cb-91d7-d0c65bda1bdc",
+      "name": "Cloud",
+      "parent": "2bdcc356-ab8c-56d4-82ba-fae0042a3d60",
+      "components": {
+        "Transform": {
+          "position": [1400, 200],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "e7a98073-9001-5443-ad39-44b162f168c0",
+          "source": [0, 0, 0, 0],
+          "size": [256, 112],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": -20,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "Scripts": [
+          {
+            "script": "baad4f7b-624a-5720-90d4-116cf8010971",
+            "properties": {
+              "speed": 9
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "0d7c9240-47ec-5bc1-9c28-1d02fb873bd9",
+      "name": "Cloud",
+      "parent": "2bdcc356-ab8c-56d4-82ba-fae0042a3d60",
+      "components": {
+        "Transform": {
+          "position": [2300, 90],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "e7a98073-9001-5443-ad39-44b162f168c0",
+          "source": [0, 0, 0, 0],
+          "size": [256, 112],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": -20,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "Scripts": [
+          {
+            "script": "baad4f7b-624a-5720-90d4-116cf8010971",
+            "properties": {
+              "speed": 12
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "e9f33cc2-da52-5553-8f56-6f9812eb59ef",
+      "name": "Cloud",
+      "parent": "2bdcc356-ab8c-56d4-82ba-fae0042a3d60",
+      "components": {
+        "Transform": {
+          "position": [3300, 170],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "e7a98073-9001-5443-ad39-44b162f168c0",
+          "source": [0, 0, 0, 0],
+          "size": [256, 112],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": -20,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "Scripts": [
+          {
+            "script": "baad4f7b-624a-5720-90d4-116cf8010971",
+            "properties": {
+              "speed": 10
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "4989985e-0250-59e4-91b0-344e0cce2af0",
+      "name": "Gems",
+      "components": {}
+    },
+    {
+      "id": "31708afc-3dea-532a-b80e-c064d5e6af7a",
+      "name": "Gem 1",
+      "parent": "4989985e-0250-59e4-91b0-344e0cce2af0",
+      "components": {
+        "Transform": {
+          "position": [3616, 224],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "3d7dff8f-262c-5c6b-adda-42140f6a6241",
+          "source": [0, 0, 48, 48],
+          "size": [48, 48],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 5,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "SpriteAnimation": {
+          "frames": [
+            [0, 0, 48, 48],
+            [48, 0, 48, 48],
+            [96, 0, 48, 48],
+            [144, 0, 48, 48],
+            [192, 0, 48, 48],
+            [240, 0, 48, 48],
+            [288, 0, 48, 48],
+            [336, 0, 48, 48]
+          ],
+          "framesPerSecond": 10,
+          "loop": true,
+          "playing": true
+        },
+        "BoxCollider": {
+          "size": [36, 36],
+          "offset": [0, 0],
+          "isTrigger": true,
+          "oneWay": false
+        },
+        "Tags": [
+          "coin"
+        ],
+        "Scripts": [
+          {
+            "script": "6e4305bc-7bc9-5d55-ac23-da6ce36fc45a",
+            "properties": {
+              "value": 10,
+              "effect": "Sparkle",
+              "sound": "Coin"
+            }
+          }
+        ],
+        "PrefabInstance": {
+          "prefab": "4ee68e23-4caf-5f33-9304-402f7421cd9b"
+        }
+      }
+    },
+    {
+      "id": "cf3849cb-606a-54bd-84ad-d847aee9eabb",
+      "name": "Gem 2",
+      "parent": "4989985e-0250-59e4-91b0-344e0cce2af0",
+      "components": {
+        "Transform": {
+          "position": [3680, 224],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "3d7dff8f-262c-5c6b-adda-42140f6a6241",
+          "source": [0, 0, 48, 48],
+          "size": [48, 48],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 5,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "SpriteAnimation": {
+          "frames": [
+            [0, 0, 48, 48],
+            [48, 0, 48, 48],
+            [96, 0, 48, 48],
+            [144, 0, 48, 48],
+            [192, 0, 48, 48],
+            [240, 0, 48, 48],
+            [288, 0, 48, 48],
+            [336, 0, 48, 48]
+          ],
+          "framesPerSecond": 10,
+          "loop": true,
+          "playing": true
+        },
+        "BoxCollider": {
+          "size": [36, 36],
+          "offset": [0, 0],
+          "isTrigger": true,
+          "oneWay": false
+        },
+        "Tags": [
+          "coin"
+        ],
+        "Scripts": [
+          {
+            "script": "6e4305bc-7bc9-5d55-ac23-da6ce36fc45a",
+            "properties": {
+              "value": 10,
+              "effect": "Sparkle",
+              "sound": "Coin"
+            }
+          }
+        ],
+        "PrefabInstance": {
+          "prefab": "4ee68e23-4caf-5f33-9304-402f7421cd9b"
+        }
+      }
+    },
+    {
+      "id": "97bd6a02-c117-51db-8a2e-d85b6f488a19",
+      "name": "Gem 3",
+      "parent": "4989985e-0250-59e4-91b0-344e0cce2af0",
+      "components": {
+        "Transform": {
+          "position": [3424, 288],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "3d7dff8f-262c-5c6b-adda-42140f6a6241",
+          "source": [0, 0, 48, 48],
+          "size": [48, 48],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 5,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "SpriteAnimation": {
+          "frames": [
+            [0, 0, 48, 48],
+            [48, 0, 48, 48],
+            [96, 0, 48, 48],
+            [144, 0, 48, 48],
+            [192, 0, 48, 48],
+            [240, 0, 48, 48],
+            [288, 0, 48, 48],
+            [336, 0, 48, 48]
+          ],
+          "framesPerSecond": 10,
+          "loop": true,
+          "playing": true
+        },
+        "BoxCollider": {
+          "size": [36, 36],
+          "offset": [0, 0],
+          "isTrigger": true,
+          "oneWay": false
+        },
+        "Tags": [
+          "coin"
+        ],
+        "Scripts": [
+          {
+            "script": "6e4305bc-7bc9-5d55-ac23-da6ce36fc45a",
+            "properties": {
+              "value": 10,
+              "effect": "Sparkle",
+              "sound": "Coin"
+            }
+          }
+        ],
+        "PrefabInstance": {
+          "prefab": "4ee68e23-4caf-5f33-9304-402f7421cd9b"
+        }
+      }
+    },
+    {
+      "id": "469b72de-4b92-5239-8624-eebc85d66c3d",
+      "name": "Gem 4",
+      "parent": "4989985e-0250-59e4-91b0-344e0cce2af0",
+      "components": {
+        "Transform": {
+          "position": [1952, 352],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "3d7dff8f-262c-5c6b-adda-42140f6a6241",
+          "source": [0, 0, 48, 48],
+          "size": [48, 48],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 5,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "SpriteAnimation": {
+          "frames": [
+            [0, 0, 48, 48],
+            [48, 0, 48, 48],
+            [96, 0, 48, 48],
+            [144, 0, 48, 48],
+            [192, 0, 48, 48],
+            [240, 0, 48, 48],
+            [288, 0, 48, 48],
+            [336, 0, 48, 48]
+          ],
+          "framesPerSecond": 10,
+          "loop": true,
+          "playing": true
+        },
+        "BoxCollider": {
+          "size": [36, 36],
+          "offset": [0, 0],
+          "isTrigger": true,
+          "oneWay": false
+        },
+        "Tags": [
+          "coin"
+        ],
+        "Scripts": [
+          {
+            "script": "6e4305bc-7bc9-5d55-ac23-da6ce36fc45a",
+            "properties": {
+              "value": 10,
+              "effect": "Sparkle",
+              "sound": "Coin"
+            }
+          }
+        ],
+        "PrefabInstance": {
+          "prefab": "4ee68e23-4caf-5f33-9304-402f7421cd9b"
+        }
+      }
+    },
+    {
+      "id": "41794ab1-43f3-55d1-8b2e-b607ae1507d7",
+      "name": "Gem 5",
+      "parent": "4989985e-0250-59e4-91b0-344e0cce2af0",
+      "components": {
+        "Transform": {
+          "position": [2400, 352],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "3d7dff8f-262c-5c6b-adda-42140f6a6241",
+          "source": [0, 0, 48, 48],
+          "size": [48, 48],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 5,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "SpriteAnimation": {
+          "frames": [
+            [0, 0, 48, 48],
+            [48, 0, 48, 48],
+            [96, 0, 48, 48],
+            [144, 0, 48, 48],
+            [192, 0, 48, 48],
+            [240, 0, 48, 48],
+            [288, 0, 48, 48],
+            [336, 0, 48, 48]
+          ],
+          "framesPerSecond": 10,
+          "loop": true,
+          "playing": true
+        },
+        "BoxCollider": {
+          "size": [36, 36],
+          "offset": [0, 0],
+          "isTrigger": true,
+          "oneWay": false
+        },
+        "Tags": [
+          "coin"
+        ],
+        "Scripts": [
+          {
+            "script": "6e4305bc-7bc9-5d55-ac23-da6ce36fc45a",
+            "properties": {
+              "value": 10,
+              "effect": "Sparkle",
+              "sound": "Coin"
+            }
+          }
+        ],
+        "PrefabInstance": {
+          "prefab": "4ee68e23-4caf-5f33-9304-402f7421cd9b"
+        }
+      }
+    },
+    {
+      "id": "43b153b9-adb0-5fab-a527-e7cbd8b1f840",
+      "name": "Gem 6",
+      "parent": "4989985e-0250-59e4-91b0-344e0cce2af0",
+      "components": {
+        "Transform": {
+          "position": [608, 416],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "3d7dff8f-262c-5c6b-adda-42140f6a6241",
+          "source": [0, 0, 48, 48],
+          "size": [48, 48],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 5,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "SpriteAnimation": {
+          "frames": [
+            [0, 0, 48, 48],
+            [48, 0, 48, 48],
+            [96, 0, 48, 48],
+            [144, 0, 48, 48],
+            [192, 0, 48, 48],
+            [240, 0, 48, 48],
+            [288, 0, 48, 48],
+            [336, 0, 48, 48]
+          ],
+          "framesPerSecond": 10,
+          "loop": true,
+          "playing": true
+        },
+        "BoxCollider": {
+          "size": [36, 36],
+          "offset": [0, 0],
+          "isTrigger": true,
+          "oneWay": false
+        },
+        "Tags": [
+          "coin"
+        ],
+        "Scripts": [
+          {
+            "script": "6e4305bc-7bc9-5d55-ac23-da6ce36fc45a",
+            "properties": {
+              "value": 10,
+              "effect": "Sparkle",
+              "sound": "Coin"
+            }
+          }
+        ],
+        "PrefabInstance": {
+          "prefab": "4ee68e23-4caf-5f33-9304-402f7421cd9b"
+        }
+      }
+    },
+    {
+      "id": "0839b9c3-7566-5d35-b3b2-bbd60818d7ee",
+      "name": "Gem 7",
+      "parent": "4989985e-0250-59e4-91b0-344e0cce2af0",
+      "components": {
+        "Transform": {
+          "position": [1248, 416],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "3d7dff8f-262c-5c6b-adda-42140f6a6241",
+          "source": [0, 0, 48, 48],
+          "size": [48, 48],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 5,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "SpriteAnimation": {
+          "frames": [
+            [0, 0, 48, 48],
+            [48, 0, 48, 48],
+            [96, 0, 48, 48],
+            [144, 0, 48, 48],
+            [192, 0, 48, 48],
+            [240, 0, 48, 48],
+            [288, 0, 48, 48],
+            [336, 0, 48, 48]
+          ],
+          "framesPerSecond": 10,
+          "loop": true,
+          "playing": true
+        },
+        "BoxCollider": {
+          "size": [36, 36],
+          "offset": [0, 0],
+          "isTrigger": true,
+          "oneWay": false
+        },
+        "Tags": [
+          "coin"
+        ],
+        "Scripts": [
+          {
+            "script": "6e4305bc-7bc9-5d55-ac23-da6ce36fc45a",
+            "properties": {
+              "value": 10,
+              "effect": "Sparkle",
+              "sound": "Coin"
+            }
+          }
+        ],
+        "PrefabInstance": {
+          "prefab": "4ee68e23-4caf-5f33-9304-402f7421cd9b"
+        }
+      }
+    },
+    {
+      "id": "71b6ffdc-ac57-5984-b4fa-ef3115bb7011",
+      "name": "Gem 8",
+      "parent": "4989985e-0250-59e4-91b0-344e0cce2af0",
+      "components": {
+        "Transform": {
+          "position": [1568, 416],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "3d7dff8f-262c-5c6b-adda-42140f6a6241",
+          "source": [0, 0, 48, 48],
+          "size": [48, 48],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 5,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "SpriteAnimation": {
+          "frames": [
+            [0, 0, 48, 48],
+            [48, 0, 48, 48],
+            [96, 0, 48, 48],
+            [144, 0, 48, 48],
+            [192, 0, 48, 48],
+            [240, 0, 48, 48],
+            [288, 0, 48, 48],
+            [336, 0, 48, 48]
+          ],
+          "framesPerSecond": 10,
+          "loop": true,
+          "playing": true
+        },
+        "BoxCollider": {
+          "size": [36, 36],
+          "offset": [0, 0],
+          "isTrigger": true,
+          "oneWay": false
+        },
+        "Tags": [
+          "coin"
+        ],
+        "Scripts": [
+          {
+            "script": "6e4305bc-7bc9-5d55-ac23-da6ce36fc45a",
+            "properties": {
+              "value": 10,
+              "effect": "Sparkle",
+              "sound": "Coin"
+            }
+          }
+        ],
+        "PrefabInstance": {
+          "prefab": "4ee68e23-4caf-5f33-9304-402f7421cd9b"
+        }
+      }
+    },
+    {
+      "id": "012fec51-812d-5b19-89a3-2331eba89d56",
+      "name": "Gem 9",
+      "parent": "4989985e-0250-59e4-91b0-344e0cce2af0",
+      "components": {
+        "Transform": {
+          "position": [480, 480],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "3d7dff8f-262c-5c6b-adda-42140f6a6241",
+          "source": [0, 0, 48, 48],
+          "size": [48, 48],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 5,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "SpriteAnimation": {
+          "frames": [
+            [0, 0, 48, 48],
+            [48, 0, 48, 48],
+            [96, 0, 48, 48],
+            [144, 0, 48, 48],
+            [192, 0, 48, 48],
+            [240, 0, 48, 48],
+            [288, 0, 48, 48],
+            [336, 0, 48, 48]
+          ],
+          "framesPerSecond": 10,
+          "loop": true,
+          "playing": true
+        },
+        "BoxCollider": {
+          "size": [36, 36],
+          "offset": [0, 0],
+          "isTrigger": true,
+          "oneWay": false
+        },
+        "Tags": [
+          "coin"
+        ],
+        "Scripts": [
+          {
+            "script": "6e4305bc-7bc9-5d55-ac23-da6ce36fc45a",
+            "properties": {
+              "value": 10,
+              "effect": "Sparkle",
+              "sound": "Coin"
+            }
+          }
+        ],
+        "PrefabInstance": {
+          "prefab": "4ee68e23-4caf-5f33-9304-402f7421cd9b"
+        }
+      }
+    },
+    {
+      "id": "bf600d4a-0181-5bf8-b9e4-5fe0cd77faed",
+      "name": "Gem 10",
+      "parent": "4989985e-0250-59e4-91b0-344e0cce2af0",
+      "components": {
+        "Transform": {
+          "position": [736, 480],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "3d7dff8f-262c-5c6b-adda-42140f6a6241",
+          "source": [0, 0, 48, 48],
+          "size": [48, 48],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 5,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "SpriteAnimation": {
+          "frames": [
+            [0, 0, 48, 48],
+            [48, 0, 48, 48],
+            [96, 0, 48, 48],
+            [144, 0, 48, 48],
+            [192, 0, 48, 48],
+            [240, 0, 48, 48],
+            [288, 0, 48, 48],
+            [336, 0, 48, 48]
+          ],
+          "framesPerSecond": 10,
+          "loop": true,
+          "playing": true
+        },
+        "BoxCollider": {
+          "size": [36, 36],
+          "offset": [0, 0],
+          "isTrigger": true,
+          "oneWay": false
+        },
+        "Tags": [
+          "coin"
+        ],
+        "Scripts": [
+          {
+            "script": "6e4305bc-7bc9-5d55-ac23-da6ce36fc45a",
+            "properties": {
+              "value": 10,
+              "effect": "Sparkle",
+              "sound": "Coin"
+            }
+          }
+        ],
+        "PrefabInstance": {
+          "prefab": "4ee68e23-4caf-5f33-9304-402f7421cd9b"
+        }
+      }
+    },
+    {
+      "id": "2cc24a19-1949-5737-90ff-180ddd55651f",
+      "name": "Gem 11",
+      "parent": "4989985e-0250-59e4-91b0-344e0cce2af0",
+      "components": {
+        "Transform": {
+          "position": [3104, 480],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "3d7dff8f-262c-5c6b-adda-42140f6a6241",
+          "source": [0, 0, 48, 48],
+          "size": [48, 48],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 5,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "SpriteAnimation": {
+          "frames": [
+            [0, 0, 48, 48],
+            [48, 0, 48, 48],
+            [96, 0, 48, 48],
+            [144, 0, 48, 48],
+            [192, 0, 48, 48],
+            [240, 0, 48, 48],
+            [288, 0, 48, 48],
+            [336, 0, 48, 48]
+          ],
+          "framesPerSecond": 10,
+          "loop": true,
+          "playing": true
+        },
+        "BoxCollider": {
+          "size": [36, 36],
+          "offset": [0, 0],
+          "isTrigger": true,
+          "oneWay": false
+        },
+        "Tags": [
+          "coin"
+        ],
+        "Scripts": [
+          {
+            "script": "6e4305bc-7bc9-5d55-ac23-da6ce36fc45a",
+            "properties": {
+              "value": 10,
+              "effect": "Sparkle",
+              "sound": "Coin"
+            }
+          }
+        ],
+        "PrefabInstance": {
+          "prefab": "4ee68e23-4caf-5f33-9304-402f7421cd9b"
+        }
+      }
+    },
+    {
+      "id": "1d2a6039-610c-5945-a04e-95c70111babc",
+      "name": "Hazards",
+      "components": {}
+    },
+    {
+      "id": "2ca6c8dc-cc44-5350-af56-2276fec467d9",
+      "name": "Spikes",
+      "parent": "1d2a6039-610c-5945-a04e-95c70111babc",
+      "components": {
+        "Transform": {
+          "position": [1952, 480],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "0a2991dc-df3e-5c0e-9bb4-7ad3c5b6be78",
+          "source": [0, 0, 0, 0],
+          "size": [64, 64],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 2,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "BoxCollider": {
+          "size": [52, 26],
+          "offset": [0, 18],
+          "isTrigger": true,
+          "oneWay": false
+        },
+        "Scripts": [
+          {
+            "script": "a02805ff-0282-52d8-925b-aae6f7902c4d",
+            "properties": {}
+          }
+        ]
+      }
+    },
+    {
+      "id": "d1e2bb40-8876-577b-b72e-83624bff7a65",
+      "name": "Saw",
+      "parent": "1d2a6039-610c-5945-a04e-95c70111babc",
+      "components": {
+        "Transform": {
+          "position": [2592, 550],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "8533298f-e67b-5239-a4ff-815d10ee1093",
+          "source": [0, 0, 0, 0],
+          "size": [112, 112],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": -1,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "BoxCollider": {
+          "size": [76, 52],
+          "offset": [0, -8],
+          "isTrigger": true,
+          "oneWay": false
+        },
+        "Scripts": [
+          {
+            "script": "0fe88de3-ec70-598e-a99f-53ade139b677",
+            "properties": {
+              "speed": 240
+            }
+          },
+          {
+            "script": "a02805ff-0282-52d8-925b-aae6f7902c4d",
+            "properties": {}
+          }
+        ]
+      }
+    },
+    {
+      "id": "a3dbe6d9-f074-5a9e-8f7b-513cabc4723e",
+      "name": "Checkpoint",
+      "components": {
+        "Transform": {
+          "position": [2080, 464],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "4b999f99-bbee-58cf-81f8-c06290a4288c",
+          "source": [0, 0, 0, 0],
+          "size": [48, 96],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 1,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "BoxCollider": {
+          "size": [40, 96],
+          "offset": [0, 0],
+          "isTrigger": true,
+          "oneWay": false
+        },
+        "Scripts": [
+          {
+            "script": "8b367ace-6551-549b-ab28-cefd119b1c8b",
+            "properties": {}
+          }
+        ]
+      }
+    },
+    {
+      "id": "8306bc51-529c-5c29-9096-7c65c0447ec0",
+      "name": "Spring",
+      "components": {
+        "Transform": {
+          "position": [3424, 544],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "62906c3c-d938-5742-b27b-c57c03fa9d10",
+          "source": [0, 0, 0, 0],
+          "size": [64, 64],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 2,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "BoxCollider": {
+          "size": [48, 30],
+          "offset": [0, 4],
+          "isTrigger": true,
+          "oneWay": false
+        },
+        "Scripts": [
+          {
+            "script": "c28d7def-3491-5cd5-b470-ed40e9d44a62",
+            "properties": {
+              "strength": 1900
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "f76ee07e-5481-5d16-bf19-c569ff1568f3",
+      "name": "Goal Flag",
+      "components": {
+        "Transform": {
+          "position": [3872, 496],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "58819354-247c-58da-90fc-b4d46db7fb42",
+          "source": [0, 0, 0, 0],
+          "size": [96, 160],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 1,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "BoxCollider": {
+          "size": [64, 560],
+          "offset": [-28, -200],
+          "isTrigger": true,
+          "oneWay": false
+        },
+        "Scripts": [
+          {
+            "script": "e3216f74-ee57-567c-9422-85cc1ca92042",
+            "properties": {
+              "message": "LEVEL COMPLETE!",
+              "sound": "Complete"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "c41b4546-be6c-51aa-97be-83fe23c74883",
+      "name": "Moving Platform",
+      "components": {
+        "Transform": {
+          "position": [2976, 596],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "44c0ba7a-c6ff-5d9e-bbd6-174607085891",
+          "source": [0, 0, 0, 0],
+          "size": [192, 40],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 1,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "BoxCollider": {
+          "size": [192, 40],
+          "offset": [0, 0],
+          "isTrigger": false,
+          "oneWay": false
+        },
+        "Scripts": [
+          {
+            "script": "fa1818e7-78c0-531f-8f97-c19bfcd1d9e1",
+            "properties": {
+              "offset": [192, 0],
+              "period": 4
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "b7124dd2-a543-5171-a8a6-4f92b73c6403",
+      "name": "Level Rules",
+      "components": {
+        "Scripts": [
+          {
+            "script": "266a7d98-31f7-5d51-aeac-56482d711e1c",
+            "properties": {
+              "tag": "coin",
+              "label": "GEMS",
+              "message": "EVERY GEM!",
+              "complete": false,
+              "music": "Theme",
+              "scoreText": "Score"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "61912d36-0d7b-5f9b-991c-8dbc90357aaf",
+      "name": "Score",
+      "components": {
+        "Transform": {
+          "position": [0, 14],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Text": {
+          "text": "SCORE 0",
+          "font": "9fd08173-1ebe-52dc-9c88-8709c56a19ff",
+          "scale": 1,
+          "color": "#fff8e8",
+          "anchor": "top",
+          "align": "center",
+          "wrapWidth": 0,
+          "lineSpacing": 0,
+          "shadow": "#5a2f3a",
+          "background": "#00000000",
+          "padding": 2,
+          "layer": 100,
+          "screen": true,
+          "visible": true
+        }
+      }
+    },
+    {
+      "id": "1cc0048d-1e9b-516e-b233-f960bb61cf89",
+      "name": "Hint",
+      "components": {
+        "Transform": {
+          "position": [508, 408],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Text": {
+          "text": "Smooth art at 1280 x 720",
+          "font": "9fd08173-1ebe-52dc-9c88-8709c56a19ff",
+          "scale": 1,
+          "color": "#ffffff",
+          "anchor": "bottom",
+          "align": "center",
+          "wrapWidth": 0,
+          "lineSpacing": 0,
+          "shadow": "#5a2f3a",
+          "background": "#00000000",
+          "padding": 2,
+          "layer": 3,
+          "screen": false,
+          "visible": true
+        }
+      }
+    },
+    {
+      "id": "0e9336b3-79ec-57c3-a777-c99aee67ef5e",
+      "name": "Hero",
+      "components": {
+        "Transform": {
+          "position": [288, 528],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "9afd4228-87af-556d-9143-c28af66af4df",
+          "source": [0, 0, 64, 96],
+          "size": [64, 96],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 10,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "Animator": {
+          "idle": "543258df-24b1-510d-b336-c82a718d4bc1",
+          "run": "db8ee0fd-9391-5323-94b0-8a9aafe25c53",
+          "jump": "0e01fe05-9e67-5341-9a41-1170c5c9b076",
+          "fall": "124159f3-eb8a-5679-b710-6dc7edf6315c",
+          "speed": 1,
+          "playing": true
+        },
+        "BoxCollider": {
+          "size": [36, 80],
+          "offset": [0, 8],
+          "isTrigger": false,
+          "oneWay": false
+        },
+        "KinematicBody": {},
+        "PlatformerController": {
+          "maxSpeed": 440,
+          "acceleration": 4000,
+          "deceleration": 5200,
+          "airAcceleration": 3200,
+          "jumpSpeed": 1250,
+          "gravity": 3600,
+          "maxFallSpeed": 1800,
+          "jumpCutMultiplier": 0.45,
+          "coyoteTime": 0.08,
+          "jumpBufferTime": 0.1
+        },
+        "Player": {
+          "team": ""
+        },
+        "Scripts": [
+          {
+            "script": "da02b764-b437-5f6f-a95e-d4b7fbd29e87",
+            "properties": {
+              "jump": "Jump"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000001",
+      "name": "World",
+      "components": {
+        "Service": {
+          "kind": "world"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000002",
+      "name": "Atmosphere",
+      "components": {
+        "Service": {
+          "kind": "atmosphere"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000009",
+      "name": "Loads First",
+      "components": {
+        "Service": {
+          "kind": "loadsFirst"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000003",
+      "name": "Shared",
+      "components": {
+        "Service": {
+          "kind": "shared"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000004",
+      "name": "Server Scripts",
+      "components": {
+        "Service": {
+          "kind": "serverScripts"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000005",
+      "name": "Server Vault",
+      "components": {
+        "Service": {
+          "kind": "serverVault"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-00000000000a",
+      "name": "Player Screen",
+      "components": {
+        "Service": {
+          "kind": "playerScreen"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-00000000000b",
+      "name": "Player Setup",
+      "components": {
+        "Service": {
+          "kind": "playerSetup"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000006",
+      "name": "Audio",
+      "components": {
+        "Service": {
+          "kind": "audio"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000007",
+      "name": "Teams",
+      "components": {
+        "Service": {
+          "kind": "teams"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000008",
+      "name": "Chat",
+      "components": {
+        "Service": {
+          "kind": "chat"
+        }
+      }
+    }
+  ]
+}

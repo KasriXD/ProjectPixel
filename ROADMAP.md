@@ -33,7 +33,12 @@ sizes the launcher for fingers (buttons at least 44 points), puts its tabs
 at the bottom on an upright phone, keeps it inside the safe area, scrolls
 with a flick, opens the right phone keyboard for each field, and checks
 every page on eight phone and tablet screens (`--check-layout`) in CI.
-Next: Milestones 34 and 35 (the test games).
+Milestone 34 (test games 1) adds two permanent test games, an HD
+platformer (smooth art at 1280 x 720, a smooth font) and a top-down
+shooter (sprites turning to any angle, waves of drones, multiplayer), played
+to the end in the tests and on the emulated phones; what they cannot do yet
+is written under the milestones that will add it ("From the test games").
+Next: Milestone 35 (test games 2: a physics puzzle and an isometric game).
 
 ## Blockers and open items
 
@@ -1630,6 +1635,45 @@ simulated iPhone passing the layout check. CI run 47660488243 on main
 (which made the release v0.33.0) passed all 15 jobs.
 Not yet tried on a real phone.
 
+## Milestone 34: Test games 1 (**Done**)
+
+Two test games that show what the engine can do beyond pixel art and check
+that it keeps doing it ([ADR 0059](docs/adr/0059-test-games.md); guide:
+[test-games.md](docs/test-games.md)).
+
+- [x] **HD Platformer** (`testgames/hd-platformer`): smooth art at 1280 x
+      720 (letterboxed, linear filtering, drawn at 4x and shrunk), a hero
+      with idle, run, jump and fall animations, slopes, one-way planks, 11
+      gems, spikes, a spinning saw, a checkpoint, a moving platform, a
+      spring and a finish line, words in a smooth font baked from Inter.
+- [x] **Rotating Shooter** (`testgames/shooter`): a tank whose body turns
+      the way it drives and whose turret turns to aim, bullets at any angle,
+      drones that turn to chase, spinning blades, three waves (15 drones),
+      particles, a health bar only its player sees; two or more players.
+- [x] Generated like the examples (`tools/generate_test_games.py`,
+      `tools/testgames/`: art, scripts, recorded routes), deterministic;
+      both landscape, `"fit": "expand"`, the HUD clear of the engine's
+      corners on phones. In the Windows download as `test games/`.
+- [x] Permanent checks: 7 new ctests (both played to the end with sound
+      and no script errors, both within the budgets for cheap phones, the
+      shooter by two players over a lossy simulated network, both in the
+      real player on the smallest phone screen); the emulated Android phone
+      and the simulated iPhone join both from a computer, hold them sideways
+      and play them (`online_check.sh`).
+- [x] What they cannot do yet, written under the milestones that will add
+      it ("From the test games (M34)"): 38 (tile lines with smooth
+      filtering, no mipmaps), 39 (camera snaps to pixels), 40 (no zoom per
+      screen), 41 (no parallax), 47 (the engine's words are always the pixel
+      font), 50 (colliders do not turn), 55 (moving platforms and springs
+      not predicted in multiplayer), 58 (atlas padding), 69 (HUD corners),
+      92 (every bullet is a scripted entity), 93 (no aiming input: the
+      turret aims itself), 117 (no limit on one sound playing many times).
+- [x] Guide with a screenshot, ADR 0059. Studio opens and plays both (File
+      > Open); no new Studio window: the games use what Studio already
+      edits.
+
+Verified: PENDING
+
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
 
 The founder's goal: Project Pixel can make **every kind of 2D game, and some
@@ -1698,7 +1742,7 @@ engine ones.
 
 ### Measuring
 
-34. **Test games 1**: a smooth high-resolution platformer and a top-down
+34. (**Done**) **Test games 1**: a smooth high-resolution platformer and a top-down
     shooter with rotating sprites, as far as the engine allows today; what
     they cannot do yet is written down for the milestones below.
 35. **Test games 2**: a physics puzzle and an isometric game, the same way.
@@ -1715,11 +1759,21 @@ engine ones.
 38. **High-resolution mode**: a smooth high-resolution mode beside the
     pixel-perfect one; smooth scaling, filtering and mipmaps; sharp on
     high-DPI screens.
+    *From the test games (M34):* smooth (linear) tiles pick up a thin line
+    from the next tile in the picture; a 1280 x 720 game shrunk to a small
+    phone (0.25x) has no mipmaps to shrink it cleanly.
 39. **Smooth movement**: positions between pixels, smooth rotation and
     scaling, multiplayer smoothing at that precision.
+    *From the test games (M34):* the camera always snaps to whole game
+    pixels, so the HD platformer still moves in steps.
 40. **Cameras 2.0**: zoom, rotation, several cameras, shake, follow settings.
+    *From the test games (M34):* no zoom per screen size (the HD platformer
+    shows its whole 1280 x 720 view even on the smallest phone); no
+    look-ahead in the follow.
 41. **Layers and parallax**: drawing layers, parallax backgrounds, draw-order
     control, with Studio tools.
+    *From the test games (M34):* the HD platformer's hills, sun and clouds
+    are plain sprites in the world: no parallax.
 42. **(W) Communities: posts 2.0**: replies, pictures, links that open,
     reactions, mentions.
 43. **Shaders**: a small shader language that works on every GPU, materials
@@ -1733,6 +1787,9 @@ engine ones.
 47. **Fonts**: normal font files (TTF/OTF) at any size; every writing system
     (letters joined and ordered correctly, right-to-left, Chinese, Japanese,
     Korean).
+    *From the test games (M34):* the engine's own words on the screen (the
+    objective line, the control hints) are always the small pixel font, next
+    to a game's smooth font, and tiny in a 1280 x 720 game on a computer.
 48. **Rich text and text effects**: colours, bold and icons inside text;
     wave, shake and typing-out effects.
 49. **(W) Groups**: groups for players and creators, with members, roles and
@@ -1743,6 +1800,8 @@ engine ones.
 50. **Real physics: bodies and shapes**: a proven physics library (most
     likely Box2D) with circles, polygons, capsules and slopes; rigid bodies
     that stack, roll and bounce; friction and bounciness.
+    *From the test games (M34):* colliders are boxes that never turn: the
+    shooter's tank turns but its collider does not.
 51. **Physics queries and scripts**: triggers, raycasts, shape casts and
     contact events for every shape, in the script API; the existing
     controllers keep working.
@@ -1753,6 +1812,9 @@ engine ones.
     Stick Fight).
 55. **Physics characters**: platformer and top-down controllers on slopes,
     one-way platforms and moving platforms.
+    *From the test games (M34):* in multiplayer, riding a moving platform or
+    a spring is not predicted on the player's device: the HD platformer's
+    route is corrected about 70 times (the game still plays).
 56. **Physics in multiplayer**: rigid bodies sent to players and predicted.
 57. **(W) Messages: instant**: messages arrive at once, with safe limits for
     who may message whom.
@@ -1760,6 +1822,8 @@ engine ones.
 ### Animation and assets
 
 58. **Sprite sheets**: importing and slicing sheets, packing atlases.
+    *From the test games (M34):* the test games' sheets are drawn and packed
+    by a Python script; packing should add padding around tiles (see 38).
 59. **Animation timeline**: a timeline in Studio, events on frames,
     animation states and smooth transitions.
 60. **Skeletal animation: the runtime**: bones and cutout animation in
@@ -1783,6 +1847,9 @@ engine ones.
     items, play sounds and make local effects (the gap left in ADR 0048).
 69. **Game UI: layouts**: rows, columns, grids and anchors; scaling from
     phones to monitors; themes.
+    *From the test games (M34):* a game's HUD has to stay out of the corners
+    the engine uses by hand (objective line and Chat top left, pause top
+    right): the test games put theirs in the top centre.
 70. **Game UI: controls**: scrolling lists, text input, sliders, toggles,
     drop-down lists.
 71. **Game UI: the editor**: building game UI in Studio.
@@ -1821,8 +1888,13 @@ engine ones.
 91. **Drawing in batches**: thousands of sprites drawn quickly.
 92. **Many simple objects**: a fast path for bullets, enemies and pickups;
     a Vampire Survivors-sized test.
+    *From the test games (M34):* every bullet and drone in the shooter is a
+    full entity with its own script.
 93. **Built-in systems: action**: spawners, projectiles, timers the engine
     runs and scripts set up.
+    *From the test games (M34):* also **aiming**: scripts cannot read the
+    mouse pointer, a gamepad's right stick or a second thumb, so the
+    shooter's turret aims itself at the nearest drone.
 94. **Built-in systems: simulation**: grid simulations, growth, day cycles
     (RimWorld, Oxygen Not Included, Stardew Valley).
 95. **Faster scripts**: faster calls between scripts and the engine, script
@@ -1864,6 +1936,8 @@ engine ones.
 ### Audio
 
 117. **Audio mixer**: groups, effects (echo, filters).
+     *From the test games (M34):* no limit on one sound playing many times
+     at once (the shooter starts about 180 shots in 30 s).
 118. **Sound in the world**: sounds that come from where things are,
      lowering music under speech.
 119. **Layered music**: music that changes with the game.

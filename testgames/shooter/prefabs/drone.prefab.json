@@ -1,0 +1,75 @@
+{
+  "format": "px.prefab",
+  "formatVersion": 1,
+  "sceneFormatVersion": 5,
+  "entities": [
+    {
+      "id": "f589bc91-8d5b-59a6-ae50-85ae5299e34b",
+      "name": "Drone",
+      "components": {
+        "Transform": {
+          "position": [0, 0],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "6397289a-f71d-5fa8-9288-4d60dd12d71e",
+          "source": [0, 0, 0, 0],
+          "size": [72, 72],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 12,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "BoxCollider": {
+          "size": [48, 48],
+          "offset": [0, 0],
+          "isTrigger": true,
+          "oneWay": false
+        },
+        "Tags": [
+          "enemy"
+        ],
+        "Scripts": [
+          {
+            "script": "4bb6f76e-0970-53ac-bcf0-61329a152369",
+            "properties": {}
+          }
+        ]
+      }
+    },
+    {
+      "id": "9739c474-8e8b-530a-b9bd-1613c8b358de",
+      "name": "Blades",
+      "parent": "f589bc91-8d5b-59a6-ae50-85ae5299e34b",
+      "components": {
+        "Transform": {
+          "position": [0, 0],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "4154e8fe-bc11-596b-acb4-5960d8cc6e65",
+          "source": [0, 0, 0, 0],
+          "size": [72, 72],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 13,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "Scripts": [
+          {
+            "script": "514e2b20-1f23-57de-b74f-9f4a883040c2",
+            "properties": {
+              "speed": 900
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

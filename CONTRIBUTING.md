@@ -81,9 +81,12 @@ pip install pillow                          # once
 python3 tools/generate_example_project.py   # examples/platformer (art + level)
 python3 tools/generate_library.py           # library/ (copies the platformer art and scripts)
 python3 tools/generate_topdown_example.py   # examples/topdown (uses library/)
+python3 tools/generate_test_games.py        # testgames/ (uses library/; docs/test-games.md)
 ```
 
-Run them in that order and commit the output. The example generators then
+Run them in that order and commit the output. The test games' recorded
+routes are in `tools/testgames/inputs/`; after changing a test game's level,
+record its route again (the playthrough tests must keep passing). The example generators then
 rewrite their project through `px-headless --resave` when a build exists, so
 files are stored exactly as Studio saves them. To add a Toolbox item, draw
 its art in `tools/library_art.py` and list it in `LIBRARY_TEXTURES` (or reuse

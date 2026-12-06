@@ -1,0 +1,35 @@
+{
+  "format": "px.prefab",
+  "formatVersion": 1,
+  "sceneFormatVersion": 5,
+  "entities": [
+    {
+      "id": "72f49331-c451-59b3-8036-9497c19a8208",
+      "name": "Bullet",
+      "components": {
+        "Transform": {
+          "position": [0, 0],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "b99c3fea-7a50-5527-b414-c474c7e54d3e",
+          "source": [0, 0, 0, 0],
+          "size": [36, 14],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 14,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "Scripts": [
+          {
+            "script": "4d468988-921a-573a-9545-faf89d446462",
+            "properties": {}
+          }
+        ]
+      }
+    }
+  ]
+}

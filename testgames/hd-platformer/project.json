@@ -1,0 +1,286 @@
+{
+  "format": "px.project",
+  "formatVersion": 2,
+  "id": "0c1f9092-c084-5b60-8c8d-738c64ec3c67",
+  "name": "Test: HD Platformer",
+  "description": "A test game: a smooth, high-resolution platformer (1280 x 720, soft-edged art, a smooth font, slopes, one-way planks, a turning saw). It checks the engine with something unlike pixel art; what it cannot do yet is listed in docs/test-games.md.",
+  "engineVersion": "0.34.0",
+  "startScene": "da1ec1b7-fe9b-5d1c-bd76-741f8ab1722d",
+  "settings": {
+    "gameType": "platformer",
+    "tickRate": 60,
+    "display": {
+      "virtualResolution": [1280, 720],
+      "scaling": "letterbox",
+      "windowScale": 1,
+      "orientation": "landscape",
+      "fit": "expand"
+    },
+    "scripting": {
+      "apiVersion": 1
+    }
+  },
+  "input": {
+    "actions": {
+      "move_left": [
+        "Left",
+        "A"
+      ],
+      "move_right": [
+        "Right",
+        "D"
+      ],
+      "move_up": [
+        "Up",
+        "W"
+      ],
+      "move_down": [
+        "Down",
+        "S"
+      ],
+      "jump": [
+        "Space",
+        "Z",
+        "Up",
+        "W"
+      ]
+    }
+  },
+  "assets": [
+    {
+      "id": "f75b9fe4-a663-5562-a989-361bb1b54edf",
+      "type": "texture",
+      "name": "HD Tiles",
+      "path": "assets/tiles.png",
+      "filter": "linear"
+    },
+    {
+      "id": "9afd4228-87af-556d-9143-c28af66af4df",
+      "type": "texture",
+      "name": "HD Hero",
+      "path": "assets/hero.png",
+      "filter": "linear"
+    },
+    {
+      "id": "3d7dff8f-262c-5c6b-adda-42140f6a6241",
+      "type": "texture",
+      "name": "HD Gem",
+      "path": "assets/gem.png",
+      "filter": "linear"
+    },
+    {
+      "id": "8533298f-e67b-5239-a4ff-815d10ee1093",
+      "type": "texture",
+      "name": "Saw Blade",
+      "path": "assets/saw.png",
+      "filter": "linear"
+    },
+    {
+      "id": "44c0ba7a-c6ff-5d9e-bbd6-174607085891",
+      "type": "texture",
+      "name": "HD Platform",
+      "path": "assets/platform.png",
+      "filter": "linear"
+    },
+    {
+      "id": "62906c3c-d938-5742-b27b-c57c03fa9d10",
+      "type": "texture",
+      "name": "HD Spring",
+      "path": "assets/spring.png",
+      "filter": "linear"
+    },
+    {
+      "id": "0a2991dc-df3e-5c0e-9bb4-7ad3c5b6be78",
+      "type": "texture",
+      "name": "HD Spikes",
+      "path": "assets/spikes.png",
+      "filter": "linear"
+    },
+    {
+      "id": "4b999f99-bbee-58cf-81f8-c06290a4288c",
+      "type": "texture",
+      "name": "HD Checkpoint",
+      "path": "assets/checkpoint.png",
+      "filter": "linear"
+    },
+    {
+      "id": "58819354-247c-58da-90fc-b4d46db7fb42",
+      "type": "texture",
+      "name": "HD Flag",
+      "path": "assets/flag.png",
+      "filter": "linear"
+    },
+    {
+      "id": "39f7929a-981c-5495-b85b-5301c4657680",
+      "type": "texture",
+      "name": "Hills",
+      "path": "assets/hills.png",
+      "filter": "linear"
+    },
+    {
+      "id": "e7a98073-9001-5443-ad39-44b162f168c0",
+      "type": "texture",
+      "name": "Cloud",
+      "path": "assets/cloud.png",
+      "filter": "linear"
+    },
+    {
+      "id": "4b8e9fa4-b4ae-5c3b-b07d-52fad39f4d56",
+      "type": "texture",
+      "name": "Sun",
+      "path": "assets/sun.png",
+      "filter": "linear"
+    },
+    {
+      "id": "44dc6312-5832-5015-8f02-5c98b21a4f10",
+      "type": "tileset",
+      "name": "HD Tiles",
+      "path": "tilesets/tiles.tileset.json"
+    },
+    {
+      "id": "543258df-24b1-510d-b336-c82a718d4bc1",
+      "type": "animation",
+      "name": "HD Hero Idle",
+      "path": "animations/hero_idle.anim.json"
+    },
+    {
+      "id": "db8ee0fd-9391-5323-94b0-8a9aafe25c53",
+      "type": "animation",
+      "name": "HD Hero Run",
+      "path": "animations/hero_run.anim.json"
+    },
+    {
+      "id": "0e01fe05-9e67-5341-9a41-1170c5c9b076",
+      "type": "animation",
+      "name": "HD Hero Jump",
+      "path": "animations/hero_jump.anim.json"
+    },
+    {
+      "id": "124159f3-eb8a-5679-b710-6dc7edf6315c",
+      "type": "animation",
+      "name": "HD Hero Fall",
+      "path": "animations/hero_fall.anim.json"
+    },
+    {
+      "id": "6e4305bc-7bc9-5d55-ac23-da6ce36fc45a",
+      "type": "script",
+      "name": "Coin",
+      "path": "scripts/coin.luau"
+    },
+    {
+      "id": "266a7d98-31f7-5d51-aeac-56482d711e1c",
+      "type": "script",
+      "name": "Level Rules",
+      "path": "scripts/level_rules.luau"
+    },
+    {
+      "id": "fa1818e7-78c0-531f-8f97-c19bfcd1d9e1",
+      "type": "script",
+      "name": "Moving Platform",
+      "path": "scripts/moving_platform.luau"
+    },
+    {
+      "id": "a02805ff-0282-52d8-925b-aae6f7902c4d",
+      "type": "script",
+      "name": "Hazard",
+      "path": "scripts/hazard.luau"
+    },
+    {
+      "id": "8b367ace-6551-549b-ab28-cefd119b1c8b",
+      "type": "script",
+      "name": "Checkpoint",
+      "path": "scripts/checkpoint.luau"
+    },
+    {
+      "id": "c28d7def-3491-5cd5-b470-ed40e9d44a62",
+      "type": "script",
+      "name": "Spring",
+      "path": "scripts/spring.luau"
+    },
+    {
+      "id": "e3216f74-ee57-567c-9422-85cc1ca92042",
+      "type": "script",
+      "name": "Goal",
+      "path": "scripts/goal.luau"
+    },
+    {
+      "id": "f11f73fd-12e7-5613-ba4c-8fd281f1a51a",
+      "type": "script",
+      "name": "Sparkle",
+      "path": "scripts/sparkle.luau"
+    },
+    {
+      "id": "da02b764-b437-5f6f-a95e-d4b7fbd29e87",
+      "type": "script",
+      "name": "Player Sounds",
+      "path": "scripts/player_sounds.luau"
+    },
+    {
+      "id": "0fe88de3-ec70-598e-a99f-53ade139b677",
+      "type": "script",
+      "name": "Spin",
+      "path": "scripts/spin.luau"
+    },
+    {
+      "id": "72a0f46b-f150-53b9-a247-552f6b20767b",
+      "type": "sound",
+      "name": "Coin",
+      "path": "sounds/coin.wav"
+    },
+    {
+      "id": "11c28444-92be-5695-808a-b5dc92996752",
+      "type": "sound",
+      "name": "Jump",
+      "path": "sounds/jump.wav"
+    },
+    {
+      "id": "72e17d8f-8dbd-5684-a834-b36720608737",
+      "type": "sound",
+      "name": "Complete",
+      "path": "sounds/complete.wav"
+    },
+    {
+      "id": "73b68098-b416-5ad5-8b01-6cf24dc6929d",
+      "type": "sound",
+      "name": "Theme",
+      "path": "sounds/theme.ogg"
+    },
+    {
+      "id": "0262ec06-73ec-5d05-816d-7c03bb2eff96",
+      "type": "texture",
+      "name": "HUD Font Letters",
+      "path": "fonts/hud.png",
+      "filter": "linear"
+    },
+    {
+      "id": "9fd08173-1ebe-52dc-9c88-8709c56a19ff",
+      "type": "font",
+      "name": "HUD Font",
+      "path": "fonts/hud.font.json"
+    },
+    {
+      "id": "baad4f7b-624a-5720-90d4-116cf8010971",
+      "type": "graph",
+      "name": "Drift",
+      "path": "graphs/drift.graph.json"
+    },
+    {
+      "id": "4ee68e23-4caf-5f33-9304-402f7421cd9b",
+      "type": "prefab",
+      "name": "Gem",
+      "path": "prefabs/gem.prefab.json"
+    },
+    {
+      "id": "2e2d9db6-51f3-5887-aace-25e1d20684f5",
+      "type": "prefab",
+      "name": "Sparkle",
+      "path": "prefabs/sparkle.prefab.json"
+    },
+    {
+      "id": "da1ec1b7-fe9b-5d1c-bd76-741f8ab1722d",
+      "type": "scene",
+      "name": "Sunset Heights",
+      "path": "scenes/heights.scene.json"
+    }
+  ]
+}

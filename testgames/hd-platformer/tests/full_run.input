@@ -1,0 +1,16 @@
+# A full playthrough of the HD platformer: over the first pit, the spikes and
+# the saw, a ride on the moving platform, then the spring and the finish line.
+# One line = <ticks> <actions> (60 ticks a second); "-" = no input.
+158 move_right
+20 move_right+jump
+40 move_right
+20 move_right+jump
+52 move_right
+20 move_right+jump
+42 move_right
+# Wait at the pit's edge for the platform to come back.
+118 -
+15 move_right
+# Ride it across.
+115 -
+200 move_right

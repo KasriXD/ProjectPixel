@@ -209,6 +209,8 @@ def make(build, config, out, name, web_player=""):
                 shutil.copy2(os.path.join(web_player, f), os.path.join(target, "web-player", f))
     ignore = shutil.ignore_patterns("*.pxpkg", "__pycache__", ".*")
     shutil.copytree(os.path.join(ROOT, "examples"), os.path.join(target, "examples"), ignore=ignore)
+    # The test games (docs/test-games.md): open them in Studio and press Play.
+    shutil.copytree(os.path.join(ROOT, "testgames"), os.path.join(target, "test games"), ignore=ignore)
     shutil.copytree(os.path.join(ROOT, "library"), os.path.join(target, "library"), ignore=ignore)
     shutil.copytree(os.path.join(ROOT, "templates"), os.path.join(target, "templates"), ignore=ignore)
     start = write_docs(target)

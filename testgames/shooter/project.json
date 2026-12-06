@@ -1,0 +1,203 @@
+{
+  "format": "px.project",
+  "formatVersion": 2,
+  "id": "6dde2d7d-8e3c-5085-af1d-e8dec0870da9",
+  "name": "Test: Rotating Shooter",
+  "description": "A test game: a top-down shooter with rotating sprites (a tank whose body and turret turn, drones that turn as they fly, spinning blades, bullets turned the way they fly), in smooth art at 960 x 540. What it cannot do yet is listed in docs/test-games.md.",
+  "engineVersion": "0.34.0",
+  "startScene": "fcd1316f-c01a-57a2-948c-5922d07b3940",
+  "settings": {
+    "gameType": "topdown",
+    "tickRate": 60,
+    "display": {
+      "virtualResolution": [960, 540],
+      "scaling": "letterbox",
+      "windowScale": 1,
+      "orientation": "landscape",
+      "fit": "expand"
+    },
+    "scripting": {
+      "apiVersion": 1
+    }
+  },
+  "input": {
+    "actions": {
+      "move_left": [
+        "Left",
+        "A"
+      ],
+      "move_right": [
+        "Right",
+        "D"
+      ],
+      "move_up": [
+        "Up",
+        "W"
+      ],
+      "move_down": [
+        "Down",
+        "S"
+      ],
+      "fire": [
+        "Space",
+        "J",
+        "LeftCtrl"
+      ]
+    }
+  },
+  "assets": [
+    {
+      "id": "3b21e7e1-f1ba-5366-8195-76e4f6632bd8",
+      "type": "texture",
+      "name": "Arena Tiles",
+      "path": "assets/arena.png",
+      "filter": "linear"
+    },
+    {
+      "id": "a66b0140-0d55-5a1d-aa32-4bfaf3cb78c0",
+      "type": "texture",
+      "name": "Tank Body",
+      "path": "assets/tank_body.png",
+      "filter": "linear"
+    },
+    {
+      "id": "3da3558a-4d03-5edd-b69d-2e1bb1c3cc56",
+      "type": "texture",
+      "name": "Turret",
+      "path": "assets/turret.png",
+      "filter": "linear"
+    },
+    {
+      "id": "b99c3fea-7a50-5527-b414-c474c7e54d3e",
+      "type": "texture",
+      "name": "Bullet",
+      "path": "assets/bullet.png",
+      "filter": "linear"
+    },
+    {
+      "id": "6397289a-f71d-5fa8-9288-4d60dd12d71e",
+      "type": "texture",
+      "name": "Drone",
+      "path": "assets/drone.png",
+      "filter": "linear"
+    },
+    {
+      "id": "4154e8fe-bc11-596b-acb4-5960d8cc6e65",
+      "type": "texture",
+      "name": "Drone Blades",
+      "path": "assets/rotor.png",
+      "filter": "linear"
+    },
+    {
+      "id": "af1a32ea-9d2f-50cd-96b3-7bfb4cf5f46c",
+      "type": "texture",
+      "name": "Spark",
+      "path": "assets/spark.png",
+      "filter": "linear"
+    },
+    {
+      "id": "1bc3d4d1-3a75-58d1-ae6d-9516eedb9ff3",
+      "type": "texture",
+      "name": "Spawn Pad",
+      "path": "assets/pad.png",
+      "filter": "linear"
+    },
+    {
+      "id": "611053ed-327a-5e29-8124-8cb522878f42",
+      "type": "script",
+      "name": "Tank",
+      "path": "scripts/tank.luau"
+    },
+    {
+      "id": "4d468988-921a-573a-9545-faf89d446462",
+      "type": "script",
+      "name": "Bullet",
+      "path": "scripts/bullet.luau"
+    },
+    {
+      "id": "4bb6f76e-0970-53ac-bcf0-61329a152369",
+      "type": "script",
+      "name": "Drone",
+      "path": "scripts/drone.luau"
+    },
+    {
+      "id": "16d5f394-7d01-5f43-a4bf-934a147f08d3",
+      "type": "script",
+      "name": "Waves",
+      "path": "scripts/waves.luau"
+    },
+    {
+      "id": "618a8021-7163-5653-a04d-caf652232658",
+      "type": "script",
+      "name": "Boom",
+      "path": "scripts/boom.luau"
+    },
+    {
+      "id": "514e2b20-1f23-57de-b74f-9f4a883040c2",
+      "type": "script",
+      "name": "Spin",
+      "path": "scripts/spin.luau"
+    },
+    {
+      "id": "82776692-b78a-59f7-ab6d-34a67aa66b82",
+      "type": "sound",
+      "name": "Shot",
+      "path": "sounds/jump.wav"
+    },
+    {
+      "id": "3c3149d1-81eb-550d-864a-d122af1b4530",
+      "type": "sound",
+      "name": "Complete",
+      "path": "sounds/complete.wav"
+    },
+    {
+      "id": "9b917ab0-7eec-5254-9430-01fbe36c5fbe",
+      "type": "sound",
+      "name": "Theme",
+      "path": "sounds/theme.ogg"
+    },
+    {
+      "id": "bd38fab8-0b91-58b8-a4c4-6b50527f1309",
+      "type": "texture",
+      "name": "HUD Font Letters",
+      "path": "fonts/hud.png",
+      "filter": "linear"
+    },
+    {
+      "id": "b0af1f17-e473-5ef4-bea2-d3eee6b8c815",
+      "type": "font",
+      "name": "HUD Font",
+      "path": "fonts/hud.font.json"
+    },
+    {
+      "id": "afb0fd8e-1c15-5ee6-b0d2-48b6c1f3c736",
+      "type": "prefab",
+      "name": "Bullet",
+      "path": "prefabs/bullet.prefab.json"
+    },
+    {
+      "id": "44754e1e-64a1-5857-b3cd-2ce63afa69fa",
+      "type": "prefab",
+      "name": "Spark",
+      "path": "prefabs/spark.prefab.json"
+    },
+    {
+      "id": "bfea874c-db67-50fd-bcf0-c8a87e8ef0b3",
+      "type": "prefab",
+      "name": "Boom",
+      "path": "prefabs/boom.prefab.json"
+    },
+    {
+      "id": "a3c35ada-461b-5a66-b878-24540ed0acb0",
+      "type": "prefab",
+      "name": "Drone",
+      "path": "prefabs/drone.prefab.json"
+    },
+    {
+      "id": "fcd1316f-c01a-57a2-948c-5922d07b3940",
+      "type": "scene",
+      "name": "Arena",
+      "path": "scenes/arena.scene.json"
+    }
+  ]
+}

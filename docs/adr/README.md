@@ -60,5 +60,6 @@
 | [0056](0056-fast-on-cheap-phones.md) | Frames like the last one are not drawn again; pacing, a battery saver and budgets for cheap phones | Accepted |
 | [0057](0057-website-on-phones.md) | The website on phones: touch sizes only for touch, safe areas, keyboard hints and a phone audit in CI | Accepted |
 | [0058](0058-launcher-on-phones.md) | The launcher on phones: finger sizes, tabs at the bottom, keyboards for each field and a layout check through Dear ImGui's test hooks | Accepted |
+| [0059](0059-test-games.md) | Test games: generated like the examples, played to the end in ctest and on phones | Accepted |
 
 New ADRs: copy [0000-template.md](0000-template.md).

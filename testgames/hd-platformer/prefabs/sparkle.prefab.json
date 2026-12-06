@@ -1,0 +1,38 @@
+{
+  "format": "px.prefab",
+  "formatVersion": 1,
+  "sceneFormatVersion": 5,
+  "entities": [
+    {
+      "id": "7de6941d-1ade-5955-8969-c2175979c5df",
+      "name": "Sparkle",
+      "components": {
+        "Transform": {
+          "position": [0, 0],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "3d7dff8f-262c-5c6b-adda-42140f6a6241",
+          "source": [0, 0, 48, 48],
+          "size": [32, 32],
+          "pivot": [0.5, 0.5],
+          "tint": "#e8fbff",
+          "layer": 20,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "Scripts": [
+          {
+            "script": "f11f73fd-12e7-5613-ba4c-8fd281f1a51a",
+            "properties": {
+              "lifetime": 0.35,
+              "rise": 90
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

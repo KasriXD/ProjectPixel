@@ -14,10 +14,13 @@
 #  4. Every screen shape (docs/input-devices.md#screen-shapes): a game made
 #     to be held upright (180 x 320, portrait) from the network: the phone
 #     turns upright and the game fills the screen's height.
-#  5. The launcher on a phone (docs/launcher.md#on-a-phone): logged in, its
+#  5. The test games (docs/test-games.md): the HD platformer and the
+#     rotating shooter from the network, held sideways, played to the end.
+#  6. The launcher on a phone (docs/launcher.md#on-a-phone): logged in, its
 #     pages with --check-layout (buttons a finger can tap, nothing cut off).
 # Screenshots: android-lan-list.png, android-lan-game.png, android-chat-keyboard.png,
-# android-reconnected.png, android-portrait.png, android-platform-game.png.
+# android-reconnected.png, android-portrait.png, android-test-hd-platformer.png,
+# android-test-shooter.png, android-platform-game.png.
 #   tools/android/online_check.sh pixel-player.apk HOST_BIN_DIR OUT_DIR
 # HOST_BIN_DIR has px-server, px-platform and px-headless built for this computer.
 set -u
@@ -155,7 +158,8 @@ project["name"] = "Tall Test"
 json.dump(project, open(path, "w"), indent=2)
 PY
 "$bin/px-server" "$tall" --port 7777 --name Tall-computer --verbose > "$out/tall-server.log" 2>&1 &
-pids+=($!)
+tallserver=$!
+pids+=($tallserver)
 sleep 2
 start --launcher --open lan:0 --frames 900 --name Upright
 wait_for "Joined" 120 || { app_log "$out/android-tall.txt"; failed "the phone did not join the upright game"; }
@@ -174,6 +178,34 @@ held=$(grep -E "Held (sideways|upright|either way)" "$out/android-tall.txt" | ta
 echo "screens: back in the launcher: ${held#*INFO  }"
 # The launcher turns either way again (docs/launcher.md#on-a-phone).
 echo "$held" | grep -q "Held either way" || failed "the launcher was not free to turn again after the upright game"
+adb shell am force-stop dev.px.player
+
+# --- 5. The test games (docs/test-games.md) --------------------------------------------------------
+# The high-resolution platformer and the rotating shooter, each hosted here:
+# the phone joins from the launcher, holds the game sideways and plays it.
+kill "$tallserver" 2> /dev/null || true
+wait "$tallserver" 2> /dev/null || true
+for testgame in hd-platformer shooter; do
+  "$bin/px-server" "$root/testgames/$testgame" --port 7777 --name Test-computer --verbose \
+    > "$out/test-$testgame-server.log" 2>&1 &
+  testserver=$!
+  pids+=($testserver)
+  sleep 2
+  start --launcher --open lan:0 --frames 600 --name Tester
+  wait_for "Joined" 120 || { app_log "$out/android-test-$testgame.txt"; failed "the phone did not join the test game $testgame"; }
+  sleep 6
+  adb exec-out screencap -p > "$out/android-test-$testgame.png"
+  wait_for "Finished .* ticks online" 60 || true
+  app_log "$out/android-test-$testgame.txt"
+  grep -q "Finished .* ticks online" "$out/android-test-$testgame.txt" || failed "the phone did not play the test game $testgame to the end"
+  shape=$(grep "Screen [0-9]*x[0-9]*" "$out/android-test-$testgame.txt" | tail -1)
+  read -r sw sh <<< "$(echo "$shape" | sed -E 's/.*Screen ([0-9]+)x([0-9]+).*/\1 \2/')"
+  [ "${sw:-0}" -gt "${sh:-0}" ] || failed "the phone did not hold the test game $testgame sideways"
+  ! grep -q "ERROR" "$out/test-$testgame-server.log" || { grep "ERROR" "$out/test-$testgame-server.log" | head; failed "errors (script errors) in the test game $testgame"; }
+  echo "test game $testgame: ${shape#*INFO  }"
+  kill "$testserver" 2> /dev/null || true
+  wait "$testserver" 2> /dev/null || true
+done
 adb shell am force-stop dev.px.player
 
 # --- 2. A platform game, from its server list ------------------------------------------------------
@@ -226,4 +258,4 @@ for page in games "game:$game" friends you account; do
     { grep -E "Launcher|ERROR" "$out/android-launcher-$name.txt" | tail -20; failed "the launcher's $name page on the phone"; }
   echo "launcher $name: $(grep "Launcher layout" "$out/android-launcher-$name.txt" | sed 's/.*INFO  //')"
 done
-echo "PASSED: the phone found a game on the network, got it from the server and played with a computer; typed in the chat with its keyboard; came back to its place after 15 s in the background and after 12 s without a network; turned upright for a portrait game; joined server 1 of a platform game from its server list and played with a computer there; the launcher's pages suit fingers on its screen"
+echo "PASSED: the phone found a game on the network, got it from the server and played with a computer; typed in the chat with its keyboard; came back to its place after 15 s in the background and after 12 s without a network; turned upright for a portrait game; played both test games from the network; joined server 1 of a platform game from its server list and played with a computer there; the launcher's pages suit fingers on its screen"
