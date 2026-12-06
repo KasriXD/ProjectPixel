@@ -241,7 +241,7 @@ void PlayerApp::handleLayoutEdit() {
 }
 
 void PlayerApp::drawLayoutEdit() {
-    auto& r = m_platform->renderer();
+    auto& r = gfx();
     const Vec2i res = screenSize();
     const float width = static_cast<float>(res.x);
     const float height = static_cast<float>(res.y);

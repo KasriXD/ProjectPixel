@@ -16,6 +16,7 @@ px_add_module(render
         src/ShapeTextures.cpp
         src/Presentation.cpp
         src/DeviceScreens.cpp
+        src/FrameRecorder.cpp
         src/ScaledRenderer.cpp
         src/Text.cpp
         src/TextureCache.cpp

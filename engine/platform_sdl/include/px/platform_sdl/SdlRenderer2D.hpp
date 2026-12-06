@@ -34,6 +34,7 @@ public:
     bool beginLights(Vec2 size, Color ambient) override;
     void drawLight(Vec2 centre, float radius, Color color) override;
     void endLights() override;
+    [[nodiscard]] bool canLight() const override { return !m_lightingBroken; }
 
     [[nodiscard]] SDL_Renderer* sdlRenderer() const { return m_renderer; }
 

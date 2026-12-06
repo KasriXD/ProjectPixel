@@ -2395,6 +2395,13 @@ void StudioApp::runSmokeTest() {
         if (p.scale < 4.0f) return fail("the iPad preview did not scale the game");
         if (!m_viewport->previewDevice("") || m_viewport->previewDevice("toaster")) return fail("preview choices");
     }
+    // Budgets for cheap phones (docs/performance.md#budgets), from Project Settings.
+    if (m_frame == 54) {
+        if (!m_projectSettings->checkBudgets(m_project->root()) || !m_projectSettings->budgets()->ok()) {
+            return fail("the example is not within the budgets for cheap phones");
+        }
+        log::info("Smoke test: within the budgets for cheap phones ({} checked)", m_projectSettings->budgets()->lines.size());
+    }
     if (m_frame == 52 && m_viewport->preview().screen != m_project->manifest().settings.display.virtualResolution) {
         return fail("the game window preview is not the game's own size");
     }

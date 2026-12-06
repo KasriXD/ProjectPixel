@@ -5,6 +5,7 @@
 //               [--expect-level-complete] [--expect-no-script-errors]
 //               [--log-events] [--trace-every N] [--verbose]
 //   px-headless <project-dir> --resave
+//   px-headless <project-dir> --budgets
 //   px-headless <project-dir> --connect ADDRESS [--name NAME] [--input-script FILE] [--ticks N]
 //   px-headless <project-dir> --net-test [--clients N] [--latency MS] [--jitter MS] [--loss PCT]
 //               [--udp] [--port N] [--input-script FILE] [--ticks N] [--expect-...]
@@ -26,6 +27,7 @@
 #include "px/core/Version.hpp"
 #include "px/fontbake/FontBaker.hpp"
 #include "px/project/Animation.hpp"
+#include "px/project/Budgets.hpp"
 #include "px/project/Font.hpp"
 #include "px/project/Package.hpp"
 #include "px/project/Prefab.hpp"
@@ -72,6 +74,7 @@ struct Options {
     std::string compileGraph; // print the Luau a visual script compiles to
     bool printComponentReference = false;
     bool resave = false;
+    bool budgets = false; // --budgets: check the budgets for cheap phones
     std::string packTo;       // --pack FILE: write the project as a game package
     std::string checkPackage; // --check-package FILE: validate an uploaded package (platform)
     std::string checkOutput;  // --output FILE: the checked package, images re-encoded
@@ -128,6 +131,8 @@ void printUsage() {
                  "       px-headless <project-dir> --resave   (rewrite project.json, scenes, prefabs,\n"
                  "                                             animations, tilesets and visual scripts\n"
                  "                                             as Studio saves them)\n"
+                 "       px-headless <project-dir> --budgets  (the download and picture memory against the\n"
+                 "                                             budgets for cheap phones; docs/performance.md)\n"
                  "       px-headless <project-dir> --connect ADDRESS[:PORT] [--name NAME] [--server-key KEY]\n"
                  "                   [--input-script FILE] [--ticks N] [--expect-joined] [--expect-players N]\n"
                  "                   [--vanish-at TICK --vanish-for SECONDS [--expect-resumed]]\n"
@@ -205,6 +210,8 @@ std::optional<Options> parseArgs(int argc, char** argv) {
             o.logEvents = true;
         } else if (arg == "--resave") {
             o.resave = true;
+        } else if (arg == "--budgets") {
+            o.budgets = true;
         } else if (arg == "--connect") {
             const char* v = needValue();
             if (v == nullptr) return std::nullopt;
@@ -574,6 +581,37 @@ const char* eventName(runtime::GameEvent::Type type) {
     return "?";
 }
 
+// Prints the game's budgets for cheap phones (docs/performance.md#budgets);
+// exit code 3 when one is over.
+int checkBudgets(const IFileSystem& files) {
+    auto package = project::collectPackage(files);
+    if (!package) {
+        log::error("{}", package.error().message);
+        return 1;
+    }
+    auto report = project::checkBudgets(package.value());
+    if (!report) {
+        log::error("{}", report.error().message);
+        return 1;
+    }
+    std::printf("Budgets for cheap phones:\n");
+    for (const auto& line : report->lines) {
+        const bool bytes = line.unit == "bytes";
+        std::printf("  %s %s: %s of %s\n", line.ok() ? "ok  " : "OVER", line.name.c_str(),
+                    bytes ? project::formatBytes(line.value).c_str() : std::format("{} {}", line.value, line.unit).c_str(),
+                    bytes ? project::formatBytes(line.budget).c_str() : std::format("{} {}", line.budget, line.unit).c_str());
+    }
+    if (!report->largestTexture.empty()) std::printf("  The largest picture: %s\n", report->largestTexture.c_str());
+    if (!report->largest.empty()) {
+        std::printf("  The largest files players download:\n");
+        for (const auto& [path, size] : report->largest) {
+            std::printf("    %s  %s\n", project::formatBytes(size).c_str(), path.c_str());
+        }
+    }
+    std::printf("%s\n", report->ok() ? "Within the budgets." : "Over a budget: see docs/performance.md#budgets.");
+    return report->ok() ? 0 : 3;
+}
+
 // Rewrites the manifest and every scene in the current format (migrations
 // applied, every field written), exactly as Studio would save them.
 int resaveProject(DirectoryFileSystem& files) {
@@ -790,6 +828,7 @@ int main(int argc, char** argv) {
         if (options->resave) return resaveProject(*dir);
         files = std::move(dir);
     }
+    if (options->budgets) return checkBudgets(*files);
     if (!options->packTo.empty()) {
         auto package = project::collectPackage(*files);
         if (!package) {

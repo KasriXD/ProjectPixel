@@ -63,6 +63,9 @@ public:
     virtual bool beginLights(Vec2 /*size*/, Color /*ambient*/) { return false; }
     virtual void drawLight(Vec2 /*centre*/, float /*radius*/, Color /*color*/) {}
     virtual void endLights() {}
+    // Whether beginLights would work now (a renderer that records frames to
+    // draw them later asks the real one).
+    [[nodiscard]] virtual bool canLight() const { return false; }
 
     static constexpr float kDebugGlyphSize = 8.0f;
 };

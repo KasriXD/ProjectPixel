@@ -11,6 +11,7 @@
 #include "px/platform_sdl/SdlAudio.hpp"
 #include "px/platform_sdl/SdlPlatform.hpp"
 #include "px/project/Project.hpp"
+#include "px/render/FrameRecorder.hpp"
 #include "px/render/Particles.hpp"
 #include "px/render/Presentation.hpp"
 #include "px/render/ScaledRenderer.hpp"
@@ -71,6 +72,8 @@ struct PlayerOptions {
     bool registerAccount = false;          // --register: create the account first
     bool touch = false;                    // --touch: show touch controls; the mouse acts as a finger
     bool testTools = false;                // --test-tools (Studio's multiplayer test): F4 away, F6 lose the connection
+    bool performance = false;              // --performance: a performance line every 5 s (docs/performance.md)
+    int batteryLevel = -1;                 // --battery-level N: as if on the battery with N% left (tests)
     std::string packagePath;               // --package FILE: play a game package (the browser page uses it)
     std::string token;                     // --token TEXT: connect token for --connect (from a ticket)
     std::string serverKey;                 // --server-key KEY: the identity the server must prove (from a ticket)
@@ -210,7 +213,7 @@ private:
     void menuMove(int delta);
     void menuChange(int delta); // left/right or activate (0)
     enum class MenuItem {
-        Resume, Volume, Music, Effects, Vsync, FrameLimit, Scaling, TextSize, ShowFps, Touch, Stick, ControlSize,
+        Resume, Volume, Music, Effects, Vsync, FrameLimit, BatterySaver, Scaling, TextSize, ShowFps, Touch, Stick, ControlSize,
         Vibration, EditLayout, Invite, Quit
     };
     [[nodiscard]] int menuShownRows() const; // rows that fit on the screen (the menu scrolls)
@@ -309,7 +312,39 @@ private:
     runtime::TouchControls m_touch;
     float m_touchDensity = -1.0f;  // virtual pixels per mm the controls were laid out for
     std::uint32_t m_touchHeld = 0; // for drawing pressed buttons
+    // Declared before what draws on it (destroyed after).
+    std::unique_ptr<render::FrameRecorder> m_recorder;
     std::unique_ptr<render::ShapeTextures> m_shapes; // circles for the touch controls
+    // Frames are recorded, and drawn on the screen only when they differ from
+    // the last one shown (docs/performance.md#nothing-moves). gfx() is what
+    // everything draws on; textures go straight to the window's renderer.
+    [[nodiscard]] render::IRenderer2D& gfx();
+    // Ends a recorded frame: shows it if it changed (or must be shown); true when shown.
+    bool showFrame(double now, bool mustShow);
+    // How long to wait before the next frame (the frame limit, the battery
+    // saver, a skipped frame that did not wait for the screen).
+    void waitForNextFrame(double frameStart);
+    void updateBatterySaver(double now);
+    void reportPerformance(double now, bool final);
+    static constexpr double kBatterySaverRate = 30.0; // frames a second while the battery saver is on
+    static constexpr int kBatteryLowPercent = 20;     // Auto: on at this much battery left, or less
+    static constexpr double kIdleAfter = 2.0;         // seconds without a change before ...
+    static constexpr double kIdleRate = 30.0;         // ... the loop slows to this many frames a second
+    bool m_skipSame = true;      // not in the browser, which paces and keeps frames itself
+    bool m_redraw = true;        // the window was uncovered, resized, back from the background...
+    bool m_shownLast = false;    // the last frame was drawn on the screen
+    double m_lastShown = -10.0;  // when a frame was last drawn on the screen
+    double m_sameSince = 0.0;    // since when the frames have not changed
+    double m_workDone = 0.0;     // when this frame's work ended (before waiting for the screen)
+    FramePacer m_pacer;
+    FrameLimiter m_limiter;
+    FrameStats m_stats;
+    double m_statsSince = 0.0;
+    int m_framesShown = 0;       // in this run, for the final report
+    int m_framesSkipped = 0;
+    bool m_batterySaving = false;
+    double m_batteryChecked = -100.0;
+    std::string m_batteryLogged;
     double m_lastVibration = -1.0;
     bool m_stickLogged = false;
     bool m_tapLogged = false;

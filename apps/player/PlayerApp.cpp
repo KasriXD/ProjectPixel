@@ -8,6 +8,8 @@
 #endif
 
 #include "px/core/Log.hpp"
+#include "px/core/Memory.hpp"
+#include "px/render/FrameRecorder.hpp"
 #include "px/core/Version.hpp"
 #include "NetworkGames.hpp"
 #include "px/net/GameShare.hpp"
@@ -104,6 +106,9 @@ const char* playerUsage() {
            "  --touch             show touch controls; the mouse acts as a finger (to try them)\n"
            "  --test-tools        online: F4 goes away and comes back (as a phone in the background), F6\n"
            "                      loses the connection (it reconnects); Studio's multiplayer test uses it\n"
+           "  --performance       log the frame rate, frames drawn and skipped, frame times and memory\n"
+           "                      every 5 s (docs/performance.md)\n"
+           "  --battery-level N   act as if on the battery with N% left (tests the battery saver)\n"
            "  --launcher          open the launcher (the default when no game is given): log in to a\n"
            "                      platform (--platform URL [--user NAME --password TEXT]), browse, play\n"
            "  --invite NAME       with --play: invite this friend once in the game (also from the menu)\n"
@@ -292,6 +297,14 @@ std::optional<PlayerOptions> parsePlayerArgs(int argc, char** argv, std::string&
             o.touch = true;
         } else if (arg == "--test-tools") {
             o.testTools = true;
+        } else if (arg == "--performance") {
+            o.performance = true;
+        } else if (arg == "--battery-level") {
+            const char* v = value();
+            if (v == nullptr || !parseInt(v, o.batteryLevel) || o.batteryLevel < 0 || o.batteryLevel > 100) {
+                error = "--battery-level needs a number from 0 to 100";
+                return std::nullopt;
+            }
         } else if (arg == "--package" || arg == "--token" || arg == "--server-key") {
             const char* v = value();
             if (v == nullptr) {
@@ -564,6 +577,15 @@ Result<std::unique_ptr<PlayerApp>> PlayerApp::create(PlayerOptions options, std:
     }
     app->m_pendingInvites = app->m_options.invite;
     app->m_lastTime = app->m_platform->secondsSinceStart();
+    app->m_statsSince = app->m_lastTime;
+    app->m_sameSince = app->m_lastTime;
+#if defined(__EMSCRIPTEN__)
+    app->m_skipSame = false; // the browser asks for each frame and keeps the canvas itself
+#endif
+    app->m_pacer.setRefreshRate(app->m_platform->refreshRate());
+    log::info("Frames: the screen refreshes {}; {}", app->m_pacer.refreshRate() > 0.0
+                  ? std::format("{:.0f} times a second", app->m_pacer.refreshRate()) : std::string("at an unknown rate"),
+              app->m_skipSame ? "frames the same as the last one are not drawn again" : "every frame is drawn");
     return app;
 }
 
@@ -580,6 +602,8 @@ std::unique_ptr<platform::SdlPlatform> PlayerApp::releaseWindow() {
     m_avatars.reset();
     m_shapes.reset();
     m_textures.reset(); // frees the game's textures in the window's renderer
+    m_ui.reset();
+    m_recorder.reset();
     if (m_platform) m_platform->clearInput();
     return std::move(m_platform);
 }
@@ -643,7 +667,7 @@ void PlayerApp::makeGameMedia() {
     m_textures = std::make_unique<render::TextureCache>(m_platform->renderer(), *m_files, m_game.manifest.assets);
     m_fonts = std::make_unique<render::FontCache>(m_platform->renderer(), *m_textures, *m_files, m_game.manifest.assets);
     m_avatars = std::make_unique<render::AvatarTextures>(m_platform->renderer());
-    if (!m_shapes) m_shapes = std::make_unique<render::ShapeTextures>(m_platform->renderer());
+    if (!m_shapes) m_shapes = std::make_unique<render::ShapeTextures>(gfx());
     m_sounds = std::make_unique<audio::SoundLibrary>(*m_files, m_game.manifest.assets);
     m_sounds->preload();
     m_gameAudio = std::make_unique<audio::GameAudio>(*m_mixer, *m_sounds);
@@ -960,7 +984,11 @@ PlayerApp::Status PlayerApp::iterate() {
     updateInvites();
     // Deterministic runs alone advance exactly one tick per frame regardless
     // of speed; online the server's clock rules, so ticks follow real time.
-    int steps = m_deterministic && !networked() ? 1 : m_clock.advance(elapsed);
+    // Real time snapped to the screen's refresh, so frames that come a little
+    // early or late still move the game evenly (docs/performance.md#smooth-frames).
+    const double paced = m_deterministic ? elapsed : m_pacer.pace(elapsed);
+    updateBatterySaver(now);
+    int steps = m_deterministic && !networked() ? 1 : m_clock.advance(paced);
     // Playing alone, the menu (and a question about buying) pauses the game.
     if ((m_menuOpen || m_storeAsk || m_layoutEditing) && !networked()) steps = 0;
     if (networked()) {
@@ -984,40 +1012,38 @@ PlayerApp::Status PlayerApp::iterate() {
     if (m_platform->screenChanges() != m_screenSeen) {
         m_screenSeen = m_platform->screenChanges();
         layoutTouchControls();
+        m_redraw = true;
+        m_pacer.setRefreshRate(m_platform->refreshRate()); // maybe another screen
     }
     for (int i = 0; i < steps; ++i) runTick();
     if (networked()) m_net->updateView(now);
     collectChat(now);
     // Effects follow the game: frozen while it is paused, one tick a frame in deterministic runs.
     const bool paused = (m_menuOpen || m_storeAsk || m_layoutEditing) && !networked();
-    m_effectsDt = paused ? 0.0 : (m_deterministic && !networked() ? steps * m_session->fixedDelta() : elapsed);
+    m_effectsDt = paused ? 0.0 : (m_deterministic && !networked() ? steps * m_session->fixedDelta() : paced);
     m_effectsTime += m_effectsDt;
     collectStore(now);
     collectDevices(now);
     playSounds();
 
-    ++m_fpsFrames;
+    drawFrame();
+    ++m_frame;
+    // The FPS counter shows frames drawn on the screen.
+    if (m_shownLast) ++m_fpsFrames;
     m_fpsTimer += elapsed;
     if (m_fpsTimer >= 0.5) {
         m_fps = m_fpsFrames / m_fpsTimer;
         m_fpsFrames = 0;
         m_fpsTimer = 0.0;
     }
-
-    drawFrame();
-    ++m_frame;
-#if !defined(__EMSCRIPTEN__)
-    // The frame-rate limit (the browser paces frames itself).
-    if (m_settings.frameLimit > 0 && !m_deterministic) {
-        const double frame = 1.0 / m_settings.frameLimit;
-        const double spent = m_platform->secondsSinceStart() - now;
-        if (spent < frame) SDL_DelayPrecise(static_cast<Uint64>((frame - spent) * 1.0e9));
-    }
-#endif
+    m_stats.add(m_workDone - now, m_shownLast);
+    if (m_options.performance) reportPerformance(m_platform->secondsSinceStart(), false);
+    waitForNextFrame(now);
     if (m_options.frames > 0 && networked()) {
         // Online, --frames counts ticks played on the server (or ends at a disconnect).
         const bool gone = m_net->status() == net::GameClient::Status::Disconnected && !m_reconnect.active;
         if (m_netTicks >= m_options.frames || gone) {
+            if (m_options.performance) reportPerformance(m_platform->secondsSinceStart(), true);
             log::info("Finished {} ticks online: {}, score {}, level complete: {}, {} players (most at once {})",
                       m_netTicks, m_net->statusText(), m_net->game().score, m_netCompletedOnce,
                       m_net->game().players.size(), m_netMostPlayers);
@@ -1026,6 +1052,7 @@ PlayerApp::Status PlayerApp::iterate() {
         return Status::Continue;
     }
     if (m_options.frames > 0 && m_frame >= m_options.frames) {
+        if (m_options.performance) reportPerformance(m_platform->secondsSinceStart(), true);
         const auto& state = m_session->state();
         log::info("Finished {} frames: score {}, objective \"{}\", level complete: {}, {} respawns, {} script errors",
                   m_frame, state.score, state.objective, state.levelComplete, state.respawns, state.scriptErrors);
@@ -1035,7 +1062,7 @@ PlayerApp::Status PlayerApp::iterate() {
 }
 
 void PlayerApp::drawFrame() {
-    auto& renderer = m_platform->renderer();
+    auto& renderer = gfx();
     const Vec2i res = screenSize();
     const Vec2 viewport{static_cast<float>(res.x), static_cast<float>(res.y)};
     scene::Scene& scene = currentScene();
@@ -1092,12 +1119,127 @@ void PlayerApp::drawFrame() {
     if (m_menuOpen) drawMenu();
 
     const bool lastFrame = m_options.frames > 0 && m_frame + 1 >= m_options.frames;
-    if (lastFrame && !m_options.screenshotPath.empty()) saveScreenshot(m_options.screenshotPath);
+    const bool shotNow = lastFrame && !m_options.screenshotPath.empty();
+    if (!showFrame(m_platform->secondsSinceStart(), shotNow || !m_pendingScreenshot.empty())) return;
+    if (shotNow) saveScreenshot(m_options.screenshotPath);
     if (!m_pendingScreenshot.empty()) {
         saveScreenshot(m_pendingScreenshot);
         m_pendingScreenshot.clear();
     }
-    renderer.endFrame();
+    m_platform->renderer().endFrame();
+}
+
+render::IRenderer2D& PlayerApp::gfx() {
+    // The window (and its renderer) can be handed over to the launcher and back.
+    if (!m_recorder || &m_recorder->target() != &m_platform->renderer()) {
+        m_recorder = std::make_unique<render::FrameRecorder>(m_platform->renderer());
+    }
+    return *m_recorder;
+}
+
+bool PlayerApp::showFrame(double now, bool mustShow) {
+    const bool changed = !m_recorder->sameAsShown();
+    if (changed) m_sameSince = now;
+    // A frame like the last one shown is not drawn again; once a second it
+    // is anyway, in case the system lost what was on the screen.
+    const bool show = changed || mustShow || m_redraw || !m_skipSame || now - m_lastShown >= 1.0;
+    m_workDone = m_platform->secondsSinceStart();
+    m_shownLast = show;
+    if (!show) {
+        ++m_framesSkipped;
+        return false;
+    }
+    m_recorder->replay();
+    m_workDone = m_platform->secondsSinceStart();
+    m_redraw = false;
+    m_lastShown = now;
+    ++m_framesShown;
+    return true;
+}
+
+void PlayerApp::waitForNextFrame(double frameStart) {
+#if defined(__EMSCRIPTEN__)
+    (void)frameStart; // the browser paces frames itself
+#else
+    if (m_deterministic) return; // tests run as fast as they can
+    // The player's frame limit and the battery saver cap the frame rate.
+    double rate = m_settings.frameLimit > 0 ? m_settings.frameLimit : 0.0;
+    if (m_batterySaving) rate = rate > 0.0 ? std::min(rate, kBatterySaverRate) : kBatterySaverRate;
+    if (!m_shownLast) {
+        // Nothing was drawn, so nothing waited for the screen: wait for its
+        // next refresh here, or longer once nothing has moved for a while
+        // (docs/performance.md#nothing-moves). A touch or a key still counts
+        // at the next frame.
+        const double screen = m_pacer.refreshRate() > 0.0 ? m_pacer.refreshRate() : 60.0;
+        const double idle = frameStart - m_sameSince >= kIdleAfter ? std::min(screen, kIdleRate) : screen;
+        rate = rate > 0.0 ? std::min(rate, idle) : idle;
+    } else if (!m_settings.vsync && rate <= 0.0) {
+        m_limiter.reset();
+        return; // the player turned vsync off and has no limit: as fast as it goes
+    }
+    if (rate <= 0.0) {
+        m_limiter.reset(); // vsync paced this frame
+        return;
+    }
+    const double wait = m_limiter.wait(m_platform->secondsSinceStart(), rate);
+    if (wait > 0.0) SDL_DelayPrecise(static_cast<Uint64>(wait * 1.0e9));
+#endif
+}
+
+void PlayerApp::updateBatterySaver(double now) {
+    // Battery levels change slowly: asking every 20 s is plenty.
+    if (now - m_batteryChecked < 20.0 && m_batteryChecked >= 0.0) return;
+    m_batteryChecked = now;
+    int percent = -1;
+    bool battery = false;
+    if (m_options.batteryLevel >= 0) {
+        battery = true;
+        percent = m_options.batteryLevel;
+    } else {
+        battery = platform::SdlPlatform::onBattery(percent);
+    }
+    const bool low = battery && percent >= 0 && percent <= kBatteryLowPercent;
+    const bool saving = m_settings.batterySaver == BatterySaver::On || (m_settings.batterySaver == BatterySaver::Auto && low);
+    m_batterySaving = saving && !m_deterministic;
+    // For tests on phones (tools/android/perf_check.sh) and the player's log.
+    std::string line;
+    if (m_batterySaving) {
+        line = std::format("Battery saver on: at most {:.0f} frames a second ({})", kBatterySaverRate,
+                           m_settings.batterySaver == BatterySaver::On ? std::string("turned on in the menu")
+                                                                        : std::format("on the battery, {}% left", percent));
+    } else {
+        line = battery && percent >= 0 ? std::format("Battery saver off (on the battery, {}% left)", percent)
+                                       : std::string("Battery saver off");
+    }
+    if (line != m_batteryLogged) {
+        // The first "off" is only interesting in a detailed log.
+        if (m_batteryLogged.empty() && !m_batterySaving) {
+            log::debug("{}", line);
+        } else {
+            log::info("{}", line);
+        }
+        m_batteryLogged = std::move(line);
+    }
+}
+
+void PlayerApp::reportPerformance(double now, bool final) {
+    if (!final && now - m_statsSince < 5.0) return;
+    const double seconds = std::max(1e-6, now - m_statsSince);
+    const auto s = m_stats.summary();
+    const ProcessMemory memory = processMemory();
+    constexpr double mib = 1024.0 * 1024.0;
+    // One line that tools/android/perf_check.sh reads (docs/performance.md#measuring).
+    log::info("Performance: {:.0f} frames a second, {:.0f} drawn ({} drawn, {} the same and not drawn in {:.1f} s); "
+              "frame work {:.2f} ms on average, {:.2f} ms for 95%, {:.2f} ms at worst; memory {:.0f} MiB (most {:.0f} "
+              "MiB), textures {:.2f} MiB; battery saver {}",
+              s.frames / seconds, s.drawn / seconds, s.drawn, s.skipped, seconds, s.averageMs, s.p95Ms, s.worstMs,
+              static_cast<double>(memory.resident) / mib, static_cast<double>(memory.peak) / mib,
+              m_textures ? static_cast<double>(m_textures->bytes()) / mib : 0.0, m_batterySaving ? "on" : "off");
+    if (final) {
+        log::info("Frames in this run: {} drawn, {} the same as the last and not drawn", m_framesShown, m_framesSkipped);
+    }
+    m_stats.clear();
+    m_statsSince = now;
 }
 
 void PlayerApp::drawHud() {
@@ -1227,6 +1369,7 @@ void PlayerApp::processLifecycle(double now) {
     }
     if ((bits & 2) != 0 && m_inBackground) {
         m_inBackground = false;
+        m_redraw = true; // the system may have thrown away what was on the screen
         if (networked()) m_net->setAway(false);
         log::info("The app is back in front after {:.0f} s", now - m_backgroundSince);
     }
@@ -1429,6 +1572,18 @@ PlayerApp::Status PlayerApp::handleEvent(const SDL_Event& event) {
         if (SDL_IsMainThread()) processLifecycle(m_platform->secondsSinceStart());
         return Status::Continue;
     }
+    switch (event.type) {
+        // What was on the screen may be gone: the next frame is drawn even if it did not change.
+        case SDL_EVENT_WINDOW_EXPOSED:
+        case SDL_EVENT_WINDOW_SHOWN:
+        case SDL_EVENT_WINDOW_RESTORED:
+        case SDL_EVENT_WINDOW_RESIZED:
+        case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+        case SDL_EVENT_WINDOW_DISPLAY_CHANGED:
+        case SDL_EVENT_RENDER_TARGETS_RESET:
+        case SDL_EVENT_RENDER_DEVICE_RESET: m_redraw = true; break;
+        default: break;
+    }
     if (m_platform->processEvent(event)) return Status::Success;
     // The chat box takes the keyboard while it is open (docs/chat.md).
     if (event.type == SDL_EVENT_KEY_DOWN && (!event.key.repeat || m_chatOpen) && handleChatKey(event.key.scancode)) {
@@ -1538,14 +1693,13 @@ const char* scalingName(Scaling s) {
 const char* touchName(TouchMode t) { return t == TouchMode::On ? "ON" : t == TouchMode::Off ? "OFF" : "AUTO"; }
 const char* stickName(StickMode s) { return s == StickMode::Fixed ? "FIXED" : s == StickMode::DPad ? "D-PAD" : "FLOATING"; }
 const char* sizeName(ControlSize s) { return s == ControlSize::Small ? "SMALL" : s == ControlSize::Large ? "LARGE" : "MEDIUM"; }
+const char* batterySaverName(BatterySaver s) { return s == BatterySaver::On ? "ON" : s == BatterySaver::Off ? "OFF" : "AUTO"; }
 const char* textSizeName(TextSize s) { return s == TextSize::Large ? "LARGE" : s == TextSize::Largest ? "LARGEST" : "NORMAL"; }
 } // namespace
 
 render::ScaledRenderer& PlayerApp::ui() {
     // The window (and its renderer) can be handed over to the launcher and back.
-    if (!m_ui || &m_ui->target() != &m_platform->renderer()) {
-        m_ui = std::make_unique<render::ScaledRenderer>(m_platform->renderer(), m_uiScale.factor);
-    }
+    if (!m_ui || &m_ui->target() != &gfx()) m_ui = std::make_unique<render::ScaledRenderer>(gfx(), m_uiScale.factor);
     return *m_ui;
 }
 
@@ -1650,7 +1804,7 @@ bool PlayerApp::touchVisible() const {
 
 std::vector<PlayerApp::MenuItem> PlayerApp::menuItems() const {
     std::vector<MenuItem> items{MenuItem::Resume,  MenuItem::Volume,  MenuItem::Music,
-                                MenuItem::Effects, MenuItem::Vsync,   MenuItem::FrameLimit,
+                                MenuItem::Effects, MenuItem::Vsync,   MenuItem::FrameLimit, MenuItem::BatterySaver,
                                 MenuItem::Scaling, MenuItem::TextSize, MenuItem::ShowFps, MenuItem::Touch,
                                 MenuItem::Stick,   MenuItem::ControlSize, MenuItem::Vibration};
     if (canEditLayout()) items.push_back(MenuItem::EditLayout);
@@ -1728,6 +1882,11 @@ void PlayerApp::menuChange(int delta) {
             m_settings.frameLimit = limits[((i % 4) + step + 4) % 4];
             break;
         }
+        case MenuItem::BatterySaver:
+            m_settings.batterySaver =
+                static_cast<BatterySaver>((static_cast<int>(m_settings.batterySaver) + step + 3) % 3);
+            m_batteryChecked = -100.0; // at once
+            break;
         case MenuItem::Scaling:
             m_settings.scaling = static_cast<Scaling>((static_cast<int>(m_settings.scaling) + step + 3) % 3);
             break;
@@ -1927,7 +2086,7 @@ void PlayerApp::handleMenuInput() {
 }
 
 void PlayerApp::drawTouchControls() {
-    auto& r = m_platform->renderer();
+    auto& r = gfx();
     if (!m_touchPlaceLogged && gameSeconds() > 2.0) {
         // Once the window has settled: where the controls are on the screen, so
         // tests on phones can touch them (tools/android/emulator_check.sh).
@@ -2022,6 +2181,9 @@ void PlayerApp::drawMenu() {
             case MenuItem::FrameLimit:
                 items.push_back(m_settings.frameLimit == 0 ? std::string("FRAME LIMIT: NONE")
                                                            : std::format("FRAME LIMIT: {}", m_settings.frameLimit));
+                break;
+            case MenuItem::BatterySaver:
+                items.push_back(std::format("BATTERY SAVER: {}", batterySaverName(m_settings.batterySaver)));
                 break;
             case MenuItem::Scaling: items.push_back(std::format("SCALING: {}", scalingName(m_settings.scaling))); break;
             case MenuItem::TextSize: items.push_back(std::format("TEXT SIZE: {}", textSizeName(m_settings.textSize))); break;

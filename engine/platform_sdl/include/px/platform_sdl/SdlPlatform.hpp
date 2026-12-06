@@ -107,6 +107,12 @@ public:
     // Screen pixels per point: the system's own scale for text (1 on a plain
     // computer screen, 2 or 3 on phones).
     [[nodiscard]] float displayScale() const;
+    // The screen's refresh rate in frames a second (0: unknown), for frame pacing
+    // (docs/performance.md#smooth-frames).
+    [[nodiscard]] double refreshRate() const;
+    // The battery: true with `percent` (0-100, or -1 when unknown) when the
+    // device runs on its battery, not plugged in (docs/performance.md#battery-saver).
+    [[nodiscard]] static bool onBattery(int& percent);
     // A phone or a tablet (or trying one: WindowSettings::handheld).
     [[nodiscard]] bool handheld() const;
     // The window in the screen's own pixels.

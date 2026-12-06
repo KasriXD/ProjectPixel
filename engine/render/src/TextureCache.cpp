@@ -13,6 +13,7 @@ void TextureCache::clear() {
     for (const auto& [id, handle] : m_textures) m_renderer.destroyTexture(handle);
     m_textures.clear();
     m_failed.clear();
+    m_bytes = 0;
     if (m_missing != kNoTexture) {
         m_renderer.destroyTexture(m_missing);
         m_missing = kNoTexture;
@@ -63,6 +64,7 @@ TextureHandle TextureCache::get(assets::AssetId id) {
     if (handle == kNoTexture) return fail("the renderer could not create the texture");
     log::debug("Loaded texture '{}' ({}x{})", entry->name, image->width, image->height);
     m_textures.emplace(id, handle);
+    m_bytes += static_cast<std::uint64_t>(image->width) * static_cast<std::uint64_t>(image->height) * 4u;
     return handle;
 }
 

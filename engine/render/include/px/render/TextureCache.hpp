@@ -4,6 +4,7 @@
 #include "px/core/FileSystem.hpp"
 #include "px/render/Renderer2D.hpp"
 
+#include <cstdint>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -25,6 +26,9 @@ public:
     [[nodiscard]] bool isMissing(TextureHandle handle) const { return handle != kNoTexture && handle == m_missing; }
 
     void clear();
+    // The loaded textures' size in memory (4 bytes a pixel), for the
+    // performance report and memory budget (docs/performance.md#memory).
+    [[nodiscard]] std::uint64_t bytes() const { return m_bytes; }
 
 private:
     IRenderer2D& m_renderer;
@@ -33,6 +37,7 @@ private:
     std::unordered_map<assets::AssetId, TextureHandle> m_textures;
     std::unordered_set<assets::AssetId> m_failed;
     TextureHandle m_missing = kNoTexture;
+    std::uint64_t m_bytes = 0;
 };
 
 } // namespace px::render

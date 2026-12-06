@@ -304,6 +304,10 @@ jobs:
           cmake --build --preset wasm --parallel 2>&1 | tee -a build.log
           sizes=$(ls -l build/wasm/apps/player/px-player.* | awk '{printf "%s: %d KiB. ", $9, $5/1024}')
           echo "::notice title=Browser build::${sizes}"
+          # The download-size budget for phones (docs/performance.md#budgets): the player itself, without a game.
+          player=$(( ($(stat -c %s build/wasm/apps/player/px-player.wasm) + $(stat -c %s build/wasm/apps/player/px-player.js)) / 1024 ))
+          echo "Browser player: ${player} KiB of the 6144 KiB budget"
+          [ "$player" -le 6144 ] || { echo "::error title=Browser build::the player is ${player} KiB, over the 6144 KiB budget"; exit 1; }
 
       - name: Play the browser build in headless Chromium
         shell: bash
@@ -617,6 +621,10 @@ jobs:
           test -f "$apk" || { grep -E "error|FAILED|What went wrong" -A5 build.log | head -60; exit 1; }
           unzip -l "$apk" | grep -E "libmain.so|game.pxpkg|classes.dex"
           echo "::notice title=Android app::$(du -k "$apk" | cut -f1) KiB, ABIs: $(unzip -l "$apk" | grep -o 'lib/[^/]*/libmain.so' | cut -d/ -f2 | tr '\n' ' ')"
+          # The download-size budget for phones (docs/performance.md#budgets).
+          kib=$(( $(stat -c %s "$apk") / 1024 ))
+          echo "Android app: ${kib} KiB of the 30720 KiB budget"
+          [ "$kib" -le 30720 ] || { echo "::error title=Android app::the APK is ${kib} KiB, over the 30720 KiB budget"; exit 1; }
           cp "$apk" "$GITHUB_WORKSPACE/pixel-player.apk"
 
       - name: Upload the APK
@@ -682,6 +690,51 @@ jobs:
         with:
           name: android-emulator-run
           path: android-run/
+
+  android-lowend:
+    name: Android app (low-end phone)
+    needs: android
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: android-apk
+
+      - name: Hardware acceleration for the emulator
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      # Fast on cheap phones (docs/performance.md#the-phone-test): a small,
+      # slow phone (Android 11, 2 cores, 2 GB) keeps within the budgets.
+      - name: Performance on a small, slow phone
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 30
+          arch: x86_64
+          target: google_apis
+          cores: 2
+          ram-size: 2048M
+          disable-animations: true
+          script: tools/android/perf_check.sh pixel-player.apk perf-run
+
+      - name: What the screen showed
+        if: always()
+        run: |
+          python3 -c "import PIL" 2> /dev/null ||
+            python3 -m pip install --break-system-packages --quiet pillow > /dev/null 2>&1 || true
+          for shot in perf-run/perf-game.png perf-run/perf-menu.png perf-run/perf-battery.png; do
+            if [ -f "$shot" ]; then echo "== $shot"; python3 tools/browser/ascii_screenshot.py "$shot" || true; fi
+          done
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: android-lowend-run
+          path: perf-run/
 
   ios:
     name: iOS app (simulator)

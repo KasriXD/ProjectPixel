@@ -2,6 +2,8 @@
 #include "StudioApp.hpp"
 
 #include "px/core/Keys.hpp"
+#include "px/project/Budgets.hpp"
+#include "px/project/Package.hpp"
 
 #include <imgui.h>
 #include <imgui_stdlib.h>
@@ -41,6 +43,23 @@ std::vector<Key> textToKeys(const std::string& text, std::string& bad) {
 }
 
 } // namespace
+
+bool ProjectSettingsPanel::checkBudgets(const std::filesystem::path& projectDir) {
+    m_budgets.reset();
+    m_budgetError.clear();
+    auto package = project::collectPackage(projectDir);
+    if (!package) {
+        m_budgetError = package.error().message;
+        return false;
+    }
+    auto report = project::checkBudgets(package.value());
+    if (!report) {
+        m_budgetError = report.error().message;
+        return false;
+    }
+    m_budgets = std::move(report.value());
+    return true;
+}
 
 void ProjectSettingsPanel::draw(StudioApp& app, bool& open) {
     auto* project = app.project();
@@ -123,6 +142,36 @@ void ProjectSettingsPanel::draw(StudioApp& app, bool& open) {
                    "screen pixels. See it with the phone previews in the Scene view while testing.");
     percent("Screen items on tablets", m_edit.settings.display.tabletScreenScale);
     ui::helpMarker("The same for tablets. Computers always show screen items as designed.");
+
+    ImGui::SeparatorText("Budgets for cheap phones");
+    ImGui::PushTextWrapPos(0.0f);
+    ImGui::TextDisabled("Most players are on phones, many of them cheap ones with mobile data. Check how much players "
+                        "download and how much memory the game's pictures take (as saved).");
+    ImGui::PopTextWrapPos();
+    if (ImGui::Button("Check budgets")) checkBudgets(project->root());
+    ui::helpMarker("The same check as px-headless --budgets. See docs/performance.md#budgets for what to do when a "
+                   "budget is over.");
+    if (!m_budgetError.empty()) ImGui::TextColored(ui::kErrorColor, "%s", m_budgetError.c_str());
+    if (m_budgets) {
+        for (const auto& line : m_budgets->lines) {
+            const bool bytes = line.unit == "bytes";
+            const std::string value = bytes ? project::formatBytes(line.value) : std::format("{} {}", line.value, line.unit);
+            const std::string budget = bytes ? project::formatBytes(line.budget) : std::format("{} {}", line.budget, line.unit);
+            const ImVec4 color = line.ok() ? ImVec4{0.35f, 0.75f, 0.4f, 1.0f} : ui::kErrorColor;
+            ImGui::TextColored(color, "%s", line.ok() ? "OK" : "OVER");
+            ImGui::SameLine();
+            ImGui::Text("%s: %s of %s", line.name.c_str(), value.c_str(), budget.c_str());
+        }
+        if (!m_budgets->largest.empty()) {
+            std::string files;
+            for (const auto& [path, size] : m_budgets->largest) {
+                files += std::format("{}{} ({})", files.empty() ? "" : ", ", path, project::formatBytes(size));
+            }
+            ImGui::PushTextWrapPos(0.0f);
+            ImGui::TextDisabled("Largest files: %s", files.c_str());
+            ImGui::PopTextWrapPos();
+        }
+    }
 
     ImGui::SeparatorText("Simulation");
     ImGui::SetNextItemWidth(em * 12.0f);

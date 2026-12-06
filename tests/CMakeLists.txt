@@ -17,6 +17,7 @@ add_executable(px_tests
     test_chat.cpp
     test_touch_layout.cpp
     test_screens.cpp
+    test_performance.cpp
     test_multiplayer.cpp
     test_net.cpp
     test_sandbox.cpp
@@ -80,6 +81,10 @@ add_test(NAME example_topdown_playthrough
             --input-script "${PX_EXAMPLES_DIR}/topdown/tests/full_run.input"
             --expect-level-complete --expect-no-script-errors
             --audio-out "${CMAKE_CURRENT_BINARY_DIR}/topdown_run.wav" --expect-sound)
+
+# Both examples stay within the budgets for cheap phones (docs/performance.md#budgets).
+add_test(NAME example_budgets_platformer COMMAND px_headless "${PX_EXAMPLES_DIR}/platformer" --budgets)
+add_test(NAME example_budgets_topdown COMMAND px_headless "${PX_EXAMPLES_DIR}/topdown" --budgets)
 
 # Multiplayer end-to-end: a server and three clients in one process over a
 # simulated network with latency, jitter and loss; client 1 plays the

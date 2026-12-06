@@ -12,10 +12,13 @@ enum class TouchMode { Auto, On, Off }; // Auto: shown after the screen is first
 enum class StickMode { Floating, Fixed, DPad }; // how the touch controls move the player
 enum class ControlSize { Small, Medium, Large };
 enum class TextSize { Normal, Large, Largest }; // the player's text and menus (docs/input-devices.md#text-size)
+// Auto: on when the device runs on its battery with 20% or less left (docs/performance.md#battery-saver).
+enum class BatterySaver { Auto, On, Off };
 
 struct PlayerSettings {
     bool vsync = true;
     int frameLimit = 0; // frames per second; 0: no limit (vsync still applies)
+    BatterySaver batterySaver = BatterySaver::Auto; // at most 30 frames a second while it is on
     Scaling scaling = Scaling::GameDefault;
     bool showFps = false;
     TouchMode touch = TouchMode::Auto;

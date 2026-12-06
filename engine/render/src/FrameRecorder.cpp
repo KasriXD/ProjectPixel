@@ -1,0 +1,235 @@
+#include "px/render/FrameRecorder.hpp"
+
+#include <cstring>
+#include <string>
+
+namespace px::render {
+
+namespace {
+// Reads back what put() wrote.
+class Reader {
+public:
+    explicit Reader(const std::vector<std::uint8_t>& bytes) : m_bytes(bytes) {}
+    [[nodiscard]] bool done() const { return m_at >= m_bytes.size(); }
+    std::uint8_t byte() { return m_bytes[m_at++]; }
+    float f() {
+        float v = 0.0f;
+        std::memcpy(&v, m_bytes.data() + m_at, sizeof v);
+        m_at += sizeof v;
+        return v;
+    }
+    std::uint32_t u() {
+        std::uint32_t v = 0;
+        std::memcpy(&v, m_bytes.data() + m_at, sizeof v);
+        m_at += sizeof v;
+        return v;
+    }
+    Color color() {
+        Color c;
+        c.r = byte();
+        c.g = byte();
+        c.b = byte();
+        c.a = byte();
+        return c;
+    }
+    Rect rect() {
+        Rect r;
+        r.x = f();
+        r.y = f();
+        r.w = f();
+        r.h = f();
+        return r;
+    }
+    Vec2 vec() {
+        const float x = f();
+        return {x, f()};
+    }
+    std::string_view text() {
+        const std::uint32_t n = u();
+        const std::string_view s(reinterpret_cast<const char*>(m_bytes.data() + m_at), n);
+        m_at += n;
+        return s;
+    }
+
+private:
+    const std::vector<std::uint8_t>& m_bytes;
+    std::size_t m_at = 0;
+};
+} // namespace
+
+void FrameRecorder::put(float v) {
+    std::uint8_t b[sizeof v];
+    std::memcpy(b, &v, sizeof v);
+    m_current.insert(m_current.end(), b, b + sizeof v);
+}
+
+void FrameRecorder::put(std::uint32_t v) {
+    std::uint8_t b[sizeof v];
+    std::memcpy(b, &v, sizeof v);
+    m_current.insert(m_current.end(), b, b + sizeof v);
+}
+
+void FrameRecorder::put(Color c) {
+    m_current.push_back(c.r);
+    m_current.push_back(c.g);
+    m_current.push_back(c.b);
+    m_current.push_back(c.a);
+}
+
+void FrameRecorder::put(const Rect& r) {
+    put(r.x);
+    put(r.y);
+    put(r.w);
+    put(r.h);
+}
+
+void FrameRecorder::put(std::string_view s) {
+    put(static_cast<std::uint32_t>(s.size()));
+    m_current.insert(m_current.end(), s.begin(), s.end());
+}
+
+void FrameRecorder::destroyTexture(TextureHandle texture) {
+    // A handle may be reused for a new texture: what was shown cannot be compared any more.
+    m_shown = false;
+    m_target.destroyTexture(texture);
+}
+
+void FrameRecorder::beginFrame(Color clearColor) {
+    m_current.clear();
+    op(Op::Begin);
+    put(clearColor);
+}
+
+void FrameRecorder::drawSprite(const SpriteDraw& d) {
+    op(Op::Sprite);
+    put(static_cast<std::uint32_t>(d.texture));
+    put(d.source);
+    put(d.dest);
+    put(d.rotation);
+    put(d.pivot);
+    m_current.push_back(static_cast<std::uint8_t>((d.flipX ? 1 : 0) | (d.flipY ? 2 : 0) | (d.additive ? 4 : 0)));
+    put(d.tint);
+}
+
+void FrameRecorder::fillRect(const Rect& rect, Color color) {
+    op(Op::Fill);
+    put(rect);
+    put(color);
+}
+
+void FrameRecorder::fillRectAdditive(const Rect& rect, Color color) {
+    op(Op::FillAdd);
+    put(rect);
+    put(color);
+}
+
+void FrameRecorder::drawRect(const Rect& rect, Color color) {
+    op(Op::Outline);
+    put(rect);
+    put(color);
+}
+
+void FrameRecorder::drawDebugText(Vec2 position, std::string_view text, Color color) {
+    op(Op::Text);
+    put(position);
+    put(color);
+    put(text);
+}
+
+void FrameRecorder::drawDebugTextScaled(Vec2 position, std::string_view text, Color color, float scale) {
+    op(Op::TextScaled);
+    put(position);
+    put(color);
+    put(scale);
+    put(text);
+}
+
+bool FrameRecorder::beginLights(Vec2 size, Color ambient) {
+    if (!m_target.canLight()) return false;
+    op(Op::Lights);
+    put(size);
+    put(ambient);
+    return true;
+}
+
+void FrameRecorder::drawLight(Vec2 centre, float radius, Color color) {
+    op(Op::Light);
+    put(centre);
+    put(radius);
+    put(color);
+}
+
+void FrameRecorder::endLights() { op(Op::EndLights); }
+
+void FrameRecorder::replay() {
+    Reader in(m_current);
+    bool lighting = false; // the real renderer took the light map
+    while (!in.done()) {
+        switch (static_cast<Op>(in.byte())) {
+            case Op::Begin: m_target.beginFrame(in.color()); break;
+            case Op::Sprite: {
+                SpriteDraw d;
+                d.texture = in.u();
+                d.source = in.rect();
+                d.dest = in.rect();
+                d.rotation = in.f();
+                d.pivot = in.vec();
+                const std::uint8_t flags = in.byte();
+                d.flipX = (flags & 1) != 0;
+                d.flipY = (flags & 2) != 0;
+                d.additive = (flags & 4) != 0;
+                d.tint = in.color();
+                m_target.drawSprite(d);
+                break;
+            }
+            case Op::Fill: {
+                const Rect r = in.rect();
+                m_target.fillRect(r, in.color());
+                break;
+            }
+            case Op::FillAdd: {
+                const Rect r = in.rect();
+                m_target.fillRectAdditive(r, in.color());
+                break;
+            }
+            case Op::Outline: {
+                const Rect r = in.rect();
+                m_target.drawRect(r, in.color());
+                break;
+            }
+            case Op::Text: {
+                const Vec2 p = in.vec();
+                const Color c = in.color();
+                m_target.drawDebugText(p, in.text(), c);
+                break;
+            }
+            case Op::TextScaled: {
+                const Vec2 p = in.vec();
+                const Color c = in.color();
+                const float s = in.f();
+                m_target.drawDebugTextScaled(p, in.text(), c, s);
+                break;
+            }
+            case Op::Lights: {
+                const Vec2 size = in.vec();
+                lighting = m_target.beginLights(size, in.color());
+                break;
+            }
+            case Op::Light: {
+                const Vec2 c = in.vec();
+                const float r = in.f();
+                const Color color = in.color();
+                if (lighting) m_target.drawLight(c, r, color);
+                break;
+            }
+            case Op::EndLights:
+                if (lighting) m_target.endLights();
+                lighting = false;
+                break;
+        }
+    }
+    m_last = m_current;
+    m_shown = true;
+}
+
+} // namespace px::render

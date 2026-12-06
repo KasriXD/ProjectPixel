@@ -386,6 +386,19 @@ float SdlPlatform::displayScale() const {
     return scale > 0.0f ? scale : 1.0f;
 }
 
+double SdlPlatform::refreshRate() const {
+    const SDL_DisplayID display = SDL_GetDisplayForWindow(m_window);
+    const SDL_DisplayMode* mode = display != 0 ? SDL_GetCurrentDisplayMode(display) : nullptr;
+    return mode != nullptr && mode->refresh_rate > 0.0f ? static_cast<double>(mode->refresh_rate) : 0.0;
+}
+
+bool SdlPlatform::onBattery(int& percent) {
+    int seconds = -1;
+    percent = -1;
+    const SDL_PowerState state = SDL_GetPowerInfo(&seconds, &percent);
+    return state == SDL_POWERSTATE_ON_BATTERY;
+}
+
 bool SdlPlatform::handheld() const {
     static const bool mobile =
         std::string_view(SDL_GetPlatform()) == "Android" || std::string_view(SDL_GetPlatform()) == "iOS";

@@ -18,6 +18,8 @@ PlayerSettings PlayerSettings::load(const std::filesystem::path& file) {
             s.vsync = value != "off";
         } else if (key == "frameLimit") {
             if (value == "30" || value == "60" || value == "120") s.frameLimit = std::stoi(value);
+        } else if (key == "batterySaver") {
+            s.batterySaver = value == "on" ? BatterySaver::On : value == "off" ? BatterySaver::Off : BatterySaver::Auto;
         } else if (key == "scaling") {
             s.scaling = value == "pixel" ? Scaling::PixelPerfect : value == "fit" ? Scaling::Fit : Scaling::GameDefault;
         } else if (key == "showFps") {
@@ -52,6 +54,8 @@ bool PlayerSettings::save(const std::filesystem::path& file) const {
     std::ofstream out(file, std::ios::trunc);
     out << "vsync=" << (vsync ? "on" : "off") << "\n"
         << "frameLimit=" << frameLimit << "\n"
+        << "batterySaver="
+        << (batterySaver == BatterySaver::On ? "on" : batterySaver == BatterySaver::Off ? "off" : "auto") << "\n"
         << "scaling=" << (scaling == Scaling::PixelPerfect ? "pixel" : scaling == Scaling::Fit ? "fit" : "game") << "\n"
         << "showFps=" << (showFps ? "on" : "off") << "\n"
         << "touch=" << (touch == TouchMode::On ? "on" : touch == TouchMode::Off ? "off" : "auto") << "\n"

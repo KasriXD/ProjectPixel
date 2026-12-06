@@ -6,6 +6,7 @@
 #include "px/assets/AssetId.hpp"
 #include "px/core/Guid.hpp"
 #include "px/project/Animation.hpp"
+#include "px/project/Budgets.hpp"
 #include "px/project/Project.hpp"
 #include "px/project/Tileset.hpp"
 #include "px/scripting/Graph.hpp"
@@ -484,8 +485,14 @@ private:
 class ProjectSettingsPanel {
 public:
     void draw(StudioApp& app, bool& open);
+    // "Budgets for cheap phones" (docs/performance.md#budgets): checks the
+    // saved project folder; false when it could not be checked.
+    bool checkBudgets(const std::filesystem::path& projectDir);
+    [[nodiscard]] const std::optional<project::BudgetReport>& budgets() const { return m_budgets; }
 
 private:
+    std::optional<project::BudgetReport> m_budgets;
+    std::string m_budgetError;
     bool m_loaded = false;
     project::ProjectManifest m_edit;
     std::vector<std::string> m_keyTexts;
