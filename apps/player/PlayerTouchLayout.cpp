@@ -126,7 +126,7 @@ void PlayerApp::resizeControl(const std::string& id, float mm) {
 }
 
 std::vector<PlayerApp::LayoutTool> PlayerApp::layoutTools() const {
-    const auto& res = m_game.manifest.settings.display.virtualResolution;
+    const Vec2i res = screenSize();
     const float width = static_cast<float>(res.x);
     const float height = static_cast<float>(res.y);
     // Buttons a thumb can hit: about 8 mm tall, within a share of the screen.
@@ -242,7 +242,7 @@ void PlayerApp::handleLayoutEdit() {
 
 void PlayerApp::drawLayoutEdit() {
     auto& r = m_platform->renderer();
-    const auto& res = m_game.manifest.settings.display.virtualResolution;
+    const Vec2i res = screenSize();
     const float width = static_cast<float>(res.x);
     const float height = static_cast<float>(res.y);
     constexpr float g = render::IRenderer2D::kDebugGlyphSize;

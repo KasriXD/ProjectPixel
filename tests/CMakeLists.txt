@@ -16,6 +16,7 @@ add_executable(px_tests
     test_client_scripts.cpp
     test_chat.cpp
     test_touch_layout.cpp
+    test_screens.cpp
     test_multiplayer.cpp
     test_net.cpp
     test_sandbox.cpp

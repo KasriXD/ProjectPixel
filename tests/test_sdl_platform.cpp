@@ -158,6 +158,52 @@ TEST_CASE("SDL platform: fingers keep their ids; the screen's density") {
     CHECK(perMm < 20.0f);
 }
 
+TEST_CASE("SDL platform: a phone's shape with a notch; Expand; touches land in game pixels") {
+    WindowSettings settings;
+    settings.title = "test";
+    settings.virtualResolution = {320, 180};
+    settings.windowSize = Vec2i{844, 390};               // an iPhone held sideways, in points
+    settings.safeArea = SafeInsets{47.0f, 0.0f, 47.0f, 21.0f}; // the notch and the home bar
+    settings.vsync = false;
+    auto made = SdlPlatform::create(settings);
+    REQUIRE(made.ok());
+    auto& platform = *made.value();
+    // Bars: the game at 2x, centred in the safe area (750 x 369 at 47,0).
+    CHECK(platform.screenSize() == Vec2i{320, 180});
+    CHECK(platform.gameScale() == doctest::Approx(2.0f));
+    const Rect area = platform.gameArea();
+    CHECK(area.x >= 47.0f);
+    CHECK(area.x + area.w <= 844.0f - 47.0f);
+    CHECK(area.y + area.h <= 390.0f - 21.0f);
+    // A finger at the game's top-left corner is at (0, 0) in game pixels.
+    SDL_Event e{};
+    e.type = SDL_EVENT_FINGER_DOWN;
+    e.tfinger.fingerID = 5;
+    e.tfinger.windowID = SDL_GetWindowID(platform.sdlWindow());
+    e.tfinger.x = (area.x + 1.0f) / 844.0f;
+    e.tfinger.y = (area.y + 1.0f) / 390.0f;
+    platform.processEvent(e);
+    REQUIRE(platform.fingers().size() == 1);
+    CHECK(platform.fingers()[0].position.x == doctest::Approx(0.5f).epsilon(0.5));
+    CHECK(platform.fingers()[0].position.y == doctest::Approx(0.5f).epsilon(0.5));
+    const Vec2 back = platform.screenPoint({160, 90}); // the middle of the game, in window pixels
+    CHECK(back.x == doctest::Approx(area.x + area.w * 0.5f).epsilon(0.01));
+
+    // Expand: the same window shows 375 x 180 of the game.
+    WindowSettings wide = settings;
+    wide.expand = true;
+    const int before = platform.screenChanges();
+    platform.reconfigure(wide);
+    CHECK(platform.screenSize() == Vec2i{375, 180});
+    CHECK(platform.screenChanges() > before);
+    CHECK(platform.gameArea().w == doctest::Approx(750.0f));
+    // The launcher draws in window pixels: no scale, no clipping.
+    platform.useWindowPixels();
+    SDL_Rect viewport{};
+    SDL_GetRenderViewport(platform.sdlRenderer(), &viewport);
+    CHECK(viewport.w == 844);
+}
+
 int main(int argc, char** argv) {
     px::log::setMinLevel(px::log::Level::Warn);
     doctest::Context context;

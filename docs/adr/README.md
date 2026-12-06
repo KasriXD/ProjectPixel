@@ -55,5 +55,6 @@
 | [0051](0051-staying-connected.md) | A lost player's place is kept for a minute; their program reconnects by itself | Accepted |
 | [0052](0052-touch-controls-analog-vibration.md) | Touch controls sized in millimetres, analog movement in every input frame, vibration from scripts | Accepted |
 | [0053](0053-touch-layouts.md) | Touch layouts: the creator's in project.json, each player's per game on top | Accepted |
+| [0054](0054-screen-shapes.md) | The game drawn inside the safe area; Expand grows its screen; each game chooses how phones are held | Accepted |
 
 New ADRs: copy [0000-template.md](0000-template.md).

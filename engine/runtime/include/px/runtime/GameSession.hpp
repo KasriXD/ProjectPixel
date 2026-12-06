@@ -307,6 +307,11 @@ public:
 
     [[nodiscard]] std::uint64_t tickCount() const override { return m_tick; }
     [[nodiscard]] float fixedDelta() const { return m_dt; }
+    // How much of the world the player's screen shows (game pixels): the
+    // project's resolution, or larger on screens shaped unlike it with
+    // "fit": "expand" (docs/input-devices.md#screen-shapes). Cameras follow it.
+    void setViewSize(Vec2 size) { m_viewSize = size; }
+    [[nodiscard]] Vec2 viewSize() const { return m_viewSize; }
     [[nodiscard]] double elapsedSeconds() const { return static_cast<double>(m_tick) * m_dt; }
 
     // First entity with a Player component, or kNullEntity.

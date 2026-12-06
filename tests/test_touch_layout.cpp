@@ -225,3 +225,23 @@ TEST_CASE("Touch layout: a game that draws its own controls keeps only the pause
     CHECK_FALSE(t.move());
     CHECK(t.held() == 0u);
 }
+
+TEST_CASE("Touch layout: a game held upright gets controls of the same size") {
+    const ActionSet actions = fiveActions();
+    const TouchControls wide(actions, {349, 180}, TouchLayout{TouchStyle::FloatingStick, kPerMm, 1.0f});
+    const TouchControls tall(actions, {180, 349}, TouchLayout{TouchStyle::FloatingStick, kPerMm, 1.0f});
+    CHECK(tall.stick().radius == doctest::Approx(wide.stick().radius));
+    CHECK(tall.pauseButton().w == doctest::Approx(wide.pauseButton().w));
+    REQUIRE(tall.buttons().size() == wide.buttons().size());
+    for (std::size_t i = 0; i < tall.buttons().size(); ++i) {
+        const auto& b = tall.buttons()[i];
+        CHECK(b.area.w == doctest::Approx(wide.buttons()[i].area.w));
+        CHECK(b.area.x >= 0.0f);
+        CHECK(b.area.x + b.area.w <= 180.0f);
+        CHECK(b.area.y + b.area.h <= 349.0f);
+    }
+    // Even without a known density (sizes from the short side).
+    const TouchControls a(actions, {320, 180}, TouchLayout{});
+    const TouchControls b(actions, {180, 320}, TouchLayout{});
+    CHECK(a.buttons().front().area.w == doctest::Approx(b.buttons().front().area.w));
+}

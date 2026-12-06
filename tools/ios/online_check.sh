@@ -49,7 +49,8 @@ wait_for() { # TEXT FILE SECONDS
 
 # --- 1. A game on the network ---------------------------------------------------------------------
 "$bin/px-server" "$root/examples/topdown" --port 7777 --name CI-computer --verbose > "$out/lan-server.log" 2>&1 &
-pids+=($!)
+lanserver=$!
+pids+=($lanserver)
 sleep 1
 "$bin/px-headless" "$root/examples/topdown" --connect 127.0.0.1:7777 --name Desk --ticks 3000 \
   --expect-players 2 > "$out/lan-desk.log" 2>&1 &
@@ -83,6 +84,36 @@ for _ in $(seq 1 40); do grep -qE "Keeper came back|Keeper is back" "$out/lan-se
 xcrun simctl io "$device" screenshot "$out/ios-back.png" > /dev/null
 grep -qE "Keeper came back|Keeper is back" "$out/lan-server.log" || failed "the app did not come back after the background"
 echo "staying: $(grep -m1 -E "Keeper is away|Keeper lost" "$out/lan-server.log" | sed 's/.*INFO  //'); $(grep -m1 -E "Keeper came back|Keeper is back" "$out/lan-server.log" | sed 's/.*INFO  //')"
+xcrun simctl terminate "$device" dev.px.player > /dev/null 2>&1
+
+# Every screen shape (docs/input-devices.md#screen-shapes): a game held
+# upright (180 x 320, portrait): the app turns upright for it.
+kill "$lanserver" 2> /dev/null || true
+wait "$lanserver" 2> /dev/null || true
+tall="$out/tall-game"
+rm -rf "$tall"
+cp -r "$root/examples/topdown" "$tall"
+python3 - "$tall/project.json" << 'PY'
+import json, sys
+path = sys.argv[1]
+project = json.load(open(path))
+display = project["settings"]["display"]
+display["virtualResolution"] = [180, 320]
+display["orientation"] = "portrait"
+project["name"] = "Tall Test"
+json.dump(project, open(path, "w"), indent=2)
+PY
+"$bin/px-server" "$tall" --port 7777 --name Tall-computer --verbose > "$out/tall-server.log" 2>&1 &
+pids+=($!)
+sleep 2
+run "$out/ios-tall.log" --launcher --open lan:0 --frames 900 --name Upright
+wait_for "Joined" "$out/ios-tall.log" 120 || failed "the app did not join the upright game"
+sleep 5
+xcrun simctl io "$device" screenshot "$out/ios-portrait.png" > /dev/null
+shape=$(grep "Screen [0-9]*x[0-9]*" "$out/ios-tall.log" | tail -1)
+echo "screens: ${shape#*INFO  }"
+read -r sw sh <<< "$(echo "$shape" | sed -E 's/.*Screen ([0-9]+)x([0-9]+).*/\1 \2/')"
+[ "${sh:-0}" -gt "${sw:-0}" ] || failed "the app did not turn upright for a portrait game"
 xcrun simctl terminate "$device" dev.px.player > /dev/null 2>&1
 
 # --- 2. A platform game, from its server list ------------------------------------------------------

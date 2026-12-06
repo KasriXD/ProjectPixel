@@ -31,10 +31,26 @@ enum class ScalingMode {
     Letterbox, // fractional scale preserving aspect ratio
 };
 
+// How phones and tablets are held for the game (docs/project-format.md,
+// docs/input-devices.md#screen-shapes). Auto: as the resolution is shaped.
+enum class Orientation { Auto, Landscape, Portrait, Any };
+// Screens shaped unlike the game: Bars keeps the game's exact size with
+// borders; Expand shows more of the world on the longer side instead.
+enum class ScreenFit { Bars, Expand };
+[[nodiscard]] std::string_view orientationName(Orientation o) noexcept; // "auto", "landscape", ...
+[[nodiscard]] std::optional<Orientation> parseOrientation(std::string_view name) noexcept;
+
 struct DisplaySettings {
     Vec2i virtualResolution{320, 180}; // game's logical screen size in pixels
     ScalingMode scaling = ScalingMode::Integer;
     int windowScale = 3; // initial desktop window size = virtualResolution * windowScale
+    Orientation orientation = Orientation::Auto;
+    ScreenFit fit = ScreenFit::Bars;
+    // Landscape or Portrait for Auto (by the resolution's shape); Any stays Any.
+    [[nodiscard]] Orientation heldAs() const {
+        if (orientation != Orientation::Auto) return orientation;
+        return virtualResolution.x >= virtualResolution.y ? Orientation::Landscape : Orientation::Portrait;
+    }
 };
 
 // Version of the gameplay scripting API this engine provides. Projects state

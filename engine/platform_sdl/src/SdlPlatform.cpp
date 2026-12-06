@@ -7,9 +7,15 @@
 
 #include <SDL3/SDL.h>
 
+#include "px/render/Presentation.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <format>
+
+#if defined(__ANDROID__)
+#include <jni.h>
+#endif
 
 #if defined(__APPLE__)
 #include <TargetConditionals.h>
@@ -17,6 +23,7 @@
 #if defined(__APPLE__) && TARGET_OS_IOS
 extern "C" bool px_ios_vibrate(float strength, float seconds); // IosHaptics.mm
 extern "C" bool px_ios_can_vibrate();
+extern "C" void px_ios_update_orientation(void* uiWindow, int orientation); // IosHaptics.mm
 #endif
 
 namespace px::platform {
@@ -37,8 +44,13 @@ Result<std::unique_ptr<SdlPlatform>> SdlPlatform::create(const WindowSettings& s
     if (!SDL_InitSubSystem(SDL_INIT_GAMEPAD)) log::debug("No gamepad support: {}", SDL_GetError());
 
     std::unique_ptr<SdlPlatform> platform(new SdlPlatform());
-    const int width = settings.virtualResolution.x * settings.windowScale;
-    const int height = settings.virtualResolution.y * settings.windowScale;
+    const int width = settings.windowSize ? settings.windowSize->x : settings.virtualResolution.x * settings.windowScale;
+    const int height = settings.windowSize ? settings.windowSize->y : settings.virtualResolution.y * settings.windowScale;
+#if defined(SDL_PLATFORM_IOS)
+    // Held sideways at first (the launcher); a game asks for its own way
+    // (setOrientation). Info.plist allows every way, SDL keeps to this hint.
+    SDL_SetHint(SDL_HINT_ORIENTATIONS, "LandscapeLeft LandscapeRight");
+#endif
 #if defined(SDL_PLATFORM_ANDROID) || defined(SDL_PLATFORM_IOS)
     // Phones and tablets: full screen, held the way the game is shaped (a
     // fixed window makes SDL keep the orientation the app declares).
@@ -51,19 +63,18 @@ Result<std::unique_ptr<SdlPlatform>> SdlPlatform::create(const WindowSettings& s
         return makeError(ErrorCode::Unsupported, "Could not create a window and renderer: {}", SDL_GetError());
     }
     if (settings.position) SDL_SetWindowPosition(platform->m_window, settings.position->x, settings.position->y);
-    // The game draws at the virtual resolution; SDL scales it to the window.
-    const SDL_RendererLogicalPresentation mode = settings.presentation == Presentation::IntegerScale
-                                                     ? SDL_LOGICAL_PRESENTATION_INTEGER_SCALE
-                                                     : SDL_LOGICAL_PRESENTATION_LETTERBOX;
-    if (!SDL_SetRenderLogicalPresentation(platform->m_renderer, settings.virtualResolution.x,
-                                          settings.virtualResolution.y, mode)) {
-        log::warn("SDL_SetRenderLogicalPresentation failed: {}", SDL_GetError());
-    }
     if (!SDL_SetRenderVSync(platform->m_renderer, settings.vsync ? 1 : 0)) {
         log::debug("VSync setting not supported by this renderer: {}", SDL_GetError());
     }
     platform->m_renderer2d = std::make_unique<SdlRenderer2D>(platform->m_renderer);
+    // The game draws at its own resolution, scaled into the window's safe area.
+    platform->m_base = settings.virtualResolution;
     platform->m_virtual = settings.virtualResolution;
+    platform->m_presentation = settings.presentation;
+    platform->m_expand = settings.expand;
+    platform->m_safeOverride = settings.safeArea;
+    platform->m_presenting = true;
+    platform->applyPresentation();
     log::info("Window {}x{} ({})", width, height, platform->description());
     return platform;
 }
@@ -128,6 +139,12 @@ bool SdlPlatform::processEvent(const SDL_Event& event) {
             if (key != Key::Unknown) m_down[static_cast<std::size_t>(key)] = false;
             break;
         }
+        case SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED:
+        case SDL_EVENT_WINDOW_SAFE_AREA_CHANGED:
+        case SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED:
+            // Turned, resized, moved to another screen: the game fits again.
+            if (m_presenting) applyPresentation();
+            break;
         case SDL_EVENT_WINDOW_FOCUS_LOST:
             // Key-up events are not delivered while unfocused; avoid stuck keys.
             m_down = {};
@@ -353,11 +370,9 @@ float SdlPlatform::virtualPixelsPerMm() const {
                           : platform == "macOS" ? 110.0f
                                                 : 96.0f;
     const float outputPerMm = scale * baseDpi / 25.4f; // output pixels per millimetre
-    // Output pixels per virtual pixel: where the game is drawn in the window.
-    SDL_FRect area{};
-    if (!SDL_GetRenderLogicalPresentationRect(m_renderer, &area) || !(area.w > 0.0f) || m_virtual.x <= 0) return 0.0f;
-    const float outputPerVirtual = area.w / static_cast<float>(m_virtual.x);
-    return outputPerMm / outputPerVirtual;
+    // Output pixels per virtual pixel: the scale the game is drawn at.
+    if (!(m_gameScale > 0.0f)) return 0.0f;
+    return outputPerMm / m_gameScale;
 }
 
 std::vector<SdlPlatform::Finger> SdlPlatform::fingers() const {
@@ -379,26 +394,111 @@ void SdlPlatform::setVsync(bool on) {
 }
 
 void SdlPlatform::setPresentation(Presentation presentation) {
-    const SDL_RendererLogicalPresentation mode = presentation == Presentation::IntegerScale
-                                                     ? SDL_LOGICAL_PRESENTATION_INTEGER_SCALE
-                                                     : SDL_LOGICAL_PRESENTATION_LETTERBOX;
-    SDL_SetRenderLogicalPresentation(m_renderer, m_virtual.x, m_virtual.y, mode);
+    m_presentation = presentation;
+    if (m_presenting) applyPresentation();
+}
+
+void SdlPlatform::applyPresentation() {
+    // The window's pixels, and its safe area (away from notches, rounded
+    // corners and the home bar) in those pixels.
+    int outW = 0;
+    int outH = 0;
+    SDL_GetRenderOutputSize(m_renderer, &outW, &outH);
+    int winW = 0;
+    int winH = 0;
+    SDL_GetWindowSize(m_window, &winW, &winH);
+    const float density = winW > 0 ? static_cast<float>(outW) / static_cast<float>(winW) : 1.0f;
+    Rect safe{0.0f, 0.0f, static_cast<float>(outW), static_cast<float>(outH)};
+    if (m_safeOverride) {
+        safe = {m_safeOverride->left * density, m_safeOverride->top * density,
+                static_cast<float>(outW) - (m_safeOverride->left + m_safeOverride->right) * density,
+                static_cast<float>(outH) - (m_safeOverride->top + m_safeOverride->bottom) * density};
+    } else if (SDL_Rect area{}; SDL_GetWindowSafeArea(m_window, &area) && area.w > 0 && area.h > 0) {
+        safe = {static_cast<float>(area.x) * density, static_cast<float>(area.y) * density,
+                static_cast<float>(area.w) * density, static_cast<float>(area.h) * density};
+    }
+    render::PresentationInput in;
+    in.base = m_base;
+    in.safe = safe;
+    in.integer = m_presentation == Presentation::IntegerScale;
+    in.expand = m_expand;
+    const render::PresentationLayout layout = render::computePresentation(in);
+    // Drawing in game pixels: scaled, from the corner of the game's area,
+    // clipped to it. SDL turns touches and the mouse back the same way.
+    SDL_SetRenderTarget(m_renderer, nullptr);
+    SDL_SetRenderLogicalPresentation(m_renderer, 0, 0, SDL_LOGICAL_PRESENTATION_DISABLED);
+    SDL_SetRenderScale(m_renderer, layout.scale, layout.scale);
+    const int vx = static_cast<int>(std::lround(layout.area.x / layout.scale));
+    const int vy = static_cast<int>(std::lround(layout.area.y / layout.scale));
+    const SDL_Rect viewport{vx, vy, layout.size.x, layout.size.y};
+    SDL_SetRenderViewport(m_renderer, &viewport);
+    m_gameScale = layout.scale;
+    m_gameArea = {static_cast<float>(vx) * layout.scale, static_cast<float>(vy) * layout.scale, layout.area.w,
+                  layout.area.h};
+    const bool changed = layout.size != m_virtual || outW != m_lastOutput.x || outH != m_lastOutput.y ||
+                         safe.x != m_lastSafe.x || safe.y != m_lastSafe.y || safe.w != m_lastSafe.w ||
+                         safe.h != m_lastSafe.h;
+    m_virtual = layout.size;
+    m_lastOutput = {outW, outH};
+    m_lastSafe = safe;
+    if (changed) {
+        ++m_screenChanges;
+        log::info("Screen {}x{} (safe area {:.0f},{:.0f} {:.0f}x{:.0f}), the game {}x{} at {:.2f}x", outW, outH, safe.x,
+                  safe.y, safe.w, safe.h, m_virtual.x, m_virtual.y, m_gameScale);
+    }
 }
 
 void SdlPlatform::reconfigure(const WindowSettings& settings) {
     SDL_SetWindowTitle(m_window, settings.title.c_str());
     SDL_SetRenderTarget(m_renderer, nullptr);
     SDL_SetRenderScale(m_renderer, 1.0f, 1.0f); // the launcher scales for high-density screens
+    m_base = settings.virtualResolution;
     m_virtual = settings.virtualResolution;
-    setPresentation(settings.presentation);
+    m_presentation = settings.presentation;
+    m_expand = settings.expand;
+    m_safeOverride = settings.safeArea;
+    m_presenting = true;
+    applyPresentation();
     setVsync(settings.vsync);
     SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, settings.mouseAsTouch ? "1" : "0");
     clearInput();
 }
 
 void SdlPlatform::useWindowPixels() {
+    m_presenting = false;
     SDL_SetRenderLogicalPresentation(m_renderer, 0, 0, SDL_LOGICAL_PRESENTATION_DISABLED);
     SDL_SetRenderTarget(m_renderer, nullptr);
+    SDL_SetRenderViewport(m_renderer, nullptr);
+    SDL_SetRenderScale(m_renderer, 1.0f, 1.0f);
+    setOrientation(Orientation::Landscape); // the launcher is held sideways
+}
+
+void SdlPlatform::setOrientation(Orientation orientation) {
+#if defined(__ANDROID__)
+    // Activity.setRequestedOrientation: the user's rotation lock is kept
+    // within the ways allowed (USER_LANDSCAPE 11, USER_PORTRAIT 12, FULL_USER 13).
+    const int value = orientation == Orientation::Landscape ? 11 : orientation == Orientation::Portrait ? 12 : 13;
+    auto* env = static_cast<JNIEnv*>(SDL_GetAndroidJNIEnv());
+    auto activity = static_cast<jobject>(SDL_GetAndroidActivity());
+    if (env != nullptr && activity != nullptr) {
+        jclass type = env->GetObjectClass(activity);
+        jmethodID set = env->GetMethodID(type, "setRequestedOrientation", "(I)V");
+        if (set != nullptr) env->CallVoidMethod(activity, set, value);
+        if (env->ExceptionCheck()) env->ExceptionClear();
+        env->DeleteLocalRef(type);
+        env->DeleteLocalRef(activity);
+    }
+#elif defined(__APPLE__) && TARGET_OS_IOS
+    SDL_SetHint(SDL_HINT_ORIENTATIONS, orientation == Orientation::Landscape ? "LandscapeLeft LandscapeRight"
+                                       : orientation == Orientation::Portrait
+                                           ? "Portrait"
+                                           : "LandscapeLeft LandscapeRight Portrait");
+    px_ios_update_orientation(
+        SDL_GetPointerProperty(SDL_GetWindowProperties(m_window), SDL_PROP_WINDOW_UIKIT_WINDOW_POINTER, nullptr),
+        orientation == Orientation::Landscape ? 0 : orientation == Orientation::Portrait ? 1 : 2);
+#else
+    (void)orientation; // a window on a computer is shaped by the game itself
+#endif
 }
 
 void SdlPlatform::clearInput() {

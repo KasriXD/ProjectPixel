@@ -87,6 +87,8 @@ public:
     [[nodiscard]] runtime::ClientScripts* clientScripts() { return m_clientScripts.get(); }
     // Brings view() up to date for drawing at time `now`.
     void updateView(double now);
+    // How much of the world this screen shows (see GameSession::setViewSize).
+    void setViewSize(Vec2 size) { m_viewSize = size; }
     // Says goodbye to the server.
     void disconnect();
 

@@ -28,15 +28,20 @@
     <true/>
     <key>UIStatusBarHidden</key>
     <true/>
+    <!-- Every way: the launcher is held sideways, each game the way it chose
+         (SdlPlatform::setOrientation, docs/input-devices.md#screen-shapes). -->
     <key>UISupportedInterfaceOrientations</key>
     <array>
         <string>UIInterfaceOrientationLandscapeLeft</string>
         <string>UIInterfaceOrientationLandscapeRight</string>
+        <string>UIInterfaceOrientationPortrait</string>
     </array>
     <key>UISupportedInterfaceOrientations~ipad</key>
     <array>
         <string>UIInterfaceOrientationLandscapeLeft</string>
         <string>UIInterfaceOrientationLandscapeRight</string>
+        <string>UIInterfaceOrientationPortrait</string>
+        <string>UIInterfaceOrientationPortraitUpsideDown</string>
     </array>
     <key>UIApplicationSupportsIndirectInputEvents</key>
     <true/>

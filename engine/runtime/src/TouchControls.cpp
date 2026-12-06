@@ -48,16 +48,19 @@ TouchControls::TouchControls(const ActionSet& actions, Vec2 screen, const TouchL
     // its height (a phone held sideways is about 65 mm tall). Either way kept
     // within a range of the screen's height, so a tiny or a huge resolution
     // still gets controls that fit.
-    const float perMm = layout.pixelsPerMm > 0.0f ? layout.pixelsPerMm : screen.y / 65.0f;
+    // Limits go by the screen's short side, so a game held upright (portrait)
+    // gets controls of the same size as one held sideways.
+    const float side = std::min(screen.x, screen.y);
+    const float perMm = layout.pixelsPerMm > 0.0f ? layout.pixelsPerMm : side / 65.0f;
     m_perMm = perMm * scale;
     // The player's size choice applies after that, so Large is always larger.
     const auto sized = [&](float mm, float minPart, float maxPart) {
-        const float base = std::clamp(mm * perMm, screen.y * minPart, screen.y * maxPart);
-        return std::round(std::min(base * scale, screen.y * maxPart * 1.2f));
+        const float base = std::clamp(mm * perMm, side * minPart, side * maxPart);
+        return std::round(std::min(base * scale, side * maxPart * 1.2f));
     };
     const float s = sized(kButtonMm, 0.11f, 0.24f);
     const float primary = std::max(s, sized(kPrimaryMm, 0.13f, 0.28f));
-    const float margin = std::round(std::clamp(kMarginMm * perMm, screen.y * 0.03f, screen.y * 0.08f));
+    const float margin = std::round(std::clamp(kMarginMm * perMm, side * 0.03f, side * 0.08f));
     const float gap = std::round(s * 0.15f);
     m_slack = s * 0.25f;
     m_left = bit(actions, actions::kMoveLeft);
@@ -74,7 +77,7 @@ TouchControls::TouchControls(const ActionSet& actions, Vec2 screen, const TouchL
     const project::TouchSettings& player = layout.player != nullptr ? *layout.player : kNone;
     // The pause button (the menu) is always there; the rest only if the game
     // has not turned them off (it draws its own).
-    const float p = std::round(std::max(s * 0.6f, screen.y * 0.1f));
+    const float p = std::round(std::max(s * 0.6f, side * 0.1f));
     m_pause = {screen.x - margin * 0.6f - p, margin * 0.6f, p, p};
     if (!game.show) return;
     const auto chosen = [](Vec2 mine, Vec2 theirs) -> std::optional<Vec2> {
@@ -91,9 +94,9 @@ TouchControls::TouchControls(const ActionSet& actions, Vec2 screen, const TouchL
 
     // The joystick (or the direction pad), bottom left unless placed.
     const float stickMm = chosenMm(player.stickMm, game.stickMm);
-    m_stickRadius = stickMm > 0.0f ? std::round(std::min(std::clamp(stickMm * perMm, screen.y * 0.16f, screen.y * 0.5f) *
+    m_stickRadius = stickMm > 0.0f ? std::round(std::min(std::clamp(stickMm * perMm, side * 0.16f, side * 0.5f) *
                                                              scale,
-                                                         screen.y * 0.6f) *
+                                                         side * 0.6f) *
                                                 0.5f)
                                    : sized(kStickRadiusMm, 0.12f, 0.22f);
     const std::optional<Vec2> stickAt = chosen(player.stickAt, game.stickAt);
@@ -168,9 +171,9 @@ TouchControls::TouchControls(const ActionSet& actions, Vec2 screen, const TouchL
         const project::TouchButtonDef& def = defs[i];
         const project::TouchButtonDef* mine = player.find(def.action);
         const float mm = chosenMm(mine != nullptr ? mine->sizeMm : 0.0f, def.sizeMm);
-        const float size = mm > 0.0f ? std::round(std::min(std::clamp(mm * perMm, screen.y * 0.07f, screen.y * 0.35f) *
+        const float size = mm > 0.0f ? std::round(std::min(std::clamp(mm * perMm, side * 0.07f, side * 0.35f) *
                                                                scale,
-                                                           screen.y * 0.42f))
+                                                           side * 0.42f))
                                      : (i == 0 ? primary : s);
         const std::optional<Vec2> at = chosen(mine != nullptr ? mine->at : Vec2{-1.0f, -1.0f}, def.at);
         const Vec2 c = at ? place(*at, size * 0.5f, size * 0.5f)

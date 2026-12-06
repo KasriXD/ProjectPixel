@@ -58,3 +58,19 @@ extern "C" bool px_ios_vibrate(float strength, float seconds) {
     if (player == nil) return false;
     return [player startAtTime:CHHapticTimeImmediate error:&error];
 }
+
+// Turning the screen to the way a game is held (SdlPlatform::setOrientation):
+// SDL keeps to its orientations hint; iOS 16 asks for the update to be made.
+extern "C" void px_ios_update_orientation(void* uiWindow, int orientation) {
+    UIWindow* window = (__bridge UIWindow*)uiWindow;
+    if (window == nil) return;
+    UIInterfaceOrientationMask mask = orientation == 0   ? UIInterfaceOrientationMaskLandscape
+                                      : orientation == 1 ? UIInterfaceOrientationMaskPortrait
+                                                         : UIInterfaceOrientationMaskAllButUpsideDown;
+    [window.rootViewController setNeedsUpdateOfSupportedInterfaceOrientations];
+    UIWindowScene* scene = window.windowScene;
+    if (scene == nil) return;
+    UIWindowSceneGeometryPreferencesIOS* preferences =
+        [[UIWindowSceneGeometryPreferencesIOS alloc] initWithInterfaceOrientations:mask];
+    [scene requestGeometryUpdateWithPreferences:preferences errorHandler:nil];
+}

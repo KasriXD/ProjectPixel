@@ -188,12 +188,12 @@ bool PlayerApp::chatOnTop() const {
 }
 
 Rect PlayerApp::chatSendButton() const {
-    const auto& res = m_game.manifest.settings.display.virtualResolution;
+    const Vec2i res = screenSize();
     return {static_cast<float>(res.x) - 4 - 40, 4, 40, 12};
 }
 
 Rect PlayerApp::chatInputBox() const {
-    const auto& res = m_game.manifest.settings.display.virtualResolution;
+    const Vec2i res = screenSize();
     if (chatOnTop()) return {4, 4, static_cast<float>(res.x) - 8 - 44, 12};
     return {4, static_cast<float>(res.y) - 15, static_cast<float>(res.x) - 8, 12};
 }
@@ -232,7 +232,7 @@ void PlayerApp::handleChatInput(double now) {
         }
         if (m_chatPick) {
             // The buttons of the MUTE / REPORT / CANCEL panel.
-            const auto& res = m_game.manifest.settings.display.virtualResolution;
+            const Vec2i res = screenSize();
             const float cx = static_cast<float>(res.x) * 0.5f;
             const float y = static_cast<float>(res.y) * 0.5f + 4;
             for (int i = 0; i < 3; ++i) {
@@ -366,7 +366,7 @@ bool PlayerApp::handleChatKey(int scancode) {
 void PlayerApp::drawChat() {
     m_chatNameSpots.clear();
     auto& r = m_platform->renderer();
-    const auto& res = m_game.manifest.settings.display.virtualResolution;
+    const Vec2i res = screenSize();
     const float width = static_cast<float>(res.x);
     const float height = static_cast<float>(res.y);
     const project::FontData& font = render::builtInFontData();

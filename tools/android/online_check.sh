@@ -11,8 +11,11 @@
 #     on the network, the phone types in the chat with its keyboard, goes to
 #     the background for 15 s and comes back, and loses its network for 12 s
 #     (airplane mode); each time it must be back in its place.
+#  4. Every screen shape (docs/input-devices.md#screen-shapes): a game made
+#     to be held upright (180 x 320, portrait) from the network: the phone
+#     turns upright and the game fills the screen's height.
 # Screenshots: android-lan-list.png, android-lan-game.png, android-chat-keyboard.png,
-# android-reconnected.png, android-platform-game.png.
+# android-reconnected.png, android-portrait.png, android-platform-game.png.
 #   tools/android/online_check.sh pixel-player.apk HOST_BIN_DIR OUT_DIR
 # HOST_BIN_DIR has px-server, px-platform and px-headless built for this computer.
 set -u
@@ -63,7 +66,8 @@ failed() {
 
 # --- 1. A game on the network ---------------------------------------------------------------------
 "$bin/px-server" "$root/examples/topdown" --port 7777 --name CI-computer --verbose > "$out/lan-server.log" 2>&1 &
-pids+=($!)
+lanserver=$!
+pids+=($lanserver)
 sleep 1
 "$bin/px-headless" "$root/examples/topdown" --connect 127.0.0.1:7777 --name Desk --ticks 3000 \
   --expect-players 2 > "$out/lan-desk.log" 2>&1 &
@@ -129,6 +133,44 @@ grep -q "Reconnected after" "$out/android-stay.txt" || failed "the phone did not
 echo "staying: $(grep "Reconnected after" "$out/android-stay.txt" | tail -1 | sed 's/.*INFO  //')"
 adb shell am force-stop dev.px.player
 
+# --- 4. Every screen shape (docs/input-devices.md#screen-shapes) ------------------------------------
+# A game held upright: the top-down example at 180 x 320, portrait. The
+# phone turns for it (the launcher is sideways), and the game fills the
+# screen's safe area, showing more of the world on the longer side (Expand).
+kill "$lanserver" 2> /dev/null || true
+wait "$lanserver" 2> /dev/null || true
+tall="$out/tall-game"
+rm -rf "$tall"
+cp -r "$root/examples/topdown" "$tall"
+python3 - "$tall/project.json" << 'PY'
+import json, sys
+path = sys.argv[1]
+project = json.load(open(path))
+display = project["settings"]["display"]
+display["virtualResolution"] = [180, 320]
+display["orientation"] = "portrait"
+project["name"] = "Tall Test"
+json.dump(project, open(path, "w"), indent=2)
+PY
+"$bin/px-server" "$tall" --port 7777 --name Tall-computer --verbose > "$out/tall-server.log" 2>&1 &
+pids+=($!)
+sleep 2
+start --launcher --open lan:0 --frames 900 --name Upright
+wait_for "Joined" 120 || { app_log "$out/android-tall.txt"; failed "the phone did not join the upright game"; }
+sleep 5
+adb exec-out screencap -p > "$out/android-portrait.png"
+app_log "$out/android-tall.txt"
+shape=$(grep "Screen [0-9]*x[0-9]*" "$out/android-tall.txt" | tail -1)
+echo "screens: ${shape#*INFO  }"
+read -r sw sh <<< "$(echo "$shape" | sed -E 's/.*Screen ([0-9]+)x([0-9]+).*/\1 \2/')"
+read -r gw gh <<< "$(echo "$shape" | sed -E 's/.*the game ([0-9]+)x([0-9]+).*/\1 \2/')"
+[ "${sh:-0}" -gt "${sw:-0}" ] || failed "the phone did not turn upright for a portrait game"
+[ "${gw:-0}" -eq 180 ] && [ "${gh:-0}" -ge 320 ] || failed "the upright game was not 180 wide and at least 320 tall (${gw}x${gh})"
+wait_for "Launcher finished" 120 || true
+app_log "$out/android-tall.txt"
+echo "screens: back in the launcher, $(adb shell dumpsys window displays | grep -o 'cur=[0-9]*x[0-9]*' | head -1)"
+adb shell am force-stop dev.px.player
+
 # --- 2. A platform game, from its server list ------------------------------------------------------
 data="$out/platform-data"
 rm -rf "$data"
@@ -166,4 +208,4 @@ wait "$desk"
 desk_status=$?
 [ "$desk_status" -eq 0 ] || failed "the desktop bot did not see two players on the platform (exit $desk_status)"
 echo "platform: $(grep -m1 "on server 1" "$out/android-platform.txt" | sed 's/.*INFO  //')"
-echo "PASSED: the phone found a game on the network, got it from the server and played with a computer; typed in the chat with its keyboard; came back to its place after 15 s in the background and after 12 s without a network; joined server 1 of a platform game from its server list and played with a computer there"
+echo "PASSED: the phone found a game on the network, got it from the server and played with a computer; typed in the chat with its keyboard; came back to its place after 15 s in the background and after 12 s without a network; turned upright for a portrait game; joined server 1 of a platform game from its server list and played with a computer there"

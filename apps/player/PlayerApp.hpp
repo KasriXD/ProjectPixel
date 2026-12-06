@@ -58,6 +58,8 @@ struct PlayerOptions {
     std::string playerName;                // shown to the other players
     std::string avatar;                    // --avatar LOOK (else the one saved when logging in; docs/avatars.md)
     std::optional<Vec2i> windowPosition;   // --window-pos X,Y (Studio tiles multiplayer test windows)
+    std::optional<Vec2i> windowSize;       // --window-size WxH: a phone's shape on a computer
+    std::optional<platform::SafeInsets> safeArea; // --safe-area L,T,R,B: a notch and a home bar
     // The platform (docs/platform.md#playing): join a published game.
     std::string platformUrl;               // --platform URL
     long long playGame = 0;                // --play ID
@@ -309,6 +311,11 @@ private:
     bool m_stickLogged = false;
     bool m_tapLogged = false;
     bool m_touchPlaceLogged = false;
+    int m_screenSeen = -1; // SdlPlatform::screenChanges() the touch controls were laid out for
+    // The game's screen now (game pixels): the resolution, or larger with fit: expand.
+    [[nodiscard]] Vec2i screenSize() const {
+        return m_platform ? m_platform->screenSize() : m_game.manifest.settings.display.virtualResolution;
+    }
     project::TouchSettings m_touchMine;      // this player's layout for this game
     std::filesystem::path m_touchLayoutFile; // empty: not kept (runs with --frames)
     bool m_layoutEditing = false;

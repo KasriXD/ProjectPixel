@@ -26,10 +26,23 @@ enum class Presentation {
     Letterbox,    // fractional scaling preserving aspect ratio
 };
 
+// How a phone or tablet is held while the game runs.
+enum class Orientation { Landscape, Portrait, Any };
+
+// Insets from the window's edges (window points) that the game keeps clear
+// of: a notch, rounded corners, a home bar. Normally from the system; set
+// to try a phone's shape on a computer (px-player --safe-area).
+struct SafeInsets {
+    float left = 0.0f, top = 0.0f, right = 0.0f, bottom = 0.0f;
+};
+
 struct WindowSettings {
     std::string title;
     Vec2i virtualResolution{320, 180};
     Presentation presentation = Presentation::IntegerScale;
+    bool expand = false; // screens shaped unlike the game show more of it (docs/input-devices.md#screen-shapes)
+    std::optional<Vec2i> windowSize; // the window's size in points (default: the resolution times windowScale)
+    std::optional<SafeInsets> safeArea;
     int windowScale = 3;
     bool vsync = true;
     std::optional<Vec2i> position; // screen position of the window's top-left corner (default: centred)
@@ -133,6 +146,17 @@ public:
     [[nodiscard]] bool mouseDown() const { return m_mouseDown; }
     [[nodiscard]] bool touchUsed() const { return m_touchUsed; }
 
+    // The game's screen now, in its own pixels: its resolution, or larger
+    // on the longer side with expand. Changes when the window does (turning
+    // a phone, resizing a window); screenChanges() counts the changes.
+    [[nodiscard]] Vec2i screenSize() const { return m_virtual; }
+    [[nodiscard]] int screenChanges() const { return m_screenChanges; }
+    // Where the game is drawn in the window (its pixels) and at what scale.
+    [[nodiscard]] const Rect& gameArea() const { return m_gameArea; }
+    [[nodiscard]] float gameScale() const { return m_gameScale; }
+    // Phones and tablets: how the device is held (desktops ignore it).
+    void setOrientation(Orientation orientation);
+
     // Per-device settings that can change while playing.
     void setVsync(bool on);
     void setPresentation(Presentation presentation);
@@ -186,6 +210,17 @@ private:
     bool m_mouseDown = false;
     bool m_touchUsed = false;
     Vec2i m_virtual{320, 180};
+    Vec2i m_base{320, 180};
+    Presentation m_presentation = Presentation::IntegerScale;
+    bool m_expand = false;
+    bool m_presenting = false; // false while the launcher draws in window pixels
+    std::optional<SafeInsets> m_safeOverride;
+    Rect m_gameArea;
+    float m_gameScale = 1.0f;
+    int m_screenChanges = 0;
+    Rect m_lastSafe;
+    Vec2i m_lastOutput;
+    void applyPresentation();
 };
 
 } // namespace px::platform

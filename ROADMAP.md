@@ -5,16 +5,15 @@ Status key: **Done** (implemented and verified), **Partial**, **Planned**.
 
 ## Current focus
 
-Milestones 0-28 are done. Milestone 28 (touch controls: your layout)
-lets **creators place the controls in Studio** (File > Touch Controls: drag
-the joystick and the buttons in a preview of the game's screen as on a
-phone or tablet, choose up to 8 buttons with labels and sizes in
-millimetres, or turn the built-in controls off for a game that draws its
-own; kept in project.json) and **players move and resize them for
-themselves** (the menu's "Move touch controls...": drag, pinch or
-SMALLER/BIGGER, RESET, DONE; kept per game, on top of the creator's
-layout). A joystick moved to the right starts under the right thumb. Next:
-Milestone 29 (every screen shape).
+Milestones 0-29 are done. Milestone 29 (every screen shape) draws every
+game **inside the screen's safe area** (away from notches, rounded corners
+and home bars), lets a game **show more of the world** on screens shaped
+unlike it (`"fit": "expand"`: a 320 x 180 game is 400 x 180 on a 20:9
+phone, 320 x 240 on a tablet; the top-down example does it) and lets each
+game choose **how phones are held** (sideways, upright, either way; the
+phone turns when the game starts). `px-player --window-size --safe-area`
+shows a phone's shape on a computer. Next: Milestone 30 (screens that
+scale).
 
 ## Blockers and open items
 
@@ -1306,6 +1305,46 @@ moved the jump button from 441,211 to 313,131 on the screen, back kept it,
 and after a new start it was there. The two-finger pinch was not driven
 with real input (Xvfb and `adb shell input` have one pointer).
 
+## Milestone 29: Every screen shape (**Done**)
+
+Notches and safe areas, tall and wide phones, tablets, portrait or
+landscape chosen per game ([ADR 0054](docs/adr/0054-screen-shapes.md);
+guide: [input devices](docs/input-devices.md#screen-shapes)).
+
+- [x] The game drawn inside the window's safe area, as large as fits
+      (whole-number scales or any), centred, black around it:
+      `render::computePresentation`, applied by `SdlPlatform` with SDL's
+      render scale and viewport, again when the window turns, resizes or
+      changes screens; touches and the mouse still arrive in game pixels
+- [x] `settings.display.fit: "expand"`: the game's screen grows on the
+      longer side (up to twice); cameras (`setViewSize` on the session and
+      the network client), the HUD, menus and touch controls follow it; the
+      top-down example uses it
+- [x] `settings.display.orientation` (auto by the resolution's shape,
+      landscape, portrait, any): Android through
+      `Activity.setRequestedOrientation`, iOS through SDL's hint and
+      `requestGeometryUpdate`; Info.plist allows every way; the launcher is
+      held sideways
+- [x] Touch controls sized by the screen's short side (the same controls
+      upright); shorter hints on narrow screens
+- [x] Studio: Project Settings > Phones held, Other screen shapes
+- [x] `px-player --window-size WxH --safe-area L,T,R,B` (a phone's shape on
+      a computer)
+- [x] Tests: presentation (notches, integer and fit, smaller windows,
+      Expand on 20:9, 4:3 and upright, the twice-as-long limit),
+      project.json, upright touch layouts, real SDL with a notched phone
+      shape (touches at the game's corner are at 0,0; Expand gives 375 x
+      180; the launcher draws without scale); the Android emulator and the
+      iOS simulator join an upright game from the network and must turn
+
+Verified: on Linux (all tests, also under ASan+UBSan; the Windows build
+with MinGW). Under Xvfb: the platformer in an iPhone's shape (844 x 390,
+notch insets 47 left and right, 21 at the bottom) was drawn at 2x inside
+the safe area with its touch controls; the top-down example (Expand)
+showed 375 x 180 there, and 320 x 360 in a square window; an upright copy
+(180 x 320, portrait) in a tall phone's shape filled its height (180 x
+349); the launcher drew normally after a game. CI: (to be recorded).
+
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
 
 The founder's goal: Project Pixel can make **every kind of 2D game, and some
@@ -1358,7 +1397,7 @@ engine ones.
     buttons, vibration, game controllers on phones.
 28. (**Done**) **Touch controls: your layout**: players move and resize the controls
     (kept per game); creators place their own on-screen buttons in Studio.
-29. **Every screen shape**: notches and safe areas, tall and wide phones,
+29. (**Done**) **Every screen shape**: notches and safe areas, tall and wide phones,
     tablets, portrait or landscape chosen per game.
 30. **Screens that scale**: the HUD and menus scale to the screen; Studio
     previews games on phone and tablet screens.

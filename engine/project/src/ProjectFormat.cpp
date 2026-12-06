@@ -140,6 +140,24 @@ ProjectSettings readSettings(const Json& j, const std::string& path) {
         if (settings.display.windowScale < 1 || settings.display.windowScale > 16) {
             fail(detail::childPath(displayPath, "windowScale"), "must be between 1 and 16");
         }
+        std::string orientation = "auto";
+        d.optional("orientation", orientation);
+        if (const auto parsed = parseOrientation(orientation)) {
+            settings.display.orientation = *parsed;
+        } else {
+            fail(detail::childPath(displayPath, "orientation"),
+                 std::format("unknown orientation '{}'; use \"auto\", \"landscape\", \"portrait\" or \"any\"",
+                             orientation));
+        }
+        std::string fit = "bars";
+        d.optional("fit", fit);
+        if (fit == "bars") {
+            settings.display.fit = ScreenFit::Bars;
+        } else if (fit == "expand") {
+            settings.display.fit = ScreenFit::Expand;
+        } else {
+            fail(detail::childPath(displayPath, "fit"), std::format("unknown fit '{}'; use \"bars\" or \"expand\"", fit));
+        }
         d.finish();
     }
     if (const Json* scripting = r.find("scripting")) {
@@ -425,6 +443,24 @@ std::string_view gameTypeName(GameType type) noexcept {
     return "platformer";
 }
 
+std::string_view orientationName(Orientation o) noexcept {
+    switch (o) {
+        case Orientation::Landscape: return "landscape";
+        case Orientation::Portrait: return "portrait";
+        case Orientation::Any: return "any";
+        case Orientation::Auto: break;
+    }
+    return "auto";
+}
+
+std::optional<Orientation> parseOrientation(std::string_view name) noexcept {
+    if (name == "auto") return Orientation::Auto;
+    if (name == "landscape") return Orientation::Landscape;
+    if (name == "portrait") return Orientation::Portrait;
+    if (name == "any") return Orientation::Any;
+    return std::nullopt;
+}
+
 std::optional<GameType> parseGameType(std::string_view name) noexcept {
     if (name == "platformer") return GameType::Platformer;
     if (name == "topdown") return GameType::TopDown;
@@ -480,6 +516,11 @@ std::string serializeProjectManifest(const ProjectManifest& m) {
     display["virtualResolution"] = detail::toJson(m.settings.display.virtualResolution);
     display["scaling"] = m.settings.display.scaling == ScalingMode::Integer ? "integer" : "letterbox";
     display["windowScale"] = m.settings.display.windowScale;
+    // Written only when changed (docs/input-devices.md#screen-shapes).
+    if (m.settings.display.orientation != Orientation::Auto) {
+        display["orientation"] = std::string(orientationName(m.settings.display.orientation));
+    }
+    if (m.settings.display.fit == ScreenFit::Expand) display["fit"] = "expand";
     root["settings"] = Json{{"gameType", std::string(gameTypeName(m.settings.gameType))},
                             {"tickRate", m.settings.tickRate},
                             {"display", display},

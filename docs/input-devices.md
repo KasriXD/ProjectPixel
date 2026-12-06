@@ -135,6 +135,43 @@ phones then show only the pause button. **Apply and Save** writes
 Controls always stay on the screen, however near its edge they are put, and
 sizes stay within a share of the screen's height (as automatic ones do).
 
+## Screen shapes
+
+Phones and tablets come in many shapes: tall and wide phones (19.5:9,
+20:9), tablets (4:3), notches and camera holes, rounded corners and home
+bars. Every game is drawn inside the screen's **safe area** (what the
+system says is clear of those), as large as fits: at whole-number scales for
+crisp pixels, or any scale with *Fit window* (Project Settings > Scaling, or
+the player's **Scaling** setting). Outside it the screen is black, like the
+borders around a game on a computer.
+
+**Other screen shapes** (Project Settings, `settings.display.fit`):
+
+- **Borders around the game** (the default): the game keeps its exact
+  size; a screen longer than the game has black borders at its sides (or
+  top and bottom).
+- **Show more of the world** (`"expand"`): the game's own screen grows on the
+  longer side instead, up to twice as long: a 320 x 180 game is 400 x 180 on
+  a 20:9 phone and 320 x 240 on a 4:3 tablet. Cameras show more of the
+  level, screen items placed from a corner (their anchor) stay in their
+  corners, and the touch controls are laid out for the screen. The
+  top-down example does this.
+
+**Phones held** (`settings.display.orientation`): **sideways** (landscape),
+**upright** (portrait), **either way** (turns with the phone; best with
+*Show more of the world*), or **as the resolution is shaped** (the default:
+a 320 x 180 game sideways, a 180 x 320 game upright). The launcher is held
+sideways; a game turns the phone its way when it starts, and back when it
+ends. On a computer the window simply has the game's shape. Turning a
+phone or resizing a window lays everything out again.
+
+To see a phone's shape on a computer: `px-player PROJECT --window-size
+844x390 --safe-area 47,0,47,21` (an iPhone held sideways: its notch on the
+left and right, its home bar at the bottom; add `--touch` for the touch
+controls). Insets are left, top, right, bottom in window points.
+
+![A 20:9 phone shape with a notch: the top-down example shows 375 x 180 of its world inside the safe area](images/screen-shapes-expand.png)
+
 ## Analog movement
 
 Input frames carry how far the stick is pushed, as well as the actions held:

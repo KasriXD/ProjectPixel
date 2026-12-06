@@ -95,6 +95,21 @@ void ProjectSettingsPanel::draw(StudioApp& app, bool& open) {
     ImGui::SetNextItemWidth(em * 12.0f);
     ImGui::SliderInt("Window scale", &m_edit.settings.display.windowScale, 1, 16);
     ui::helpMarker("Initial desktop window size = resolution x window scale.");
+    int orientation = static_cast<int>(m_edit.settings.display.orientation);
+    ImGui::SetNextItemWidth(em * 12.0f);
+    if (ImGui::Combo("Phones held", &orientation, "As the resolution is shaped\0Sideways (landscape)\0Upright (portrait)\0Either way\0")) {
+        m_edit.settings.display.orientation = static_cast<project::Orientation>(orientation);
+    }
+    ui::helpMarker("How phones and tablets are held for this game. 'As the resolution is shaped': sideways when it is "
+                   "wider than tall, upright when taller. 'Either way' turns with the phone.");
+    int fit = m_edit.settings.display.fit == project::ScreenFit::Expand ? 1 : 0;
+    ImGui::SetNextItemWidth(em * 12.0f);
+    if (ImGui::Combo("Other screen shapes", &fit, "Borders around the game\0Show more of the world\0")) {
+        m_edit.settings.display.fit = fit == 1 ? project::ScreenFit::Expand : project::ScreenFit::Bars;
+    }
+    ui::helpMarker("Phones and tablets come in many shapes. Borders: the game keeps its exact size, with black borders "
+                   "where the screen is longer. Show more: the game's screen grows on the longer side (up to twice as "
+                   "long), so a wide phone sees more of the level; place screen items from their corners (anchors).");
 
     ImGui::SeparatorText("Simulation");
     ImGui::SetNextItemWidth(em * 12.0f);
