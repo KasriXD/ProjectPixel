@@ -304,6 +304,8 @@ void LanSearch::planRound(bool sweep) {
         }
     }
     const auto networks = localNetworks();
+    m_onEmulator = std::any_of(networks.begin(), networks.end(),
+                               [](const LocalNetwork& n) { return (n.address & 0xFFFFFF00u) == 0x0A000200u; });
     if (m_options.broadcast) {
         for (const std::uint16_t port : ports(m_options.broadcastPorts)) {
             add(0xFFFFFFFFu, port, true);
@@ -381,7 +383,12 @@ void LanSearch::receive(double now) {
         LanGame game;
         game.info = std::move(decoded->second);
         // The address asked, unless it was a broadcast: then where the answer came from.
-        const std::uint32_t ip = asked.broadcast ? ENET_NET_TO_HOST_32(from.host) : asked.ip;
+        std::uint32_t ip = asked.broadcast ? ENET_NET_TO_HOST_32(from.host) : asked.ip;
+#if defined(__ANDROID__)
+        // The emulator's 10.0.2.3 is the computer it runs on, reachable only
+        // at 10.0.2.2 (it once made --open lan:0 join an unreachable address).
+        if (m_onEmulator && ip == 0x0A000203u) ip = 0x0A000202u;
+#endif
         game.host = ipv4Text(ip);
         game.port = asked.broadcast ? (game.info.port != 0 ? game.info.port : from.port) : asked.port;
         game.thisComputer = (ip >> 24) == 127;

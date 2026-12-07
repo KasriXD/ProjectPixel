@@ -161,6 +161,10 @@ private:
     std::size_t m_next = 0;
     std::uint64_t m_nonce = 0;
     int m_round = 0;
+    // On an Android emulator's network (10.0.2.0/24): its 10.0.2.3 (the
+    // emulator's own DNS address) answers broadcasts for the computer but
+    // cannot be joined, so such answers are kept as 10.0.2.2.
+    bool m_onEmulator = false;
     std::vector<Found> m_found;
     std::vector<LanGame> m_games;
 };

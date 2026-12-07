@@ -113,10 +113,11 @@ PY
 tallserver=$!
 pids+=($tallserver)
 sleep 2
-run "$out/ios-tall.log" --launcher --open lan:0 --frames 900 --name Upright
+run "$out/ios-tall.log" --launcher --open lan:0 --frames 3000 --name Upright
 wait_for "Joined" "$out/ios-tall.log" 120 || failed "the app did not join the upright game"
-# The turn takes a moment: up to 15 s for the screen to be upright.
-for _ in $(seq 15); do
+# The turn takes a moment: up to 40 s for the screen to be upright (on a
+# busy CI Mac the simulator once took longer than 15 s to report it).
+for _ in $(seq 40); do
   sleep 1
   shape=$(grep "Screen [0-9]*x[0-9]*" "$out/ios-tall.log" | tail -1)
   read -r sw sh <<< "$(echo "$shape" | sed -E 's/.*Screen ([0-9]+)x([0-9]+).*/\1 \2/')"
@@ -124,7 +125,7 @@ for _ in $(seq 15); do
 done
 xcrun simctl io "$device" screenshot "$out/ios-portrait.png" > /dev/null
 echo "screens: ${shape#*INFO  }"
-grep -E "iOS did not turn|iOS screen" "$out/ios-tall.log" || true
+grep -E "iOS did not turn|iOS screen|Screen [0-9]+x" "$out/ios-tall.log" || true
 [ "${sh:-0}" -gt "${sw:-0}" ] || failed "the app did not turn upright for a portrait game"
 # The player's text and menus size themselves for the screen (docs/input-devices.md#text-size).
 grep -q "Player text at .* a phone screen" "$out/ios-tall.log" || failed "the player did not size its text for a phone's screen"
@@ -142,10 +143,10 @@ for testgame in hd-platformer shooter; do
   testserver=$!
   pids+=($testserver)
   sleep 2
-  run "$out/ios-test-$testgame.log" --launcher --open lan:0 --frames 900 --name Tester
+  run "$out/ios-test-$testgame.log" --launcher --open lan:0 --frames 3000 --name Tester
   wait_for "Joined" "$out/ios-test-$testgame.log" 120 || failed "the app did not join the test game $testgame"
-  # The turn takes a moment: up to 15 s for the screen to be sideways.
-  for _ in $(seq 15); do
+  # The turn takes a moment: up to 40 s for the screen to be sideways.
+  for _ in $(seq 40); do
     sleep 1
     shape=$(grep "Screen [0-9]*x[0-9]*" "$out/ios-test-$testgame.log" | tail -1)
     read -r sw sh <<< "$(echo "$shape" | sed -E 's/.*Screen ([0-9]+)x([0-9]+).*/\1 \2/')"
@@ -154,7 +155,8 @@ for testgame in hd-platformer shooter; do
   sleep 2
   xcrun simctl io "$device" screenshot "$out/ios-test-$testgame.png" > /dev/null
   [ "${sw:-0}" -gt "${sh:-0}" ] || failed "the app did not turn sideways for the test game $testgame"
-  wait_for "Finished .* ticks online" "$out/ios-test-$testgame.log" 60 ||
+  grep -E "iOS did not turn|Screen [0-9]+x" "$out/ios-test-$testgame.log" || true
+  wait_for "Finished .* ticks online" "$out/ios-test-$testgame.log" 90 ||
     failed "the app did not play the test game $testgame to the end"
   ! grep -q "ERROR" "$out/test-$testgame-server.log" ||
     { grep "ERROR" "$out/test-$testgame-server.log" | head; failed "errors (script errors) in the test game $testgame"; }
