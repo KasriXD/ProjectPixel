@@ -6,7 +6,7 @@ the code and CI fit together, and what was learned the hard way. **Read it
 all before doing anything.** Then read the parts of `ROADMAP.md`,
 `ARCHITECTURE.md`, `CONTRIBUTING.md` and `docs/` that the task touches.
 
-Last updated: 2026-12-08, after Milestone 35 (v0.35.0). **Next: Milestone 36.**
+Last updated: 2026-12-08, after Milestone 36 (v0.36.0). **Next: Milestone 37.**
 Update this file whenever a rule, a habit or the state changes (at least
 the "Where we are" section after every milestone).
 
@@ -109,18 +109,56 @@ changing; never claim a result that was not tested** (say "untested" or
 
 ## 5. Where we are (update after every milestone)
 
-- **Version 0.35.0.** Milestones 0-35 are done. Next: **Milestone 36,
-  "GPU renderer: the core"** (sprites, tilemaps, text, particles and
-  lighting through SDL3's GPU interface on computers; pixel games look
-  exactly the same, compared picture by picture in CI). The four test
-  games are permanent checks, also on phones (rule 4: keep them passing,
-  add the new feature to them where it fits; they are a good picture
-  comparison set for M36).
+- **Version 0.36.0.** Milestones 0-36 are done. Next: **Milestone 37,
+  "GPU renderer: phones and browsers"** (the GPU renderer on Android and
+  iPhone; the classic renderer kept as the fallback for old phones and
+  browsers, chosen by itself; picture comparisons on emulated phones).
+  The four test games are permanent checks, also on phones (rule 4).
+  Phones/browsers are off today via `kGpuByDefault` in `SdlPlatform.cpp`
+  and `kRendererChoice` in `PlayerApp.cpp` (the menu row).
 - **The real-iPhone test app (TestFlight) waits for launch**: it needs a
   paid Apple Developer account, and he has an iPhone 14 Pro and no Mac
   (his decision, 2026-12-06). The Android test app is the CI artifact
   `android-apk`.
 - Recent milestones, so you know what exists:
+  - **36 GPU renderer: the core** (ADR 0061, docs/gpu-renderer.md):
+    `GpuRenderer2D` (engine/platform_sdl) is a second `IRenderer2D` on
+    SDL_gpu; both renderers are `WindowRenderer`s (render targets,
+    `readPixels()`, `sdlTexture()` for ImGui, `flush()`, `name()`, `gpu()`).
+    It draws into its own window-sized frame texture using the SDL
+    renderer's scale/viewport; an SDL renderer made by
+    `SDL_CreateGPURenderer` on the same device presents it, so input,
+    presentation, the launcher's and Studio's ImGui are unchanged.
+    `SdlPlatform`: `WindowSettings::renderer` (`RendererChoice`
+    Automatic/Gpu/Classic), `windowRenderer()`, `gpuRenderer()`,
+    `gpuUnavailable()`, `saveWindowScreenshot()` (what ImGui drew; the
+    launcher uses it). Log line "Renderer: GPU (vulkan, ...)" or
+    "Renderer: classic (...); the GPU renderer cannot run here: ...".
+    Player: menu row RENDERER (computers only, next start),
+    `renderer=` in settings.txt, `--renderer`, passed by the launcher.
+    Studio: View > Renderer, `--renderer`, `renderer=` in studio-settings.
+    **Exactness**: it copies SDL's arithmetic (viewport floor/ceil, mvp as
+    two rounded steps with `precise`, triangles 0-1-2/0-2-3, SDL's
+    rotation, float colours c/255, max_lod 1000, debug font atlas drawn
+    by SDL's software renderer). **The reference is SDL's classic renderer
+    on the same API** (`SDL_RENDER_DRIVER=vulkan`), never the software
+    renderer (thousands of pixels differ). Shaders: GLSL in
+    `engine/platform_sdl/shaders/`, `python3 tools/build_shaders.py`
+    (glslang-tools, spirv-cross installed here) writes `GpuShaders.inc`
+    (SPIR-V, MSL, source hash checked by `tests/test_gpu_shaders.cpp`) and
+    HLSL; MSVC builds compile HLSL with fxc (found in Windows Kits,
+    PX_GPU_DXBC); MinGW has Vulkan only. ctest now **40**:
+    `gpu_pictures_<game>` (tests/gpu_pictures.cmake: start, route frame
+    900, iPhone 14 Pro; exact, except smooth art at a phone's in-between
+    scale: <= 1 step in <= 30 pixels; writes `tests/gpu_pictures/<game>.txt`,
+    printed by CI's "GPU picture checks" step), `launcher_gpu_renderer`,
+    `studio_gpu_renderer`. Linux: `SDL_VIDEO_DRIVER=offscreen` + lavapipe
+    (`mesa-vulkan-drivers`, installed in CI with `PX_GPU_TESTS=required`)
+    gives a real GPU swap chain; the dummy driver has no Vulkan. macOS and
+    Windows run them with real windows (offscreen needs EGL there).
+    `px-headless --compare-pictures A B [--max-difference N]
+    [--max-differing P] [--output where.png]`. The isometric test game has
+    dusk lighting now (Atmosphere Lighting, lights on hero, gems, portal).
   - **35 Test games 2** (ADR 0060, docs/test-games.md): `testgames/physics-puzzle`
     ("Crate Lab", 48-px tiles: crate onto a pressure plate opens a gate, a
     button drops crates to stack, a piston's `applyImpulse` kicks a mass-4
@@ -249,15 +287,23 @@ changing; never claim a result that was not tested** (say "untested" or
     side (top-down example uses it); `settings.display.orientation` per
     game (Android `setRequestedOrientation` via JNI, iOS hint +
     `requestGeometryUpdate`); `px-player --window-size WxH --safe-area L,T,R,B`.
-- **Pointers for Milestone 36:** read ADR 0055/0056 (ScaledRenderer,
-  FrameRecorder: everything draws through `IRenderer2D`), `engine/render`
-  and `engine/platform_sdl/src/SdlRenderer2D.cpp`; the GPU renderer is a
-  second `IRenderer2D`. Picture comparisons: `px-player --frames N
-  --screenshot` of the examples and the four test games, with the current
-  renderer as the reference. M37 does phones and browsers.
+- **Pointers for Milestone 37:** read ADR 0061 and docs/gpu-renderer.md;
+  turn on `kGpuByDefault`/`kRendererChoice` for Android/iOS (Vulkan on
+  Android, Metal on iOS; SDL's GPU renderer needs a swap chain), keep the
+  classic renderer as the automatic fallback, and compare pictures on the
+  Android emulator and iOS simulator (their checks read log lines: log
+  the renderer line; `PlayerActivity.getArguments()` and
+  `Launcher::gameOptions()` must pass `--renderer`). Browsers: SDL_gpu has
+  no WebGL backend, so the browser keeps the classic renderer (say so).
 - **Known open issues** (keep honest about them):
   - Nothing has been tried on a **real phone**, gamepad or Mac yet (see the
     "Blockers and open items" table at the top of ROADMAP.md).
+  - The GPU renderer is proven equal on lavapipe (Linux CI) and on the
+    macOS (Metal) and Windows (Direct3D 12) CI runners, never on a real
+    graphics chip; its speed is unmeasured. Studio keeps an unused
+    window-sized frame texture with it.
+  - The website's phone check flaked once (M36 branch run: "iPhone 14 Pro
+    upright: #login did not open"); passed on the next run. Watch it.
   - The two-finger **pinch** to resize touch controls was never driven with
     real input (Xvfb and `adb shell input` have one pointer).
   - Once, a full ASan run reported `unit_tests` failed (output lost); two
@@ -296,7 +342,7 @@ changing; never claim a result that was not tested** (say "untested" or
    line for anything a phone check must see.
 5. **ADR**: a new `docs/adr/00NN-name.md` (copy the style of the last one:
    Context, Decision, Consequences) and a line in `docs/adr/README.md`.
-   The last one is **0060**.
+   The last one is **0061**.
 6. **Version**: the minor version is the milestone number (Milestone 30 =
    `0.30.0`). Change it in:
    - `CMakeLists.txt` (`project(... VERSION x.y.z)`),
@@ -326,7 +372,7 @@ changing; never claim a result that was not tested** (say "untested" or
 
 All of these, every time:
 
-1. **All tests**: `cd build/dev && ctest -j4` (32 tests; `unit_tests` is
+1. **All tests**: `cd build/dev && ctest -j4` (40 tests; `unit_tests` is
    `build/dev/tests/px_tests`, run a subset with `-tc="Name*"`).
 2. **ASan+UBSan**: `cmake --preset asan` once, then
    `timeout 590 cmake --build build/asan -j2` (repeat until "no work to

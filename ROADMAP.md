@@ -1814,7 +1814,32 @@ Milestone 37.
 - [x] Guide, ADR 0061, Studio's View > Renderer, docs (Studio, effects,
       test games, dependencies, contributing).
 
-Verified: (filled in after the checks and CI.)
+Verified: locally on Mesa's software Vulkan (lavapipe), every example and
+test game drawn by the GPU renderer matched SDL's Vulkan renderer pixel for
+pixel at the start, along the route and at frames up to 1700, including
+rotation, smooth filtering and lights; only the isometric island on an
+iPhone 14 Pro's screen differs, by 1 colour step in 2 pixels (SDL's own
+Vulkan, OpenGL and GPU renderers differ from each other there by 8 to 15
+such pixels). By hand under Xvfb in a real X11 window: the island with the
+mouse as a finger (the joystick walks, the dusk lights), the menu's
+RENDERER row changed with the keys (AUTO (GPU), GPU, CLASSIC; saved, and the
+next start used the classic renderer), the window resized from 960 x 540 to
+1200 x 700 (the game stays centred at 3x), the launcher starting a game and
+going back to it, and Studio on the GPU renderer (scene view, View >
+Renderer; choosing Classic was saved for the next start). Screenshots
+looked at; they showed the launcher's screenshot holding the last game
+frame and the Renderer menu's tooltip covering its choices (both fixed).
+40/40 tests, ASan+UBSan 40/40, the MinGW Windows build compiles. Branch run
+47998996033 passed all 15 jobs, and the picture checks compared 18
+pictures on each computer: Linux (software Vulkan) 17 identical and the
+island on the phone 2 pixels 1 step apart, macOS (Metal on the CI runner)
+all 18 identical, Windows (Direct3D 12 on the CI runner, shaders built by
+fxc) all 18 identical; the launcher and Studio ran on the GPU renderer on
+all three. The first branch run failed on macOS (the launcher and Studio
+GPU tests used SDL's offscreen video driver, which needs EGL there; they now
+use real windows on Windows and macOS) and once on the website's phone
+check ("#login did not open", unrelated; it passed in the next run). Not
+yet tried on a real graphics chip or by a person.
 
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
 
