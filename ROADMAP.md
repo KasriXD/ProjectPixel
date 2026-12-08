@@ -2014,7 +2014,15 @@ and jumped with the touch joystick and button, gems collected, tiles
 without lines; Studio (a copy of the HD platformer): the picture menu's
 Detail 1x saved `project.json` without the tile's detail, the Look combo
 switched to Pixel art with its Scaling, counted 13 smooth pictures and
-**Make all pictures pixel art** made them pixel art.
+**Make all pictures pixel art** made them pixel art. Branch run
+48102682629: 13 of 15 jobs passed at once; on the emulated Android phone
+(the HD game shrunk to 0.25x, where the smaller copies are used) the GPU
+renderer was within 1 step in 34 pixels of SDL's Vulkan renderer, and
+SDL's Vulkan and OpenGL ES renderers now differ by 1 step in 76 pixels
+(before the copies: thousands of pixels, up to 151 steps); every game
+logged the right Look. Linux GCC failed once in the launcher check (the
+game from px-server on the network downloaded but did not play; it played
+in three local runs) and iOS got no runner; both were re-run.
 
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
 
