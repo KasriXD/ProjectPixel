@@ -4,7 +4,7 @@
   "id": "af5d3a02-6054-58d1-a81c-23a97281ae0f",
   "name": "Example Platformer",
   "description": "Run and jump through a small level: collect every coin, ride the moving platform and reach the flag as fast as you can. It is an example that comes with Project Pixel: open it in Studio to see how it is made.",
-  "engineVersion": "0.37.0",
+  "engineVersion": "0.38.0",
   "startScene": "e0464a98-2756-52ff-8acd-37c81877ff1a",
   "settings": {
     "gameType": "platformer",

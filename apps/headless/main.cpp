@@ -119,6 +119,7 @@ struct Options {
     std::string bakeFont;  // --bake-font FONT.ttf: write a bitmap font (--output NAME: NAME.png, NAME.font.json)
     int fontSize = 16;     // --size N
     int lineHeight = 0;    // --line-height N (0: as the font says)
+    int fontDetail = 1;    // --detail N: picture pixels per game pixel (docs/high-resolution.md#detail)
     std::string fontSource; // --source TEXT: what the font was made from (credit, licence)
     bool smooth = false;   // --smooth: anti-aliased instead of pixel
     std::string textureId; // --texture-id GUID: the texture asset the font refers to (default: a new id)
@@ -163,7 +164,7 @@ void printUsage() {
                  "       px-headless --compile-graph FILE.graph.json   (print the Luau a visual script runs as)\n"
                  "       px-headless --print-component-reference\n"
                  "       px-headless --bake-font FONT.ttf --output NAME [--size N] [--smooth] [--line-height N]\n"
-                 "                   [--texture-id GUID] [--source TEXT]\n"
+                 "                   [--detail N] [--texture-id GUID] [--source TEXT]\n"
                  "                                            (a bitmap font: NAME.png and NAME.font.json)\n",
                  version::productName, version::string);
 }
@@ -317,6 +318,8 @@ std::optional<Options> parseArgs(int argc, char** argv) {
             if (!parseInt(needValue(), o.fontSize)) return std::nullopt;
         } else if (arg == "--line-height") {
             if (!parseInt(needValue(), o.lineHeight)) return std::nullopt;
+        } else if (arg == "--detail") {
+            if (!parseInt(needValue(), o.fontDetail)) return std::nullopt;
         } else if (arg == "--source") {
             if (!take(o.fontSource)) return std::nullopt;
         } else if (arg == "--smooth") {
@@ -773,6 +776,7 @@ int bakeFontCommand(const Options& o) {
     bake.pixelSize = o.fontSize;
     bake.smooth = o.smooth;
     bake.lineHeight = o.lineHeight;
+    bake.detail = o.fontDetail;
     auto baked = fontbake::bakeFont(std::span(reinterpret_cast<const std::uint8_t*>(data.data()), data.size()), bake);
     if (!baked) {
         log::error("{}: {}", o.bakeFont, baked.error().message);

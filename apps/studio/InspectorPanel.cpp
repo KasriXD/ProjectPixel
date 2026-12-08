@@ -947,9 +947,13 @@ void InspectorPanel::drawTilemapTools(StudioApp& app, Scene& scene, Entity entit
     if (cache != nullptr && !map->tileset.isNil() && map->tileSize.x > 0 && map->tileSize.y > 0) {
         const render::TextureHandle handle = cache->get(map->tileset);
         const Vec2i tex = app.renderer().textureSize(handle);
+        // A tile's picture pixels: its size times the picture's detail.
+        const float detail =
+            app.project() != nullptr ? static_cast<float>(app.project()->assets().detailOf(map->tileset)) : 1.0f;
+        const Vec2 cellPixels{map->tileSize.x * detail, map->tileSize.y * detail};
         const int columns = std::max(1, map->tilesetColumns);
-        const int rows = std::max(1, static_cast<int>(static_cast<float>(tex.y) / map->tileSize.y));
-        const int expectedColumns = static_cast<int>(static_cast<float>(tex.x) / map->tileSize.x);
+        const int rows = std::max(1, static_cast<int>(static_cast<float>(tex.y) / cellPixels.y));
+        const int expectedColumns = static_cast<int>(static_cast<float>(tex.x) / cellPixels.x);
         if (expectedColumns >= 1 && expectedColumns != columns) {
             ImGui::TextColored(ui::kWarningColor, "The tileset is %d tiles wide, not %d.", expectedColumns, columns);
             ImGui::SameLine();
@@ -993,9 +997,9 @@ void InspectorPanel::drawTilemapTools(StudioApp& app, Scene& scene, Entity entit
             for (int c = 0; c < columns; ++c) {
                 const ImVec2 p0{origin.x + static_cast<float>(c) * cell, origin.y + static_cast<float>(r) * cell};
                 const ImVec2 p1{p0.x + cell, p0.y + cell};
-                const ImVec2 uv0{static_cast<float>(c) * map->tileSize.x / tw, static_cast<float>(r) * map->tileSize.y / th};
-                const ImVec2 uv1{(static_cast<float>(c) + 1.0f) * map->tileSize.x / tw,
-                                 (static_cast<float>(r) + 1.0f) * map->tileSize.y / th};
+                const ImVec2 uv0{static_cast<float>(c) * cellPixels.x / tw, static_cast<float>(r) * cellPixels.y / th};
+                const ImVec2 uv1{(static_cast<float>(c) + 1.0f) * cellPixels.x / tw,
+                                 (static_cast<float>(r) + 1.0f) * cellPixels.y / th};
                 ui::addPixelImage(dl, texRef, p0, p1, uv0, uv1);
                 const int index = r * columns + c;
                 if (tileset != nullptr) ui::drawTileMarker(dl, p0, p1, tileset->info(index));

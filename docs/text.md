@@ -86,9 +86,17 @@ fonts shown at the size they were made at. The letters made are Latin
 marks; the font's own name and the file are written into the font as its
 source. Check that the font's licence allows embedding it in a game.
 
+**Detail** (1x to 4x in Studio) makes the letters that many times larger in
+the picture and draws them at the size you asked for: a 24-pixel font with
+2x detail is a 48-pixel picture of letters, drawn as large as a 24-pixel
+font. Screens that show the game larger than its own size (most phones)
+then get sharp letters instead of blurry ones. In a game with the Smooth
+look, Studio starts at smooth edges and 2x detail
+([high-resolution.md](high-resolution.md#detail)).
+
 From the command line:
 
-    px-headless --bake-font MyFont.ttf --size 16 --output fonts/myfont [--smooth] [--line-height 18]
+    px-headless --bake-font MyFont.ttf --size 16 --output fonts/myfont [--smooth] [--line-height 18] [--detail 2]
 
 writes `fonts/myfont.png` and `fonts/myfont.font.json` (add both to
 `project.json`: a texture, then a font naming it with `"texture"`).
@@ -114,6 +122,10 @@ Each glyph is `[codepoint, x, y, width, height, offsetX, offsetY, advance]`:
 the letter's rectangle in the texture, where its top-left goes relative to
 the pen at the top of the line, and how far the pen then moves. Fonts have at
 most 20000 glyphs and sizes up to 1024 pixels.
+
+A font made with more detail has `"detail": 2` (1 to 8; written only when
+not 1). All its sizes are then in the picture's pixels, and the text is laid
+out with each of them divided by the detail.
 
 ## Why bitmap fonts
 

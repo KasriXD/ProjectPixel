@@ -933,20 +933,23 @@ scene::Entity StudioApp::createEntity(editor::EntityPreset preset, scene::Entity
     m_document->beginEdit(std::format("Create {}", editor::presetName(preset)));
     const scene::Entity e = m_document->createEntity(preset, {}, parent, at, texture);
     if (!e.isNull() && !texture.isNil() && m_textures) {
-        // Size the sprite like its image; tilemaps get the tileset's column count.
+        // Size the sprite like its image (in game pixels: a picture with more
+        // detail is drawn smaller); tilemaps get the tileset's column count.
         const Vec2i size = m_renderer2d->textureSize(m_textures->get(texture));
+        const auto detail = static_cast<float>(m_project->assets().detailOf(texture));
         scene::Scene& edit = m_document->sceneForEdit();
         if (size.x > 0 && size.y > 0) {
             const bool player =
                 preset == editor::EntityPreset::Player || preset == editor::EntityPreset::TopDownPlayer;
             if (auto* sprite = edit.tryGet<scene::Sprite>(e); sprite && !player) {
-                sprite->size = {static_cast<float>(size.x), static_cast<float>(size.y)};
+                sprite->size = {static_cast<float>(size.x) / detail, static_cast<float>(size.y) / detail};
                 if (auto* box = edit.tryGet<scene::BoxCollider>(e); box && preset == editor::EntityPreset::SolidBlock) {
                     box->size = sprite->size;
                 }
             }
             if (auto* map = edit.tryGet<scene::Tilemap>(e)) {
-                map->tilesetColumns = std::max(1, static_cast<int>(static_cast<float>(size.x) / map->tileSize.x));
+                map->tilesetColumns =
+                    std::max(1, static_cast<int>(static_cast<float>(size.x) / (map->tileSize.x * detail)));
             }
             m_document->markChanged();
         }
@@ -1022,6 +1025,10 @@ void StudioApp::importFiles(const std::vector<std::filesystem::path>& files) {
             // Fonts are baked at a size first: ask for it.
             m_fontToImport = file;
             m_openFontModal = true;
+            // Fonts follow the game's look: smooth with 2x detail in a smooth game.
+            const bool smoothLook = m_project && m_project->manifest().settings.display.look == project::Look::Smooth;
+            m_fontSmooth = smoothLook;
+            m_fontDetail = smoothLook ? 2 : 1;
             continue;
         }
         auto id = m_project->importFile(file);
@@ -2011,12 +2018,28 @@ void StudioApp::drawModals() {
         ImGui::Checkbox("Smooth edges", &m_fontSmooth);
         ImGui::TextDisabled(m_fontSmooth ? "For fonts drawn at their own size: soft edges."
                                          : "Pixel font: every pixel on or off (crisp when scaled).");
+        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6.0f);
+        int detailChoice = std::clamp(m_fontDetail, 1, 4) - 1;
+        if (ImGui::Combo("Detail", &detailChoice,
+                         "1x\0"
+                         "2x\0"
+                         "3x\0"
+                         "4x\0"))
+            m_fontDetail = detailChoice + 1;
+        if (m_fontDetail > 1) {
+            ImGui::TextDisabled("Letters made %dx larger and drawn at the size above: sharp on screens with more "
+                                "pixels (phones).",
+                                m_fontDetail);
+        } else {
+            ImGui::TextDisabled("Letters made at the size above.");
+        }
         ImGui::TextDisabled("Latin, Greek and Cyrillic letters are included.");
         ImGui::Spacing();
         if (ImGui::Button("Make Font")) {
             fontbake::BakeOptions options;
             options.pixelSize = m_fontSize;
             options.smooth = m_fontSmooth;
+            options.detail = m_fontDetail;
             if (m_project) {
                 auto id = m_project->importFont(m_fontToImport, options);
                 if (!id) {
@@ -2510,6 +2533,28 @@ void StudioApp::runSmokeTest() {
             tool = Tool::Paint;
             m_ribbon.show(Ribbon::Tab::View);
             setTheme(ui::Theme::Pixel);
+            break;
+        }
+        case 9: {
+            // A picture with 2x detail (docs/high-resolution.md#detail): a new
+            // sprite of it is half its size in pixels. Changed in memory only,
+            // and put back at once (the example is not saved).
+            const assets::AssetId texture = defaultTexture(editor::EntityPreset::Sprite);
+            const auto* entry = m_project->asset(texture);
+            if (entry == nullptr || !m_textures) return fail("the example has no picture for a sprite");
+            const assets::TextureFilter filter = entry->filter;
+            const int detail = entry->detail;
+            if (!m_project->manifestForEdit().assets.setPictureLook(texture, assets::TextureFilter::Linear, 2)) {
+                return fail("could not give a picture 2x detail");
+            }
+            const Vec2i size = m_renderer2d->textureSize(m_textures->get(texture));
+            const scene::Entity sprite = createEntity(editor::EntityPreset::Sprite, scene::kNullEntity);
+            const auto* made = sprite.isNull() ? nullptr : m_document->scene().tryGet<scene::Sprite>(sprite);
+            (void)m_project->manifestForEdit().assets.setPictureLook(texture, filter, detail);
+            if (made == nullptr || made->size.x != static_cast<float>(size.x) / 2.0f ||
+                made->size.y != static_cast<float>(size.y) / 2.0f) {
+                return fail("a sprite of a picture with 2x detail is not half the picture's size");
+            }
             break;
         }
         case 10:

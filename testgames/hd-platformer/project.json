@@ -3,8 +3,8 @@
   "formatVersion": 2,
   "id": "0c1f9092-c084-5b60-8c8d-738c64ec3c67",
   "name": "Test: HD Platformer",
-  "description": "A test game: a smooth, high-resolution platformer (1280 x 720, soft-edged art, a smooth font, slopes, one-way planks, a turning saw). It checks the engine with something unlike pixel art; what it cannot do yet is listed in docs/test-games.md.",
-  "engineVersion": "0.37.0",
+  "description": "A test game: a smooth, high-resolution platformer (1280 x 720, the smooth look with 2x soft-edged art, a smooth font, slopes, one-way planks, a turning saw). It checks the engine with something unlike pixel art; what it cannot do yet is listed in docs/test-games.md.",
+  "engineVersion": "0.38.0",
   "startScene": "da1ec1b7-fe9b-5d1c-bd76-741f8ab1722d",
   "settings": {
     "gameType": "platformer",
@@ -14,7 +14,8 @@
       "scaling": "letterbox",
       "windowScale": 1,
       "orientation": "landscape",
-      "fit": "expand"
+      "fit": "expand",
+      "look": "smooth"
     },
     "scripting": {
       "apiVersion": 1
@@ -52,84 +53,96 @@
       "type": "texture",
       "name": "HD Tiles",
       "path": "assets/tiles.png",
-      "filter": "linear"
+      "filter": "linear",
+      "detail": 2
     },
     {
       "id": "9afd4228-87af-556d-9143-c28af66af4df",
       "type": "texture",
       "name": "HD Hero",
       "path": "assets/hero.png",
-      "filter": "linear"
+      "filter": "linear",
+      "detail": 2
     },
     {
       "id": "3d7dff8f-262c-5c6b-adda-42140f6a6241",
       "type": "texture",
       "name": "HD Gem",
       "path": "assets/gem.png",
-      "filter": "linear"
+      "filter": "linear",
+      "detail": 2
     },
     {
       "id": "8533298f-e67b-5239-a4ff-815d10ee1093",
       "type": "texture",
       "name": "Saw Blade",
       "path": "assets/saw.png",
-      "filter": "linear"
+      "filter": "linear",
+      "detail": 2
     },
     {
       "id": "44c0ba7a-c6ff-5d9e-bbd6-174607085891",
       "type": "texture",
       "name": "HD Platform",
       "path": "assets/platform.png",
-      "filter": "linear"
+      "filter": "linear",
+      "detail": 2
     },
     {
       "id": "62906c3c-d938-5742-b27b-c57c03fa9d10",
       "type": "texture",
       "name": "HD Spring",
       "path": "assets/spring.png",
-      "filter": "linear"
+      "filter": "linear",
+      "detail": 2
     },
     {
       "id": "0a2991dc-df3e-5c0e-9bb4-7ad3c5b6be78",
       "type": "texture",
       "name": "HD Spikes",
       "path": "assets/spikes.png",
-      "filter": "linear"
+      "filter": "linear",
+      "detail": 2
     },
     {
       "id": "4b999f99-bbee-58cf-81f8-c06290a4288c",
       "type": "texture",
       "name": "HD Checkpoint",
       "path": "assets/checkpoint.png",
-      "filter": "linear"
+      "filter": "linear",
+      "detail": 2
     },
     {
       "id": "58819354-247c-58da-90fc-b4d46db7fb42",
       "type": "texture",
       "name": "HD Flag",
       "path": "assets/flag.png",
-      "filter": "linear"
+      "filter": "linear",
+      "detail": 2
     },
     {
       "id": "39f7929a-981c-5495-b85b-5301c4657680",
       "type": "texture",
       "name": "Hills",
       "path": "assets/hills.png",
-      "filter": "linear"
+      "filter": "linear",
+      "detail": 2
     },
     {
       "id": "e7a98073-9001-5443-ad39-44b162f168c0",
       "type": "texture",
       "name": "Cloud",
       "path": "assets/cloud.png",
-      "filter": "linear"
+      "filter": "linear",
+      "detail": 2
     },
     {
       "id": "4b8e9fa4-b4ae-5c3b-b07d-52fad39f4d56",
       "type": "texture",
       "name": "Sun",
       "path": "assets/sun.png",
-      "filter": "linear"
+      "filter": "linear",
+      "detail": 2
     },
     {
       "id": "44dc6312-5832-5015-8f02-5c98b21a4f10",
@@ -250,7 +263,8 @@
       "type": "texture",
       "name": "HUD Font Letters",
       "path": "fonts/hud.png",
-      "filter": "linear"
+      "filter": "linear",
+      "detail": 2
     },
     {
       "id": "9fd08173-1ebe-52dc-9c88-8709c56a19ff",

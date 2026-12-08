@@ -39,6 +39,12 @@ enum class Orientation { Auto, Landscape, Portrait, Any };
 enum class ScreenFit { Bars, Expand };
 [[nodiscard]] std::string_view orientationName(Orientation o) noexcept; // "auto", "landscape", ...
 [[nodiscard]] std::optional<Orientation> parseOrientation(std::string_view name) noexcept;
+// How the game looks (docs/high-resolution.md): Pixel is pixel-perfect pixel
+// art; Smooth is high-resolution art that scales smoothly and moves by the
+// screen's own pixels.
+enum class Look { Pixel, Smooth };
+[[nodiscard]] std::string_view lookName(Look look) noexcept; // "pixel", "smooth"
+[[nodiscard]] std::optional<Look> parseLook(std::string_view name) noexcept;
 
 struct DisplaySettings {
     Vec2i virtualResolution{320, 180}; // game's logical screen size in pixels
@@ -46,6 +52,7 @@ struct DisplaySettings {
     int windowScale = 3; // initial desktop window size = virtualResolution * windowScale
     Orientation orientation = Orientation::Auto;
     ScreenFit fit = ScreenFit::Bars;
+    Look look = Look::Pixel;
     // How much larger the game's screen items (Text with `screen`, panels,
     // bars, buttons) are drawn on phones and on tablets (docs/game-ui.md#phones-and-tablets):
     // 1 = as designed, up to 3. Computers always draw them as designed.

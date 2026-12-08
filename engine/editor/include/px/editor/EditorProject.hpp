@@ -120,6 +120,11 @@ public:
     // Creates scenes/<name>.scene.json containing a camera.
     [[nodiscard]] Result<assets::AssetId> createScene(std::string_view name);
     [[nodiscard]] Status renameAsset(assets::AssetId id, std::string name);
+    // A picture's filtering (smooth or pixel art) and detail (picture pixels
+    // per game pixel, docs/high-resolution.md#detail); saved at once.
+    [[nodiscard]] Status setPictureLook(assets::AssetId id, assets::TextureFilter filter, int detail);
+    // Every picture smooth or pixel art (Project Settings' Look); returns how many changed.
+    [[nodiscard]] Result<int> setAllPicturesFilter(assets::TextureFilter filter);
     // Removes an unused asset from the project and deletes its file.
     // Refused while scenes use it (see findUses) or for the start scene.
     [[nodiscard]] Status deleteAsset(assets::AssetId id, const std::vector<std::pair<assets::AssetId, const scene::Scene*>>&

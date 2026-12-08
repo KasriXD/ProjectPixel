@@ -140,6 +140,14 @@ ProjectSettings readSettings(const Json& j, const std::string& path) {
         if (settings.display.windowScale < 1 || settings.display.windowScale > 16) {
             fail(detail::childPath(displayPath, "windowScale"), "must be between 1 and 16");
         }
+        std::string look = "pixel";
+        d.optional("look", look);
+        if (const auto parsed = parseLook(look)) {
+            settings.display.look = *parsed;
+        } else {
+            fail(detail::childPath(displayPath, "look"),
+                 std::format("unknown look '{}'; use \"pixel\" or \"smooth\"", look));
+        }
         std::string orientation = "auto";
         d.optional("orientation", orientation);
         if (const auto parsed = parseOrientation(orientation)) {
@@ -284,6 +292,13 @@ void readAssets(const Json& j, const std::string& path, assets::AssetRegistry& r
                      std::format("unknown filter '{}'; use \"nearest\" or \"linear\"", filter));
             }
             entry.filter = *parsed;
+            // Picture pixels per game pixel (docs/high-resolution.md#detail).
+            r.optional("detail", entry.detail);
+            if (entry.detail < 1 || entry.detail > assets::kMaxPictureDetail) {
+                fail(
+                    detail::childPath(itemPath, "detail"),
+                    std::format("must be between 1 and {} (picture pixels per game pixel)", assets::kMaxPictureDetail));
+            }
         }
         r.finish();
         if (auto status = registry.add(std::move(entry)); !status) fail(itemPath, status.error().message);
@@ -467,6 +482,14 @@ std::string_view orientationName(Orientation o) noexcept {
     return "auto";
 }
 
+std::string_view lookName(Look look) noexcept { return look == Look::Smooth ? "smooth" : "pixel"; }
+
+std::optional<Look> parseLook(std::string_view name) noexcept {
+    if (name == "pixel") return Look::Pixel;
+    if (name == "smooth") return Look::Smooth;
+    return std::nullopt;
+}
+
 std::optional<Orientation> parseOrientation(std::string_view name) noexcept {
     if (name == "auto") return Orientation::Auto;
     if (name == "landscape") return Orientation::Landscape;
@@ -535,6 +558,7 @@ std::string serializeProjectManifest(const ProjectManifest& m) {
         display["orientation"] = std::string(orientationName(m.settings.display.orientation));
     }
     if (m.settings.display.fit == ScreenFit::Expand) display["fit"] = "expand";
+    if (m.settings.display.look != Look::Pixel) display["look"] = std::string(lookName(m.settings.display.look));
     if (m.settings.display.phoneScreenScale != 1.0f || m.settings.display.tabletScreenScale != 1.0f) {
         Json scale = Json::object();
         // Two decimals: 1.35, not 1.350000023841858.
@@ -591,6 +615,8 @@ std::string serializeProjectManifest(const ProjectManifest& m) {
         a["name"] = entry.name;
         a["path"] = entry.path;
         if (entry.type == assets::AssetType::Texture) a["filter"] = std::string(assets::textureFilterName(entry.filter));
+        if (entry.type == assets::AssetType::Texture && entry.detail != 1)
+            a["detail"] = entry.detail; // only when changed
         assetList.push_back(std::move(a));
     }
     root["assets"] = std::move(assetList);

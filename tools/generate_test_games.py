@@ -5,7 +5,8 @@ Test games are permanent checks that push the engine the way real games
 would, and show what it cannot do yet (docs/test-games.md):
 
   testgames/hd-platformer  a smooth, high-resolution platformer: 1280 x 720,
-                           64-pixel tiles, art with soft edges (linear
+                           the smooth look with 2x art (64-pixel tiles of
+                           128 picture pixels), art with soft edges (linear
                            filtering), slopes, one-way planks, a turning saw,
                            a moving platform, a spring, a smooth font.
   testgames/shooter        a top-down shooter with rotating sprites: a tank
@@ -83,12 +84,15 @@ class Project:
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
 
-    def texture(self, key, name, image, filter="linear"):
+    def texture(self, key, name, image, filter="linear", detail=1):
         path = f"assets/{key}.png"
         (self.dir / "assets").mkdir(exist_ok=True)
         image.save(self.dir / path, optimize=True)
         tid = self.id("texture/" + key)
-        self.assets.append({"id": tid, "type": "texture", "name": name, "path": path, "filter": filter})
+        entry = {"id": tid, "type": "texture", "name": name, "path": path, "filter": filter}
+        if detail != 1:
+            entry["detail"] = detail  # picture pixels per game pixel
+        self.assets.append(entry)
         return tid
 
     def script(self, file, name, source_dir, asset_id=None):
@@ -105,16 +109,21 @@ class Project:
         self.assets.append({"id": sid, "type": "sound", "name": name, "path": "sounds/" + source.name})
         return sid
 
-    def font(self, key, name, size):
-        """A smooth bitmap font baked from Inter SemiBold (SIL Open Font License, third_party/fonts/inter)."""
+    def font(self, key, name, size, detail=1):
+        """A smooth bitmap font baked from Inter SemiBold (SIL Open Font License, third_party/fonts/inter);
+        with detail, its letters are made that many times larger (sharp on phones)."""
         (self.dir / "fonts").mkdir(exist_ok=True)
         texture_id = self.id("texture/font-" + key)
         subprocess.run([px_headless(), "--bake-font", str(ROOT / "third_party/fonts/inter/Inter-SemiBold.ttf"),
-                        "--size", str(size), "--smooth", "--output", str(self.dir / "fonts" / key),
+                        "--size", str(size), "--smooth", "--detail", str(detail),
+                        "--output", str(self.dir / "fonts" / key),
                         "--texture-id", texture_id, "--source", "Inter SemiBold (SIL Open Font License 1.1)"],
                        check=True, stdout=subprocess.DEVNULL)
-        self.assets.append({"id": texture_id, "type": "texture", "name": name + " Letters",
-                            "path": f"fonts/{key}.png", "filter": "linear"})
+        entry = {"id": texture_id, "type": "texture", "name": name + " Letters", "path": f"fonts/{key}.png",
+                 "filter": "linear"}
+        if detail != 1:
+            entry["detail"] = detail
+        self.assets.append(entry)
         fid = self.id("font/" + key)
         self.assets.append({"id": fid, "type": "font", "name": name, "path": f"fonts/{key}.font.json"})
         return fid
@@ -155,6 +164,7 @@ def entity(p, key, name, components, parent=None):
 # --- The HD platformer -------------------------------------------------------------------------------------
 
 T = art.T
+D = 2  # the HD platformer's detail: picture pixels per game pixel
 # The level, 64 x 12 tiles of 64 pixels (4096 x 768). Ground: G grass, L/R
 # grass ends, S stone, / and \ slopes, = one-way planks; dirt is filled in
 # under the ground. Things: P start, o gem, X spikes, K checkpoint, W saw,
@@ -232,27 +242,31 @@ def platformer_ground():
 
 def make_hd_platformer():
     p = Project("hd-platformer")
+    # The smooth look with 2x art (Milestone 38, docs/high-resolution.md): every
+    # picture has twice the pixels of its size in the game, sharp on phones.
+    art.DETAIL = D
     tex = {
-        "tiles": p.texture("tiles", "HD Tiles", art.make_platformer_tiles()),
-        "hero": p.texture("hero", "HD Hero", art.make_hero_sheet()),
-        "gem": p.texture("gem", "HD Gem", art.make_gem_sheet()),
-        "saw": p.texture("saw", "Saw Blade", art.make_saw()),
-        "platform": p.texture("platform", "HD Platform", art.make_platform()),
-        "spring": p.texture("spring", "HD Spring", art.make_spring()),
-        "spikes": p.texture("spikes", "HD Spikes", art.make_spikes()),
-        "checkpoint": p.texture("checkpoint", "HD Checkpoint", art.make_checkpoint()),
-        "flag": p.texture("flag", "HD Flag", art.make_flag()),
-        "hills": p.texture("hills", "Hills", art.make_hills()),
-        "cloud": p.texture("cloud", "Cloud", art.make_cloud()),
-        "sun": p.texture("sun", "Sun", art.make_sun()),
+        "tiles": p.texture("tiles", "HD Tiles", art.make_platformer_tiles(), detail=D),
+        "hero": p.texture("hero", "HD Hero", art.make_hero_sheet(), detail=D),
+        "gem": p.texture("gem", "HD Gem", art.make_gem_sheet(), detail=D),
+        "saw": p.texture("saw", "Saw Blade", art.make_saw(), detail=D),
+        "platform": p.texture("platform", "HD Platform", art.make_platform(), detail=D),
+        "spring": p.texture("spring", "HD Spring", art.make_spring(), detail=D),
+        "spikes": p.texture("spikes", "HD Spikes", art.make_spikes(), detail=D),
+        "checkpoint": p.texture("checkpoint", "HD Checkpoint", art.make_checkpoint(), detail=D),
+        "flag": p.texture("flag", "HD Flag", art.make_flag(), detail=D),
+        "hills": p.texture("hills", "Hills", art.make_hills(), detail=D),
+        "cloud": p.texture("cloud", "Cloud", art.make_cloud(), detail=D),
+        "sun": p.texture("sun", "Sun", art.make_sun(), detail=D),
     }
+    art.DETAIL = 1
     tileset_id = p.id("tileset/tiles")
     p.write("tilesets/tiles.tileset.json", dump({"format": "px.tileset", "formatVersion": 1, "texture": tex["tiles"],
                                                  "tileSize": [T, T], "tiles": PLATFORMER_TILE_INFO}) + "\n")
     p.assets.append({"id": tileset_id, "type": "tileset", "name": "HD Tiles", "path": "tilesets/tiles.tileset.json"})
     clips = {}
     for name, (frames, fps, loop) in art.HERO_CLIPS.items():
-        doc = example.clip_document(tex["hero"], frames, fps, loop, cell=(64, 96))
+        doc = example.clip_document(tex["hero"], frames, fps, loop, cell=(64 * D, 96 * D))
         p.write(f"animations/hero_{name}.anim.json", dump(doc) + "\n")
         clips[name] = p.id("animation/" + name)
         p.assets.append({"id": clips[name], "type": "animation", "name": f"HD Hero {name.title()}",
@@ -275,7 +289,7 @@ def make_hd_platformer():
     for name, file in (("Coin", "coin.wav"), ("Jump", "jump.wav"), ("Complete", "complete.wav"),
                        ("Theme", "theme.ogg")):
         p.sound(name, sounds / file)
-    font = p.font("hud", "HUD Font", 36)
+    font = p.font("hud", "HUD Font", 36, detail=D)
     # Clouds drift with the platformer example's visual script.
     (p.dir / "graphs").mkdir(exist_ok=True)
     shutil.copyfile(ROOT / "examples" / "platformer" / "graphs" / "drift.graph.json", p.dir / "graphs" / "drift.graph.json")
@@ -284,8 +298,9 @@ def make_hd_platformer():
 
     def gem_components(position):
         return {"Transform": {"position": position},
-                "Sprite": {"texture": tex["gem"], "source": [0, 0, 48, 48], "size": [48, 48], "layer": 5},
-                "SpriteAnimation": {"frames": [[k * 48, 0, 48, 48] for k in range(8)], "framesPerSecond": 10},
+                "Sprite": {"texture": tex["gem"], "source": [0, 0, 48 * D, 48 * D], "size": [48, 48], "layer": 5},
+                "SpriteAnimation": {"frames": [[k * 48 * D, 0, 48 * D, 48 * D] for k in range(8)],
+                                    "framesPerSecond": 10},
                 "BoxCollider": {"size": [36, 36], "isTrigger": True}, "Tags": ["coin"],
                 "Scripts": [{"script": S["coin"], "properties": {"value": 10, "effect": "Sparkle", "sound": "Coin"}}]}
 
@@ -293,7 +308,8 @@ def make_hd_platformer():
                                           "components": gem_components([0, 0])}])
     p.prefab("sparkle", "Sparkle", [{"id": p.id("prefab-entity/sparkle"), "name": "Sparkle", "components": {
         "Transform": {"position": [0, 0]},
-        "Sprite": {"texture": tex["gem"], "source": [0, 0, 48, 48], "size": [32, 32], "tint": "#e8fbff", "layer": 20},
+        "Sprite": {"texture": tex["gem"], "source": [0, 0, 48 * D, 48 * D], "size": [32, 32], "tint": "#e8fbff",
+                   "layer": 20},
         "Scripts": [{"script": S["sparkle"], "properties": {"lifetime": 0.35, "rise": 90}}]}}])
 
     tiles, things, width, height = platformer_ground()
@@ -382,7 +398,7 @@ def make_hd_platformer():
         "color": "#ffffff", "shadow": "#5a2f3a", "layer": 3}}))
     E.append(entity(p, "hero", "Hero", {
         "Transform": {"position": spawn},
-        "Sprite": {"texture": tex["hero"], "source": [0, 0, 64, 96], "size": [64, 96], "layer": 10},
+        "Sprite": {"texture": tex["hero"], "source": [0, 0, 64 * D, 96 * D], "size": [64, 96], "layer": 10},
         "Animator": {"idle": clips["idle"], "run": clips["run"], "jump": clips["jump"], "fall": clips["fall"]},
         "BoxCollider": {"size": [36, 80], "offset": [0, 8]},
         "KinematicBody": {},
@@ -395,13 +411,13 @@ def make_hd_platformer():
     scene = p.scene("heights", "Sunset Heights", {"backgroundColor": "#f6c7a0", "killPlaneY": height * T + 120}, E)
     p.finish({
         "format": "px.project", "formatVersion": 2, "id": p.id("project"), "name": "Test: HD Platformer",
-        "description": "A test game: a smooth, high-resolution platformer (1280 x 720, soft-edged art, a smooth "
-                       "font, slopes, one-way planks, a turning saw). It checks the engine with something unlike "
+        "description": "A test game: a smooth, high-resolution platformer (1280 x 720, the smooth look with 2x "
+                       "soft-edged art, a smooth font, slopes, one-way planks, a turning saw). It checks the engine with something unlike "
                        "pixel art; what it cannot do yet is listed in docs/test-games.md.",
-        "engineVersion": "0.37.0", "startScene": scene,
+        "engineVersion": "0.38.0", "startScene": scene,
         "settings": {"gameType": "platformer", "tickRate": 60,
                      "display": {"virtualResolution": [1280, 720], "scaling": "letterbox", "windowScale": 1,
-                                 "fit": "expand", "orientation": "landscape"},
+                                 "fit": "expand", "orientation": "landscape", "look": "smooth"},
                      "scripting": {"apiVersion": 1}},
         "input": {"actions": {"move_left": ["Left", "A"], "move_right": ["Right", "D"], "move_up": ["Up", "W"],
                               "move_down": ["Down", "S"], "jump": ["Space", "Z", "Up", "W"]}},
@@ -527,7 +543,7 @@ def make_shooter():
         "description": "A test game: a top-down shooter with rotating sprites (a tank whose body and turret turn, "
                        "drones that turn as they fly, spinning blades, bullets turned the way they fly), in smooth "
                        "art at 960 x 540. What it cannot do yet is listed in docs/test-games.md.",
-        "engineVersion": "0.37.0", "startScene": scene,
+        "engineVersion": "0.38.0", "startScene": scene,
         "settings": {"gameType": "topdown", "tickRate": 60,
                      "display": {"virtualResolution": [960, 540], "scaling": "letterbox", "windowScale": 1,
                                  "fit": "expand", "orientation": "landscape"},
@@ -758,7 +774,7 @@ def make_physics_puzzle():
         "description": "A test game: a physics puzzle (crates to push and stack, pressure plates that open gates, "
                        "a heavy steel block kicked into an acid pit, a bouncing ball), in smooth art at 960 x 540. "
                        "What it cannot do yet is listed in docs/test-games.md.",
-        "engineVersion": "0.37.0", "startScene": scene,
+        "engineVersion": "0.38.0", "startScene": scene,
         "settings": {"gameType": "platformer", "tickRate": 60,
                      "display": {"virtualResolution": [960, 540], "scaling": "letterbox", "windowScale": 1,
                                  "fit": "expand", "orientation": "landscape"},
@@ -941,7 +957,7 @@ def make_isometric():
         "description": "A test game: an isometric island (diamond cells, a raised plateau with stairs, trees to walk "
                        "behind, a bridge, six crystals and a portal), in smooth art at 960 x 540. Depth and height "
                        "are done by its scripts; what it cannot do yet is listed in docs/test-games.md.",
-        "engineVersion": "0.37.0", "startScene": scene,
+        "engineVersion": "0.38.0", "startScene": scene,
         "settings": {"gameType": "topdown", "tickRate": 60,
                      "display": {"virtualResolution": [960, 540], "scaling": "letterbox", "windowScale": 1,
                                  "fit": "expand", "orientation": "landscape"},

@@ -96,6 +96,7 @@ the game) is the game's picture on a website: Studio and
 | `settings.display.orientation` | no (`"auto"`) | how phones and tablets are held: `"landscape"`, `"portrait"`, `"any"` (turns with the phone) or `"auto"` (landscape when the resolution is wider than tall); written only when not `"auto"` ([input-devices.md](input-devices.md#screen-shapes)) |
 | `settings.display.screenScale` | no | how much larger the game's screen items are drawn on phones and tablets: `{"phones": 1.5, "tablets": 1.25}`, each 1 to 3 (1: as designed, the default); written only when not 1 ([game-ui.md](game-ui.md#phones-and-tablets)) |
 | `settings.display.fit` | no (`"bars"`) | screens shaped unlike the game: `"bars"` (its exact size, black borders) or `"expand"` (its screen grows on the longer side, up to twice as long); written only when `"expand"` |
+| `settings.display.look` | no (`"pixel"`) | the game's look: `"pixel"` (pixel art: everything placed on whole game pixels) or `"smooth"` (high-resolution art: everything placed on whole screen pixels, so it moves smoothly); Studio's imports and new fonts follow it; written only when `"smooth"` ([high-resolution.md](high-resolution.md)) |
 | `settings.touchControls.show` | no (`true`) | `false`: no built-in touch controls on phones (the game draws its own; the pause button stays) ([input-devices.md](input-devices.md#your-layout)) |
 | `settings.touchControls.stick` | no (automatic) | the joystick's (or direction pad's) resting place: `"at": [x, y]`, its centre as a share of the screen (0 to 1), and `"size"`, its width in millimetres (14 to 40) |
 | `settings.touchControls.buttons` | no (one for each of the first four actions that are not `move_`) | up to 8 buttons: `"action"` (one of the project's actions, once each), and optionally `"label"` (up to 8 letters), `"at"` and `"size"` (6 to 30 mm). The whole `touchControls` object is written only when not the default |
@@ -122,7 +123,8 @@ type, each on the arrow keys and WASD (plus Space and Z for jumping).
 | `type` | yes | `"texture"`, `"scene"`, `"script"`, `"graph"`, `"prefab"`, `"animation"`, `"tileset"`, `"sound"` or `"font"` |
 | `path` | yes | file path inside the project |
 | `name` | no | label for tools (defaults to the path) |
-| `filter` | no (`"nearest"`) | textures only: `"nearest"` for pixel art, `"linear"` for smooth art |
+| `filter` | no (`"nearest"`) | textures only: `"nearest"` for pixel art, `"linear"` for smooth art (smooth pictures also get smaller copies, mipmaps, made when they load) |
+| `detail` | no (1) | textures only: picture pixels per game pixel, 1 to 8 (2: a picture twice as wide as it appears, sharp on screens with more pixels); tilemaps take `tileSize` times `detail` picture pixels a tile; written only when not 1 ([high-resolution.md](high-resolution.md#detail)) |
 
 Textures may be PNG, JPEG, BMP or TGA, at most 8192x8192 pixels.
 Scripts are Luau source files (UTF-8, at most 1 MiB). All scripts are

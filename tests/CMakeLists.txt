@@ -8,6 +8,7 @@ add_executable(px_tests
     test_project.cpp
     test_runtime.cpp
     test_render.cpp
+    test_high_resolution.cpp
     test_scripting.cpp
     test_editor.cpp
     test_markdown.cpp

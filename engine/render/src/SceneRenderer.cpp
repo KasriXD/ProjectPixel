@@ -28,18 +28,20 @@ struct DrawItem {
 };
 
 // Rounds a screen rectangle to whole pixels so that adjacent tiles share
-// edges exactly (no seams) and pixel art stays crisp.
-Rect snapRect(const Rect& r) {
-    const float left = std::round(r.left());
-    const float top = std::round(r.top());
-    return {left, top, std::round(r.right()) - left, std::round(r.bottom()) - top};
+// edges exactly (no seams) and pixel art stays crisp; `snap` pixels per game
+// pixel (Camera2D::snap: the screen's in the smooth look).
+Rect snapRect(const Rect& r, float snap = 1.0f) {
+    const auto round = [snap](float v) { return std::round(v * snap) / snap; };
+    const float left = round(r.left());
+    const float top = round(r.top());
+    return {left, top, round(r.right()) - left, round(r.bottom()) - top};
 }
 
 void drawTilemap(const Tilemap& map, const Transform& t, const Camera2D& camera, IRenderer2D& renderer,
                  TextureCache& textures, SceneRenderStats& stats) {
     if (map.width <= 0 || map.height <= 0 || map.tileSize.x <= 0.0f || map.tileSize.y <= 0.0f) return;
-    const TextureHandle texture = textures.get(map.tileset);
-    const bool missing = textures.isMissing(texture);
+    // Smooth tilesets come with a border around each tile (TileSheet).
+    const TileSheet sheet = textures.tiles(map.tileset, map.tileSize);
 
     const Rect view = camera.visibleWorldRect();
     const int x0 = std::max(0, static_cast<int>(std::floor((view.left() - t.position.x) / map.tileSize.x)));
@@ -52,17 +54,15 @@ void drawTilemap(const Tilemap& map, const Transform& t, const Camera2D& camera,
             const int tile = map.tileAt(x, y);
             if (tile < 0) continue;
             SpriteDraw draw;
-            draw.texture = texture;
-            if (!missing) {
-                // Tileset cells are tileSize texels; see docs/project-format.md.
-                const int col = tile % map.tilesetColumns;
-                const int row = tile / map.tilesetColumns;
-                draw.source = {static_cast<float>(col) * map.tileSize.x, static_cast<float>(row) * map.tileSize.y,
-                               map.tileSize.x, map.tileSize.y};
+            draw.texture = sheet.texture;
+            if (!sheet.missing) {
+                // Tileset cells are tileSize texels times the picture's detail; see docs/project-format.md.
+                draw.source = sheet.source(tile, map.tilesetColumns);
+                if (draw.source.empty()) continue; // not in the picture
             }
             const Rect world{t.position.x + static_cast<float>(x) * map.tileSize.x,
                              t.position.y + static_cast<float>(y) * map.tileSize.y, map.tileSize.x, map.tileSize.y};
-            draw.dest = snapRect(camera.worldRectToScreen(world));
+            draw.dest = snapRect(camera.worldRectToScreen(world), camera.snap);
             draw.tint = map.tint;
             renderer.drawSprite(draw);
             ++stats.tiles;
@@ -91,10 +91,8 @@ void drawSprite(const Sprite& sprite, const Transform& t, const Camera2D& camera
     draw.texture = textures.get(sprite.texture);
     if (!textures.isMissing(draw.texture)) draw.source = sprite.source;
     Rect screen = camera.worldRectToScreen(world);
-    if (camera.pixelSnap) {
-        screen.x = std::round(screen.x);
-        screen.y = std::round(screen.y);
-    }
+    screen.x = camera.snapped(screen.x);
+    screen.y = camera.snapped(screen.y);
     draw.dest = screen;
     draw.rotation = t.rotation;
     draw.pivot = sprite.pivot;
@@ -129,10 +127,8 @@ void drawAvatar(const Avatar& a, const Transform& t, const Camera2D& camera, IRe
     draw.texture = avatars.get(a.look);
     draw.source = avatar::frameRect(static_cast<avatar::Pose>(pose), direction, a.frame);
     Rect screen = camera.worldRectToScreen(world);
-    if (camera.pixelSnap) {
-        screen.x = std::round(screen.x);
-        screen.y = std::round(screen.y);
-    }
+    screen.x = camera.snapped(screen.x);
+    screen.y = camera.snapped(screen.y);
     draw.dest = screen;
     draw.flipX = (direction == avatar::Direction::Left) != (t.scale.x < 0.0f);
     renderer.drawSprite(draw);
@@ -198,10 +194,11 @@ void outline(IRenderer2D& renderer, const Rect& r, Color color, float width) {
     renderer.fillRect({r.right() - w, r.y + w, w, r.h - 2.0f * w}, color);
 }
 
-Rect snapBox(Rect r) {
-    const float left = std::round(r.x);
-    const float top = std::round(r.y);
-    return {left, top, std::max(1.0f, std::round(r.right()) - left), std::max(1.0f, std::round(r.bottom()) - top)};
+Rect snapBox(Rect r, float snap) {
+    const auto round = [snap](float v) { return std::round(v * snap) / snap; };
+    const float left = round(r.x);
+    const float top = round(r.y);
+    return {left, top, std::max(1.0f, round(r.right()) - left), std::max(1.0f, round(r.bottom()) - top)};
 }
 
 Color dim(Color c) { return {static_cast<std::uint8_t>(c.r / 2 + 40), static_cast<std::uint8_t>(c.g / 2 + 40),
@@ -210,7 +207,8 @@ Color dim(Color c) { return {static_cast<std::uint8_t>(c.r / 2 + 40), static_cas
 void drawUi(const Scene& scene, const DrawItem& item, const Camera2D& camera, IRenderer2D& renderer,
             TextureCache& textures, const SceneRenderOptions& options, SceneRenderStats& stats) {
     if (const Panel* panel = item.panel) {
-        const Rect box = snapBox(placeBox(scene, item.entity, panel->size, panel->anchor, panel->screen, {}, camera, options));
+        const Rect box = snapBox(
+            placeBox(scene, item.entity, panel->size, panel->anchor, panel->screen, {}, camera, options), camera.snap);
         if (box.right() < 0.0f || box.bottom() < 0.0f || box.x > camera.viewport.x || box.y > camera.viewport.y) return;
         if (!panel->texture.isNil()) {
             SpriteDraw draw;
@@ -226,7 +224,9 @@ void drawUi(const Scene& scene, const DrawItem& item, const Camera2D& camera, IR
         outline(renderer, box, panel->borderColor, std::max(1.0f, std::round(panel->borderWidth * scale)));
         ++stats.sprites;
     } else if (const Bar* bar = item.bar) {
-        const Rect box = snapBox(placeBox(scene, item.entity, bar->size, bar->anchor, bar->screen, bar->offset, camera, options));
+        const Rect box =
+            snapBox(placeBox(scene, item.entity, bar->size, bar->anchor, bar->screen, bar->offset, camera, options),
+                    camera.snap);
         if (box.right() < 0.0f || box.bottom() < 0.0f || box.x > camera.viewport.x || box.y > camera.viewport.y) return;
         const float full = bar->max > 0.0f ? std::clamp(bar->value / bar->max, 0.0f, 1.0f) : 0.0f;
         if (bar->backColor.a > 0) renderer.fillRect(box, bar->backColor);
@@ -246,7 +246,8 @@ void drawUi(const Scene& scene, const DrawItem& item, const Camera2D& camera, IR
         outline(renderer, box, bar->borderColor, 1.0f);
         ++stats.sprites;
     } else if (const Button* button = item.button) {
-        const Rect box = snapBox(placeBox(scene, item.entity, button->size, button->anchor, true, {}, camera, options));
+        const Rect box =
+            snapBox(placeBox(scene, item.entity, button->size, button->anchor, true, {}, camera, options), camera.snap);
         const bool over = options.pointer && box.contains(*options.pointer);
         Color color = button->color;
         if (!button->enabled) {
@@ -268,9 +269,10 @@ void drawUi(const Scene& scene, const DrawItem& item, const Camera2D& camera, IR
             const LoadedFont font = options.fonts->get({});
             const TextLayout layout = layoutText(*font.data, label);
             const float px = button->textScale * scale;
-            const Vec2 at{std::round(box.x + (box.w - layout.size.x * px) * 0.5f),
-                          std::round(box.y + (box.h - layout.size.y * px) * 0.5f + (over && options.pointerDown ? px : 0.0f))};
-            drawTextLayout(renderer, font, layout, label, at, px);
+            const Vec2 at{camera.snapped(box.x + (box.w - layout.size.x * px) * 0.5f),
+                          camera.snapped(box.y + (box.h - layout.size.y * px) * 0.5f +
+                                         (over && options.pointerDown ? px : 0.0f))};
+            drawTextLayout(renderer, font, layout, label, at, px, camera.snap);
         }
         ++stats.sprites;
     }
@@ -286,7 +288,7 @@ void drawText(const Scene& scene, const DrawItem& item, const Camera2D& camera, 
     if (box.right() < 0.0f || box.bottom() < 0.0f || box.left() > camera.viewport.x || box.top() > camera.viewport.y) {
         return;
     }
-    drawTextLayout(renderer, font, layout, text, at.topLeft, at.pixelScale);
+    drawTextLayout(renderer, font, layout, text, at.topLeft, at.pixelScale, camera.snap);
     ++stats.texts;
 }
 

@@ -67,6 +67,26 @@ Status AssetRegistry::rename(AssetId id, std::string name) {
     return {};
 }
 
+int AssetRegistry::detailOf(AssetId id) const {
+    const AssetEntry* entry = find(id);
+    return entry != nullptr && entry->type == AssetType::Texture ? std::max(entry->detail, 1) : 1;
+}
+
+Status AssetRegistry::setPictureLook(AssetId id, TextureFilter filter, int detail) {
+    const auto it = m_index.find(id);
+    if (it == m_index.end()) return makeError(ErrorCode::NotFound, "Asset {} does not exist", id.toString());
+    AssetEntry& entry = m_entries[it->second];
+    if (entry.type != AssetType::Texture) {
+        return makeError(ErrorCode::InvalidArgument, "Asset '{}' is not a picture", entry.name);
+    }
+    if (detail < 1 || detail > kMaxPictureDetail) {
+        return makeError(ErrorCode::InvalidArgument, "Detail must be between 1 and {}", kMaxPictureDetail);
+    }
+    entry.filter = filter;
+    entry.detail = detail;
+    return {};
+}
+
 bool AssetRegistry::remove(AssetId id) {
     const auto it = m_index.find(id);
     if (it == m_index.end()) return false;

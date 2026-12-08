@@ -361,6 +361,32 @@ TEST_CASE("Editor: picking finds the topmost thing under the mouse") {
     CHECK(snapToGrid({7.9f, -8.2f}, 16.0f) == Vec2{0, -16});
 }
 
+TEST_CASE("Editor: a picture's smoothness and detail; new pictures follow the game's look") {
+    TempFolder temp;
+    auto project = must(EditorProject::create(temp.path() / "p", "P"));
+    const auto coin = must(project->importFile(kExample / "assets" / "coin.png"));
+    CHECK(project->asset(coin)->filter == assets::TextureFilter::Nearest); // a pixel-art game
+    REQUIRE(project->setPictureLook(coin, assets::TextureFilter::Linear, 2).ok());
+    CHECK(project->asset(coin)->detail == 2);
+    CHECK_FALSE(project->setPictureLook(coin, assets::TextureFilter::Linear, 0).ok());
+    // Saved at once: a fresh open of the folder sees it.
+    {
+        auto reopened = must(EditorProject::open(temp.path() / "p"));
+        CHECK(reopened->asset(coin)->filter == assets::TextureFilter::Linear);
+        CHECK(reopened->asset(coin)->detail == 2);
+    }
+    // In a smooth game, imported pictures are smooth.
+    project->manifestForEdit().settings.display.look = project::Look::Smooth;
+    REQUIRE(project->saveManifest().ok());
+    const auto second = must(project->importFile(kExample / "assets" / "coin.png"));
+    CHECK(project->asset(second)->filter == assets::TextureFilter::Linear);
+    // Every picture at once (Project Settings' Look).
+    CHECK(must(project->setAllPicturesFilter(assets::TextureFilter::Nearest)) == 2);
+    CHECK(project->asset(coin)->filter == assets::TextureFilter::Nearest);
+    CHECK(project->asset(coin)->detail == 2); // detail is kept
+    CHECK(must(project->setAllPicturesFilter(assets::TextureFilter::Nearest)) == 0);
+}
+
 TEST_CASE("Editor: importing, renaming and deleting assets") {
     TempFolder temp;
     auto project = must(EditorProject::create(temp.path() / "p", "P"));

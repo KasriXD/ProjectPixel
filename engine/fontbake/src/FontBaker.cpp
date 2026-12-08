@@ -142,6 +142,19 @@ Result<BakedFont> bakeFont(std::span<const std::uint8_t> ttf, const BakeOptions&
     if (options.lineHeight < 0 || options.lineHeight > project::kMaxFontPixels) {
         return makeError(ErrorCode::InvalidArgument, "The line height must be at most {} pixels", project::kMaxFontPixels);
     }
+    if (options.detail < 1 || options.detail > assets::kMaxPictureDetail) {
+        return makeError(ErrorCode::InvalidArgument, "The detail must be 1 to {}", assets::kMaxPictureDetail);
+    }
+    // Made `detail` times larger (docs/high-resolution.md#detail).
+    const int pixelSize = options.pixelSize * options.detail;
+    const int lineHeight = options.lineHeight * options.detail;
+    if (pixelSize > 512) {
+        return makeError(ErrorCode::InvalidArgument, "The size times the detail must be at most 512 pixels");
+    }
+    if (lineHeight > project::kMaxFontPixels) {
+        return makeError(ErrorCode::InvalidArgument, "The line height times the detail must be at most {} pixels",
+                         project::kMaxFontPixels);
+    }
     if (ttf.size() < 12 || ttf.size() > static_cast<std::size_t>(std::numeric_limits<int>::max())) {
         return makeError(ErrorCode::InvalidData, "This is not a font file");
     }
@@ -150,20 +163,19 @@ Result<BakedFont> bakeFont(std::span<const std::uint8_t> ttf, const BakeOptions&
     if (offset < 0 || stbtt_InitFont(&info, ttf.data(), offset) == 0) {
         return makeError(ErrorCode::InvalidData, "This is not a TrueType or OpenType font");
     }
-    const float scale = stbtt_ScaleForMappingEmToPixels(&info, static_cast<float>(options.pixelSize));
+    const float scale = stbtt_ScaleForMappingEmToPixels(&info, static_cast<float>(pixelSize));
     int ascent = 0, descent = 0, lineGap = 0;
     stbtt_GetFontVMetrics(&info, &ascent, &descent, &lineGap);
     BakedFont baked;
     baked.familyName = familyName(info);
-    baked.font.size = options.pixelSize;
+    baked.font.size = pixelSize;
+    baked.font.detail = options.detail;
     baked.font.ascent = std::clamp(static_cast<int>(std::lround(static_cast<float>(ascent) * scale)), 0,
                                    project::kMaxFontPixels);
-    baked.font.lineHeight =
-        std::clamp(options.lineHeight > 0
-                       ? options.lineHeight
+    baked.font.lineHeight = std::clamp(
+        lineHeight > 0 ? lineHeight
                        : static_cast<int>(std::lround(static_cast<float>(ascent - descent + lineGap) * scale)),
-                   1, project::kMaxFontPixels);
-
+        1, project::kMaxFontPixels);
 
     std::vector<Bitmap> bitmaps;
     for (const auto& [first, last] : options.ranges) {

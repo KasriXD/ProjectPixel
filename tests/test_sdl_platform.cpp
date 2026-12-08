@@ -267,6 +267,57 @@ TEST_CASE("SDL platform: the player's text drawn larger stays crisp; a phone tri
     CHECK(platform->displayScale() >= 1.0f);
 }
 
+TEST_CASE("SDL platform: a smooth picture drawn at an eighth of its size comes from its smaller copy") {
+    // 64 x 64, one white column in every eight: drawn an eighth of its size,
+    // every screen pixel covers eight columns, one of them white, so it
+    // should be an eighth as bright. Without the smaller copies (mipmaps),
+    // smooth filtering reads only two black columns there and it is black.
+    assets::Image stripes;
+    stripes.width = 64;
+    stripes.height = 64;
+    stripes.pixels.resize(64 * 64 * 4);
+    for (int y = 0; y < 64; ++y) {
+        for (int x = 0; x < 64; ++x) {
+            Uint8* p = &stripes.pixels[static_cast<std::size_t>((y * 64 + x) * 4)];
+            p[0] = p[1] = p[2] = x % 8 == 0 ? 255 : 0;
+            p[3] = 255;
+        }
+    }
+    auto platform = makePlatform(); // the game at 2x: 4 x 4 game pixels are 8 x 8 window pixels
+    auto& r = platform->renderer();
+    const auto drawn = [&](assets::TextureFilter filter) {
+        const render::TextureHandle texture = r.createTexture(stripes, filter);
+        REQUIRE(texture != render::kNoTexture);
+        r.beginFrame(Color{0, 0, 0, 255});
+        render::SpriteDraw draw;
+        draw.texture = texture;
+        draw.dest = {10, 10, 4, 4};
+        r.drawSprite(draw);
+        SDL_Surface* shot = SDL_RenderReadPixels(platform->sdlRenderer(), nullptr);
+        REQUIRE(shot != nullptr);
+        SDL_Surface* rgba = SDL_ConvertSurface(shot, SDL_PIXELFORMAT_RGBA32);
+        SDL_DestroySurface(shot);
+        REQUIRE(rgba != nullptr);
+        std::vector<int> values;
+        for (int y = 20; y < 28; ++y) {
+            const auto* row = static_cast<const Uint8*>(rgba->pixels) + y * rgba->pitch;
+            for (int x = 20; x < 28; ++x)
+                values.push_back(row[x * 4]);
+        }
+        SDL_DestroySurface(rgba);
+        r.endFrame();
+        r.destroyTexture(texture);
+        return values;
+    };
+    for (const int v : drawn(assets::TextureFilter::Linear)) {
+        CHECK(v >= 26);
+        CHECK(v <= 38); // 255 / 8 = 32
+    }
+    // Pixel art is drawn as before: every pixel black or white, no copies.
+    for (const int v : drawn(assets::TextureFilter::Nearest))
+        CHECK((v == 0 || v == 255));
+}
+
 int main(int argc, char** argv) {
     px::log::setMinLevel(px::log::Level::Warn);
     doctest::Context context;

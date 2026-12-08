@@ -88,7 +88,9 @@ pictures (`ctest -R gpu_pictures`):
 - **at the start** (frame 120), **along the game's recorded route** (frame
   900: moving platforms, rotating turrets, particles, lights, the HUD) and
   **on an iPhone 14 Pro's screen** (the game inside the safe area, at a
-  scale between whole numbers);
+  scale between whole numbers); smooth games also **on a small phone**
+  (frame 300, shrunk to a quarter, where the pictures' smaller copies are
+  used: [mipmaps](high-resolution.md#mipmaps));
 - with the classic renderer on **the same graphics interface** (SDL's
   Vulkan renderer for our Vulkan, and so on).
 
@@ -97,8 +99,9 @@ art (the test games) must be exactly the same at whole scales; at a
 phone's in-between scale, smooth scaling may land one colour step (of 255)
 apart in a few pixels (at most 30), because graphics chips round smooth
 scaling in slightly different ways: SDL's own renderers differ from each
-other there by as much. (Today the isometric game shows 2 such pixels; the
-other five pictures are exact.)
+other there by as much. (Today the HD platformer shows 6 such pixels and
+the isometric game 2 on the iPhone's screen; every other picture, the small
+phone's included, is exact.)
 
 The pictures, and a picture of where they differ (in red), are saved in
 `build/<preset>/tests/gpu_pictures/`; CI keeps them with the screenshots.

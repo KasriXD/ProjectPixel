@@ -6,7 +6,7 @@ the code and CI fit together, and what was learned the hard way. **Read it
 all before doing anything.** Then read the parts of `ROADMAP.md`,
 `ARCHITECTURE.md`, `CONTRIBUTING.md` and `docs/` that the task touches.
 
-Last updated: 2026-12-08, after Milestone 37 (v0.37.0). **Next: Milestone 38.**
+Last updated: 2026-12-08, after Milestone 38 (v0.38.0). **Next: Milestone 39.**
 Update this file whenever a rule, a habit or the state changes (at least
 the "Where we are" section after every milestone).
 
@@ -109,16 +109,42 @@ changing; never claim a result that was not tested** (say "untested" or
 
 ## 5. Where we are (update after every milestone)
 
-- **Version 0.37.0.** Milestones 0-37 are done. Next: **Milestone 38,
-  "High-resolution mode"** (a smooth high-resolution mode beside the
-  pixel-perfect one; smooth scaling, filtering and mipmaps; sharp on
-  high-DPI screens; plus the "From the test games (M34)" notes under it).
+- **Version 0.38.0.** Milestones 0-38 are done. Next: **Milestone 39,
+  "Smooth movement"** (positions between pixels, smooth rotation and
+  scaling, multiplayer smoothing at that precision; plus the "From the
+  test games (M34)" note under it, partly done in M38).
   The four test games are permanent checks, also on phones (rule 4).
 - **The real-iPhone test app (TestFlight) waits for launch**: it needs a
   paid Apple Developer account, and he has an iPhone 14 Pro and no Mac
   (his decision, 2026-12-06). The Android test app is the CI artifact
   `android-apk`.
 - Recent milestones, so you know what exists:
+  - **38 High-resolution mode** (ADR 0063, docs/high-resolution.md):
+    `settings.display.look` `"pixel"` (default) / `"smooth"`
+    (`project::Look`; written only when smooth); asset `detail` 1..8
+    (picture pixels per game pixel, `AssetRegistry::setPictureLook`,
+    `detailOf`; written only when not 1); font `detail` (`FontData`,
+    layout at 1/detail; `px-headless --bake-font ... --detail N`).
+    **Mipmaps on the CPU** (`engine/assets` `Mipmaps.hpp`:
+    `makeMipLevels` alpha-weighted box filter, `mipLevelFor` =
+    ilogb(ratio) when ratio >= 2, `mipSource`, `textureBytes`) for Linear
+    textures only, each level a texture of its own in **both** renderers
+    (classic uses `SDL_GetRenderScale`, GPU `m_target.scale`), so pictures
+    stay equal. **Tile borders**: `TextureCache::tiles()` -> `TileSheet`
+    (smooth tilesets re-laid with 8-px extruded borders, slots multiple of
+    8; pixel tilesets untouched, same float rects). **Smooth look**:
+    `Camera2D::snap` = `SdlPlatform::gameScale()` (things snap to screen
+    pixels; snap 1 = old behaviour); log "Look: smooth (...)" / "Look:
+    pixel (...)" read by both picture_check.sh scripts. Studio: Assets
+    picture menu Smooth + Detail, Project Settings Look (+ "Make all
+    pictures ..."), font window Detail, sprites sized picture/detail,
+    palette/tileset editor cells x detail; smoke test case 9 (in memory).
+    `gpu_pictures_*` adds a "small" (android-small, frame 300) shot for
+    smooth games. HD platformer: look smooth, 2x art (`art.DETAIL`,
+    `D = 2` in the generator) and 2x font; its slopes/planks drawn in
+    their own cell (`in_cell`): **art must not spill into the next tile**.
+    **Never run `git clang-format` on staged JSON**: it reformats
+    project files (it did once; restored from the index).
   - **37 GPU renderer: phones and browsers** (ADR 0062,
     docs/gpu-renderer.md#on-phones): Automatic = GPU on Android (Vulkan)
     and iOS (Metal) too. Classic by itself: browsers and Android API < 29
@@ -317,12 +343,13 @@ changing; never claim a result that was not tested** (say "untested" or
     side (top-down example uses it); `settings.display.orientation` per
     game (Android `setRequestedOrientation` via JNI, iOS hint +
     `requestGeometryUpdate`); `px-player --window-size WxH --safe-area L,T,R,B`.
-- **Pointers for Milestone 38:** read ADRs 0061/0062 and
-  docs/gpu-renderer.md: every drawing change must keep both renderers
-  equal (the `gpu_pictures_*` ctests, Studio's Compare, the Android
-  picture check). Texture filtering is per texture today (`TextureCache`,
-  the HD platformer uses linear); mipmaps need both renderers (SDL's
-  classic renderer has no mipmaps: decide and note it in an ADR).
+- **Pointers for Milestone 39:** read ADRs 0061-0063: every drawing
+  change must keep both renderers equal (`gpu_pictures_*`, Studio's
+  Compare, the phone picture checks). Drawing already snaps to screen
+  pixels in the Smooth look (`Camera2D::snap`, `snapRect` in
+  SceneRenderer); the simulation (Movement.cpp, physics), rotation,
+  scaling and multiplayer smoothing are what is left. Keep pixel games
+  identical (snap 1) and the simulation deterministic.
 - **Known open issues** (keep honest about them):
   - Nothing has been tried on a **real phone**, gamepad or Mac yet (see the
     "Blockers and open items" table at the top of ROADMAP.md).
@@ -350,6 +377,11 @@ changing; never claim a result that was not tested** (say "untested" or
     phone); the browser still draws every frame (skipping there untried).
   - Auto-placed touch buttons with a larger creator size keep the default
     centre (only clamped to the screen).
+  - The Smooth look, detail and mipmaps are proven equal in both renderers
+    on lavapipe and emulated screens only (no real phone or 4K monitor);
+    a copy is chosen per drawing (no blending between copies), so a slowly
+    shrinking picture switches copy at a point; tiles drawn below 1/8 can
+    show a faint line again.
 
 ## 6. How a milestone is done (the workflow)
 
@@ -374,7 +406,7 @@ changing; never claim a result that was not tested** (say "untested" or
    line for anything a phone check must see.
 5. **ADR**: a new `docs/adr/00NN-name.md` (copy the style of the last one:
    Context, Decision, Consequences) and a line in `docs/adr/README.md`.
-   The last one is **0062**.
+   The last one is **0063**.
 6. **Version**: the minor version is the milestone number (Milestone 30 =
    `0.30.0`). Change it in:
    - `CMakeLists.txt` (`project(... VERSION x.y.z)`),

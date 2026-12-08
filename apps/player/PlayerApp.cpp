@@ -618,6 +618,14 @@ Result<std::unique_ptr<PlayerApp>> PlayerApp::create(PlayerOptions options, std:
     app->m_mixer = std::make_unique<audio::Mixer>();
     app->m_audioDevice = platform::SdlAudio::open(*app->m_mixer);
     app->makeGameMedia();
+    // The game's look (docs/high-resolution.md); the phone checks read this line.
+    if (display.look == project::Look::Smooth) {
+        log::info("Look: smooth (smooth pictures shrink through their smaller copies; things move by the screen's "
+                  "pixels, {:.2f} a game pixel)",
+                  app->m_platform->gameScale());
+    } else {
+        log::info("Look: pixel (pixel-perfect: things move by whole game pixels)");
+    }
 
     app->m_clock = FixedStepClock(1.0 / app->m_game.manifest.settings.tickRate);
     app->m_showDebug = app->m_options.debugOverlay;
@@ -1132,7 +1140,12 @@ void PlayerApp::drawFrame() {
     const Vec2i res = screenSize();
     const Vec2 viewport{static_cast<float>(res.x), static_cast<float>(res.y)};
     scene::Scene& scene = currentScene();
-    const render::Camera2D camera = render::cameraForScene(scene, viewport);
+    render::Camera2D camera = render::cameraForScene(scene, viewport);
+    // The smooth look: things move by the screen's own pixels, not the game's
+    // (docs/high-resolution.md#smooth-movement).
+    if (m_game.manifest.settings.display.look == project::Look::Smooth && m_platform->gameScale() > 0.0f) {
+        camera.snap = m_platform->gameScale();
+    }
 
     renderer.beginFrame(scene.settings().backgroundColor);
     m_particles.update(scene, static_cast<float>(m_effectsDt));

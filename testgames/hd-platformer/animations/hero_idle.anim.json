@@ -3,10 +3,10 @@
   "formatVersion": 1,
   "texture": "9afd4228-87af-556d-9143-c28af66af4df",
   "frames": [
-    [0, 0, 64, 96],
-    [64, 0, 64, 96]
+    [0, 0, 128, 192],
+    [128, 0, 128, 192]
   ],
   "framesPerSecond": 2,
   "loop": true,
-  "cellSize": [64, 96]
+  "cellSize": [128, 192]
 }

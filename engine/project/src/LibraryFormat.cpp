@@ -80,6 +80,11 @@ LibraryManifest readLibrary(Json& root) {
                 const auto parsed = assets::textureFilterFromName(filter);
                 if (!parsed) fail(detail::childPath(itemPath, "filter"), std::format("unknown filter '{}'", filter));
                 asset.entry.filter = *parsed;
+                a.optional("detail", asset.entry.detail);
+                if (asset.entry.detail < 1 || asset.entry.detail > assets::kMaxPictureDetail) {
+                    fail(detail::childPath(itemPath, "detail"),
+                         std::format("must be between 1 and {}", assets::kMaxPictureDetail));
+                }
             }
             a.optional("category", asset.category);
             a.optional("description", asset.description);

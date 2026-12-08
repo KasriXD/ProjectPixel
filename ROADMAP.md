@@ -5,7 +5,7 @@ Status key: **Done** (implemented and verified), **Partial**, **Planned**.
 
 ## Current focus
 
-Milestones 0-37 are done. Milestone 29 (every screen shape) draws every
+Milestones 0-38 are done. Milestone 29 (every screen shape) draws every
 game **inside the screen's safe area** (away from notches, rounded corners
 and home bars), lets a game **show more of the world** on screens shaped
 unlike it (`"fit": "expand"`: a 320 x 180 game is 400 x 180 on a 20:9
@@ -53,8 +53,13 @@ in CI; players choose in the menu, Studio in View > Renderer. Milestone
 kept for browsers, older phones and any phone where the GPU renderer
 cannot start or once stopped the app; the pictures are compared on the
 emulated Android phone in CI, and Studio's Test > Compare shows creators
-both renderers side by side on a phone's screen.
-Next: Milestone 38 (High-resolution mode).
+both renderers side by side on a phone's screen. Milestone 38
+(high-resolution mode) adds a Smooth look beside the pixel-perfect one:
+pictures with more detail (2x: sharp on phones and 4K screens), smaller
+copies of smooth pictures (mipmaps) so a large game shrinks cleanly onto a
+small phone, clean edges between smooth tiles, and movement by the screen's
+pixels; the HD test game uses all of it.
+Next: Milestone 39 (Smooth movement).
 
 ## Blockers and open items
 
@@ -1679,7 +1684,7 @@ that it keeps doing it ([ADR 0059](docs/adr/0059-test-games.md); guide:
       and play them (`online_check.sh`).
 - [x] What they cannot do yet, written under the milestones that will add
       it ("From the test games (M34)"): 38 (tile lines with smooth
-      filtering, no mipmaps), 39 (camera snaps to pixels), 40 (no zoom per
+      filtering, no mipmaps; done in M38), 39 (camera snaps to pixels), 40 (no zoom per
       screen), 41 (no parallax), 47 (the engine's words are always the pixel
       font), 50 (colliders do not turn), 55 (moving platforms and springs
       not predicted in multiplayer), 58 (atlas padding), 69 (HUD corners),
@@ -1953,6 +1958,64 @@ job (it could not download Google's Android 14 system image, twice) and
 macOS (no Mac runner came within 15 minutes, twice) passed when re-run.
 Not yet tried on a real phone or iPhone.
 
+## Milestone 38: High-resolution mode (**Done**)
+
+A smooth, high-resolution look beside the pixel-perfect one: pictures with
+more detail, smaller copies (mipmaps) for clean shrinking, clean edges
+between smooth tiles and movement by screen pixels
+([ADR 0063](docs/adr/0063-high-resolution-mode.md); guide:
+[high-resolution.md](docs/high-resolution.md)). Pixel games are unchanged.
+
+- [x] **The look**: `settings.display.look` (`"pixel"`, the default, or
+      `"smooth"`); Studio's Project Settings > Display > Look (also sets
+      the scaling), a count of pictures that do not match and **Make all
+      pictures smooth / pixel art**; pictures imported later follow the
+      look. The player logs "Look: smooth (...)" or "Look: pixel (...)".
+- [x] **Detail** per picture (`detail`, 1 to 8 picture pixels a game
+      pixel): new sprites sized in game pixels, tilemap cells, Studio's
+      tile palette and tileset editor follow it; fonts too
+      (`px-headless --bake-font ... --detail N`, the Detail choice in
+      Studio's font window, 2x by itself in a smooth game). Studio: the
+      picture's menu in Assets (**Smooth**, **Detail**) and its tooltip.
+- [x] **Mipmaps** for smooth pictures, made on the processor (each copy
+      half the size, averaged by opacity, up to 7 copies) and chosen the
+      same way by both renderers (the copy nearest the size on the screen,
+      never smaller); SDL's classic renderer has no mipmaps of its own, so
+      the copies are textures of their own in both. Budgets count them (a
+      third more memory).
+- [x] **Clean tile edges**: smooth tilesets are laid out again when loaded,
+      each tile with an 8-pixel border of its own edge pixels; pixel-art
+      tilesets draw exactly as before.
+- [x] **Smooth movement on the screen**: in the Smooth look the camera,
+      sprites, tiles, world text and buttons snap to whole screen pixels
+      (simulation unchanged).
+- [x] **The example**: the HD platformer test game now uses the Smooth
+      look, 2x pictures and a 2x font (its slopes and planks drawn inside
+      their own tile cells).
+- [x] Tests: `tests/test_high_resolution.cpp` (copies, choice of copy, tile
+      sheets, detail, the project format, fonts at 2x, camera snapping), an
+      editor test, an SDL test (a picture drawn at an eighth of its size
+      comes from its copy: smooth greys instead of black and white
+      stripes), Studio's smoke test (a 2x picture makes a half-size
+      sprite); `gpu_pictures_*` play the smooth games on a small phone too
+      (both renderers exact); the Android and iOS picture checks read the
+      Look line.
+- [x] Guide with a screenshot, ADR 0063; docs for Studio, tilesets, text,
+      the project format, performance, the GPU renderer and the test games.
+
+Verified: all 40 ctest tests pass, also under ASan+UBSan; the Windows
+build (MinGW) compiles (the picture checks: every picture
+exact, the small-phone shots of the smooth games included, except the
+iPhone 14 Pro shots of the HD platformer, 1 step in 6 pixels, and the
+isometric game, 1 step in 2 pixels, within the allowance). Real input
+under Xvfb: the HD platformer on the small phone's screen (640 x 320, the
+game at 0.44x, GPU renderer, "Look: smooth ... 0.44 a game pixel") ran
+and jumped with the touch joystick and button, gems collected, tiles
+without lines; Studio (a copy of the HD platformer): the picture menu's
+Detail 1x saved `project.json` without the tile's detail, the Look combo
+switched to Pixel art with its Scaling, counted 13 smooth pictures and
+**Make all pictures pixel art** made them pixel art.
+
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
 
 The founder's goal: Project Pixel can make **every kind of 2D game, and some
@@ -2035,16 +2098,19 @@ engine ones.
 37. (**Done**) **GPU renderer: phones and browsers**: the GPU renderer on Android and
     iPhone; the current renderer kept as the fallback for old phones and
     browsers, chosen by itself; picture comparisons on emulated phones.
-38. **High-resolution mode**: a smooth high-resolution mode beside the
+38. (**Done**) **High-resolution mode**: a smooth high-resolution mode beside the
     pixel-perfect one; smooth scaling, filtering and mipmaps; sharp on
     high-DPI screens.
     *From the test games (M34):* smooth (linear) tiles pick up a thin line
     from the next tile in the picture; a 1280 x 720 game shrunk to a small
-    phone (0.25x) has no mipmaps to shrink it cleanly.
+    phone (0.25x) has no mipmaps to shrink it cleanly. (Both done in M38.)
 39. **Smooth movement**: positions between pixels, smooth rotation and
     scaling, multiplayer smoothing at that precision.
     *From the test games (M34):* the camera always snaps to whole game
-    pixels, so the HD platformer still moves in steps.
+    pixels, so the HD platformer still moves in steps. (M38: in the Smooth
+    look the camera and everything drawn snap to whole screen pixels
+    instead; positions between pixels in the game itself, rotation,
+    scaling and multiplayer smoothing are still this milestone's.)
 40. **Cameras 2.0**: zoom, rotation, several cameras, shake, follow settings.
     *From the test games (M34):* no zoom per screen size (the HD platformer
     shows its whole 1280 x 720 view even on the smallest phone); no

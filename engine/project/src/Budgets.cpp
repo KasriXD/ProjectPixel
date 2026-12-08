@@ -1,6 +1,7 @@
 #include "px/project/Budgets.hpp"
 
 #include "px/assets/Image.hpp"
+#include "px/assets/Mipmaps.hpp"
 #include "px/project/Project.hpp"
 
 #include <algorithm>
@@ -39,7 +40,9 @@ Result<BudgetReport> checkBudgets(const Package& full) {
         if (file == nullptr) continue; // only on the server
         auto image = assets::decodeImage(file->data, entry.path);
         if (!image) return makeError(ErrorCode::InvalidArgument, "{}: {}", entry.path, image.error().message);
-        textureBytes += static_cast<std::uint64_t>(image->width) * static_cast<std::uint64_t>(image->height) * 4u;
+        // Smooth pictures also keep their smaller copies (mipmaps, docs/high-resolution.md#mipmaps).
+        textureBytes +=
+            assets::textureBytes({image->width, image->height}, entry.filter == assets::TextureFilter::Linear);
         const int side = std::max(image->width, image->height);
         if (side > largestSide) {
             largestSide = side;

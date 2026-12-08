@@ -101,6 +101,40 @@ void ProjectSettingsPanel::draw(StudioApp& app, bool& open) {
     ui::helpMarker("The scene px-player opens first.");
 
     ImGui::SeparatorText("Display");
+    // The game's look (docs/high-resolution.md).
+    int look = m_edit.settings.display.look == project::Look::Smooth ? 1 : 0;
+    ImGui::SetNextItemWidth(em * 12.0f);
+    if (ImGui::Combo("Look", &look, "Pixel art (pixel-perfect)\0Smooth (high resolution)\0")) {
+        m_edit.settings.display.look = look == 1 ? project::Look::Smooth : project::Look::Pixel;
+        // The scaling that goes with it (it can still be changed below).
+        m_edit.settings.display.scaling = look == 1 ? project::ScalingMode::Letterbox : project::ScalingMode::Integer;
+    }
+    ui::helpMarker("Pixel art: the game is scaled by whole numbers and everything moves by whole game pixels, "
+                   "crisp. Smooth: high-resolution art. The game scales to any size, smooth pictures shrink "
+                   "cleanly through their smaller copies, and things move by the screen's own pixels. Pictures "
+                   "and fonts made or imported later follow the look.");
+    {
+        const assets::TextureFilter wanted = look == 1 ? assets::TextureFilter::Linear : assets::TextureFilter::Nearest;
+        int others = 0;
+        for (const auto& entry : project->assets().entries()) {
+            if (entry.type == assets::AssetType::Texture && entry.filter != wanted) ++others;
+        }
+        if (others > 0) {
+            ImGui::TextDisabled("%d picture%s %s.", others, others == 1 ? " is" : "s are",
+                                look == 1 ? "pixel art (sharp)" : "smooth");
+            ImGui::SameLine();
+            if (ImGui::SmallButton(look == 1 ? "Make all pictures smooth" : "Make all pictures pixel art")) {
+                if (auto changed = project->setAllPicturesFilter(wanted); !changed) {
+                    m_error = changed.error().message;
+                } else {
+                    app.assetsChanged();
+                    app.notify(std::format("{} picture{} changed", *changed, *changed == 1 ? "" : "s"));
+                }
+            }
+            ui::tooltip("Changes every picture of the project now (one picture at a time: right-click it in "
+                        "Assets). Pixel-art pictures that should stay sharp can be changed back there.");
+        }
+    }
     int res[2] = {m_edit.settings.display.virtualResolution.x, m_edit.settings.display.virtualResolution.y};
     ImGui::SetNextItemWidth(em * 12.0f);
     if (ImGui::InputInt2("Resolution", res)) {
@@ -294,9 +328,10 @@ void ProjectSettingsPanel::draw(StudioApp& app, bool& open) {
         }
         if (m_error.empty()) {
             project::ProjectManifest previous = project->manifest();
-            // Edited in their own windows (Touch Controls, the chat's settings).
+            // Edited in their own windows (Touch Controls, the chat's settings, Assets).
             m_edit.settings.touch = previous.settings.touch;
             m_edit.settings.chat = previous.settings.chat;
+            m_edit.assets = previous.assets;
             project->manifestForEdit() = m_edit;
             project->markManifestDirty();
             if (auto saved = project->saveManifest(); !saved) {

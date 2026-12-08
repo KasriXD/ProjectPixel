@@ -97,6 +97,9 @@ private:
         bool nearest = true;
         bool target = false;
         SDL_Texture* wrapper = nullptr; // the same texture for Dear ImGui (made when asked)
+        // The smaller copies of a smooth picture (docs/high-resolution.md#mipmaps), smallest last.
+        std::vector<SDL_GPUTexture*> levels;
+        std::vector<Vec2i> levelSizes;
     };
     // Where drawing goes: a texture, its size, and how drawing coordinates
     // become its pixels (the window's frame: the game's scale and area).

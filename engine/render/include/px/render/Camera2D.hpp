@@ -12,12 +12,19 @@ struct Camera2D {
     float zoom = 1.0f;            // screen pixels per world unit
     Vec2 viewport{320.0f, 180.0f}; // screen size in virtual pixels
     bool pixelSnap = true;        // align the view to whole screen pixels (crisp pixel art)
+    // The pixels things are aligned to, per game pixel: 1 aligns them to the
+    // game's own pixels (pixel art); a smooth-look game shown 2.5 times larger
+    // aligns them to the screen's (2.5), so they move smoothly
+    // (docs/high-resolution.md#smooth-movement).
+    float snap = 1.0f;
 
     [[nodiscard]] Vec2 viewOrigin() const;
     [[nodiscard]] Vec2 worldToScreen(Vec2 world) const;
     [[nodiscard]] Vec2 screenToWorld(Vec2 screen) const;
     [[nodiscard]] Rect worldRectToScreen(const Rect& world) const;
     [[nodiscard]] Rect visibleWorldRect() const;
+    // `v` (game pixels) on the nearest pixel `snap` aligns to (itself without pixelSnap).
+    [[nodiscard]] float snapped(float v) const;
 };
 
 } // namespace px::render

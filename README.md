@@ -25,7 +25,7 @@ the programs, play a game, make your first game and play together.
   double-click `Start website` in the download ([guide](docs/website.md)).
 - **Linux and macOS:** [Building](#building) below.
 
-## Current status (version 0.37.0)
+## Current status (version 0.38.0)
 
 Milestones 0 (engineering foundation), 1 (engine prototype), 2 (Luau
 scripting), 3 (Studio foundation), 4 (multiplayer prototype), 5 (visual
@@ -94,7 +94,9 @@ alone, together and on emulated phones) and 36 (the GPU renderer: everything dra
 or Metal with our own shaders on computers, pixel for pixel the same as before, compared picture by picture
 in CI) and 37 (the GPU renderer on Android and iPhone, chosen by itself, with the classic renderer for
 browsers, older phones and a GPU that stopped the app; picture checks on emulated phones and a renderer
-comparison in Studio) are complete. See
+comparison in Studio) and 38 (high-resolution mode: a Smooth look beside the pixel-perfect one, pictures with
+more detail for sharp phone and 4K screens, smaller copies (mipmaps) so large pictures shrink cleanly, clean
+smooth tile edges and movement by screen pixels) are complete. See
 [ROADMAP.md](ROADMAP.md) for detail.
 
 | Area | Status |

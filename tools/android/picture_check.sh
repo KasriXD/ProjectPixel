@@ -110,6 +110,11 @@ for entry in "${games[@]}"; do
   line=$(grep -m1 "Renderer:" "$out/$name-gpu.log" | sed 's/.*Renderer:/Renderer:/')
   screen=$(grep -m1 "Screen [0-9]*x[0-9]* (safe area" "$out/$name-gpu.log" | sed 's/.*Screen /Screen /')
   echo "$name: $line; $screen"
+  # The look it starts in (docs/high-resolution.md): only the HD platformer is smooth.
+  look=$(grep -m1 "Look:" "$out/$name-gpu.log" | sed 's/.*Look:/Look:/')
+  want=pixel
+  [ "$name" = hd-platformer ] && want=smooth
+  echo "$look" | grep -q "^Look: $want" || failed "$name did not start in the $want look (${look:-no Look line})"
   driver=$(echo "$line" | sed -nE 's/^Renderer: GPU \(([a-z0-9]+).*/\1/p')
   [ -n "$driver" ] || failed "the GPU renderer did not draw $name on the phone ($line)"
   read -r sw sh <<< "$(echo "$screen" | sed -nE 's/^Screen ([0-9]+)x([0-9]+).*/\1 \2/p')"

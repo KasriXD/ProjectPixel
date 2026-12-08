@@ -68,6 +68,11 @@ for entry in "${games[@]}"; do
   play "$name (GPU)" "$out/$name-gpu.log" "${common[@]}" --renderer gpu --screenshot "$phone/${name}_gpu.png"
   line=$(grep -m1 "Renderer:" "$out/$name-gpu.log" | sed 's/.*Renderer:/Renderer:/')
   echo "$name: $line"
+  # The look it starts in (docs/high-resolution.md): only the HD platformer is smooth.
+  look=$(grep -m1 "Look:" "$out/$name-gpu.log" | sed 's/.*Look:/Look:/')
+  want=pixel
+  [ "$name" = hd-platformer ] && want=smooth
+  echo "$look" | grep -q "^Look: $want" || failed "$name did not start in the $want look (${look:-no Look line})"
   if echo "$line" | grep -q "^Renderer: classic (metal); the GPU renderer cannot run here: .*hardware requirements for SDL_GPU Metal"; then
     # The simulator: the fallback, chosen by itself (above); the game played to the end with it.
     echo "$name: the simulator cannot run the GPU renderer; the classic renderer (Metal) drew it instead" |

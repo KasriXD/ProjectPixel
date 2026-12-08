@@ -64,5 +64,6 @@
 | [0060](0060-test-games-2.md) | Test games 2: a physics puzzle and an isometric island, made by scripts on today's engine | Accepted |
 | [0061](0061-gpu-renderer.md) | The GPU renderer: IRenderer2D on SDL's GPU interface, the SDL renderer still presenting, checked picture by picture against the classic renderer | Accepted |
 | [0062](0062-gpu-renderer-on-phones.md) | The GPU renderer on phones, chosen by itself; the classic renderer for browsers, older phones and a GPU that stopped the app; picture checks on emulated phones | Accepted |
+| [0063](0063-high-resolution-mode.md) | High-resolution mode: the Smooth look, picture detail, mipmaps made on the processor for both renderers, borders around smooth tiles, movement by screen pixels | Accepted |
 
 New ADRs: copy [0000-template.md](0000-template.md).

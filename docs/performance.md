@@ -72,6 +72,9 @@ Tips:
 - Pack small pictures into sprite sheets and tilesets.
 - Make pictures only as large as they are shown. A pixel game's 16 x 16
   sprites cost almost nothing.
+- Smooth pictures keep smaller copies of themselves (mipmaps), a third more
+  memory; 2x detail takes 4 times the memory of 1x
+  ([high-resolution games](high-resolution.md)). The budget counts both.
 - Cheap phones' graphics chips cannot show pictures larger than 4096 pixels
   on a side.
 
@@ -82,7 +85,7 @@ The budgets for cheap phones:
 | Budget | Limit | Why |
 |---|---|---|
 | Download for players | 50 MiB | what players download before they can play, often on mobile data |
-| Textures in memory | 96 MiB | all the game's pictures, 4 bytes a pixel |
+| Textures in memory | 96 MiB | all the game's pictures, 4 bytes a pixel (a third more for smooth pictures' smaller copies) |
 | Largest texture side | 4096 pixels | cheap phones' graphics chips go no larger |
 
 Check your game:

@@ -103,8 +103,11 @@ void TilesetEditorPanel::drawContents(StudioApp& app) {
         ImGui::TextColored(ui::kErrorColor, "The image could not be loaded.");
         return;
     }
-    const int columns = std::max(1, static_cast<int>(static_cast<float>(size.x) / m_tileset.tileSize.x));
-    const int rows = std::max(1, static_cast<int>(static_cast<float>(size.y) / m_tileset.tileSize.y));
+    // A tile's picture pixels: its size times the picture's detail.
+    const float detail = static_cast<float>(std::max(texture->detail, 1));
+    const Vec2 cellPixels{m_tileset.tileSize.x * detail, m_tileset.tileSize.y * detail};
+    const int columns = std::max(1, static_cast<int>(static_cast<float>(size.x) / cellPixels.x));
+    const int rows = std::max(1, static_cast<int>(static_cast<float>(size.y) / cellPixels.y));
     ImGui::Text("%s: %d x %d tiles of %g x %g", texture->name.c_str(), columns, rows, m_tileset.tileSize.x,
                 m_tileset.tileSize.y);
     ImGui::SameLine();
@@ -122,8 +125,8 @@ void TilesetEditorPanel::drawContents(StudioApp& app) {
     ImDrawList* dl = ImGui::GetWindowDrawList();
     dl->AddRectFilled(origin, {origin.x + shown.x, origin.y + shown.y}, rgba(70, 72, 80));
     ui::addPixelImage(dl, ui::textureId(app, handle), origin, {origin.x + shown.x, origin.y + shown.y});
-    const float cw = m_tileset.tileSize.x * zoom;
-    const float ch = m_tileset.tileSize.y * zoom;
+    const float cw = cellPixels.x * zoom;
+    const float ch = cellPixels.y * zoom;
     for (int r = 0; r < rows; ++r) {
         for (int c = 0; c < columns; ++c) {
             const int index = r * columns + c;
@@ -186,9 +189,8 @@ void TilesetEditorPanel::drawContents(StudioApp& app) {
         }
         // Preview of the first selected tile.
         const int first = m_selected.front();
-        const Rect source{static_cast<float>(first % columns) * m_tileset.tileSize.x,
-                          static_cast<float>(first / columns) * m_tileset.tileSize.y, m_tileset.tileSize.x,
-                          m_tileset.tileSize.y};
+        const Rect source{static_cast<float>(first % columns) * cellPixels.x,
+                          static_cast<float>(first / columns) * cellPixels.y, cellPixels.x, cellPixels.y};
         ui::textureImage(app, m_tileset.texture, {em * 4.0f, em * 4.0f}, source, nullptr);
 
         ImGui::SeparatorText("Collision");

@@ -11,6 +11,9 @@ import random
 from PIL import Image, ImageDraw, ImageFilter
 
 SS = 4  # drawn this many times larger, then scaled down
+# Picture pixels per game pixel (docs/high-resolution.md#detail): with 2, every
+# picture comes out twice as large as its size in the game (the HD platformer).
+DETAIL = 1
 
 
 def hexrgb(h, alpha=255):
@@ -74,7 +77,7 @@ class Canvas:
         return m, ImageDraw.Draw(m)
 
     def done(self):
-        return self.img.resize((self.w, self.h), Image.LANCZOS)
+        return self.img.resize((self.w * DETAIL, self.h * DETAIL), Image.LANCZOS)
 
 
 def sheet(frames):
@@ -139,27 +142,37 @@ def make_platformer_tiles():
     c.rect(x0 + 2, y0 + 2, x0 + T - 2, y0 + T - 2, hexrgb("#8d93a8"), radius=10)
     c.rect(x0 + 6, y0 + 6, x0 + T - 6, y0 + T - 10, hexrgb("#a9afc4"), radius=8)
     c.rect(x0 + 12, y0 + 10, x0 + 30, y0 + 16, hexrgb("#d0d5e6"), radius=3)
+    # Tiles whose strokes run past their edge are drawn on their own and laid in
+    # their cell, cut at its edge: nothing spills into the next tile.
+    def in_cell(i, draw):
+        cell = Canvas(T, T)
+        draw(cell)
+        x0, y0 = at(i)
+        c.img.alpha_composite(cell.img, (x0 * SS, y0 * SS))
+
     # 6 slope up to the right, 7 up to the left: dirt under a grassy edge.
-    for i, rising_right in ((6, True), (7, False)):
-        x0, y0 = at(i)
-        m, md = c.mask()
-        tri = [(x0, y0 + T), (x0 + T, y0), (x0 + T, y0 + T)] if rising_right else [(x0, y0), (x0 + T, y0 + T),
-                                                                                (x0, y0 + T)]
+    def slope(cell, i, rising_right):
+        m, md = cell.mask()
+        tri = [(0, T), (T, 0), (T, T)] if rising_right else [(0, 0), (T, T), (0, T)]
         md.polygon([(x * SS, y * SS) for x, y in tri], fill=255)
-        _dirt(c, x0, y0, mask=m, seed=i)
-        edge = [(x0 - 1, y0 + T + 1), (x0 + T + 1, y0 - 1)] if rising_right else [(x0 - 1, y0 - 1),
-                                                                              (x0 + T + 1, y0 + T + 1)]
-        c.line(edge, GRASS, 18)
-        shift = [(x0 + 4, y0 + T - 6), (x0 + T - 6, y0 + 4)] if rising_right else [(x0 + 6, y0 + 4),
-                                                                                (x0 + T - 4, y0 + T - 6)]
-        c.line(shift, GRASS_LIGHT, 4)
+        _dirt(cell, 0, 0, mask=m, seed=i)
+        edge = [(-1, T + 1), (T + 1, -1)] if rising_right else [(-1, -1), (T + 1, T + 1)]
+        cell.line(edge, GRASS, 18)
+        shift = [(4, T - 6), (T - 6, 4)] if rising_right else [(6, 4), (T - 4, T - 6)]
+        cell.line(shift, GRASS_LIGHT, 4)
+
+    for i, rising_right in ((6, True), (7, False)):
+        in_cell(i, lambda cell, i=i, r=rising_right: slope(cell, i, r))
+
     # 8, 9: one-way wooden planks (only their top 20 pixels are drawn).
+    def plank(cell):
+        cell.rect(-1, 2, T + 1, 20, hexrgb("#9a6236"), radius=4)
+        cell.rect(2, 4, T - 2, 9, hexrgb("#c48a55"), radius=2)
+        for bx in (14, 50):
+            cell.ellipse(bx - 3, 12, bx + 3, 18, hexrgb("#5e3a20"))
+
     for i in (8, 9):
-        x0, y0 = at(i)
-        c.rect(x0 - 1, y0 + 2, x0 + T + 1, y0 + 20, hexrgb("#9a6236"), radius=4)
-        c.rect(x0 + 2, y0 + 4, x0 + T - 2, y0 + 9, hexrgb("#c48a55"), radius=2)
-        for bx in (x0 + 14, x0 + 50):
-            c.ellipse(bx - 3, y0 + 12, bx + 3, y0 + 18, hexrgb("#5e3a20"))
+        in_cell(i, plank)
     return c.done()
 
 

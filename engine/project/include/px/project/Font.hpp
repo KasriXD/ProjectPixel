@@ -30,11 +30,16 @@ struct Glyph {
     float advance = 0; // how far the pen moves right after it
 };
 
+// All sizes are in the texture's pixels. A font made with more detail
+// (docs/high-resolution.md#detail) has `detail` of them per game pixel: one
+// made at 24 pixels with detail 2 has size 48 and is drawn as large as a
+// 24-pixel font, with twice the pixels for screens that have them.
 struct FontData {
     assets::AssetId texture; // the letters (a texture asset)
     int size = 8;            // the pixel size it was made at
     int lineHeight = 10;     // from one line's top to the next
     int ascent = 8;          // from the top of a line to the baseline
+    int detail = 1;          // texture pixels per game pixel (1 to 8)
     std::vector<Glyph> glyphs; // sorted by codepoint, no duplicates
     std::string source;      // what it was made from (shown in Studio, e.g. a font's name and licence)
 

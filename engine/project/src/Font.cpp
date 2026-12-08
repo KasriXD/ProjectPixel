@@ -59,6 +59,7 @@ Result<FontData> parseFont(std::string_view json, std::string_view sourceName, c
         font.size = readInt(r.require("size"), "size", 1, kMaxFontPixels);
         font.lineHeight = readInt(r.require("lineHeight"), "lineHeight", 1, kMaxFontPixels);
         font.ascent = readInt(r.require("ascent"), "ascent", 0, kMaxFontPixels);
+        if (const Json* d = r.find("detail")) font.detail = readInt(*d, "detail", 1, assets::kMaxPictureDetail);
         const Json& glyphs = r.require("glyphs");
         if (!glyphs.is_array()) fail("glyphs", "expected an array of [codepoint, x, y, w, h, offsetX, offsetY, advance]");
         if (glyphs.size() > kMaxFontGlyphs) fail("glyphs", std::format("at most {} glyphs", kMaxFontGlyphs));
@@ -104,6 +105,7 @@ std::string serializeFont(const FontData& font) {
     root["size"] = font.size;
     root["lineHeight"] = font.lineHeight;
     root["ascent"] = font.ascent;
+    if (font.detail != 1) root["detail"] = font.detail; // only when made with more detail
     if (!font.source.empty()) root["source"] = font.source;
     Json glyphs = Json::array();
     for (const Glyph& g : font.glyphs) {

@@ -477,6 +477,10 @@ Result<assets::AssetId> EditorProject::importFile(const std::filesystem::path& s
     entry.type = type;
     entry.name = uniqueAssetName(stem, type);
     entry.path = path;
+    // New pictures follow the game's look (docs/high-resolution.md): smooth in a smooth game.
+    if (type == assets::AssetType::Texture && m_manifest.settings.display.look == project::Look::Smooth) {
+        entry.filter = assets::TextureFilter::Linear;
+    }
     if (auto added = m_manifest.assets.add(entry); !added) return added.error();
     if (auto saved = saveManifest(); !saved) {
         (void)m_manifest.assets.remove(entry.id);
@@ -517,6 +521,7 @@ Result<assets::AssetId> EditorProject::importFont(const std::filesystem::path& s
     texture.name = uniqueAssetName(name + " letters", assets::AssetType::Texture);
     texture.path = imagePath.value();
     texture.filter = options.smooth ? assets::TextureFilter::Linear : assets::TextureFilter::Nearest;
+    texture.detail = options.detail; // the letters' pixels per game pixel, like the font's
     assets::AssetEntry font;
     font.id = assets::AssetId{Guid::generate()};
     font.type = assets::AssetType::Font;
@@ -680,6 +685,39 @@ Status EditorProject::renameAsset(assets::AssetId id, std::string name) {
         return saved;
     }
     return {};
+}
+
+Status EditorProject::setPictureLook(assets::AssetId id, assets::TextureFilter filter, int detail) {
+    const auto* entry = m_manifest.assets.find(id);
+    if (entry == nullptr) return makeError(ErrorCode::NotFound, "Asset {} does not exist", id.toString());
+    const assets::TextureFilter previousFilter = entry->filter;
+    const int previousDetail = entry->detail;
+    if (auto set = m_manifest.assets.setPictureLook(id, filter, detail); !set) return set;
+    if (auto saved = saveManifest(); !saved) {
+        (void)m_manifest.assets.setPictureLook(id, previousFilter, previousDetail);
+        return saved;
+    }
+    return {};
+}
+
+Result<int> EditorProject::setAllPicturesFilter(assets::TextureFilter filter) {
+    std::vector<std::pair<assets::AssetId, assets::TextureFilter>> changed;
+    for (const auto& entry : m_manifest.assets.entries()) {
+        if (entry.type == assets::AssetType::Texture && entry.filter != filter)
+            changed.emplace_back(entry.id, entry.filter);
+    }
+    if (changed.empty()) return 0;
+    for (const auto& [id, before] : changed)
+        (void)m_manifest.assets.setPictureLook(id, filter, m_manifest.assets.detailOf(id));
+    if (auto saved = saveManifest(); !saved) {
+        for (const auto& [id, before] : changed) {
+            (void)m_manifest.assets.setPictureLook(id, before, m_manifest.assets.detailOf(id));
+        }
+        return saved.error();
+    }
+    log::info("Made {} picture{} {}", changed.size(), changed.size() == 1 ? "" : "s",
+              filter == assets::TextureFilter::Linear ? "smooth" : "pixel art");
+    return static_cast<int>(changed.size());
 }
 
 std::vector<AssetUse> EditorProject::findUses(

@@ -8,7 +8,7 @@ engine has to keep them playing, on computers and on phones.
 
 | Game | Folder | What it shows |
 |---|---|---|
-| **HD Platformer** ("Sunset Heights") | `testgames/hd-platformer` | Smooth art at 1280 x 720 (not pixel art): a hero with idle, run, jump and fall animations, slopes, planks you can jump up through, gems, spikes, a spinning saw, a checkpoint, a moving platform, a spring and a finish line. Its words use a smooth font. |
+| **HD Platformer** ("Sunset Heights") | `testgames/hd-platformer` | Smooth art at 1280 x 720 (not pixel art) in the Smooth look, its pictures and font at 2x detail ([high-resolution games](high-resolution.md)): a hero with idle, run, jump and fall animations, slopes, planks you can jump up through, gems, spikes, a spinning saw, a checkpoint, a moving platform, a spring and a finish line. Its words use a smooth font. |
 | **Rotating Shooter** ("Arena") | `testgames/shooter` | Sprites that turn to any angle: a tank whose body turns the way it drives, a turret that turns to aim at the nearest drone, bullets flying at any angle, drones that turn to chase you and spinning blades. Three waves of drones, particles when they explode, a health bar only you see. Two or more players can play together. |
 | **Physics Puzzle** ("Crate Lab") | `testgames/physics-puzzle` | Things that fall, slide, bounce and get pushed: push a crate into a slot onto a pressure plate to open a gate; step on a button to drop crates and stack two to climb a ledge too high to jump; step on a switch so a piston kicks a heavy steel block into an acid pit, then use it as a stepping stone; push a bouncing ball onto the last plate. |
 | **Isometric Island** ("Isle of Lights") | `testgames/isometric` | A world seen from an angle (2.5D): diamond-shaped ground, a raised plateau you climb by stairs, trees you walk behind and in front of, a bridge to a small island, hopping (your shadow stays on the ground). Find six crystals to open the portal. Its scripts work out what is drawn in front (see [How the isometric island works](#how-the-isometric-island-works)). |
@@ -110,9 +110,6 @@ Building the test games showed what the engine cannot do yet. Each is
 written down under the milestone that will add it in
 [ROADMAP.md](../ROADMAP.md) ("From the test games"):
 
-- **Smooth pictures** (Milestone 38): smooth tiles pick up a thin line from
-  the next tile in the picture; a 1280 x 720 game shrunk onto a small phone
-  has no mipmaps.
 - **Movement between pixels** (39): the camera snaps to whole game pixels.
 - **Camera zoom** (40): a game cannot zoom in on small screens.
 - **Parallax** (41): the hills, sun and clouds move with the world.

@@ -1,5 +1,6 @@
 #include "px/platform_sdl/GpuRenderer2D.hpp"
 
+#include "px/assets/Mipmaps.hpp"
 #include "px/core/Log.hpp"
 
 #include "shaders/GpuShaders.inc"
@@ -224,6 +225,8 @@ GpuRenderer2D::~GpuRenderer2D() {
     for (Texture& t : m_textures) {
         if (t.wrapper != nullptr) SDL_DestroyTexture(t.wrapper);
         if (t.gpu != nullptr) SDL_ReleaseGPUTexture(m_device, t.gpu);
+        for (SDL_GPUTexture* level : t.levels)
+            SDL_ReleaseGPUTexture(m_device, level);
     }
     if (m_frameWrapper != nullptr) SDL_DestroyTexture(m_frameWrapper);
     for (SDL_GPUTexture* t : {m_frame, m_white, m_glyphs, m_lightMap, m_lightTexture}) {
@@ -348,6 +351,21 @@ render::TextureHandle GpuRenderer2D::createTexture(const assets::Image& image, a
     t.gpu = gpu;
     t.size = size;
     t.nearest = filter == assets::TextureFilter::Nearest;
+    // Smooth pictures get their smaller copies (mipmaps), made like the classic renderer's.
+    if (!t.nearest) {
+        for (const assets::Image& level : assets::makeMipLevels(image)) {
+            const Vec2i levelSize{level.width, level.height};
+            SDL_GPUTexture* copy = makeTexture(levelSize, false, "picture (smaller copy)");
+            if (copy == nullptr) break; // drawn from the copies made so far
+            if (!upload(copy, levelSize, level.pixels.data())) {
+                log::error("GPU texture upload ({}x{}) failed: {}", levelSize.x, levelSize.y, SDL_GetError());
+                SDL_ReleaseGPUTexture(m_device, copy);
+                break;
+            }
+            t.levels.push_back(copy);
+            t.levelSizes.push_back(levelSize);
+        }
+    }
     return store(t);
 }
 
@@ -373,6 +391,8 @@ void GpuRenderer2D::destroyTexture(render::TextureHandle texture) {
     Texture& t = m_textures[texture - 1];
     if (t.wrapper != nullptr) SDL_DestroyTexture(t.wrapper);
     releaseLater(t.gpu);
+    for (SDL_GPUTexture* level : t.levels)
+        releaseLater(level);
     if (m_targetHandle == texture) setRenderTarget(render::kNoTexture);
     t = Texture{};
 }
@@ -553,19 +573,34 @@ void GpuRenderer2D::rect(const Rect& r, Color color, Blend blend) {
 void GpuRenderer2D::drawSprite(const render::SpriteDraw& draw) {
     const Texture* t = lookup(draw.texture);
     if (t == nullptr) return;
+    SDL_GPUTexture* gpu = t->gpu;
+    Vec2i size = t->size;
+    Rect source = draw.source;
+    if (!t->levels.empty()) {
+        // Drawn much smaller than it is: from the copy nearest its size on
+        // the screen (the same choice as the classic renderer's).
+        const int level =
+            assets::mipLevelFor(source, size, draw.dest, m_target.scale, static_cast<int>(t->levels.size()));
+        if (level > 0) {
+            gpu = t->levels[static_cast<std::size_t>(level - 1)];
+            const Vec2i levelSize = t->levelSizes[static_cast<std::size_t>(level - 1)];
+            source = assets::mipSource(source, size, levelSize);
+            size = levelSize;
+        }
+    }
     // The part of the picture, kept inside it (as SDL_RenderTexture does).
-    Rect src{0.0f, 0.0f, static_cast<float>(t->size.x), static_cast<float>(t->size.y)};
-    if (!draw.source.empty()) {
-        const float x0 = std::max(draw.source.x, 0.0f);
-        const float y0 = std::max(draw.source.y, 0.0f);
-        const float x1 = std::min(draw.source.x + draw.source.w, src.w);
-        const float y1 = std::min(draw.source.y + draw.source.h, src.h);
+    Rect src{0.0f, 0.0f, static_cast<float>(size.x), static_cast<float>(size.y)};
+    if (!source.empty()) {
+        const float x0 = std::max(source.x, 0.0f);
+        const float y0 = std::max(source.y, 0.0f);
+        const float x1 = std::min(source.x + source.w, src.w);
+        const float y1 = std::min(source.y + source.h, src.h);
         if (x1 <= x0 || y1 <= y0) return;
         src = {x0, y0, x1 - x0, y1 - y0};
     }
     const Rect& d = draw.dest;
-    const float tw = static_cast<float>(t->size.x);
-    const float th = static_cast<float>(t->size.y);
+    const float tw = static_cast<float>(size.x);
+    const float th = static_cast<float>(size.y);
     const float u0 = src.x / tw;
     const float v0 = src.y / th;
     const float u1 = (src.x + src.w) / tw;
@@ -577,7 +612,7 @@ void GpuRenderer2D::drawSprite(const render::SpriteDraw& draw) {
     if (!draw.flipX && !draw.flipY && static_cast<double>(static_cast<int>(turns)) == turns) {
         const std::array<Vec2, 4> corners{Vec2{d.x, d.y}, Vec2{d.x + d.w, d.y}, Vec2{d.x + d.w, d.y + d.h},
                                           Vec2{d.x, d.y + d.h}};
-        quad(t->gpu, t->nearest, blend, corners, uvs, draw.tint);
+        quad(gpu, t->nearest, blend, corners, uvs, draw.tint);
         return;
     }
     const float minx = draw.flipX ? d.x + d.w : d.x;
@@ -590,7 +625,7 @@ void GpuRenderer2D::drawSprite(const render::SpriteDraw& draw) {
     const float c = std::cos(radians);
     const std::array<Vec2, 4> corners{rotate({minx, miny}, centre, s, c), rotate({maxx, miny}, centre, s, c),
                                       rotate({maxx, maxy}, centre, s, c), rotate({minx, maxy}, centre, s, c)};
-    quad(t->gpu, t->nearest, blend, corners, uvs, draw.tint);
+    quad(gpu, t->nearest, blend, corners, uvs, draw.tint);
 }
 
 void GpuRenderer2D::fillRect(const Rect& r, Color color) { rect(r, color, Blend::Blend); }

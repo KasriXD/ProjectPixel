@@ -33,6 +33,12 @@ to jump onto); the top-down tiles make floors walkable and tag water.
 Collision only applies in tilemaps with **Solid** on; a tilemap with Solid
 off is decoration (backgrounds).
 
+A tilemap's tile size is in game pixels. A tileset picture with more
+**detail** has that many picture pixels a game pixel (a 64-pixel tile of a
+2x picture is 128 x 128 in the picture); the palette and the tileset editor
+follow it. Smooth tilesets are drawn with clean edges between tiles
+([high-resolution games](high-resolution.md#clean-tile-edges)).
+
 ### Tile tools
 
 | Tool | Key | Use |

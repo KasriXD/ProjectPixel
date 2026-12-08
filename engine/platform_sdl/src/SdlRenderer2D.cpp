@@ -1,5 +1,6 @@
 #include "px/platform_sdl/SdlRenderer2D.hpp"
 
+#include "px/assets/Mipmaps.hpp"
 #include "px/core/Log.hpp"
 
 #include <SDL3/SDL.h>
@@ -19,39 +20,60 @@ SdlRenderer2D::~SdlRenderer2D() {
     for (SDL_Texture* t : m_textures) {
         if (t != nullptr) SDL_DestroyTexture(t);
     }
+    for (const auto& levels : m_levels) {
+        for (SDL_Texture* t : levels)
+            SDL_DestroyTexture(t);
+    }
     if (m_lightMap != nullptr) SDL_DestroyTexture(m_lightMap);
     if (m_lightTexture != nullptr) SDL_DestroyTexture(m_lightTexture);
     if (m_glyphs != nullptr) SDL_DestroyTexture(m_glyphs);
 }
 
-render::TextureHandle SdlRenderer2D::createTexture(const assets::Image& image, assets::TextureFilter filter) {
+SDL_Texture* SdlRenderer2D::makeTexture(const assets::Image& image, bool nearest) {
     SDL_Texture* texture =
         SDL_CreateTexture(m_renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STATIC, image.width, image.height);
     if (texture == nullptr) {
         log::error("SDL_CreateTexture({}x{}) failed: {}", image.width, image.height, SDL_GetError());
-        return render::kNoTexture;
+        return nullptr;
     }
     if (!SDL_UpdateTexture(texture, nullptr, image.pixels.data(), image.width * 4)) {
         log::error("SDL_UpdateTexture failed: {}", SDL_GetError());
         SDL_DestroyTexture(texture);
-        return render::kNoTexture;
+        return nullptr;
     }
     SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
-    const bool nearest = filter == assets::TextureFilter::Nearest;
     SDL_SetTextureScaleMode(texture, nearest ? SDL_SCALEMODE_NEAREST : SDL_SCALEMODE_LINEAR);
-    return store(texture, nearest);
+    return texture;
 }
 
-render::TextureHandle SdlRenderer2D::store(SDL_Texture* texture, bool nearest) {
+render::TextureHandle SdlRenderer2D::createTexture(const assets::Image& image, assets::TextureFilter filter) {
+    const bool nearest = filter == assets::TextureFilter::Nearest;
+    SDL_Texture* texture = makeTexture(image, nearest);
+    if (texture == nullptr) return render::kNoTexture;
+    // Smooth pictures get their smaller copies (mipmaps), made like the GPU renderer's.
+    std::vector<SDL_Texture*> levels;
+    if (!nearest) {
+        for (const assets::Image& level : assets::makeMipLevels(image)) {
+            SDL_Texture* copy = makeTexture(level, false);
+            if (copy == nullptr) break; // drawn from the copies made so far
+            levels.push_back(copy);
+        }
+    }
+    return store(texture, nearest, std::move(levels));
+}
+
+render::TextureHandle SdlRenderer2D::store(SDL_Texture* texture, bool nearest, std::vector<SDL_Texture*> levels) {
     for (std::size_t i = 0; i < m_textures.size(); ++i) {
         if (m_textures[i] == nullptr) {
             m_textures[i] = texture;
             m_nearest[i] = nearest;
+            m_levels[i] = std::move(levels);
             return static_cast<render::TextureHandle>(i + 1);
         }
     }
     m_textures.push_back(texture);
     m_nearest.push_back(nearest);
+    m_levels.push_back(std::move(levels));
     return static_cast<render::TextureHandle>(m_textures.size());
 }
 
@@ -108,6 +130,9 @@ void SdlRenderer2D::destroyTexture(render::TextureHandle texture) {
     if (SDL_Texture* t = lookup(texture)) {
         SDL_DestroyTexture(t);
         m_textures[texture - 1] = nullptr;
+        for (SDL_Texture* level : m_levels[texture - 1])
+            SDL_DestroyTexture(level);
+        m_levels[texture - 1].clear();
     }
 }
 
@@ -139,13 +164,30 @@ void SdlRenderer2D::beginFrame(Color c) {
 void SdlRenderer2D::drawSprite(const render::SpriteDraw& draw) {
     SDL_Texture* texture = lookup(draw.texture);
     if (texture == nullptr) return;
+    Rect source = draw.source;
+    if (const auto& levels = m_levels[draw.texture - 1]; !levels.empty()) {
+        // Drawn much smaller than it is: from the copy nearest its size on the screen.
+        float sx = 1.0f;
+        float sy = 1.0f;
+        SDL_GetRenderScale(m_renderer, &sx, &sy);
+        float w = 0.0f;
+        float h = 0.0f;
+        SDL_GetTextureSize(texture, &w, &h);
+        const Vec2i size{static_cast<int>(w), static_cast<int>(h)};
+        const int level = assets::mipLevelFor(source, size, draw.dest, {sx, sy}, static_cast<int>(levels.size()));
+        if (level > 0) {
+            texture = levels[static_cast<std::size_t>(level - 1)];
+            SDL_GetTextureSize(texture, &w, &h);
+            source = assets::mipSource(source, size, {static_cast<int>(w), static_cast<int>(h)});
+        }
+    }
     SDL_SetTextureScaleMode(texture, m_nearest[draw.texture - 1] ? SDL_SCALEMODE_NEAREST : SDL_SCALEMODE_LINEAR);
     SDL_SetTextureColorMod(texture, draw.tint.r, draw.tint.g, draw.tint.b);
     SDL_SetTextureAlphaMod(texture, draw.tint.a);
 
     const SDL_FRect dst{draw.dest.x, draw.dest.y, draw.dest.w, draw.dest.h};
-    const SDL_FRect src{draw.source.x, draw.source.y, draw.source.w, draw.source.h};
-    const SDL_FRect* srcPtr = draw.source.empty() ? nullptr : &src;
+    const SDL_FRect src{source.x, source.y, source.w, source.h};
+    const SDL_FRect* srcPtr = source.empty() ? nullptr : &src;
     int flip = SDL_FLIP_NONE;
     if (draw.flipX) flip |= SDL_FLIP_HORIZONTAL;
     if (draw.flipY) flip |= SDL_FLIP_VERTICAL;

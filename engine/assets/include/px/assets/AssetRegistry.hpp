@@ -32,7 +32,13 @@ struct AssetEntry {
     std::string name; // human-readable label shown in tools
     std::string path; // normalized path relative to the project root
     TextureFilter filter = TextureFilter::Nearest; // textures only
+    // Textures only: picture pixels per game pixel (docs/high-resolution.md#detail).
+    // 2 = drawn at half its size, so it stays sharp on screens with more pixels.
+    int detail = 1;
 };
+
+// The most detail a picture may have (picture pixels per game pixel).
+inline constexpr int kMaxPictureDetail = 8;
 
 // The set of assets belonging to a project, keyed by stable id.
 class AssetRegistry {
@@ -42,11 +48,15 @@ public:
 
     // Changes the display name. Fails for unknown ids.
     [[nodiscard]] Status rename(AssetId id, std::string name);
+    // A picture's filtering and detail. Fails for unknown ids, other assets and detail outside 1..kMaxPictureDetail.
+    [[nodiscard]] Status setPictureLook(AssetId id, TextureFilter filter, int detail);
     // Removes the entry; returns false if it did not exist.
     bool remove(AssetId id);
 
     [[nodiscard]] const AssetEntry* find(AssetId id) const;
     [[nodiscard]] const AssetEntry* findByName(std::string_view name) const;
+    // A picture's detail (picture pixels per game pixel); 1 for anything else.
+    [[nodiscard]] int detailOf(AssetId id) const;
     [[nodiscard]] const std::vector<AssetEntry>& entries() const { return m_entries; }
     [[nodiscard]] std::size_t size() const { return m_entries.size(); }
 

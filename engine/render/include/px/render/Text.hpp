@@ -85,8 +85,9 @@ struct TextLayoutOptions {
 [[nodiscard]] float alignFactor(std::string_view align);
 
 // Draws a laid-out text with its top-left at `topLeft` (screen pixels),
-// `pixelScale` screen pixels per font pixel, with the Text's colours.
+// `pixelScale` screen pixels per font pixel, with the Text's colours. The
+// top-left goes on a whole pixel (`snap` of them per screen pixel: Camera2D::snap).
 void drawTextLayout(IRenderer2D& renderer, const LoadedFont& font, const TextLayout& layout, const scene::Text& text,
-                    Vec2 topLeft, float pixelScale);
+                    Vec2 topLeft, float pixelScale, float snap = 1.0f);
 
 } // namespace px::render

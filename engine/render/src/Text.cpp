@@ -123,7 +123,11 @@ float trimmedWidth(const std::vector<Letter>& letters) {
 TextLayout layoutText(const project::FontData& font, std::string_view text, const TextLayoutOptions& options) {
     const project::Glyph* question = font.find(U'?');
     const project::Glyph* spaceGlyph = font.find(U' ');
-    const float spaceAdvance = spaceGlyph != nullptr ? spaceGlyph->advance : static_cast<float>(font.size) * 0.5f;
+    // A font made with more detail has that many texture pixels per font
+    // pixel (docs/high-resolution.md#detail): its sizes are divided down here,
+    // so the layout is in font pixels whatever the detail.
+    const float k = 1.0f / static_cast<float>(std::max(font.detail, 1));
+    const float spaceAdvance = (spaceGlyph != nullptr ? spaceGlyph->advance : static_cast<float>(font.size) * 0.5f) * k;
 
     std::vector<Line> lines(1);
     std::size_t breakAt = 0; // in the current line: letters before the last space + 1 (0: none)
@@ -148,7 +152,7 @@ TextLayout layoutText(const project::FontData& font, std::string_view text, cons
             const project::Glyph* g = font.find(c);
             if (g == nullptr) g = question;
             if (g == nullptr) continue;
-            letter = {g, g->advance, false};
+            letter = {g, g->advance * k, false};
         }
         Line* line = &lines.back();
         if (wrap > 0.0f && !letter.space && width + letter.advance > wrap && !line->letters.empty()) {
@@ -180,20 +184,22 @@ TextLayout layoutText(const project::FontData& font, std::string_view text, cons
         widest = std::max(widest, line.width);
     }
     const float pad = std::max(options.padding, 0.0f);
-    const float step = static_cast<float>(font.lineHeight) + options.lineSpacing;
+    const float lineHeight = static_cast<float>(font.lineHeight) * k;
+    const float step = lineHeight + options.lineSpacing;
     for (std::size_t i = 0; i < lines.size(); ++i) {
         float x = pad + (widest - lines[i].width) * std::clamp(options.align, 0.0f, 1.0f);
         const float y = pad + static_cast<float>(i) * step;
         for (const Letter& l : lines[i].letters) {
             if (l.glyph != nullptr && l.glyph->source.w > 0.0f && l.glyph->source.h > 0.0f) {
-                layout.glyphs.push_back({l.glyph->source, {x + l.glyph->offset.x, y + l.glyph->offset.y,
-                                                           l.glyph->source.w, l.glyph->source.h}});
+                layout.glyphs.push_back({l.glyph->source,
+                                         {x + l.glyph->offset.x * k, y + l.glyph->offset.y * k, l.glyph->source.w * k,
+                                          l.glyph->source.h * k}});
             }
             x += l.advance;
         }
     }
-    const float textHeight = static_cast<float>(font.lineHeight) * static_cast<float>(lines.size()) +
-                             options.lineSpacing * static_cast<float>(lines.size() - 1);
+    const float textHeight =
+        lineHeight * static_cast<float>(lines.size()) + options.lineSpacing * static_cast<float>(lines.size() - 1);
     layout.size = {std::round(widest + 2.0f * pad), std::round(std::max(textHeight, 0.0f) + 2.0f * pad)};
     return layout;
 }
@@ -209,8 +215,8 @@ TextLayout layoutText(const project::FontData& font, const scene::Text& text) {
 }
 
 void drawTextLayout(IRenderer2D& renderer, const LoadedFont& font, const TextLayout& layout, const scene::Text& text,
-                    Vec2 topLeft, float pixelScale) {
-    const Vec2 origin{std::round(topLeft.x), std::round(topLeft.y)};
+                    Vec2 topLeft, float pixelScale, float snap) {
+    const Vec2 origin{std::round(topLeft.x * snap) / snap, std::round(topLeft.y * snap) / snap};
     if (text.background.a > 0) {
         renderer.fillRect({origin.x, origin.y, layout.size.x * pixelScale, layout.size.y * pixelScale}, text.background);
     }

@@ -26,6 +26,11 @@ struct BakeOptions {
     bool smooth = false;
     int threshold = 128;     // pixel mode: coverage (0..255) at which a pixel is on
     int lineHeight = 0;      // from one line's top to the next (0: as the font says)
+    // Picture pixels per game pixel (docs/high-resolution.md#detail): the
+    // letters are made `detail` times larger and drawn as large as a
+    // pixelSize font, sharp on screens with more pixels. 1 to 8; pixelSize
+    // times detail at most 512.
+    int detail = 1;
     int spacing = 1;         // empty pixels between letters in the image
     int maxImageSize = 2048;
 };

@@ -6,9 +6,10 @@
 #   cmake -DPLAYER=px-player -DHEADLESS=px-headless -DPROJECT=game-folder -DNAME=name
 #         -DOUT=folder [-DSMOOTH=1] -P gpu_pictures.cmake
 #
-# Three pictures: the start (120 frames), along the game's recorded route
+# Three pictures (four for smooth art): the start (120 frames), along the game's recorded route
 # (900 frames) and the route on an iPhone 14 Pro's screen (a scale between
-# whole numbers, the game inside the safe area). Pixel games must match
+# whole numbers, the game inside the safe area); smooth games also on a small
+# phone (where a large game shrinks to under half). Pixel games must match
 # exactly everywhere. Smooth art (SMOOTH=1) must match exactly at whole
 # scales; at a phone's in-between scale, smooth scaling may land one colour
 # step apart in a few pixels (at most 30, by 1 of 255): SDL's own renderers
@@ -64,6 +65,9 @@ set(shots
     "route|--frames,900,--input-script,${route}|0|-1")
 if(SMOOTH)
     list(APPEND shots "phone|--device,iphone-14-pro,--frames,300,--input-script,${route}|1|30")
+    # A small phone: a large game drawn at under half its size, from the
+    # pictures' smaller copies (mipmaps, docs/high-resolution.md#mipmaps).
+    list(APPEND shots "small|--device,android-small,--frames,300,--input-script,${route}|1|30")
 else()
     list(APPEND shots "phone|--device,iphone-14-pro,--frames,300,--input-script,${route}|0|-1")
 endif()

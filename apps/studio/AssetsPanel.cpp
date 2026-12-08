@@ -85,6 +85,33 @@ void AssetsPanel::drawAssetMenu(StudioApp& app, const assets::AssetEntry& entry)
             app.selectPrefabInstances(entry.id);
         }
     }
+    if (entry.type == assets::AssetType::Texture) {
+        // How the picture is drawn (docs/high-resolution.md).
+        const bool smooth = entry.filter == assets::TextureFilter::Linear;
+        const auto setLook = [&](assets::TextureFilter filter, int detail) {
+            if (auto ok = project->setPictureLook(entry.id, filter, detail); !ok) {
+                app.notify(ok.error().message, true);
+            } else {
+                app.assetsChanged();
+            }
+        };
+        if (ImGui::MenuItem("Smooth", nullptr, smooth, !app.playing())) {
+            setLook(smooth ? assets::TextureFilter::Nearest : assets::TextureFilter::Linear, entry.detail);
+        }
+        ui::tooltip("On: smooth filtering for drawn or photographic art, with smaller copies so it shrinks "
+                    "cleanly. Off: pixel art, every pixel sharp.");
+        if (ImGui::BeginMenu("Detail", !app.playing())) {
+            for (int d = 1; d <= assets::kMaxPictureDetail; d = d < 4 ? d + 1 : d * 2) {
+                const std::string label = d == 1 ? std::string("1x (one picture pixel a game pixel)")
+                                                 : std::format("{}x ({} x {} picture pixels a game pixel)", d, d, d);
+                if (ImGui::MenuItem(label.c_str(), nullptr, entry.detail == d)) setLook(entry.filter, d);
+            }
+            ImGui::EndMenu();
+        }
+        ui::tooltip("Art drawn larger than the game shows it: 2x is a picture twice as wide as it appears, so it "
+                    "stays sharp on screens with more pixels. Tiles, new sprites and fonts follow it.");
+        ImGui::Separator();
+    }
     if (ImGui::MenuItem("Open In System Editor")) app.openPath(project->absolutePath(entry.id));
     if (ImGui::MenuItem("Show In Folder")) app.openPath(project->absolutePath(entry.id).parent_path());
     ImGui::Separator();
@@ -265,10 +292,22 @@ void AssetsPanel::draw(StudioApp& app) {
             }
             tip += "\nDouble-click to listen";
         }
+        if (hovered && entry.type == assets::AssetType::Texture) {
+            tip += entry.filter == assets::TextureFilter::Linear ? "\nSmooth" : "\nPixel art";
+            if (entry.detail > 1)
+                tip += std::format(", {}x detail (drawn at 1/{} of its size)", entry.detail, entry.detail);
+            if (app.textures() != nullptr) {
+                const Vec2i size = app.renderer().textureSize(app.textures()->get(entry.id));
+                tip += std::format("\n{} x {} picture pixels", size.x, size.y);
+            }
+            tip += "\nRight-click to change how it is drawn";
+        }
         if (hovered && entry.type == assets::AssetType::Font && app.fonts() != nullptr) {
             const render::LoadedFont font = app.fonts()->get(entry.id);
-            tip += std::format("\n{} px, line height {}, {} letters", font.data->size, font.data->lineHeight,
-                               font.data->glyphs.size());
+            const int detail = std::max(font.data->detail, 1);
+            tip += std::format("\n{} px, line height {}, {} letters", font.data->size / detail,
+                               font.data->lineHeight / detail, font.data->glyphs.size());
+            if (detail > 1) tip += std::format(", made with {}x detail", detail);
             if (!font.data->source.empty()) tip += "\n" + font.data->source;
         }
         if (hovered) ui::tooltip(tip);
