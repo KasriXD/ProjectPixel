@@ -800,7 +800,17 @@ jobs:
           xcrun simctl boot "$device"
           xcrun simctl bootstatus "$device" -b > /dev/null
           xcrun simctl install "$device" "$PX_APP"
-          xcrun simctl launch --console-pty "$device" dev.px.player --frames 900 > simulator.log 2>&1 &
+          # A freshly booted simulator sometimes starts the app without a word
+          # (an empty log for a minute): then it is stopped and started again.
+          for attempt in 1 2; do
+            xcrun simctl launch --console-pty "$device" dev.px.player --frames 900 > simulator.log 2>&1 &
+            for _ in $(seq 1 30); do [ -s simulator.log ] && break; sleep 1; done
+            [ -s simulator.log ] && break
+            echo "The simulator said nothing in 30 s (attempt $attempt); starting the app again"
+            xcrun simctl terminate "$device" dev.px.player > /dev/null 2>&1
+            kill %1 2> /dev/null
+            sleep 5
+          done
           sleep 12
           xcrun simctl io "$device" screenshot simulator.png
           for _ in $(seq 1 60); do grep -q "Finished" simulator.log && break; sleep 1; done
