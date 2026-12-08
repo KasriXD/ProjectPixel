@@ -2185,7 +2185,29 @@ games and files stay exactly as they were.
       the Windows download's website check waits for the examples'
       pictures (it raced once).
 
-Verified: PENDING.
+Verified: all 42 tests (`ctest`), ASan+UBSan (all 42; it found a Studio
+bug first: the camera overlay compared two copies of the selection, fixed)
+and the Windows build with MinGW. `gpu_pictures_camera-views` is exact
+against SDL's Vulkan renderer (lavapipe) at the start, after the route and
+on an iPhone 14 Pro's screen; every earlier picture stays exact. Real input
+under Xvfb: the shooter's radar (a second camera with a border) followed
+the tank and the menu's SCREEN SHAKE row went ON -> LESS (saved as
+`screenShake=less`); the HD platformer as an iPhone 14 Pro logged
+"Cameras: the world at 1.50x its zoom on a phone screen" and showed the
+world closer with the view ahead of the runner; the camera scene turned,
+zoomed and shook with its minimap in the corner. Studio: the Scene view
+showed both camera views ("camera view 2 (96x54 of the screen)"), the
+selected camera's dead zone and bounds; playing drew both views in the game
+view. CI: the first branch run 48160377272 found the selection bug too
+(ASan; Windows' debug checks stopped the Studio tests) and two picture
+allowances: on a Mac the shooter's radar made Metal's one-step pixel-art
+rounding show in 48 of 273048 pixels, and in the camera scene 1 pixel was
+a tie (21 steps); on the Android emulator SDL's own Vulkan renderer picked
+the other side of a tie in 1 pixel (where ours and OpenGL ES agreed). Now
+Metal may round one step in up to 150 pixels for games with smooth
+movement, and the camera scene may have up to 8 tie pixels off Vulkan and
+on the phones; Direct3D 12 drew every picture exactly. Branch run
+48166504266: all 15 jobs green. Main: PENDING.
 
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
 
