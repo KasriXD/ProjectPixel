@@ -1758,7 +1758,12 @@ map). Screenshots looked at on a computer, the iPhone 14 Pro and the
 (the cells now grow by a pixel), a plateau top that looked like the ground
 (now lighter, with a rim) and the ball rolling over its one-cell slot (now
 two cells wide). Studio opens and plays both. 32/32 tests, ASan+UBSan
-32/32, the MinGW Windows build compiles. CI_PLACEHOLDER
+32/32, the MinGW Windows build compiles. Branch run 47973521871 passed all
+15 jobs, with the emulated Android phone (640 x 320) and the simulated
+iPhone (2622 x 1206) each joining all four test games, holding them
+sideways and playing them. CI run 47977104286 on main (which made the
+release v0.35.0) passed all 15 jobs. Not yet played by a person or on a
+real phone.
 
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
 

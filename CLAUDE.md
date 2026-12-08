@@ -6,7 +6,7 @@ the code and CI fit together, and what was learned the hard way. **Read it
 all before doing anything.** Then read the parts of `ROADMAP.md`,
 `ARCHITECTURE.md`, `CONTRIBUTING.md` and `docs/` that the task touches.
 
-Last updated: 2026-12-07, after Milestone 34 (v0.34.0). **Next: Milestone 35.**
+Last updated: 2026-12-08, after Milestone 35 (v0.35.0). **Next: Milestone 36.**
 Update this file whenever a rule, a habit or the state changes (at least
 the "Where we are" section after every milestone).
 
@@ -109,17 +109,37 @@ changing; never claim a result that was not tested** (say "untested" or
 
 ## 5. Where we are (update after every milestone)
 
-- **Version 0.34.0.** Milestones 0-34 are done. Next: **Milestone 35,
-  "Test games 2"** (a physics puzzle and an isometric game, the same way as
-  M34: as far as the engine allows today, gaps written under the later
-  milestones). Then all four test games are permanent checks, also on
-  phones (rule 4 applies to every later milestone: keep them passing, add
-  the new feature to them where it fits).
+- **Version 0.35.0.** Milestones 0-35 are done. Next: **Milestone 36,
+  "GPU renderer: the core"** (sprites, tilemaps, text, particles and
+  lighting through SDL3's GPU interface on computers; pixel games look
+  exactly the same, compared picture by picture in CI). The four test
+  games are permanent checks, also on phones (rule 4: keep them passing,
+  add the new feature to them where it fits; they are a good picture
+  comparison set for M36).
 - **The real-iPhone test app (TestFlight) waits for launch**: it needs a
   paid Apple Developer account, and he has an iPhone 14 Pro and no Mac
   (his decision, 2026-12-06). The Android test app is the CI artifact
   `android-apk`.
 - Recent milestones, so you know what exists:
+  - **35 Test games 2** (ADR 0060, docs/test-games.md): `testgames/physics-puzzle`
+    ("Crate Lab", 48-px tiles: crate onto a pressure plate opens a gate, a
+    button drops crates to stack, a piston's `applyImpulse` kicks a mass-4
+    steel block into an acid pit, a bouncing ball into a 2-cell slot; scripts
+    plate/gate/dispenser/blaster/lab_rules; lit pictures are hidden child
+    sprites) and `testgames/isometric` ("Isle of Lights": 18 x 14 cells of
+    128 x 64, the `Iso` ModuleScript in Shared is written by the generator
+    from `ISLE_ROWS` (map, projection, `Iso.layer` = (x+y)*100+50, raised
+    cells (i+j+1)*100); `iso_walker.luau` moves the Player with no
+    controller (two arrows = one map axis, 20 ticks a cell), hop on jump;
+    crystals/portal read `Iso.walkers`). ctest now 32: `_multiplayer` for
+    shooter, physics-puzzle and isometric. `art.Canvas(..., blend=True)`
+    lays see-through colours over (plain Canvas replaces pixels: M34 art
+    unchanged). Gaps: "From the test games (M35)" under 40, 50, 52, 53, 55,
+    56, 86, 103, 104. Lessons: a child's Transform is relative to its
+    parent (child sprites at [0, 0]); a rolling ball skips a one-cell slot;
+    `px-headless` has no entity trace: print from a script in a copy of
+    the game (`print` goes to the log). Re-record a route after changing
+    its level (`tools/testgames/inputs/`).
   - **34 Test games 1** (ADR 0059, docs/test-games.md): `testgames/hd-platformer`
     (1280 x 720 smooth art, linear filtering, smooth Inter font baked with
     `px-headless --bake-font --smooth`, slopes, planks, library scripts)
@@ -229,13 +249,12 @@ changing; never claim a result that was not tested** (say "untested" or
     side (top-down example uses it); `settings.display.orientation` per
     game (Android `setRequestedOrientation` via JNI, iOS hint +
     `requestGeometryUpdate`); `px-player --window-size WxH --safe-area L,T,R,B`.
-- **Pointers for Milestone 35:** add the two games to
-  `tools/generate_test_games.py` like the M34 ones (a `Project`, art in
-  `tools/testgames/art.py`, scripts, a recorded route in
-  `tools/testgames/inputs/`), extend the `foreach(game ...)` lists in
-  `tests/CMakeLists.txt` and the `for testgame in ...` loops in both
-  `online_check.sh`, and write the gaps under the milestones (physics:
-  50-56; isometric: 103-107).
+- **Pointers for Milestone 36:** read ADR 0055/0056 (ScaledRenderer,
+  FrameRecorder: everything draws through `IRenderer2D`), `engine/render`
+  and `engine/platform_sdl/src/SdlRenderer2D.cpp`; the GPU renderer is a
+  second `IRenderer2D`. Picture comparisons: `px-player --frames N
+  --screenshot` of the examples and the four test games, with the current
+  renderer as the reference. M37 does phones and browsers.
 - **Known open issues** (keep honest about them):
   - Nothing has been tried on a **real phone**, gamepad or Mac yet (see the
     "Blockers and open items" table at the top of ROADMAP.md).
@@ -277,7 +296,7 @@ changing; never claim a result that was not tested** (say "untested" or
    line for anything a phone check must see.
 5. **ADR**: a new `docs/adr/00NN-name.md` (copy the style of the last one:
    Context, Decision, Consequences) and a line in `docs/adr/README.md`.
-   The last one is **0058**.
+   The last one is **0060**.
 6. **Version**: the minor version is the milestone number (Milestone 30 =
    `0.30.0`). Change it in:
    - `CMakeLists.txt` (`project(... VERSION x.y.z)`),
@@ -307,7 +326,7 @@ changing; never claim a result that was not tested** (say "untested" or
 
 All of these, every time:
 
-1. **All tests**: `cd build/dev && ctest -j4` (24 tests; `unit_tests` is
+1. **All tests**: `cd build/dev && ctest -j4` (32 tests; `unit_tests` is
    `build/dev/tests/px_tests`, run a subset with `-tc="Name*"`).
 2. **ASan+UBSan**: `cmake --preset asan` once, then
    `timeout 590 cmake --build build/asan -j2` (repeat until "no work to
@@ -413,7 +432,7 @@ Read `ARCHITECTURE.md` for the full module table. In short:
 | `services/platform` | px-platform and the website (`web/`) |
 | `platforms/android` | the Android app (Gradle; `AndroidManifest.xml`, `PlayerActivity.java`); the iOS app is built from `apps/player` (`apps/player/ios/Info.plist.in`) |
 | `examples/` | `platformer`, `topdown` (generated by `tools/`, see CONTRIBUTING.md) |
-| `testgames/` | the test games `hd-platformer`, `shooter` (generated by `tools/generate_test_games.py`, docs/test-games.md) |
+| `testgames/` | the test games `hd-platformer`, `shooter`, `physics-puzzle`, `isometric` (generated by `tools/generate_test_games.py`, docs/test-games.md) |
 | `templates/`, `library/` | Studio's templates and Toolbox (generated) |
 | `tools/` | generators, CI scripts (android, ios, browser, launcher, net, package) |
 | `docs/` | guides (start-here, studio, input-devices, multiplayer, scripting, project-format, ...), `adr/` |
