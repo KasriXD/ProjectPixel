@@ -52,9 +52,12 @@ play() {
   grep -qE "Finished [0-9]+ frames" "$log" || { tail -30 "$log"; failed "$name did not finish its run"; }
 }
 
+# The last number: 0 pixel art, 1 smooth art, 2 pixel art with smooth movement
+# (docs/smooth-movement.md#pixel-art: judged like smooth art).
 games=("platformer:examples/platformer:0" "topdown:examples/topdown:0"
   "hd-platformer:testgames/hd-platformer:1" "shooter:testgames/shooter:1"
-  "physics-puzzle:testgames/physics-puzzle:1" "isometric:testgames/isometric:1")
+  "physics-puzzle:testgames/physics-puzzle:1" "isometric:testgames/isometric:1"
+  "turning-pixels:tests/data/turning-pixels:2")
 : > "$out/pictures.txt"
 nearly=0
 for entry in "${games[@]}"; do
@@ -62,6 +65,7 @@ for entry in "${games[@]}"; do
   "$bin/px-headless" "$root/$dir" --pack "$phone/$name.pxpkg" > /dev/null || failed "could not pack $name"
   cp "$root/$dir/tests/full_run.input" "$phone/$name.input" || failed "no route for $name"
   common=(--package "$phone/$name.pxpkg" --input-script "$phone/$name.input" --frames 300 --verbose)
+  [ "$smooth" = 2 ] && common+=(--movement smooth)
 
   # The GPU renderer first: it says which graphics interface it found.
   rm -f "$phone/${name}_gpu.png" "$phone/${name}_classic.png"
@@ -73,6 +77,12 @@ for entry in "${games[@]}"; do
   want=pixel
   [ "$name" = hd-platformer ] && want=smooth
   echo "$look" | grep -q "^Look: $want" || failed "$name did not start in the $want look (${look:-no Look line})"
+  # How it moves: smooth only where asked (and where the look says so).
+  moves=pixel
+  [ "$smooth" = 2 ] || [ "$name" = hd-platformer ] || [ "$name" = shooter ] && moves=smooth
+  movement=$(grep -m1 "Movement:" "$out/$name-gpu.log" | sed 's/.*Movement:/Movement:/')
+  echo "$movement" | grep -q "^Movement: $moves" ||
+    failed "$name did not move the $moves way (${movement:-no Movement line})"
   if echo "$line" | grep -q "^Renderer: classic (metal); the GPU renderer cannot run here: .*hardware requirements for SDL_GPU Metal"; then
     # The simulator: the fallback, chosen by itself (above); the game played to the end with it.
     echo "$name: the simulator cannot run the GPU renderer; the classic renderer (Metal) drew it instead" |
@@ -93,7 +103,7 @@ for entry in "${games[@]}"; do
   cp "$phone/${name}_gpu.png" "$phone/${name}_classic.png" "$out/"
 
   allowance=(--max-difference 0)
-  [ "$smooth" = 1 ] && allowance=(--max-difference 1 --max-differing 30)
+  [ "$smooth" != 0 ] && allowance=(--max-difference 1 --max-differing 30)
   said=$("$bin/px-headless" --compare-pictures "$out/${name}_classic.png" "$out/${name}_gpu.png" "${allowance[@]}" \
     --output "$out/${name}_where.png" 2>&1)
   same=$?
@@ -104,9 +114,9 @@ done
 rm -rf "$phone"
 
 if [ "${simulator:-0}" = 1 ]; then
-  echo "PASSED: the simulated iPhone cannot run the GPU renderer (its graphics are Apple GPU family 2; SDL's GPU interface needs family 3, which every iPhone since the 6s has): the app chose the classic renderer (Metal) by itself, said why, and played both examples and the four test games to the end; no pictures to compare here"
+  echo "PASSED: the simulated iPhone cannot run the GPU renderer (its graphics are Apple GPU family 2; SDL's GPU interface needs family 3, which every iPhone since the 6s has): the app chose the classic renderer (Metal) by itself, said why, and played both examples, the four test games and the turning pixel-art scene (smooth movement) to the end; no pictures to compare here"
 elif [ "$nearly" -eq 0 ]; then
-  echo "PASSED: on the iPhone, the GPU renderer ($driver) drew both examples and the four test games exactly like SDL's classic renderer on $driver, every pixel"
+  echo "PASSED: on the iPhone, the GPU renderer ($driver) drew both examples, the four test games and the turning pixel-art scene (smooth movement) exactly like SDL's classic renderer on $driver, every pixel"
 else
-  echo "PASSED: on the iPhone, the GPU renderer ($driver) drew both examples and the four test games like SDL's classic renderer on $driver ($nearly within the smooth-scaling allowance)"
+  echo "PASSED: on the iPhone, the GPU renderer ($driver) drew both examples, the four test games and the turning pixel-art scene (smooth movement) like SDL's classic renderer on $driver ($nearly within the smooth-scaling allowance)"
 fi

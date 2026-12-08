@@ -341,7 +341,10 @@ each player's own) is part of the game state in every snapshot
 **Interpolation.** A client draws other entities two snapshot intervals
 plus two ticks in the past (about 100 ms), blending positions between the
 snapshots around that moment, so movement is smooth even when snapshots
-arrive unevenly. A jump of more than 64 units is drawn as a teleport.
+arrive unevenly. Positions, turns and sizes arrive as full-precision
+numbers and are blended between pixels; turns go the short way round (350
+to 10 degrees passes 0) and a size that flips sign switches halfway. A jump
+of more than 64 units is drawn as a teleport.
 
 **Prediction.** The own character must react at once, so the client runs
 the same controller and collision code as the server (`runtime/Movement.hpp`)
@@ -354,6 +357,17 @@ trip.
 
 **Bandwidth** in the examples: about 3 kB/s from the server to each player
 and under 2 kB/s back.
+
+### Smooth movement
+
+In a game with [smooth movement](smooth-movement.md) the own character is
+drawn between its last two predicted ticks, the part of the way the time since the last
+tick has gone, like everything in a game played alone. A correction from
+the server moves both predicted places by the same amount (the fading
+smoothing takes the difference away), so the character never jumps; a
+correction of more than 64 units is shown at once. With pixel movement the
+character is drawn where it is predicted now, as before. Nothing sent over
+the network changes (protocol 11).
 
 ### Protocol
 

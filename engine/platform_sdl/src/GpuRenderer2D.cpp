@@ -11,12 +11,15 @@
 #include <cmath>
 #include <cstring>
 #include <format>
+#include <tuple>
+#include <utility>
 
 #if PX_GPU_DXBC
 // Direct3D 12's byte code, compiled from the HLSL beside GpuShaders.inc by the
 // Windows SDK's fxc while building (engine/platform_sdl/CMakeLists.txt).
 namespace px::platform::shaders {
 using BYTE = unsigned char;
+#include "pixelart_frag_dxbc.h"
 #include "sprite_frag_dxbc.h"
 #include "sprite_vert_dxbc.h"
 } // namespace px::platform::shaders
@@ -35,27 +38,45 @@ SDL_GPUShaderFormat ourFormats() {
     return formats;
 }
 
-SDL_GPUShader* makeShader(SDL_GPUDevice* device, bool vertex) {
+enum class Shader { Vertex, Sprite, PixelArt };
+
+template <std::size_t V, std::size_t S, std::size_t P>
+std::pair<const unsigned char*, std::size_t> pick(Shader shader, const unsigned char (&vertex)[V],
+                                                  const unsigned char (&sprite)[S],
+                                                  const unsigned char (&pixelArt)[P]) {
+    switch (shader) {
+    case Shader::Vertex: return {vertex, V};
+    case Shader::Sprite: return {sprite, S};
+    case Shader::PixelArt: break;
+    }
+    return {pixelArt, P};
+}
+
+SDL_GPUShader* makeShader(SDL_GPUDevice* device, Shader shader) {
     const SDL_GPUShaderFormat formats = SDL_GetGPUShaderFormats(device) & ourFormats();
+    const bool vertex = shader == Shader::Vertex;
     SDL_GPUShaderCreateInfo info{};
     info.stage = vertex ? SDL_GPU_SHADERSTAGE_VERTEX : SDL_GPU_SHADERSTAGE_FRAGMENT;
     info.num_samplers = vertex ? 0 : 1;
-    info.num_uniform_buffers = vertex ? 1 : 0;
+    // The vertex shader's drawing area; the pixel-art shader's picture size.
+    info.num_uniform_buffers = shader == Shader::Sprite ? 0 : 1;
     if ((formats & SDL_GPU_SHADERFORMAT_SPIRV) != 0) {
         info.format = SDL_GPU_SHADERFORMAT_SPIRV;
-        info.code = vertex ? shaders::kSpriteVertSpirv : shaders::kSpriteFragSpirv;
-        info.code_size = vertex ? sizeof(shaders::kSpriteVertSpirv) : sizeof(shaders::kSpriteFragSpirv);
+        std::tie(info.code, info.code_size) =
+            pick(shader, shaders::kSpriteVertSpirv, shaders::kSpriteFragSpirv, shaders::kPixelArtFragSpirv);
         info.entrypoint = "main";
 #if PX_GPU_DXBC
     } else if ((formats & SDL_GPU_SHADERFORMAT_DXBC) != 0) {
         info.format = SDL_GPU_SHADERFORMAT_DXBC;
-        info.code = vertex ? shaders::kSpriteVertDxbc : shaders::kSpriteFragDxbc;
-        info.code_size = vertex ? sizeof(shaders::kSpriteVertDxbc) : sizeof(shaders::kSpriteFragDxbc);
+        std::tie(info.code, info.code_size) =
+            pick(shader, shaders::kSpriteVertDxbc, shaders::kSpriteFragDxbc, shaders::kPixelArtFragDxbc);
         info.entrypoint = "main";
 #endif
     } else if ((formats & SDL_GPU_SHADERFORMAT_MSL) != 0) {
         info.format = SDL_GPU_SHADERFORMAT_MSL;
-        const char* text = vertex ? shaders::kSpriteVertMsl : shaders::kSpriteFragMsl;
+        const char* text = vertex                     ? shaders::kSpriteVertMsl
+                           : shader == Shader::Sprite ? shaders::kSpriteFragMsl
+                                                      : shaders::kPixelArtFragMsl;
         info.code = reinterpret_cast<const Uint8*>(text);
         info.code_size = std::strlen(text);
         info.entrypoint = "main0"; // spirv-cross names Metal's entry point so
@@ -155,9 +176,10 @@ bool GpuRenderer2D::init(SDL_GPUDevice* device, SDL_Renderer* renderer, bool pre
     m_device = device;
     m_renderer = renderer;
     m_present = present;
-    m_vertexShader = makeShader(device, true);
-    m_fragmentShader = makeShader(device, false);
-    if (m_vertexShader == nullptr || m_fragmentShader == nullptr) {
+    m_vertexShader = makeShader(device, Shader::Vertex);
+    m_fragmentShader = makeShader(device, Shader::Sprite);
+    m_pixelArtShader = makeShader(device, Shader::PixelArt);
+    if (m_vertexShader == nullptr || m_fragmentShader == nullptr || m_pixelArtShader == nullptr) {
         why = std::format("shaders: {}", SDL_GetError());
         return false;
     }
@@ -169,13 +191,14 @@ bool GpuRenderer2D::init(SDL_GPUDevice* device, SDL_Renderer* renderer, bool pre
     attributes[0] = {0, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2, 0};
     attributes[1] = {1, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2, 8};
     attributes[2] = {2, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4, 16};
-    for (const Blend blend : {Blend::Blend, Blend::Add, Blend::Mod, Blend::None}) {
+    for (std::size_t i = 0; i < m_pipelines.size(); ++i) {
+        const auto blend = static_cast<Blend>(i % 4);
         SDL_GPUColorTargetDescription target{};
         target.format = kFormat;
         target.blend_state = blendState(blend);
         SDL_GPUGraphicsPipelineCreateInfo info{};
         info.vertex_shader = m_vertexShader;
-        info.fragment_shader = m_fragmentShader;
+        info.fragment_shader = i < 4 ? m_fragmentShader : m_pixelArtShader;
         info.vertex_input_state.vertex_buffer_descriptions = &buffer;
         info.vertex_input_state.num_vertex_buffers = 1;
         info.vertex_input_state.vertex_attributes = attributes;
@@ -187,8 +210,8 @@ bool GpuRenderer2D::init(SDL_GPUDevice* device, SDL_Renderer* renderer, bool pre
         info.rasterizer_state.enable_depth_clip = true; // no depth clamping asked for (createDevice)
         info.target_info.color_target_descriptions = &target;
         info.target_info.num_color_targets = 1;
-        m_pipelines[static_cast<std::size_t>(blend)] = SDL_CreateGPUGraphicsPipeline(device, &info);
-        if (m_pipelines[static_cast<std::size_t>(blend)] == nullptr) {
+        m_pipelines[i] = SDL_CreateGPUGraphicsPipeline(device, &info);
+        if (m_pipelines[i] == nullptr) {
             why = std::format("pipeline: {}", SDL_GetError());
             return false;
         }
@@ -243,6 +266,7 @@ GpuRenderer2D::~GpuRenderer2D() {
     if (m_linear != nullptr) SDL_ReleaseGPUSampler(m_device, m_linear);
     if (m_vertexShader != nullptr) SDL_ReleaseGPUShader(m_device, m_vertexShader);
     if (m_fragmentShader != nullptr) SDL_ReleaseGPUShader(m_device, m_fragmentShader);
+    if (m_pixelArtShader != nullptr) SDL_ReleaseGPUShader(m_device, m_pixelArtShader);
 }
 
 std::string GpuRenderer2D::driver() const {
@@ -527,8 +551,8 @@ void GpuRenderer2D::beginFrame(Color c) {
     clear(c);
 }
 
-void GpuRenderer2D::quad(SDL_GPUTexture* texture, bool nearest, Blend blend, const std::array<Vec2, 4>& corners,
-                         const std::array<Vec2, 4>& uvs, Color color) {
+void GpuRenderer2D::quad(SDL_GPUTexture* texture, Sampling sampling, Blend blend, const std::array<Vec2, 4>& corners,
+                         const std::array<Vec2, 4>& uvs, Color color, Vec2i size) {
     if (texture == nullptr || m_target.gpu == nullptr || m_target.clip.w <= 0 || m_target.clip.h <= 0) return;
     if (m_passes.empty() || m_passes.back().target != m_target.gpu) useTarget(m_target);
     Pass& pass = m_passes.back();
@@ -545,7 +569,7 @@ void GpuRenderer2D::quad(SDL_GPUTexture* texture, bool nearest, Blend blend, con
     }
     if (!pass.draws.empty()) {
         Draw& last = pass.draws.back();
-        if (last.texture == texture && last.nearest == nearest && last.blend == blend && last.clip == m_target.clip &&
+        if (last.texture == texture && last.sampling == sampling && last.blend == blend && last.clip == m_target.clip &&
             last.area == m_target.area && last.firstQuad + last.quads == quadIndex) {
             ++last.quads;
             return;
@@ -553,7 +577,8 @@ void GpuRenderer2D::quad(SDL_GPUTexture* texture, bool nearest, Blend blend, con
     }
     Draw d;
     d.texture = texture;
-    d.nearest = nearest;
+    d.sampling = sampling;
+    d.size = size;
     d.blend = blend;
     d.clip = m_target.clip;
     d.area = m_target.area;
@@ -567,7 +592,7 @@ void GpuRenderer2D::rect(const Rect& r, Color color, Blend blend) {
     const std::array<Vec2, 4> corners{Vec2{r.x, r.y}, Vec2{r.x + r.w, r.y}, Vec2{r.x + r.w, r.y + r.h},
                                       Vec2{r.x, r.y + r.h}};
     const std::array<Vec2, 4> uvs{Vec2{0.0f, 0.0f}, Vec2{1.0f, 0.0f}, Vec2{1.0f, 1.0f}, Vec2{0.0f, 1.0f}};
-    quad(m_white, true, blend, corners, uvs, color);
+    quad(m_white, Sampling::Nearest, blend, corners, uvs, color);
 }
 
 void GpuRenderer2D::drawSprite(const render::SpriteDraw& draw) {
@@ -607,12 +632,17 @@ void GpuRenderer2D::drawSprite(const render::SpriteDraw& draw) {
     const float v1 = (src.y + src.h) / th;
     const std::array<Vec2, 4> uvs{Vec2{u0, v0}, Vec2{u1, v0}, Vec2{u1, v1}, Vec2{u0, v1}};
     const Blend blend = draw.additive ? Blend::Add : Blend::Blend;
+    // Pixel art drawn between screen pixels, turned or scaled: SDL's pixel-art
+    // mode, as the classic renderer does it (SdlRenderer2D::drawSprite).
+    const Sampling sampling = !t->nearest         ? Sampling::Linear
+                              : draw.smoothPixels ? Sampling::PixelArt
+                                                  : Sampling::Nearest;
     // SDL_RenderTextureRotated treats whole turns without flips as no turn.
     const double turns = static_cast<double>(draw.rotation) / 360.0;
     if (!draw.flipX && !draw.flipY && static_cast<double>(static_cast<int>(turns)) == turns) {
         const std::array<Vec2, 4> corners{Vec2{d.x, d.y}, Vec2{d.x + d.w, d.y}, Vec2{d.x + d.w, d.y + d.h},
                                           Vec2{d.x, d.y + d.h}};
-        quad(gpu, t->nearest, blend, corners, uvs, draw.tint);
+        quad(gpu, sampling, blend, corners, uvs, draw.tint, size);
         return;
     }
     const float minx = draw.flipX ? d.x + d.w : d.x;
@@ -625,7 +655,7 @@ void GpuRenderer2D::drawSprite(const render::SpriteDraw& draw) {
     const float c = std::cos(radians);
     const std::array<Vec2, 4> corners{rotate({minx, miny}, centre, s, c), rotate({maxx, miny}, centre, s, c),
                                       rotate({maxx, maxy}, centre, s, c), rotate({minx, maxy}, centre, s, c)};
-    quad(gpu, t->nearest, blend, corners, uvs, draw.tint);
+    quad(gpu, sampling, blend, corners, uvs, draw.tint, size);
 }
 
 void GpuRenderer2D::fillRect(const Rect& r, Color color) { rect(r, color, Blend::Blend); }
@@ -704,7 +734,7 @@ void GpuRenderer2D::glyphs(Vec2 position, std::string_view text, Color color, fl
         const float u0 = static_cast<float>(cell) * kCell;
         const float u1 = static_cast<float>(cell + 1) * kCell;
         const std::array<Vec2, 4> uvs{Vec2{u0, 0.0f}, Vec2{u1, 0.0f}, Vec2{u1, 1.0f}, Vec2{u0, 1.0f}};
-        quad(m_glyphs, true, Blend::Blend, corners, uvs, color);
+        quad(m_glyphs, Sampling::Nearest, Blend::Blend, corners, uvs, color);
     };
     if (latin1) {
         // SDL_RenderDebugText: one letter for each UTF-8 code point.
@@ -795,7 +825,7 @@ void GpuRenderer2D::drawLight(Vec2 centre, float radius, Color color) {
     const std::array<Vec2, 4> corners{Vec2{d.x, d.y}, Vec2{d.x + d.w, d.y}, Vec2{d.x + d.w, d.y + d.h},
                                       Vec2{d.x, d.y + d.h}};
     const std::array<Vec2, 4> uvs{Vec2{0.0f, 0.0f}, Vec2{1.0f, 0.0f}, Vec2{1.0f, 1.0f}, Vec2{0.0f, 1.0f}};
-    quad(m_lightTexture, false, Blend::Add, corners, uvs, color);
+    quad(m_lightTexture, Sampling::Linear, Blend::Add, corners, uvs, color);
 }
 
 void GpuRenderer2D::endLights() {
@@ -808,7 +838,7 @@ void GpuRenderer2D::endLights() {
     const std::array<Vec2, 4> corners{Vec2{0.0f, 0.0f}, Vec2{m_lightSize.x, 0.0f}, Vec2{m_lightSize.x, m_lightSize.y},
                                       Vec2{0.0f, m_lightSize.y}};
     const std::array<Vec2, 4> uvs{Vec2{0.0f, 0.0f}, Vec2{u1, 0.0f}, Vec2{u1, v1}, Vec2{0.0f, v1}};
-    quad(m_lightMap, false, Blend::Mod, corners, uvs, colors::white);
+    quad(m_lightMap, Sampling::Linear, Blend::Mod, corners, uvs, colors::white);
 }
 
 void GpuRenderer2D::flush() {
@@ -917,8 +947,9 @@ void GpuRenderer2D::flush() {
             SDL_BindGPUVertexBuffers(render, 0, &vertices, 1);
             const SDL_GPUBufferBinding indices{m_indexBuffer, 0};
             SDL_BindGPUIndexBuffer(render, &indices, SDL_GPU_INDEXELEMENTSIZE_32BIT);
-            std::optional<Blend> bound;
+            std::optional<std::pair<Blend, bool>> bound;
             std::optional<PixelRect> area;
+            Vec2i texelSize{}; // the pixel-art shader's picture size, as last sent
             for (const Draw& d : pass.draws) {
                 if (!area || !(*area == d.area)) {
                     // Drawing coordinates start at the area's corner (SDL's viewport).
@@ -934,13 +965,24 @@ void GpuRenderer2D::flush() {
                     SDL_PushGPUVertexUniformData(commands, 0, transform, sizeof(transform));
                     area = d.area;
                 }
-                if (!bound || *bound != d.blend) {
-                    SDL_BindGPUGraphicsPipeline(render, pipeline(d.blend));
-                    bound = d.blend;
+                const bool pixelArt = d.sampling == Sampling::PixelArt;
+                if (!bound || *bound != std::pair{d.blend, pixelArt}) {
+                    SDL_BindGPUGraphicsPipeline(render, pipeline(d.blend, pixelArt));
+                    bound = std::pair{d.blend, pixelArt};
+                }
+                if (pixelArt && !(texelSize == d.size)) {
+                    // As SDL's renderers work it out: 1 / size and size, in floats.
+                    const float w = static_cast<float>(d.size.x);
+                    const float h = static_cast<float>(d.size.y);
+                    const float texel[4] = {1.0f / w, 1.0f / h, w, h};
+                    SDL_PushGPUFragmentUniformData(commands, 0, texel, sizeof(texel));
+                    texelSize = d.size;
                 }
                 const SDL_Rect scissor{d.clip.x, d.clip.y, d.clip.w, d.clip.h};
                 SDL_SetGPUScissor(render, &scissor);
-                const SDL_GPUTextureSamplerBinding picture{d.texture, d.nearest ? m_nearest : m_linear};
+                // Pixel art reads between pixels, so with the smooth sampler (as SDL's).
+                const SDL_GPUTextureSamplerBinding picture{d.texture,
+                                                           d.sampling == Sampling::Nearest ? m_nearest : m_linear};
                 SDL_BindGPUFragmentSamplers(render, 0, &picture, 1);
                 SDL_DrawGPUIndexedPrimitives(render, d.quads * 6, 1, d.firstQuad * 6, 0, 0);
                 ++m_drawCalls;

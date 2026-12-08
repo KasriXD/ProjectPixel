@@ -935,6 +935,7 @@ PlayerOptions Launcher::gameOptions(const std::string& title) {
     o.batteryLevel = m_base.batteryLevel;
     o.renderer = m_base.renderer;
     o.renderDriver = m_base.renderDriver;
+    o.movement = m_base.movement;
     o.inputScriptPath = m_base.inputScriptPath;
     // The same screen as the launcher's (a phone on a computer); the game holds it its own way.
     o.device = m_base.device;

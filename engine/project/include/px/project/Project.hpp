@@ -45,6 +45,13 @@ enum class ScreenFit { Bars, Expand };
 enum class Look { Pixel, Smooth };
 [[nodiscard]] std::string_view lookName(Look look) noexcept; // "pixel", "smooth"
 [[nodiscard]] std::optional<Look> parseLook(std::string_view name) noexcept;
+// How things move on the screen (docs/smooth-movement.md): Pixel puts them on
+// whole game pixels at each tick (pixel-perfect); Smooth draws them on the
+// screen's own pixels and between ticks, and pixel art that turns or grows
+// with soft edges between its pixels. Drawing only: the game is the same.
+enum class Movement { Pixel, Smooth };
+[[nodiscard]] std::string_view movementName(Movement movement) noexcept; // "pixel", "smooth"
+[[nodiscard]] std::optional<Movement> parseMovement(std::string_view name) noexcept;
 
 struct DisplaySettings {
     Vec2i virtualResolution{320, 180}; // game's logical screen size in pixels
@@ -53,6 +60,11 @@ struct DisplaySettings {
     Orientation orientation = Orientation::Auto;
     ScreenFit fit = ScreenFit::Bars;
     Look look = Look::Pixel;
+    // Unset: as the look (Smooth for the smooth look). Written only when set.
+    std::optional<Movement> movement;
+    [[nodiscard]] Movement movementOrLook() const {
+        return movement.value_or(look == Look::Smooth ? Movement::Smooth : Movement::Pixel);
+    }
     // How much larger the game's screen items (Text with `screen`, panels,
     // bars, buttons) are drawn on phones and on tablets (docs/game-ui.md#phones-and-tablets):
     // 1 = as designed, up to 3. Computers always draw them as designed.

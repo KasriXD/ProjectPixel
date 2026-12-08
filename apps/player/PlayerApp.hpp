@@ -24,6 +24,7 @@
 #include "px/runtime/GameLoader.hpp"
 #include "px/runtime/GameSession.hpp"
 #include "px/runtime/InputScript.hpp"
+#include "px/runtime/TickBlend.hpp"
 #include "px/runtime/TouchControls.hpp"
 #include "px/scene/Scene.hpp"
 
@@ -78,6 +79,7 @@ struct PlayerOptions {
     int batteryLevel = -1;                 // --battery-level N: as if on the battery with N% left (tests)
     std::optional<platform::RendererChoice> renderer; // --renderer auto|gpu|classic (else the setting)
     std::string renderDriver;                         // --render-driver NAME: SDL's classic renderer by name
+    std::optional<project::Movement> movement;        // --movement pixel|smooth (else the game's setting)
     std::string packagePath;               // --package FILE: play a game package (the browser page uses it)
     std::string token;                     // --token TEXT: connect token for --connect (from a ticket)
     std::string serverKey;                 // --server-key KEY: the identity the server must prove (from a ticket)
@@ -252,6 +254,8 @@ private:
     [[nodiscard]] scene::Scene& currentScene();
     [[nodiscard]] HudState hudState() const;
     [[nodiscard]] double gameSeconds() const;
+    // Smooth movement (docs/smooth-movement.md): --movement, else the game's setting.
+    [[nodiscard]] bool smoothMovement() const;
     void saveScreenshot(const std::filesystem::path& path);
 
     PlayerOptions m_options;
@@ -286,6 +290,10 @@ private:
     std::optional<runtime::InputScript> m_script;
     std::optional<runtime::InputScriptPlayer> m_scriptPlayer;
     FixedStepClock m_clock{1.0 / 60.0};
+    // Smooth movement: pictures drawn between ticks (playing alone; online the
+    // client blends its own character, net::GameClient::updateView).
+    runtime::TickBlend m_tickBlend;
+    float m_tickProgress = 1.0f; // how far from the last tick to the next the picture is (1: at the last)
     std::uint32_t m_previousHeld = 0;
     double m_lastTime = 0.0;
     double m_fpsTimer = 0.0;

@@ -35,7 +35,11 @@ SOURCES = ROOT / "engine" / "platform_sdl" / "shaders"
 OUT = ROOT / "engine" / "platform_sdl" / "src" / "shaders"
 
 # (file, C++ name stem); the order is the order of the hash.
-SHADERS = [("sprite.vert.glsl", "SpriteVert"), ("sprite.frag.glsl", "SpriteFrag")]
+SHADERS = [
+    ("sprite.vert.glsl", "SpriteVert"),
+    ("sprite.frag.glsl", "SpriteFrag"),
+    ("pixelart.frag.glsl", "PixelArtFrag"),
+]
 
 
 def source_text(path: Path) -> str:

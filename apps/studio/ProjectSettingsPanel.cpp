@@ -109,10 +109,9 @@ void ProjectSettingsPanel::draw(StudioApp& app, bool& open) {
         // The scaling that goes with it (it can still be changed below).
         m_edit.settings.display.scaling = look == 1 ? project::ScalingMode::Letterbox : project::ScalingMode::Integer;
     }
-    ui::helpMarker("Pixel art: the game is scaled by whole numbers and everything moves by whole game pixels, "
-                   "crisp. Smooth: high-resolution art. The game scales to any size, smooth pictures shrink "
-                   "cleanly through their smaller copies, and things move by the screen's own pixels. Pictures "
-                   "and fonts made or imported later follow the look.");
+    ui::helpMarker("Pixel art: the game is scaled by whole numbers, crisp. Smooth: high-resolution art. The game "
+                   "scales to any size and smooth pictures shrink cleanly through their smaller copies. Pictures "
+                   "and fonts made or imported later follow the look. Movement follows it too, unless chosen below.");
     {
         const assets::TextureFilter wanted = look == 1 ? assets::TextureFilter::Linear : assets::TextureFilter::Nearest;
         int others = 0;
@@ -134,6 +133,23 @@ void ProjectSettingsPanel::draw(StudioApp& app, bool& open) {
             ui::tooltip("Changes every picture of the project now (one picture at a time: right-click it in "
                         "Assets). Pixel-art pictures that should stay sharp can be changed back there.");
         }
+    }
+    // How things move on the screen (docs/smooth-movement.md): by default as the look says.
+    {
+        auto& display = m_edit.settings.display;
+        int movement = display.movementOrLook() == project::Movement::Smooth ? 1 : 0;
+        ImGui::SetNextItemWidth(em * 12.0f);
+        if (ImGui::Combo("Movement", &movement, "Pixel (by whole game pixels)\0Smooth (between pixels)\0")) {
+            const project::Movement chosen = movement == 1 ? project::Movement::Smooth : project::Movement::Pixel;
+            // The look's own movement is not written down (project.json stays as it was).
+            display.movement.reset();
+            if (display.movementOrLook() != chosen) display.movement = chosen;
+        }
+        ui::helpMarker("Pixel: everything moves and turns by whole game pixels, the classic pixel-art way. "
+                       "Smooth: things move by the screen's own pixels, between the game's ticks too (on a 120 Hz "
+                       "phone every picture shows them a little further), and pixel-art sprites keep sharp "
+                       "squares when they turn or grow. Pixel art games can use it; the game itself is the "
+                       "same either way.");
     }
     int res[2] = {m_edit.settings.display.virtualResolution.x, m_edit.settings.display.virtualResolution.y};
     ImGui::SetNextItemWidth(em * 12.0f);

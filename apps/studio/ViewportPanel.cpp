@@ -68,6 +68,15 @@ void forEachCellOnLine(int x0, int y0, int x1, int y1, Fn&& fn) {
     }
 }
 
+// The scale a device's screen is shown at in a panel this size: as large as
+// fits with room for its frame and two lines of text.
+float deviceShownScale(ImVec2 size, Vec2 pixels) {
+    const float line = ImGui::GetTextLineHeightWithSpacing();
+    const float bezel = std::max(8.0f, std::min(size.x, size.y) * 0.03f);
+    return std::max(0.01f, std::min((size.x - bezel * 2.0f - 16.0f) / pixels.x,
+                                    (size.y - bezel * 2.0f - line * 2.0f - 16.0f) / pixels.y));
+}
+
 void hudText(render::IRenderer2D& r, Vec2 p, const std::string& text, Color c) {
     r.drawDebugText({p.x + 1, p.y + 1}, text, Color{30, 24, 40, 200});
     r.drawDebugText(p, text, c);
@@ -247,6 +256,9 @@ void ViewportPanel::drawSceneView(StudioApp& app, ImVec2 size) {
 
     auto& renderer = app.renderer();
     if (m_sceneTarget != render::kNoTexture && app.textures() != nullptr) {
+        // Playing with smooth movement: between ticks, for this picture only.
+        std::optional<runtime::TickBlend::Scope> blended;
+        app.blendPlay(blended, scene);
         renderer.setRenderTarget(m_sceneTarget);
         renderer.beginFrame(scene.settings().backgroundColor);
         // The HUD (screen texts) is shown inside the frame of the game camera.
@@ -386,10 +398,37 @@ void ViewportPanel::drawGameView(StudioApp& app, ImVec2 size) {
     m_preview.screen = res;
     const Vec2 view{static_cast<float>(res.x), static_cast<float>(res.y)};
     play->session().setViewSize(view); // the camera shows as much of the world as that screen would
-    ensureTarget(app, res, m_gameTarget, m_gameTargetSize);
-    const render::Camera2D camera = render::cameraForScene(scene, view);
-    auto& r = app.renderer();
-    r.setRenderTarget(m_gameTarget);
+    // Smooth movement (docs/smooth-movement.md): the game is drawn at about the
+    // panel's own pixels (up to 4 a game pixel), so things move between game
+    // pixels as they will on a screen. Pixel movement: at the game's pixels.
+    float k = 1.0f;
+    if (app.smoothMovement()) {
+        float panel = 1.0f; // panel pixels a game pixel is shown at
+        if (device == nullptr) {
+            panel = std::min(size.x * m_dpi / view.x, size.y * m_dpi / view.y);
+            if (panel >= 1.0f) panel = std::floor(panel);
+        } else {
+            const Vec2 px{static_cast<float>(deviceView.pixels.x), static_cast<float>(deviceView.pixels.y)};
+            panel = layout.area.w * deviceShownScale(size, px) * m_dpi / view.x;
+        }
+        k = std::clamp(std::round(panel), 1.0f, 4.0f);
+    }
+    m_preview.drawScale = k;
+    ensureTarget(app,
+                 {static_cast<int>(static_cast<float>(res.x) * k), static_cast<int>(static_cast<float>(res.y) * k)},
+                 m_gameTarget, m_gameTargetSize);
+    // Between ticks, for this picture only.
+    std::optional<runtime::TickBlend::Scope> blended;
+    app.blendPlay(blended, scene);
+    render::Camera2D camera = render::cameraForScene(scene, view);
+    if (app.smoothMovement()) {
+        camera.snap = k;
+        camera.smoothPixelArt = true;
+    }
+    auto& window = app.renderer();
+    render::ScaledRenderer scaled(window, k);
+    render::IRenderer2D& r = k != 1.0f ? static_cast<render::IRenderer2D&>(scaled) : window;
+    window.setRenderTarget(m_gameTarget);
     r.beginFrame(scene.settings().backgroundColor);
     render::SceneRenderOptions drawing;
     drawing.fonts = app.fonts();
@@ -429,7 +468,8 @@ void ViewportPanel::drawGameView(StudioApp& app, ImVec2 size) {
         hud.fillRect({0, std::floor(hudView.y) - 12.0f, std::ceil(hudView.x), 12.0f}, Color{120, 20, 30, 220});
         hud.drawDebugText({4, std::floor(hudView.y) - 10.0f}, line, colors::white);
     }
-    r.setRenderTarget(render::kNoTexture);
+    window.setRenderTarget(render::kNoTexture);
+    blended.reset();
 
     const ImVec2 cursor = ImGui::GetCursorScreenPos();
     ImGui::InvisibleButton("game", size);
@@ -450,8 +490,7 @@ void ViewportPanel::drawGameView(StudioApp& app, ImVec2 size) {
         const float line = ImGui::GetTextLineHeightWithSpacing();
         const float bezel = std::max(8.0f, std::min(size.x, size.y) * 0.03f);
         const Vec2 px{static_cast<float>(deviceView.pixels.x), static_cast<float>(deviceView.pixels.y)};
-        const float s = std::max(0.01f, std::min((size.x - bezel * 2.0f - 16.0f) / px.x,
-                                                 (size.y - bezel * 2.0f - line * 2.0f - 16.0f) / px.y));
+        const float s = deviceShownScale(size, px);
         const ImVec2 screen0{std::round(cursor.x + (size.x - px.x * s) * 0.5f),
                              std::round(cursor.y + (size.y - line * 2.0f - px.y * s) * 0.5f)};
         const ImVec2 screen1{screen0.x + px.x * s, screen0.y + px.y * s};

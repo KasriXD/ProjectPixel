@@ -123,6 +123,7 @@ public:
         float uiFactor = 1.0f;
         float itemScale = 1.0f;
         bool sideways = true;
+        float drawScale = 1.0f; // the game's pixels drawn this many times larger (smooth movement)
     };
     [[nodiscard]] const PreviewInfo& preview() const { return m_preview; }
 

@@ -30,6 +30,7 @@
 #include "px/platform_sdl/WindowRenderer.hpp"
 #include "px/render/TextureCache.hpp"
 #include "px/runtime/Input.hpp"
+#include "px/runtime/TickBlend.hpp"
 
 #include <filesystem>
 #include <functional>
@@ -117,6 +118,12 @@ public:
     [[nodiscard]] editor::SceneDocument* document() { return m_document.get(); }
     [[nodiscard]] editor::PlayMode* play() { return m_play.get(); }
     [[nodiscard]] bool playing() const { return m_play != nullptr; }
+    // The project moves things smoothly (docs/smooth-movement.md).
+    [[nodiscard]] bool smoothMovement() const;
+    // While playing with smooth movement: the running scene moved part of the
+    // way from its last tick to the next, for one drawing (put back when
+    // `scope` goes). Nothing else may change the scene meanwhile.
+    void blendPlay(std::optional<runtime::TickBlend::Scope>& scope, scene::Scene& scene);
     // The scene shown and inspected: the running game's copy while playing.
     [[nodiscard]] scene::Scene* activeScene();
     [[nodiscard]] editor::LogBuffer& log() { return m_log; }
@@ -377,6 +384,9 @@ private:
     bool m_smokeFinishing = false; // waiting for the smoke test's renderer comparison
     std::uint64_t m_smokeCompareStarted = 0;
     FixedStepClock m_playClock{1.0 / 60.0};
+    runtime::TickBlend m_playBlend; // smooth movement: the scene before the last tick
+    float m_playProgress = 1.0f;    // how far the picture is from the last tick to the next
+    float m_smokeProgress = 1.0f;   // the smoke test: m_playProgress seen with smooth movement
     runtime::KeyBindings m_bindings;
     KeyStates m_keysDown{};
     KeyStates m_keysPressed{};

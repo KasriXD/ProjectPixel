@@ -36,7 +36,7 @@ std::string sourceText(const char* name) {
 
 TEST_CASE("The GPU renderer's compiled shaders are up to date with their GLSL sources") {
     px::crypto::Hasher hasher;
-    for (const char* name : {"sprite.vert.glsl", "sprite.frag.glsl"}) {
+    for (const char* name : {"sprite.vert.glsl", "sprite.frag.glsl", "pixelart.frag.glsl"}) {
         const std::string text = sourceText(name);
         REQUIRE_MESSAGE(!text.empty(), name);
         hasher.update({reinterpret_cast<const std::uint8_t*>(text.data()), text.size()});
@@ -51,4 +51,6 @@ TEST_CASE("The GPU renderer's compiled shaders are up to date with their GLSL so
     CHECK(px::platform::shaders::kSpriteVertSpirv[0] == 0x03);
     CHECK(px::platform::shaders::kSpriteVertSpirv[3] == 0x07);
     CHECK(std::string(px::platform::shaders::kSpriteFragMsl).find("fragment main0_out main0") != std::string::npos);
+    CHECK(std::string(px::platform::shaders::kPixelArtFragMsl).find("fragment main0_out main0") != std::string::npos);
+    CHECK(sizeof(px::platform::shaders::kPixelArtFragSpirv) > 20);
 }

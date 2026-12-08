@@ -24,6 +24,11 @@ struct SpriteDraw {
     bool flipY = false;
     Color tint = colors::white;
     bool additive = false;   // add to what is there (glow) instead of covering it
+    // A pixel-art (nearest) picture with soft edges between its pixels where
+    // they fall between the screen's: smooth when it turns, grows or sits
+    // between screen pixels, still sharp where it does not
+    // (docs/smooth-movement.md#pixel-art). Smooth pictures ignore it.
+    bool smoothPixels = false;
 };
 
 // Minimal 2D renderer interface. Everything above this interface (scene

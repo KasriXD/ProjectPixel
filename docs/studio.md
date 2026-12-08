@@ -183,7 +183,7 @@ open.
 | **Assets** | Images, sounds, fonts, scripts and scenes of the project. Import files, create scripts and scenes (*+ New*), rename, find uses, delete; double-click a sound to listen. Drag an asset onto a field, an entity or the Scene view. Right-click a picture for **Smooth** (filtered, with smaller copies) or pixel art, and its **Detail** (picture pixels per game pixel: 1x to 8x); hover it to see both ([high-resolution games](high-resolution.md)). |
 | **Output** | Log messages, script output and errors. Double-click an error with a file and line to open the script there. Repeated messages are folded. While the game plays, chat lines show here, and the *Say in chat* box says something in the game's chat (for testing chat commands, [chat](chat.md)). |
 | **Script** | The code editor for `.luau` files: colours, suggestions while typing, errors at their line, find and replace, and the API beside it ([below](#the-script-editor)). |
-| **Project Settings** | Name, start scene, virtual resolution, the **Look** (pixel art or smooth high resolution, with a button that makes every picture match: [high-resolution games](high-resolution.md#choosing-the-look)), how phones are held (sideways, upright, either way) and other screen shapes (borders, or show more of the world: [input-devices.md](input-devices.md#screen-shapes)), background colour, input actions and keys, the **Store**: what the game sells for Pixels ([store.md](store.md)), and **Budgets for cheap phones**: a check of how much players download and how much memory the pictures take ([performance.md](performance.md#budgets)) (File > Project Settings). In **Play**, purchases are tests: a window asks, nothing is charged. |
+| **Project Settings** | Name, start scene, virtual resolution, the **Look** (pixel art or smooth high resolution, with a button that makes every picture match: [high-resolution games](high-resolution.md#choosing-the-look)), **Movement** (by whole game pixels, or smooth: between pixels and ticks, pixel art kept sharp; it follows the look until chosen: [smooth movement](smooth-movement.md)), how phones are held (sideways, upright, either way) and other screen shapes (borders, or show more of the world: [input-devices.md](input-devices.md#screen-shapes)), background colour, input actions and keys, the **Store**: what the game sells for Pixels ([store.md](store.md)), and **Budgets for cheap phones**: a check of how much players download and how much memory the pictures take ([performance.md](performance.md#budgets)) (File > Project Settings). In **Play**, purchases are tests: a window asks, nothing is charged. |
 | **Touch Controls** | Where the joystick and the buttons go on phones and tablets, which buttons there are, their labels and sizes in millimetres: drag them in a preview of the game's screen (File > Touch Controls, or *Touch* in the ribbon's Project group; [input-devices.md](input-devices.md#your-layout)). |
 
 **Lights** (next to the grid options, or *View > Lighting*) shows or hides the
@@ -448,7 +448,10 @@ orange *PLAYING* label in the toolbar and the Scene view shows that you are
 playing. Click the Scene
 view to give the game keyboard input. *Game camera* switches between what
 the player sees and a free editor camera. Script errors appear in Output
-and stop only the failing behaviour, as in `px-player`.
+and stop only the failing behaviour, as in `px-player`. A game with
+[smooth movement](smooth-movement.md) is drawn between its ticks, and with
+*Game camera* at the panel's own pixels (up to 4 a game pixel), so it moves
+in Studio as it will for players.
 
 ### Phone and tablet previews
 

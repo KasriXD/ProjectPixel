@@ -19,6 +19,7 @@ px_add_module(runtime
         src/Movement.cpp
         src/PlayerData.cpp
         src/TouchControls.cpp
+        src/TickBlend.cpp
     DEPS
         px::core
         px::avatar

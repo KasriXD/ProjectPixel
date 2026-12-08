@@ -81,9 +81,12 @@ Renderer: classic (opengles2); the GPU renderer is not used here: Android 9 is o
 
 ## Picture checks
 
-Every change to Project Pixel is tested by playing both examples and the
-four [test games](test-games.md) with each renderer and comparing the
-pictures (`ctest -R gpu_pictures`):
+Every change to Project Pixel is tested by playing both examples, the
+four [test games](test-games.md) and a small pixel-art scene with
+[smooth movement](smooth-movement.md#pixel-art) (`tests/data/turning-pixels`:
+sprites turned, grown by odd amounts and sliding between pixels, drawn with
+the pixel-art shader) with each renderer and comparing the pictures
+(`ctest -R gpu_pictures`):
 
 - **at the start** (frame 120), **along the game's recorded route** (frame
   900: moving platforms, rotating turrets, particles, lights, the HUD) and
@@ -95,13 +98,15 @@ pictures (`ctest -R gpu_pictures`):
   Vulkan renderer for our Vulkan, and so on).
 
 **Pixel games must be exactly the same, every pixel, everywhere.** Smooth
-art (the test games) must be exactly the same at whole scales; at a
+art (the test games) and pixel art with smooth movement (its pixel-art
+sampling mixes neighbouring pixels too) must be exactly the same at whole
+scales; at a
 phone's in-between scale, smooth scaling may land one colour step (of 255)
 apart in a few pixels (at most 30), because graphics chips round smooth
 scaling in slightly different ways: SDL's own renderers differ from each
 other there by as much. (Today the HD platformer shows 6 such pixels and
 the isometric game 2 on the iPhone's screen; every other picture, the small
-phone's included, is exact.)
+phone's and the turning pixel art's included, is exact.)
 
 The pictures, and a picture of where they differ (in red), are saved in
 `build/<preset>/tests/gpu_pictures/`; CI keeps them with the screenshots.
@@ -109,8 +114,8 @@ The pictures, and a picture of where they differ (in red), are saved in
 ### On phones
 
 - **On the emulated Android phone** (`tools/android/picture_check.sh`, in
-  the Android emulator job) both examples and the four test games are put
-  on the phone and played along their routes to frame 300 three times: with
+  the Android emulator job) both examples, the four test games and the
+  turning pixel-art scene (with `--movement smooth`) are put on the phone and played along their routes to frame 300 three times: with
   the GPU renderer (Vulkan), with SDL's classic renderer on Vulkan, and with
   the classic renderer older phones fall back to (SDL's OpenGL ES renderer,
   the player's `--render-driver opengles2`). The pictures are taken back to
@@ -211,6 +216,14 @@ is the same as with the classic renderer).
   `python3 tools/build_shaders.py` (it needs `glslangValidator` and
   `spirv-cross`: `apt install glslang-tools spirv-cross`); a unit test fails
   when the generated files are older than the shaders.
+- There are three shaders: `sprite.vert.glsl` (corners to the screen),
+  `sprite.frag.glsl` (the picture times the tint, nearest or smooth by the
+  sampler) and `pixelart.frag.glsl`, pixel-art sampling for pixel-art
+  sprites with [smooth movement](smooth-movement.md#pixel-art): SDL's
+  `GetPixelArtUV` arithmetic in the same order, the picture's size as a
+  fragment uniform (`1/w, 1/h, w, h`, worked out as SDL does) and the
+  smooth sampler read with `textureGrad`, as SDL's pixel-art scale mode
+  does. Draws are batched by sampling (nearest, smooth, pixel art) too.
 - Windows builds made with MinGW have no Direct3D 12 shaders, so there the
   GPU renderer needs Vulkan.
 - The GPU device asks for none of the 3D features a 2D renderer never uses
@@ -228,4 +241,4 @@ is the same as with the classic renderer).
 
 Decision records: [ADR 0061](adr/0061-gpu-renderer.md) (the GPU
 renderer), [ADR 0062](adr/0062-gpu-renderer-on-phones.md) (phones and
-browsers).
+browsers), [ADR 0064](adr/0064-smooth-movement.md) (the pixel-art shader).

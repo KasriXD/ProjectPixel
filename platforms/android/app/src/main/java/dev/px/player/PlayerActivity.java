@@ -29,7 +29,7 @@ public class PlayerActivity extends SDLActivity {
      * itself), and a platform only on the computer an emulator runs on
      * (10.0.2.2) or the phone itself (tools/android/online_check.sh).
      * The renderer can be chosen (--renderer, --render-driver: nothing is
-     * saved). The picture checks (tools/android/picture_check.sh) also give,
+     * saved), and how things move (--movement pixel|smooth). The picture checks (tools/android/picture_check.sh) also give,
      * in a test run, a game package, an input script and a screenshot by
      * file name only: they are in the app's own folder on the phone's
      * storage, where adb puts and takes them.
@@ -55,6 +55,9 @@ public class PlayerActivity extends SDLActivity {
                 args.add(words[++i]);
             } else if (w.equals("--renderer") && next.matches("auto|gpu|classic")) {
                 args.add(w); // the GPU or classic renderer (docs/gpu-renderer.md)
+                args.add(words[++i]);
+            } else if (w.equals("--movement") && next.matches("pixel|smooth")) {
+                args.add(w); // docs/smooth-movement.md
                 args.add(words[++i]);
             } else if (w.equals("--render-driver") && next.matches("vulkan|opengles2|gpu")) {
                 args.add(w);

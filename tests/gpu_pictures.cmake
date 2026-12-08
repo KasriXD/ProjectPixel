@@ -4,7 +4,11 @@
 # Metal), and the two pictures must be the same, pixel for pixel.
 #
 #   cmake -DPLAYER=px-player -DHEADLESS=px-headless -DPROJECT=game-folder -DNAME=name
-#         -DOUT=folder [-DSMOOTH=1] -P gpu_pictures.cmake
+#         -DOUT=folder [-DSMOOTH=1] [-DMOVEMENT=smooth] -P gpu_pictures.cmake
+#
+# MOVEMENT=smooth plays a game with smooth movement (docs/smooth-movement.md):
+# pixel-art sprites then mix two pixels where they meet inside a screen pixel
+# (SDL's pixel-art scale mode), so it is judged like smooth art (SMOOTH=1).
 #
 # Three pictures (four for smooth art): the start (120 frames), along the game's recorded route
 # (900 frames) and the route on an iPhone 14 Pro's screen (a scale between
@@ -21,6 +25,10 @@
 # PX_GPU_TESTS=required (set in CI on Linux) that is a failure instead.
 
 set(route "${PROJECT}/tests/full_run.input")
+set(movement_args "")
+if(MOVEMENT)
+    set(movement_args --movement ${MOVEMENT})
+endif()
 file(MAKE_DIRECTORY "${OUT}")
 # What was found, one line a picture, for CI's log (tests that pass show no output).
 set(summary "${OUT}/${NAME}.txt")
@@ -47,7 +55,7 @@ endmacro()
 # One picture: run the player, return its log in `log_var`.
 function(picture renderer file args log_var)
     execute_process(
-        COMMAND "${PLAYER}" "${PROJECT}" --renderer ${renderer} --screenshot "${file}" ${args}
+        COMMAND "${PLAYER}" "${PROJECT}" --renderer ${renderer} --screenshot "${file}" ${args} ${movement_args}
         RESULT_VARIABLE result
         OUTPUT_VARIABLE out
         ERROR_VARIABLE err

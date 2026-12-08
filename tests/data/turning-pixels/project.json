@@ -1,0 +1,61 @@
+{
+  "format": "px.project",
+  "formatVersion": 2,
+  "id": "f8360117-f39c-58cb-97ef-c6f685fba4f3",
+  "name": "Test: Turning Pixels",
+  "description": "Pixel-art sprites turned, grown by odd amounts and sliding between pixels, with smooth movement: the picture checks of the pixel-art shader (docs/smooth-movement.md#pixel-art).",
+  "engineVersion": "0.39.0",
+  "startScene": "a21b2d6c-7b17-5bf9-8bb5-ffea331d764a",
+  "settings": {
+    "gameType": "topdown",
+    "tickRate": 60,
+    "display": {
+      "virtualResolution": [320, 180],
+      "scaling": "letterbox",
+      "windowScale": 3,
+      "movement": "smooth"
+    },
+    "scripting": {
+      "apiVersion": 1
+    }
+  },
+  "input": {
+    "actions": {
+      "move_left": [
+        "Left",
+        "A"
+      ],
+      "move_right": [
+        "Right",
+        "D"
+      ]
+    }
+  },
+  "assets": [
+    {
+      "id": "91def9f7-2d5b-5be0-bef8-160008cc96ae",
+      "type": "texture",
+      "name": "Arrow",
+      "path": "assets/arrow.png",
+      "filter": "nearest"
+    },
+    {
+      "id": "ae28879f-7fb3-51d8-9e14-a68c8fcedec0",
+      "type": "script",
+      "name": "Spin",
+      "path": "scripts/spin.luau"
+    },
+    {
+      "id": "60e0af0b-68ad-5e8d-bc8f-9cb02c13c278",
+      "type": "script",
+      "name": "Slide",
+      "path": "scripts/slide.luau"
+    },
+    {
+      "id": "a21b2d6c-7b17-5bf9-8bb5-ffea331d764a",
+      "type": "scene",
+      "name": "Turning Pixels",
+      "path": "scenes/main.scene.json"
+    }
+  ]
+}

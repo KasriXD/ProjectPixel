@@ -42,20 +42,20 @@ if(WIN32 AND MSVC)
         set(_px_dxbc_dir "${CMAKE_CURRENT_BINARY_DIR}/dxbc")
         file(MAKE_DIRECTORY "${_px_dxbc_dir}")
         set(_px_dxbc_headers)
-        foreach(_stage vert frag)
-            if(_stage STREQUAL "vert")
-                set(_profile vs_5_1)
-                set(_name kSpriteVertDxbc)
-            else()
-                set(_profile ps_5_1)
-                set(_name kSpriteFragDxbc)
-            endif()
-            set(_out "${_px_dxbc_dir}/sprite_${_stage}_dxbc.h")
-            set(_src "${CMAKE_CURRENT_SOURCE_DIR}/src/shaders/sprite.${_stage}.hlsl")
+        # (shader, Direct3D profile, C++ name): the shaders tools/build_shaders.py writes.
+        foreach(_shader IN ITEMS "sprite.vert|vs_5_1|kSpriteVertDxbc" "sprite.frag|ps_5_1|kSpriteFragDxbc"
+                                 "pixelart.frag|ps_5_1|kPixelArtFragDxbc")
+            string(REPLACE "|" ";" _parts "${_shader}")
+            list(GET _parts 0 _file)
+            list(GET _parts 1 _profile)
+            list(GET _parts 2 _name)
+            string(REPLACE "." "_" _stem "${_file}")
+            set(_out "${_px_dxbc_dir}/${_stem}_dxbc.h")
+            set(_src "${CMAKE_CURRENT_SOURCE_DIR}/src/shaders/${_file}.hlsl")
             add_custom_command(OUTPUT "${_out}"
                 COMMAND "${PX_FXC}" /nologo /T ${_profile} /E main /O3 /Vn ${_name} /Fh "${_out}" "${_src}"
                 DEPENDS "${_src}"
-                COMMENT "fxc: sprite.${_stage}.hlsl for Direct3D 12"
+                COMMENT "fxc: ${_file}.hlsl for Direct3D 12"
                 VERBATIM)
             list(APPEND _px_dxbc_headers "${_out}")
         endforeach()

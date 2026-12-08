@@ -21,6 +21,10 @@ would, and show what it cannot do yet (docs/test-games.md):
                            crystals and a portal; depth and heights are done
                            by its scripts (the Iso module).
 
+It also writes tests/data/turning-pixels, a small pixel-art scene of turning,
+growing and sliding sprites with smooth movement, for the picture checks of
+the pixel-art shader (docs/smooth-movement.md#pixel-art).
+
 The art is drawn by tools/testgames/art.py; the scripts written for the
 test games are in tools/testgames/scripts/, the rest come from the starter
 library (library/) and the platformer example. Needs Pillow and a built
@@ -68,8 +72,8 @@ def px_headless():
 class Project:
     """Collects the files and the asset list of one test game."""
 
-    def __init__(self, folder):
-        self.dir = OUT / folder
+    def __init__(self, folder, out=OUT):
+        self.dir = out / folder
         self.key = folder
         if self.dir.exists():
             shutil.rmtree(self.dir)
@@ -414,7 +418,7 @@ def make_hd_platformer():
         "description": "A test game: a smooth, high-resolution platformer (1280 x 720, the smooth look with 2x "
                        "soft-edged art, a smooth font, slopes, one-way planks, a turning saw). It checks the engine with something unlike "
                        "pixel art; what it cannot do yet is listed in docs/test-games.md.",
-        "engineVersion": "0.38.0", "startScene": scene,
+        "engineVersion": "0.39.0", "startScene": scene,
         "settings": {"gameType": "platformer", "tickRate": 60,
                      "display": {"virtualResolution": [1280, 720], "scaling": "letterbox", "windowScale": 1,
                                  "fit": "expand", "orientation": "landscape", "look": "smooth"},
@@ -542,11 +546,12 @@ def make_shooter():
         "format": "px.project", "formatVersion": 2, "id": p.id("project"), "name": "Test: Rotating Shooter",
         "description": "A test game: a top-down shooter with rotating sprites (a tank whose body and turret turn, "
                        "drones that turn as they fly, spinning blades, bullets turned the way they fly), in smooth "
-                       "art at 960 x 540. What it cannot do yet is listed in docs/test-games.md.",
-        "engineVersion": "0.38.0", "startScene": scene,
+                       "art at 960 x 540, with smooth movement (positions, turns and sizes between pixels and between "
+                       "ticks). What it cannot do yet is listed in docs/test-games.md.",
+        "engineVersion": "0.39.0", "startScene": scene,
         "settings": {"gameType": "topdown", "tickRate": 60,
                      "display": {"virtualResolution": [960, 540], "scaling": "letterbox", "windowScale": 1,
-                                 "fit": "expand", "orientation": "landscape"},
+                                 "fit": "expand", "orientation": "landscape", "movement": "smooth"},
                      "scripting": {"apiVersion": 1}},
         "input": {"actions": {"move_left": ["Left", "A"], "move_right": ["Right", "D"], "move_up": ["Up", "W"],
                               "move_down": ["Down", "S"], "fire": ["Space", "J", "LeftCtrl"]}},
@@ -774,7 +779,7 @@ def make_physics_puzzle():
         "description": "A test game: a physics puzzle (crates to push and stack, pressure plates that open gates, "
                        "a heavy steel block kicked into an acid pit, a bouncing ball), in smooth art at 960 x 540. "
                        "What it cannot do yet is listed in docs/test-games.md.",
-        "engineVersion": "0.38.0", "startScene": scene,
+        "engineVersion": "0.39.0", "startScene": scene,
         "settings": {"gameType": "platformer", "tickRate": 60,
                      "display": {"virtualResolution": [960, 540], "scaling": "letterbox", "windowScale": 1,
                                  "fit": "expand", "orientation": "landscape"},
@@ -957,7 +962,7 @@ def make_isometric():
         "description": "A test game: an isometric island (diamond cells, a raised plateau with stairs, trees to walk "
                        "behind, a bridge, six crystals and a portal), in smooth art at 960 x 540. Depth and height "
                        "are done by its scripts; what it cannot do yet is listed in docs/test-games.md.",
-        "engineVersion": "0.38.0", "startScene": scene,
+        "engineVersion": "0.39.0", "startScene": scene,
         "settings": {"gameType": "topdown", "tickRate": 60,
                      "display": {"virtualResolution": [960, 540], "scaling": "letterbox", "windowScale": 1,
                                  "fit": "expand", "orientation": "landscape"},
@@ -968,11 +973,98 @@ def make_isometric():
     return crystals
 
 
+# --- Turning pixels (the pixel-art shader's picture checks) --------------------------------------------------
+
+def turning_pixels_picture():
+    """A 16 x 16 pixel-art arrow with a checked tail and a one-pixel outline:
+    hard edges everywhere, so mixing two pixels shows."""
+    from PIL import Image
+    image = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
+    ink, light, dark, gold = (24, 20, 40, 255), (240, 236, 220, 255), (70, 110, 200, 255), (250, 196, 60, 255)
+    rows = [
+        "................",
+        ".........#......",
+        ".........##.....",
+        ".........#o#....",
+        ".........#oo#...",
+        ".#########ooo#..",
+        ".#LDLDLDLDoooo#.",
+        ".#DLDLDLDLooooo#",
+        ".#LDLDLDLDooooo#",
+        ".#DLDLDLDLoooo#.",
+        ".#########ooo#..",
+        ".........#oo#...",
+        ".........#o#....",
+        ".........##.....",
+        ".........#......",
+        "................",
+    ]
+    colours = {"#": ink, "L": light, "D": dark, "o": gold}
+    for y, row in enumerate(rows):
+        for x, c in enumerate(row):
+            if c in colours:
+                image.putpixel((x, y), colours[c])
+    return image
+
+
+def make_turning_pixels():
+    p = Project("turning-pixels", out=ROOT / "tests" / "data")
+    arrow = p.texture("arrow", "Arrow", turning_pixels_picture(), filter="nearest")
+    spin = p.script("spin.luau", "Spin", OWN_SCRIPTS)
+    slide = p.script("slide.luau", "Slide", OWN_SCRIPTS)
+
+    def sprite(key, name, at, size=16, rotation=0, scale=1.0, scripts=(), flip=False):
+        transform = {"position": at}
+        if rotation:
+            transform["rotation"] = rotation
+        if scale != 1.0:
+            transform["scale"] = [scale, scale]
+        components = {"Transform": transform, "Sprite": {"texture": arrow, "size": [size, size], "flipX": flip}}
+        if scripts:
+            components["Scripts"] = [{"script": s, "properties": props} for s, props in scripts]
+        return entity(p, key, name, components)
+
+    E = [
+        entity(p, "camera", "Main Camera", {"Transform": {"position": [160, 90]}, "Camera": {"zoom": 1}}),
+        # Still and square: drawn exactly as nearest sampling draws it.
+        sprite("still", "Still", [40, 40]),
+        # Turning at an odd speed: every tick at a new angle.
+        sprite("turning", "Turning", [100, 40], scripts=[(spin, {"speed": 37})]),
+        # Grown by an odd amount and turning the other way.
+        sprite("grown", "Grown", [170, 45], size=24, scale=1.37, scripts=[(spin, {"speed": -23})]),
+        # Sliding by less than a pixel a tick (and mirrored).
+        sprite("sliding", "Sliding", [30, 110], flip=True, scripts=[(slide, {"speed": 13, "distance": 48})]),
+        # Turned a little and still: the edges a turn leaves.
+        sprite("tilted", "Tilted", [250, 50], size=32, rotation=12),
+        # Small: shrunk below its picture.
+        sprite("small", "Small", [130, 120], size=11, rotation=-33),
+        # Sliding and turning together.
+        sprite("both", "Both", [200, 130], size=20,
+               scripts=[(slide, {"speed": 9.5, "distance": 64}), (spin, {"speed": 61})]),
+    ]
+    scene = p.scene("main", "Turning Pixels", {"backgroundColor": "#3a4a5c"}, E)
+    p.finish({
+        "format": "px.project", "formatVersion": 2, "id": p.id("project"), "name": "Test: Turning Pixels",
+        "description": "Pixel-art sprites turned, grown by odd amounts and sliding between pixels, with smooth "
+                       "movement: the picture checks of the pixel-art shader (docs/smooth-movement.md#pixel-art).",
+        "engineVersion": "0.39.0", "startScene": scene,
+        "settings": {"gameType": "topdown", "tickRate": 60,
+                     "display": {"virtualResolution": [320, 180], "scaling": "letterbox", "windowScale": 3,
+                                 "movement": "smooth"},
+                     "scripting": {"apiVersion": 1}},
+        "input": {"actions": {"move_left": ["Left", "A"], "move_right": ["Right", "D"]}},
+    })
+    # Nothing to press: the route is time going by.
+    p.write("tests/full_run.input", "# Turning pixels: nothing pressed; the sprites turn and slide by themselves.\n"
+                                    "900 -\n")
+
+
 def main():
     gems = make_hd_platformer()
     make_shooter()
     make_physics_puzzle()
     crystals = make_isometric()
+    make_turning_pixels()
     print(f"HD platformer: {gems} gems; isometric: {crystals} crystals")
 
 

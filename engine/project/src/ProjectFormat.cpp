@@ -148,6 +148,14 @@ ProjectSettings readSettings(const Json& j, const std::string& path) {
             fail(detail::childPath(displayPath, "look"),
                  std::format("unknown look '{}'; use \"pixel\" or \"smooth\"", look));
         }
+        if (std::string movement; d.optional("movement", movement)) {
+            if (const auto parsed = parseMovement(movement)) {
+                settings.display.movement = *parsed;
+            } else {
+                fail(detail::childPath(displayPath, "movement"),
+                     std::format("unknown movement '{}'; use \"pixel\" or \"smooth\"", movement));
+            }
+        }
         std::string orientation = "auto";
         d.optional("orientation", orientation);
         if (const auto parsed = parseOrientation(orientation)) {
@@ -490,6 +498,14 @@ std::optional<Look> parseLook(std::string_view name) noexcept {
     return std::nullopt;
 }
 
+std::string_view movementName(Movement movement) noexcept { return movement == Movement::Smooth ? "smooth" : "pixel"; }
+
+std::optional<Movement> parseMovement(std::string_view name) noexcept {
+    if (name == "pixel") return Movement::Pixel;
+    if (name == "smooth") return Movement::Smooth;
+    return std::nullopt;
+}
+
 std::optional<Orientation> parseOrientation(std::string_view name) noexcept {
     if (name == "auto") return Orientation::Auto;
     if (name == "landscape") return Orientation::Landscape;
@@ -559,6 +575,7 @@ std::string serializeProjectManifest(const ProjectManifest& m) {
     }
     if (m.settings.display.fit == ScreenFit::Expand) display["fit"] = "expand";
     if (m.settings.display.look != Look::Pixel) display["look"] = std::string(lookName(m.settings.display.look));
+    if (m.settings.display.movement) display["movement"] = std::string(movementName(*m.settings.display.movement));
     if (m.settings.display.phoneScreenScale != 1.0f || m.settings.display.tabletScreenScale != 1.0f) {
         Json scale = Json::object();
         // Two decimals: 1.35, not 1.350000023841858.

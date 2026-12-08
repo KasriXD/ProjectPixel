@@ -5,7 +5,7 @@ Status key: **Done** (implemented and verified), **Partial**, **Planned**.
 
 ## Current focus
 
-Milestones 0-38 are done. Milestone 29 (every screen shape) draws every
+Milestones 0-39 are done. Milestone 29 (every screen shape) draws every
 game **inside the screen's safe area** (away from notches, rounded corners
 and home bars), lets a game **show more of the world** on screens shaped
 unlike it (`"fit": "expand"`: a 320 x 180 game is 400 x 180 on a 20:9
@@ -58,8 +58,14 @@ both renderers side by side on a phone's screen. Milestone 38
 pictures with more detail (2x: sharp on phones and 4K screens), smaller
 copies of smooth pictures (mipmaps) so a large game shrinks cleanly onto a
 small phone, clean edges between smooth tiles, and movement by the screen's
-pixels; the HD test game uses all of it.
-Next: Milestone 39 (Smooth movement).
+pixels; the HD test game uses all of it. Milestone 39 (smooth movement)
+adds a Movement setting beside the look: things move, turn and grow by the
+screen's pixels and between the game's ticks (even on 120 Hz screens),
+turns blend the short way round, pixel art stays sharp while it turns or
+grows (a pixel-art shader in the GPU renderer, SDL's pixel-art mode in the
+classic one), and your own character online is drawn between its predicted
+ticks; the shooter test game uses it.
+Next: Milestone 40 (Cameras 2.0).
 
 ## Blockers and open items
 
@@ -2028,6 +2034,74 @@ release v0.38.0) passed all 15 jobs at once, the simulated iPhone's
 picture check included (every game played to the end with the fallback
 and the right Look). Not yet tried on a real phone or a high-DPI monitor.
 
+## Milestone 39: Smooth movement (**Done**)
+
+Things move, turn and grow between pixels and between the game's ticks,
+pixel art stays sharp while they do, and the own character online is drawn
+as smoothly ([ADR 0064](docs/adr/0064-smooth-movement.md); guide:
+[smooth-movement.md](docs/smooth-movement.md)). Only drawing changes; pixel
+games move exactly as before unless their creator chooses it.
+
+- [x] **The setting**: `settings.display.movement` (`"pixel"` or
+      `"smooth"`; unset, it follows the look, so every game moves as
+      before); Studio's Project Settings > Display > **Movement**; the
+      player's `--movement pixel|smooth` (passed on by the launcher, taken
+      by the Android app) and its log line "Movement: smooth (...)" /
+      "Movement: pixel (...)".
+- [x] **Between ticks**: `runtime::TickBlend` draws every Transform and
+      camera the part of the way from the last tick to now that time has
+      gone (`FixedStepClock::alpha`), and puts them back after drawing; new
+      things where they are, jumps over 64 units at once, a paused game
+      frozen, test runs (`--frames`) exactly on the tick.
+- [x] **Smooth rotation and scaling**: `lerpAngle` (the short way round)
+      and `blendTransforms` (a scale that flips sign switches halfway), used
+      between ticks and by multiplayer's snapshot blending (which turned
+      the long way round before).
+- [x] **Pixel art between pixels**: pixel-art sprites and avatars drawn
+      with pixel-art sampling with smooth movement: SDL's
+      `SDL_SCALEMODE_PIXELART` in the classic renderer, a new
+      `pixelart.frag.glsl` shader (SDL's arithmetic, the picture size as a
+      uniform) and four pipelines in the GPU renderer (SPIR-V, MSL, HLSL for
+      Direct3D's fxc); tiles stay nearest.
+- [x] **Multiplayer at that precision**: the own predicted character is
+      drawn between its last two predicted ticks; a server correction moves
+      both, so it never jumps (`GameClient::updateView(now, tickProgress)`);
+      no protocol change.
+- [x] **Studio**: the Movement setting; play mode draws between ticks and
+      the game view at the panel's own pixels (up to 4x) with pixel-art
+      sampling, phone previews too (`ScaledRenderer` now passes lights on);
+      the smoke test plays the example with smooth movement.
+- [x] **The example**: the rotating shooter test game moves smoothly; a new
+      pixel-art scene for the picture checks, `tests/data/turning-pixels`
+      (made by `tools/generate_test_games.py`: sprites turned, grown 1.37x,
+      sliding by 13/60 of a pixel a tick).
+- [x] Tests: `tests/test_smooth_movement.cpp` (turns, blends, TickBlend,
+      the project format, pixel-art flags through the scene renderer and
+      the frame recorder, the own character between ticks online), the
+      replica's turn and flip (`test_net.cpp`), the shader source check;
+      `gpu_pictures_turning-pixels` (41 ctest tests now); the Android and
+      iOS picture checks play the turning pixels with `--movement smooth`
+      and read the Movement line.
+- [x] Guide with a screenshot, ADR 0064; docs for the high-resolution look,
+      Studio, multiplayer, the GPU renderer, the project format and the
+      test games.
+
+Verified: all 41 ctest tests pass on Linux (GCC), also under ASan+UBSan;
+the Windows build (MinGW) compiles. `gpu_pictures_turning-pixels` shows the
+GPU renderer's pixel-art shader drawing exactly the pixels of SDL's classic
+Vulkan renderer (lavapipe) at the start, after the route, on an iPhone 14 Pro
+(2.07x, an in-between scale) and on the small Android phone; the shooter
+with smooth movement is exact too. Real input under Xvfb: the shooter with
+`--touch` (log "Movement: smooth (... 1.00 a game pixel ...)"): the tank
+drove and turned with the joystick, drones spun; the turning pixels at
+662 x 372 (2.07x): turned and grown arrows stay sharp squares with soft
+edges, where pixel movement makes uneven 2- and 3-pixel columns (the guide's
+screenshot); the picture held still behind the pause menu (0 pixels
+changed). Studio: Project Settings shows Movement; playing the turning
+pixels in a large panel drew the game view at 2x with pixel-art sampling,
+and in the iPhone 14 Pro preview; the smoke test plays the example with
+smooth movement half way between ticks (0.50). CI: PENDING.
+
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
 
 The founder's goal: Project Pixel can make **every kind of 2D game, and some
@@ -2116,13 +2190,13 @@ engine ones.
     *From the test games (M34):* smooth (linear) tiles pick up a thin line
     from the next tile in the picture; a 1280 x 720 game shrunk to a small
     phone (0.25x) has no mipmaps to shrink it cleanly. (Both done in M38.)
-39. **Smooth movement**: positions between pixels, smooth rotation and
+39. (**Done**) **Smooth movement**: positions between pixels, smooth rotation and
     scaling, multiplayer smoothing at that precision.
     *From the test games (M34):* the camera always snaps to whole game
     pixels, so the HD platformer still moves in steps. (M38: in the Smooth
     look the camera and everything drawn snap to whole screen pixels
-    instead; positions between pixels in the game itself, rotation,
-    scaling and multiplayer smoothing are still this milestone's.)
+    instead; M39: drawing between ticks, rotation and scaling, pixel art
+    between pixels and multiplayer smoothing done.)
 40. **Cameras 2.0**: zoom, rotation, several cameras, shake, follow settings.
     *From the test games (M34):* no zoom per screen size (the HD platformer
     shows its whole 1280 x 720 view even on the smallest phone); no

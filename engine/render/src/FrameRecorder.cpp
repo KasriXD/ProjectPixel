@@ -107,7 +107,8 @@ void FrameRecorder::drawSprite(const SpriteDraw& d) {
     put(d.dest);
     put(d.rotation);
     put(d.pivot);
-    m_current.push_back(static_cast<std::uint8_t>((d.flipX ? 1 : 0) | (d.flipY ? 2 : 0) | (d.additive ? 4 : 0)));
+    m_current.push_back(static_cast<std::uint8_t>((d.flipX ? 1 : 0) | (d.flipY ? 2 : 0) | (d.additive ? 4 : 0) |
+                                                  (d.smoothPixels ? 8 : 0)));
     put(d.tint);
 }
 
@@ -178,6 +179,7 @@ void FrameRecorder::replay() {
                 d.flipX = (flags & 1) != 0;
                 d.flipY = (flags & 2) != 0;
                 d.additive = (flags & 4) != 0;
+                d.smoothPixels = (flags & 8) != 0;
                 d.tint = in.color();
                 m_target.drawSprite(d);
                 break;

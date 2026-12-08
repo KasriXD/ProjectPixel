@@ -37,6 +37,13 @@ public:
     void drawRect(const Rect& rect, Color color) override;
     void drawDebugText(Vec2 position, std::string_view text, Color color) override;
     void drawDebugTextScaled(Vec2 position, std::string_view text, Color color, float scale) override;
+    // Lights, in the target's pixels (Studio draws a game at its screen's pixels this way).
+    bool beginLights(Vec2 size, Color ambient) override { return m_target.beginLights(toGame(size), ambient); }
+    void drawLight(Vec2 centre, float radius, Color color) override {
+        m_target.drawLight(toGame(centre), radius * m_factor, color);
+    }
+    void endLights() override { m_target.endLights(); }
+    [[nodiscard]] bool canLight() const override { return m_target.canLight(); }
 
 private:
     IRenderer2D& m_target;

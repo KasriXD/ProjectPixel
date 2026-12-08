@@ -116,9 +116,14 @@ private:
         float x, y, u, v;
         float r, g, b, a;
     };
+    // How a picture's pixels are read: the nearest one, mixed smoothly, or
+    // pixel art (sharp squares mixed only where two meet inside one screen
+    // pixel: SDL's SDL_SCALEMODE_PIXELART, docs/smooth-movement.md#pixel-art).
+    enum class Sampling : std::uint8_t { Nearest, Linear, PixelArt };
     struct Draw {
         SDL_GPUTexture* texture = nullptr;
-        bool nearest = true;
+        Sampling sampling = Sampling::Nearest;
+        Vec2i size{}; // the texture's size (pixel art needs it)
         Blend blend = Blend::Blend;
         PixelRect area{};
         PixelRect clip{};
@@ -143,14 +148,14 @@ private:
     void clear(Color color);
     // One quad: four corners in drawing coordinates (top left, top right,
     // bottom right, bottom left) with their picture coordinates (0..1).
-    void quad(SDL_GPUTexture* texture, bool nearest, Blend blend, const std::array<Vec2, 4>& corners,
-              const std::array<Vec2, 4>& uvs, Color color);
+    void quad(SDL_GPUTexture* texture, Sampling sampling, Blend blend, const std::array<Vec2, 4>& corners,
+              const std::array<Vec2, 4>& uvs, Color color, Vec2i size = {});
     void rect(const Rect& rect, Color color, Blend blend);
     void glyphs(Vec2 position, std::string_view text, Color color, float size, bool latin1);
     [[nodiscard]] bool makeGlyphs();
     [[nodiscard]] bool makeLightTexture();
-    [[nodiscard]] SDL_GPUGraphicsPipeline* pipeline(Blend blend) const {
-        return m_pipelines[static_cast<std::size_t>(blend)];
+    [[nodiscard]] SDL_GPUGraphicsPipeline* pipeline(Blend blend, bool pixelArt) const {
+        return m_pipelines[static_cast<std::size_t>(blend) + (pixelArt ? 4u : 0u)];
     }
     void releaseLater(SDL_GPUTexture* texture);
 
@@ -159,7 +164,10 @@ private:
     bool m_present = true;
     SDL_GPUShader* m_vertexShader = nullptr;
     SDL_GPUShader* m_fragmentShader = nullptr;
-    std::array<SDL_GPUGraphicsPipeline*, 4> m_pipelines{};
+    SDL_GPUShader* m_pixelArtShader = nullptr;
+    // One per way of laying pictures over each other (Blend), then the same
+    // four with the pixel-art shader.
+    std::array<SDL_GPUGraphicsPipeline*, 8> m_pipelines{};
     SDL_GPUSampler* m_nearest = nullptr;
     SDL_GPUSampler* m_linear = nullptr;
 

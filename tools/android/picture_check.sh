@@ -92,9 +92,13 @@ within() {
 }
 
 upright
+# The last number: 0 pixel art (exact everywhere), 1 smooth art, 2 pixel art
+# with smooth movement (docs/smooth-movement.md#pixel-art: its sprites mix two
+# pixels where they meet inside a screen pixel, so judged like smooth art).
 games=("platformer:examples/platformer:0" "topdown:examples/topdown:0"
   "hd-platformer:testgames/hd-platformer:1" "shooter:testgames/shooter:1"
-  "physics-puzzle:testgames/physics-puzzle:1" "isometric:testgames/isometric:1")
+  "physics-puzzle:testgames/physics-puzzle:1" "isometric:testgames/isometric:1"
+  "turning-pixels:tests/data/turning-pixels:2")
 : > "$out/pictures.txt"
 nearly=0
 wrong=""
@@ -104,6 +108,7 @@ for entry in "${games[@]}"; do
   timeout 60 adb push "$out/$name.pxpkg" "$phone/$name.pxpkg" > /dev/null || failed "could not put $name on the phone"
   timeout 60 adb push "$root/$dir/tests/full_run.input" "$phone/$name.input" > /dev/null || failed "no route for $name"
   common="--package $name.pxpkg --input-script $name.input --frames 300 --verbose"
+  [ "$smooth" = 2 ] && common="$common --movement smooth"
 
   # The GPU renderer first: it says which graphics interface it found.
   play "$name (GPU)" "$out/$name-gpu.log" $common --renderer gpu --screenshot "${name}_gpu.png"
@@ -115,6 +120,12 @@ for entry in "${games[@]}"; do
   want=pixel
   [ "$name" = hd-platformer ] && want=smooth
   echo "$look" | grep -q "^Look: $want" || failed "$name did not start in the $want look (${look:-no Look line})"
+  # How it moves: smooth only where asked (and where the look says so).
+  moves=pixel
+  [ "$smooth" = 2 ] || [ "$name" = hd-platformer ] || [ "$name" = shooter ] && moves=smooth
+  movement=$(grep -m1 "Movement:" "$out/$name-gpu.log" | sed 's/.*Movement:/Movement:/')
+  echo "$movement" | grep -q "^Movement: $moves" ||
+    failed "$name did not move the $moves way (${movement:-no Movement line})"
   driver=$(echo "$line" | sed -nE 's/^Renderer: GPU \(([a-z0-9]+).*/\1/p')
   [ -n "$driver" ] || failed "the GPU renderer did not draw $name on the phone ($line)"
   read -r sw sh <<< "$(echo "$screen" | sed -nE 's/^Screen ([0-9]+)x([0-9]+).*/\1 \2/p')"
@@ -139,9 +150,9 @@ for entry in "${games[@]}"; do
   # And like the classic renderer older phones get?
   said=$(compare "${name}_opengles2" "${name}_gpu")
   echo "$name, GPU renderer and SDL's opengles2 renderer: $said" | tee -a "$out/pictures.txt"
-  if [ "$smooth" = 1 ]; then
+  if [ "$smooth" != 0 ]; then
     said=$(compare "${name}_opengles2" "${name}_$driver")
-    echo "$name, SDL's $driver and opengles2 renderers: $said (smooth art: reported, not judged)" |
+    echo "$name, SDL's $driver and opengles2 renderers: $said (smooth art or movement: reported, not judged)" |
       tee -a "$out/pictures.txt"
   else
     within "$said" 0 0 || wrong="$wrong $name(opengles2)"
@@ -152,7 +163,7 @@ timeout 30 adb shell rm -f "$phone/*.png" "$phone/*.pxpkg" "$phone/*.input" > /d
 
 [ -z "$wrong" ] || failed "the GPU renderer drew$wrong differently on the phone (pictures in $out)"
 if [ "$nearly" -eq 0 ]; then
-  echo "PASSED: on the phone, the GPU renderer ($driver) drew both examples and the four test games exactly like SDL's $driver renderer, every pixel, and the pixel games exactly like the classic renderer older phones get (OpenGL ES)"
+  echo "PASSED: on the phone, the GPU renderer ($driver) drew both examples, the four test games and the turning pixel-art scene (smooth movement) exactly like SDL's $driver renderer, every pixel, and the pixel games exactly like the classic renderer older phones get (OpenGL ES)"
 else
-  echo "PASSED: on the phone, the GPU renderer ($driver) drew both examples and the four test games like SDL's $driver renderer ($nearly within 2 colour steps in at most 0.5% of the pixels), and the pixel games exactly like the classic renderer older phones get (OpenGL ES)"
+  echo "PASSED: on the phone, the GPU renderer ($driver) drew both examples, the four test games and the turning pixel-art scene (smooth movement) like SDL's $driver renderer ($nearly within 2 colour steps in at most 0.5% of the pixels), and the pixel games exactly like the classic renderer older phones get (OpenGL ES)"
 fi

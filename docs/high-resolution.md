@@ -124,24 +124,27 @@ Two things are still yours to watch in the art:
 
 ## Smooth movement
 
-In the Pixel look, everything is placed on whole **game** pixels: on a game
-scaled 3x, things move in steps of 3 screen pixels, the pixel-art way.
+How things move is a setting of its own, **Movement**, that follows the
+look until you choose ([smooth movement](smooth-movement.md)). In the Pixel
+look, everything is placed on whole **game** pixels: on a game scaled 3x,
+things move in steps of 3 screen pixels, the pixel-art way.
 
 In the Smooth look, everything is placed on whole **screen** pixels
 instead: on an iPhone showing a game at 1.64x, things move in steps of 1
-screen pixel (0.61 game pixels), smoothly. The camera, sprites, tiles,
-text in the world and the game's screen items all follow it, so a name tag
-never shakes against its character.
+screen pixel (0.61 game pixels), smoothly, and between the game's ticks
+too. The camera, sprites, tiles, text in the world and the game's screen
+items all follow it, so a name tag never shakes against its character.
 
 The game itself does not change: positions in scripts, physics and
 multiplayer are the same in both looks. Only where things are drawn
 changes.
 
-The player's log says which look a game has when it starts:
+The player's log says which look a game has, and how it moves, when it
+starts:
 
 ```
-Look: smooth (smooth pictures shrink through their smaller copies; things move by the screen's pixels, 1.64 a game pixel)
-Look: pixel (pixel-perfect: things move by whole game pixels)
+Look: smooth (smooth pictures shrink through their smaller copies)
+Movement: smooth (things move by the screen's pixels, 1.64 a game pixel, drawn between ticks; pixel art stays sharp when turned or scaled)
 ```
 
 ## Both renderers draw the same

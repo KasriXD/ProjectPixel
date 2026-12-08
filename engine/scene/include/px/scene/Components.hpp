@@ -7,6 +7,7 @@
 #include "px/scene/Registry.hpp"
 
 #include <algorithm>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <variant>
@@ -42,6 +43,13 @@ struct Transform {
 // world transform is `parent`. Rotations add and scales multiply per axis
 // (no shear: a rotated parent with non-uniform scale is approximated).
 [[nodiscard]] Transform compose(const Transform& parent, const Transform& local);
+// The transform `t` (0..1) of the way from `from` to `to`, for drawing between
+// two moments (between ticks, or between two snapshots in multiplayer;
+// docs/smooth-movement.md): position and scale in a straight line, rotation
+// the short way round. A scale that changes sign (a flip) switches halfway
+// instead of shrinking through zero. nullopt when the position jumps by more
+// than `jump` world units (a teleport or a respawn): not blended.
+[[nodiscard]] std::optional<Transform> blendTransforms(const Transform& from, const Transform& to, float t, float jump);
 
 struct Sprite {
     assets::AssetId texture;

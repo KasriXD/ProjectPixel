@@ -1,0 +1,318 @@
+{
+  "format": "px.scene",
+  "formatVersion": 5,
+  "name": "Turning Pixels",
+  "settings": {
+    "backgroundColor": "#3a4a5c"
+  },
+  "entities": [
+    {
+      "id": "8cd8b383-7412-5106-9caf-d4b119aa5a90",
+      "name": "Main Camera",
+      "components": {
+        "Transform": {
+          "position": [160, 90],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Camera": {
+          "zoom": 1,
+          "clampToBounds": true
+        }
+      }
+    },
+    {
+      "id": "7c819fb9-f8d8-597f-9e4d-09bed921769b",
+      "name": "Still",
+      "components": {
+        "Transform": {
+          "position": [40, 40],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "91def9f7-2d5b-5be0-bef8-160008cc96ae",
+          "source": [0, 0, 0, 0],
+          "size": [16, 16],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 0,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        }
+      }
+    },
+    {
+      "id": "c553e675-dea2-529a-945b-691ee93b558e",
+      "name": "Turning",
+      "components": {
+        "Transform": {
+          "position": [100, 40],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "91def9f7-2d5b-5be0-bef8-160008cc96ae",
+          "source": [0, 0, 0, 0],
+          "size": [16, 16],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 0,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "Scripts": [
+          {
+            "script": "ae28879f-7fb3-51d8-9e14-a68c8fcedec0",
+            "properties": {
+              "speed": 37
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "100351e5-93ed-50d3-99c2-62fbbc8c812f",
+      "name": "Grown",
+      "components": {
+        "Transform": {
+          "position": [170, 45],
+          "rotation": 0,
+          "scale": [1.37, 1.37]
+        },
+        "Sprite": {
+          "texture": "91def9f7-2d5b-5be0-bef8-160008cc96ae",
+          "source": [0, 0, 0, 0],
+          "size": [24, 24],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 0,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "Scripts": [
+          {
+            "script": "ae28879f-7fb3-51d8-9e14-a68c8fcedec0",
+            "properties": {
+              "speed": -23
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "e81a9944-c912-571d-b3e8-b39a8335fe88",
+      "name": "Sliding",
+      "components": {
+        "Transform": {
+          "position": [30, 110],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "91def9f7-2d5b-5be0-bef8-160008cc96ae",
+          "source": [0, 0, 0, 0],
+          "size": [16, 16],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 0,
+          "flipX": true,
+          "flipY": false,
+          "visible": true
+        },
+        "Scripts": [
+          {
+            "script": "60e0af0b-68ad-5e8d-bc8f-9cb02c13c278",
+            "properties": {
+              "speed": 13,
+              "distance": 48
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "ae8062d4-1d5a-50ec-a0cb-7953b11cd91f",
+      "name": "Tilted",
+      "components": {
+        "Transform": {
+          "position": [250, 50],
+          "rotation": 12,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "91def9f7-2d5b-5be0-bef8-160008cc96ae",
+          "source": [0, 0, 0, 0],
+          "size": [32, 32],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 0,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        }
+      }
+    },
+    {
+      "id": "3d72178c-91f5-5c77-97b9-d4dcc5cc6be8",
+      "name": "Small",
+      "components": {
+        "Transform": {
+          "position": [130, 120],
+          "rotation": -33,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "91def9f7-2d5b-5be0-bef8-160008cc96ae",
+          "source": [0, 0, 0, 0],
+          "size": [11, 11],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 0,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        }
+      }
+    },
+    {
+      "id": "d2dbd74e-4ddd-53cd-8fdf-468be2fa8a90",
+      "name": "Both",
+      "components": {
+        "Transform": {
+          "position": [200, 130],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "91def9f7-2d5b-5be0-bef8-160008cc96ae",
+          "source": [0, 0, 0, 0],
+          "size": [20, 20],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 0,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "Scripts": [
+          {
+            "script": "60e0af0b-68ad-5e8d-bc8f-9cb02c13c278",
+            "properties": {
+              "speed": 9.5,
+              "distance": 64
+            }
+          },
+          {
+            "script": "ae28879f-7fb3-51d8-9e14-a68c8fcedec0",
+            "properties": {
+              "speed": 61
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000001",
+      "name": "World",
+      "components": {
+        "Service": {
+          "kind": "world"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000002",
+      "name": "Atmosphere",
+      "components": {
+        "Service": {
+          "kind": "atmosphere"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000009",
+      "name": "Loads First",
+      "components": {
+        "Service": {
+          "kind": "loadsFirst"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000003",
+      "name": "Shared",
+      "components": {
+        "Service": {
+          "kind": "shared"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000004",
+      "name": "Server Scripts",
+      "components": {
+        "Service": {
+          "kind": "serverScripts"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000005",
+      "name": "Server Vault",
+      "components": {
+        "Service": {
+          "kind": "serverVault"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-00000000000a",
+      "name": "Player Screen",
+      "components": {
+        "Service": {
+          "kind": "playerScreen"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-00000000000b",
+      "name": "Player Setup",
+      "components": {
+        "Service": {
+          "kind": "playerSetup"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000006",
+      "name": "Audio",
+      "components": {
+        "Service": {
+          "kind": "audio"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000007",
+      "name": "Teams",
+      "components": {
+        "Service": {
+          "kind": "teams"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000008",
+      "name": "Chat",
+      "components": {
+        "Service": {
+          "kind": "chat"
+        }
+      }
+    }
+  ]
+}

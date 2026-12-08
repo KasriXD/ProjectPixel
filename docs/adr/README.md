@@ -65,5 +65,6 @@
 | [0061](0061-gpu-renderer.md) | The GPU renderer: IRenderer2D on SDL's GPU interface, the SDL renderer still presenting, checked picture by picture against the classic renderer | Accepted |
 | [0062](0062-gpu-renderer-on-phones.md) | The GPU renderer on phones, chosen by itself; the classic renderer for browsers, older phones and a GPU that stopped the app; picture checks on emulated phones | Accepted |
 | [0063](0063-high-resolution-mode.md) | High-resolution mode: the Smooth look, picture detail, mipmaps made on the processor for both renderers, borders around smooth tiles, movement by screen pixels | Accepted |
+| [0064](0064-smooth-movement.md) | Smooth movement: a movement setting beside the look, pictures drawn between ticks (turns the short way round), pixel-art sampling in both renderers (a pixel-art shader), the own character online between its predicted ticks | Accepted |
 
 New ADRs: copy [0000-template.md](0000-template.md).

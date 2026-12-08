@@ -518,13 +518,19 @@ void GameClient::reconcile(const WorldState& newest, std::uint32_t lastInputSequ
         const float distance = std::sqrt(error.x * error.x + error.y * error.y);
         if (distance > kTeleportDistance) {
             m_smoothing = {};
+            m_predictedBefore.reset();
         } else {
             m_smoothing += error;
+            // The place a tick ago moves with the correction, so what is drawn
+            // between the two does not jump (the smoothing takes it away slowly).
+            if (m_predictedBefore) *m_predictedBefore -= error;
         }
         if (distance > kCorrectionEpsilon) {
             ++m_stats.corrections;
             m_stats.lastCorrection = distance;
         }
+    } else {
+        m_predictedBefore.reset(); // predicted afresh: nothing to draw between yet
     }
     m_predicted = p;
 }
@@ -550,7 +556,10 @@ void GameClient::tick(const runtime::InputFrame& input) {
         m_pending.push_back({m_sequence, input});
         while (m_pending.size() > kMaxPendingInputs) m_pending.pop_front();
         sendInputs();
-        if (m_predicted) step(*m_predicted, input);
+        if (m_predicted) {
+            m_predictedBefore = m_predicted->position;
+            step(*m_predicted, input);
+        }
     }
     if (!m_clientScripts || m_status == Status::Disconnected) return;
     m_clientScripts->tick(m_status == Status::Playing ? input : runtime::InputFrame{}, 1.0f / static_cast<float>(m_tickRate));
@@ -578,7 +587,7 @@ void GameClient::sendInputs() {
 
 double GameClient::serverTickAt(double now) const { return now * m_tickRate + m_clockOffset; }
 
-void GameClient::updateView(double now) {
+void GameClient::updateView(double now, float tickProgress) {
     const double dt = m_lastViewTime < 0.0 ? 0.0 : std::max(0.0, now - m_lastViewTime);
     m_lastViewTime = now;
     if (m_states.empty()) return;
@@ -607,7 +616,16 @@ void GameClient::updateView(double now) {
     const Entity own = character();
     if (!own.isNull() && m_predicted) {
         m_smoothing = m_smoothing * static_cast<float>(std::exp(-dt / kSmoothingSeconds));
-        m_view.setWorldPosition(own, m_predicted->position + m_smoothing);
+        Vec2 at = m_predicted->position;
+        if (m_predictedBefore && tickProgress < 1.0f) {
+            // Smooth movement: between the last two predicted ticks (a jump
+            // further than a teleport is shown at once).
+            if (const auto blended = blendTransforms(Transform{*m_predictedBefore}, Transform{at},
+                                                     std::max(tickProgress, 0.0f), kTeleportDistance)) {
+                at = blended->position;
+            }
+        }
+        m_view.setWorldPosition(own, at + m_smoothing);
         if (auto* sprite = m_view.tryGet<Sprite>(own)) sprite->flipX = m_predicted->flipX;
     }
     animateAvatars(static_cast<float>(dt), own);

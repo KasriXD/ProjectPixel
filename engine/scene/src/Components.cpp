@@ -39,4 +39,20 @@ Transform compose(const Transform& parent, const Transform& local) {
     return world;
 }
 
+std::optional<Transform> blendTransforms(const Transform& from, const Transform& to, float t, float jump) {
+    const Vec2 d = to.position - from.position;
+    if (d.x * d.x + d.y * d.y > jump * jump) return std::nullopt;
+    if (t <= 0.0f) return from;
+    if (t >= 1.0f) return to;
+    Transform out;
+    out.position = from.position + d * t;
+    out.rotation = lerpAngle(from.rotation, to.rotation, t);
+    const auto scale = [t](float a, float b) {
+        if ((a < 0.0f) != (b < 0.0f)) return t < 0.5f ? a : b; // a flip: no squash through zero
+        return lerp(a, b, t);
+    };
+    out.scale = {scale(from.scale.x, to.scale.x), scale(from.scale.y, to.scale.y)};
+    return out;
+}
+
 } // namespace px::scene

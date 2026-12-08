@@ -129,6 +129,8 @@ const char* playerUsage() {
            "                      else the classic one; docs/gpu-renderer.md)\n"
            "  --render-driver NAME the classic renderer on this SDL driver (vulkan, metal, opengles2...;\n"
            "                      the picture checks compare it with the GPU renderer on the same one)\n"
+           "  --movement HOW      pixel or smooth: how things move on the screen, whatever the game says\n"
+           "                      (docs/smooth-movement.md)\n"
            "  --launcher          open the launcher (the default when no game is given): log in to a\n"
            "                      platform (--platform URL [--user NAME --password TEXT]), browse, play\n"
            "  --invite NAME       with --play: invite this friend once in the game (also from the menu)\n"
@@ -340,6 +342,13 @@ std::optional<PlayerOptions> parsePlayerArgs(int argc, char** argv, std::string&
             o.renderer = v != nullptr ? platform::rendererChoiceFromName(v) : std::nullopt;
             if (!o.renderer) {
                 error = "--renderer needs gpu, classic or auto";
+                return std::nullopt;
+            }
+        } else if (arg == "--movement") {
+            const char* v = value();
+            o.movement = v != nullptr ? project::parseMovement(v) : std::nullopt;
+            if (!o.movement) {
+                error = "--movement needs pixel or smooth";
                 return std::nullopt;
             }
         } else if (arg == "--render-driver") {
@@ -618,13 +627,19 @@ Result<std::unique_ptr<PlayerApp>> PlayerApp::create(PlayerOptions options, std:
     app->m_mixer = std::make_unique<audio::Mixer>();
     app->m_audioDevice = platform::SdlAudio::open(*app->m_mixer);
     app->makeGameMedia();
-    // The game's look (docs/high-resolution.md); the phone checks read this line.
+    // The game's look (docs/high-resolution.md) and movement
+    // (docs/smooth-movement.md); the phone checks read these lines.
     if (display.look == project::Look::Smooth) {
-        log::info("Look: smooth (smooth pictures shrink through their smaller copies; things move by the screen's "
-                  "pixels, {:.2f} a game pixel)",
+        log::info("Look: smooth (smooth pictures shrink through their smaller copies)");
+    } else {
+        log::info("Look: pixel (pixel-perfect pictures)");
+    }
+    if (app->smoothMovement()) {
+        log::info("Movement: smooth (things move by the screen's pixels, {:.2f} a game pixel, drawn between "
+                  "ticks; pixel art stays sharp when turned or scaled)",
                   app->m_platform->gameScale());
     } else {
-        log::info("Look: pixel (pixel-perfect: things move by whole game pixels)");
+        log::info("Movement: pixel (things move by whole game pixels)");
     }
 
     app->m_clock = FixedStepClock(1.0 / app->m_game.manifest.settings.tickRate);
@@ -793,6 +808,8 @@ px::Status PlayerApp::restart() {
     m_bindings = runtime::KeyBindings(m_game.manifest.input, m_session->actions());
     m_previousHeld = 0;
     m_clock.reset();
+    m_tickBlend.forget();
+    m_tickProgress = 1.0f;
     m_loadError.clear();
     if (m_script) m_scriptPlayer.emplace(*m_script);
     return {};
@@ -856,6 +873,10 @@ px::Status PlayerApp::startNetwork() {
 
 scene::Scene& PlayerApp::currentScene() { return networked() ? m_net->view() : m_session->scene(); }
 
+bool PlayerApp::smoothMovement() const {
+    return m_options.movement.value_or(m_game.manifest.settings.display.movementOrLook()) == project::Movement::Smooth;
+}
+
 double PlayerApp::gameSeconds() const {
     return networked() ? m_platform->secondsSinceStart() : m_session->elapsedSeconds();
 }
@@ -910,6 +931,8 @@ void PlayerApp::reload() {
     m_bindings = runtime::KeyBindings(m_game.manifest.input, m_session->actions());
     m_previousHeld = 0;
     m_clock.reset();
+    m_tickBlend.forget();
+    m_tickProgress = 1.0f;
     m_loadError.clear();
     if (m_script) m_scriptPlayer.emplace(*m_script);
     log::info("Reloaded '{}' ({} scripts)", m_game.manifest.name, m_game.scripts->size());
@@ -1089,11 +1112,20 @@ PlayerApp::Status PlayerApp::iterate() {
         m_redraw = true;
         m_pacer.setRefreshRate(m_platform->refreshRate()); // maybe another screen
     }
-    for (int i = 0; i < steps; ++i) runTick();
-    if (networked()) m_net->updateView(now);
+    // Smooth movement (docs/smooth-movement.md): the picture is drawn the part
+    // of the way from the last tick to the next that time has gone, so a
+    // screen showing more pictures a second than the game's ticks moves
+    // evenly. Test runs (--frames) show each tick as it is, the same every time.
+    const bool paused = (m_menuOpen || m_storeAsk || m_layoutEditing) && !networked();
+    const bool betweenTicks = smoothMovement() && !m_deterministic;
+    for (int i = 0; i < steps; ++i) {
+        if (betweenTicks && !networked() && i + 1 == steps) m_tickBlend.remember(m_session->scene());
+        runTick();
+    }
+    if (!paused) m_tickProgress = betweenTicks ? static_cast<float>(std::clamp(m_clock.alpha(), 0.0, 1.0)) : 1.0f;
+    if (networked()) m_net->updateView(now, m_tickProgress);
     collectChat(now);
     // Effects follow the game: frozen while it is paused, one tick a frame in deterministic runs.
-    const bool paused = (m_menuOpen || m_storeAsk || m_layoutEditing) && !networked();
     m_effectsDt = paused ? 0.0 : (m_deterministic && !networked() ? steps * m_session->fixedDelta() : paced);
     m_effectsTime += m_effectsDt;
     collectStore(now);
@@ -1140,11 +1172,16 @@ void PlayerApp::drawFrame() {
     const Vec2i res = screenSize();
     const Vec2 viewport{static_cast<float>(res.x), static_cast<float>(res.y)};
     scene::Scene& scene = currentScene();
+    // Playing alone with smooth movement: everything a part of the way from
+    // the last tick, for this picture only (put back after drawing the scene).
+    std::optional<runtime::TickBlend::Scope> blended;
+    if (!networked() && m_tickProgress < 1.0f) blended.emplace(m_tickBlend, scene, m_tickProgress);
     render::Camera2D camera = render::cameraForScene(scene, viewport);
-    // The smooth look: things move by the screen's own pixels, not the game's
-    // (docs/high-resolution.md#smooth-movement).
-    if (m_game.manifest.settings.display.look == project::Look::Smooth && m_platform->gameScale() > 0.0f) {
+    // Smooth movement: things move by the screen's own pixels, not the game's,
+    // and pixel art stays sharp between them (docs/smooth-movement.md).
+    if (smoothMovement() && m_platform->gameScale() > 0.0f) {
         camera.snap = m_platform->gameScale();
+        camera.smoothPixelArt = true;
     }
 
     renderer.beginFrame(scene.settings().backgroundColor);
@@ -1169,6 +1206,7 @@ void PlayerApp::drawFrame() {
     render::renderScene(scene, camera, renderer, *m_textures, drawing);
     if (m_showDebug) render::renderCollisionOverlay(scene, camera, renderer);
     if (networked()) drawNameTags(camera);
+    blended.reset(); // the game's own places again
     drawHud();
     if (networked() && m_net->status() != net::GameClient::Status::Playing) drawConnectionStatus();
     if (m_showDebug) drawDebugInfo();

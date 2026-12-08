@@ -688,6 +688,8 @@ void StudioApp::startPlay() {
         m_gameAudio = std::make_unique<audio::GameAudio>(*m_mixer, *m_sounds);
     }
     m_playClock = FixedStepClock(1.0 / m_project->manifest().settings.tickRate);
+    m_playBlend.forget();
+    m_playProgress = 1.0f;
     m_bindings = runtime::KeyBindings(m_project->manifest().input, m_play->session().actions());
     m_keysDown = {};
     m_keysPressed = {};
@@ -706,6 +708,8 @@ void StudioApp::stopPlay() {
               m_play->session().elapsedSeconds(), state.score, state.levelComplete, state.scriptErrors);
     m_gameAudio.reset(); // fades out what the game played
     m_storeAsks.clear();
+    m_playBlend.forget();
+    m_playProgress = 1.0f;
     m_play.reset();
     updateTitle();
 }
@@ -728,10 +732,28 @@ void StudioApp::stepOnce() {
     m_play->requestStep();
 }
 
+bool StudioApp::smoothMovement() const {
+    return m_project && m_project->manifest().settings.display.movementOrLook() == project::Movement::Smooth;
+}
+
+void StudioApp::blendPlay(std::optional<runtime::TickBlend::Scope>& scope, scene::Scene& scene) {
+    if (m_play && m_playProgress < 1.0f && &scene == &m_play->session().scene()) {
+        scope.emplace(m_playBlend, scene, m_playProgress);
+    }
+}
+
 void StudioApp::advancePlay(double elapsed) {
     if (!m_play) return;
     int steps = m_play->paused() ? 1 : m_playClock.advance(elapsed);
-    if (!m_storeAsks.empty()) steps = 0; // the game waits for the answer
+    const bool waiting = !m_storeAsks.empty();
+    if (waiting) steps = 0; // the game waits for the answer
+    // Smooth movement: pictures between ticks (as px-player draws them).
+    const bool betweenTicks = smoothMovement() && !m_play->paused();
+    if (!betweenTicks) {
+        m_playProgress = 1.0f;
+    } else if (!waiting) {
+        m_playProgress = static_cast<float>(std::clamp(m_playClock.alpha(), 0.0, 1.0));
+    }
     for (int i = 0; i < steps; ++i) {
         std::uint32_t held = 0;
         std::uint32_t tapped = 0;
@@ -744,6 +766,7 @@ void StudioApp::advancePlay(double elapsed) {
         m_uiClicked = 0;
         m_keysPressed = {};
         const runtime::InputFrame frame{held, (held & ~m_previousHeld) | tapped};
+        if (betweenTicks && i + 1 == steps) m_playBlend.remember(m_play->session().scene());
         if (!m_play->advance(frame)) break; // paused
         m_previousHeld = held;
         if (m_gameAudio) m_gameAudio->play(m_play->session().sounds(), m_play->session().scene());
@@ -1264,7 +1287,14 @@ StudioApp::Status StudioApp::iterate() {
     const double now = static_cast<double>(SDL_GetTicksNS()) * 1.0e-9;
     double elapsed = now - m_lastTime;
     m_lastTime = now;
-    if (m_options.smokeTest) elapsed = 1.0 / 60.0; // deterministic: one tick per frame
+    if (m_options.smokeTest) {
+        elapsed = 1.0 / 60.0; // deterministic: one tick per frame
+        // The smooth movement step (frames 58-62) needs a picture half way
+        // between ticks: frame 60 runs 1.5 ticks' time and frame 62 half a
+        // tick's, so every frame still runs one tick.
+        if (m_frame == 60) elapsed = 1.5 / 60.0;
+        if (m_frame == 62) elapsed = 0.5 / 60.0 + 1.0e-9;
+    }
 
     handleDialogResults();
     runDeferred();
@@ -2622,6 +2652,24 @@ void StudioApp::runSmokeTest() {
     }
     if (m_frame == 52 && m_viewport->preview().screen != m_project->manifest().settings.display.virtualResolution) {
         return fail("the game window preview is not the game's own size");
+    }
+    // Smooth movement (docs/smooth-movement.md), in memory only: the game
+    // view draws at the panel's pixels and between ticks.
+    if (m_frame == 58) {
+        if (smoothMovement()) return fail("the pixel example moves smoothly by itself");
+        m_project->manifestForEdit().settings.display.movement = project::Movement::Smooth;
+    }
+    if (m_frame == 61) m_smokeProgress = m_playProgress;
+    if (m_frame == 62) {
+        m_project->manifestForEdit().settings.display.movement.reset();
+        const float drawn = m_viewport->preview().drawScale;
+        if (m_smokeProgress < 0.25f || m_smokeProgress > 0.75f) {
+            return fail("smooth movement did not draw half way between ticks while playing");
+        }
+        if (drawn < 1.0f) return fail("smooth movement: the game view was not drawn");
+        log::info("Smoke test: smooth movement while playing: drawn at {:.0f}x the game's pixels, {:.2f} of the way "
+                  "between ticks",
+                  drawn, m_smokeProgress);
     }
     if (m_frame == 135) {
         m_keysDown = {};

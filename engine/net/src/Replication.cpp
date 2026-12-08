@@ -757,12 +757,10 @@ void SceneReplica::apply(const WorldState& state, const WorldState* next, float 
             Transform from = *static_cast<Transform*>(target);
             Transform to;
             if (!readComponent(*towards, info, &to)) continue;
-            const Vec2 d = to.position - from.position;
-            if (d.x * d.x + d.y * d.y > kTeleportDistance * kTeleportDistance) continue;
-            auto& t = *static_cast<Transform*>(target);
-            t.position = from.position + d * alpha;
-            t.rotation = from.rotation + (to.rotation - from.rotation) * alpha;
-            t.scale = from.scale + (to.scale - from.scale) * alpha;
+            // The rotation the short way round, flips switched halfway (blendTransforms).
+            if (const auto blended = blendTransforms(from, to, alpha, kTeleportDistance)) {
+                *static_cast<Transform*>(target) = *blended;
+            }
         }
         a.data = es.data;
         a.components = es.components;

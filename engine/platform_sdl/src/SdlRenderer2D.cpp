@@ -181,7 +181,12 @@ void SdlRenderer2D::drawSprite(const render::SpriteDraw& draw) {
             source = assets::mipSource(source, size, {static_cast<int>(w), static_cast<int>(h)});
         }
     }
-    SDL_SetTextureScaleMode(texture, m_nearest[draw.texture - 1] ? SDL_SCALEMODE_NEAREST : SDL_SCALEMODE_LINEAR);
+    // Pixel art with soft edges between its pixels is SDL's own pixel-art
+    // filtering (the GPU renderer's shader copies its arithmetic).
+    const bool nearest = m_nearest[draw.texture - 1];
+    SDL_SetTextureScaleMode(texture, !nearest            ? SDL_SCALEMODE_LINEAR
+                                     : draw.smoothPixels ? SDL_SCALEMODE_PIXELART
+                                                         : SDL_SCALEMODE_NEAREST);
     SDL_SetTextureColorMod(texture, draw.tint.r, draw.tint.g, draw.tint.b);
     SDL_SetTextureAlphaMod(texture, draw.tint.a);
 

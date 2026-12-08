@@ -78,6 +78,20 @@ constexpr Rect unite(const Rect& a, const Rect& b) {
 
 constexpr float lerp(float a, float b, float t) { return a + (b - a) * t; }
 
+// From angle `a` towards angle `b` (degrees), the short way round: from 350 to
+// 10 it passes 0, not 180. Exactly `a` at t <= 0 and exactly `b` at t >= 1.
+inline float lerpAngle(float a, float b, float t) {
+    if (t <= 0.0f) return a;
+    if (t >= 1.0f) return b;
+    float d = std::fmod(b - a, 360.0f);
+    if (d > 180.0f) {
+        d -= 360.0f;
+    } else if (d < -180.0f) {
+        d += 360.0f;
+    }
+    return a + d * t;
+}
+
 // Moves current towards target by at most maxDelta (maxDelta >= 0).
 constexpr float approach(float current, float target, float maxDelta) {
     if (current < target) return std::min(current + maxDelta, target);

@@ -85,8 +85,11 @@ public:
     // The client scripts (Loads First, Player Setup, Player Screen), nullptr
     // when the game has none.
     [[nodiscard]] runtime::ClientScripts* clientScripts() { return m_clientScripts.get(); }
-    // Brings view() up to date for drawing at time `now`.
-    void updateView(double now);
+    // Brings view() up to date for drawing at time `now`. With smooth
+    // movement, `tickProgress` (0..1) is how far the picture is from the last
+    // tick to the next: the own character is drawn that part of the way from
+    // where it was predicted a tick ago (1: where it is predicted now).
+    void updateView(double now, float tickProgress = 1.0f);
     // How much of the world this screen shows (see GameSession::setViewSize).
     void setViewSize(Vec2 size) { m_viewSize = size; }
     // Says goodbye to the server.
@@ -226,6 +229,9 @@ private:
     };
     std::deque<PendingInput> m_pending;
     std::optional<Predicted> m_predicted;
+    // Where the prediction was a tick before (smooth movement draws between
+    // the two), moved with every correction as the prediction is.
+    std::optional<Vec2> m_predictedBefore;
     Vec2 m_smoothing{}; // visual offset that decays after a correction
 
     // Avatars that move are posed here, from what the view shows (the own character: from

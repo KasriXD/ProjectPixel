@@ -441,6 +441,23 @@ TEST_CASE("Net: a client's scene replica follows the world states") {
     CHECK(client.get<Transform>(hero).position.x == doctest::Approx(70.0f));
     replica.apply(later);
     CHECK(client.get<Transform>(hero).position.x == doctest::Approx(500.0f));
+
+    // Turning blends the short way round (350 to 10 degrees passes 0, not 180)
+    // and a scale that flips sign switches halfway instead of squashing to nothing.
+    s.get<Transform>(s.findByName("Body")).rotation = 350.0f;
+    const WorldState turnedFrom = roundTrip(later, captureWorld(s, ids, 6));
+    s.get<Transform>(s.findByName("Body")).rotation = 10.0f;
+    s.get<Transform>(s.findByName("Body")).scale = {-1.0f, 3.0f};
+    const WorldState turnedTo = roundTrip(turnedFrom, captureWorld(s, ids, 8));
+    replica.apply(turnedFrom, &turnedTo, 0.25f);
+    const Transform& body = client.get<Transform>(client.findByName("Body"));
+    CHECK(body.rotation == doctest::Approx(355.0f));
+    CHECK(body.scale.x == doctest::Approx(1.0f));
+    CHECK(body.scale.y == doctest::Approx(1.5f));
+    replica.apply(turnedFrom, &turnedTo, 0.75f);
+    CHECK(std::fmod(client.get<Transform>(client.findByName("Body")).rotation + 360.0f, 360.0f) ==
+          doctest::Approx(5.0f));
+    CHECK(client.get<Transform>(client.findByName("Body")).scale.x == doctest::Approx(-1.0f));
 }
 
 TEST_CASE("Net: loopback transport connects, orders reliable messages, drops and delays unreliable ones") {

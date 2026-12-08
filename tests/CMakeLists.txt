@@ -9,6 +9,7 @@ add_executable(px_tests
     test_runtime.cpp
     test_render.cpp
     test_high_resolution.cpp
+    test_smooth_movement.cpp
     test_scripting.cpp
     test_editor.cpp
     test_markdown.cpp
@@ -166,14 +167,20 @@ endif()
 # where no Vulkan, Direct3D 12 or Metal runs; CI on Linux has Mesa's
 # software Vulkan and sets PX_GPU_TESTS=required.
 if(PX_BUILD_CLIENT AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
-    foreach(game "${PX_EXAMPLES_DIR}/platformer;0" "${PX_EXAMPLES_DIR}/topdown;0" "${PX_TESTGAMES_DIR}/hd-platformer;1"
-                 "${PX_TESTGAMES_DIR}/shooter;1" "${PX_TESTGAMES_DIR}/physics-puzzle;1" "${PX_TESTGAMES_DIR}/isometric;1")
+    # (folder; smooth art; movement). Turning Pixels (tests/data, made by
+    # tools/generate_test_games.py) turns, grows and slides pixel-art sprites
+    # with smooth movement: the GPU renderer's pixel-art shader against SDL's
+    # pixel-art mode (docs/smooth-movement.md#pixel-art), judged like smooth art.
+    foreach(game "${PX_EXAMPLES_DIR}/platformer;0;" "${PX_EXAMPLES_DIR}/topdown;0;" "${PX_TESTGAMES_DIR}/hd-platformer;1;"
+                 "${PX_TESTGAMES_DIR}/shooter;1;" "${PX_TESTGAMES_DIR}/physics-puzzle;1;"
+                 "${PX_TESTGAMES_DIR}/isometric;1;" "${CMAKE_CURRENT_SOURCE_DIR}/data/turning-pixels;1;smooth")
         list(GET game 0 folder)
         list(GET game 1 smooth)
+        list(GET game 2 movement)
         get_filename_component(name "${folder}" NAME)
         add_test(NAME gpu_pictures_${name}
             COMMAND "${CMAKE_COMMAND}" -DPLAYER=$<TARGET_FILE:px_player> -DHEADLESS=$<TARGET_FILE:px_headless>
-                    "-DPROJECT=${folder}" -DNAME=${name} -DSMOOTH=${smooth}
+                    "-DPROJECT=${folder}" -DNAME=${name} -DSMOOTH=${smooth} "-DMOVEMENT=${movement}"
                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/gpu_pictures" -P "${CMAKE_CURRENT_SOURCE_DIR}/gpu_pictures.cmake")
         set_tests_properties(gpu_pictures_${name} PROPERTIES
             SKIP_REGULAR_EXPRESSION "GPU pictures skipped" TIMEOUT 600)

@@ -96,6 +96,7 @@ void drawSprite(const Sprite& sprite, const Transform& t, const Camera2D& camera
     draw.dest = screen;
     draw.rotation = t.rotation;
     draw.pivot = sprite.pivot;
+    draw.smoothPixels = camera.smoothPixelArt;
     draw.flipX = sprite.flipX != (t.scale.x < 0.0f);
     draw.flipY = sprite.flipY != (t.scale.y < 0.0f);
     draw.tint = sprite.tint;
@@ -130,6 +131,7 @@ void drawAvatar(const Avatar& a, const Transform& t, const Camera2D& camera, IRe
     screen.x = camera.snapped(screen.x);
     screen.y = camera.snapped(screen.y);
     draw.dest = screen;
+    draw.smoothPixels = camera.smoothPixelArt;
     draw.flipX = (direction == avatar::Direction::Left) != (t.scale.x < 0.0f);
     renderer.drawSprite(draw);
     ++stats.avatars;
