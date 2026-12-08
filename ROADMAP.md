@@ -1947,7 +1947,10 @@ Vulkan renderer in 46 pixels and identical to OpenGL ES in both pixel
 games, within 2 steps in at most 34 pixels of SDL's Vulkan renderer in the
 smooth games (the physics puzzle identical); the slow phone on the GPU
 renderer took 0.70 ms of frame work for 95% of frames and 143 MiB; the iOS
-simulator's fallback check passed.
+simulator's fallback check passed. CI run 48067887483 on main (which made
+the release v0.37.0) passed all 15 jobs: 13 at once; the Android emulator
+job (it could not download Google's Android 14 system image, twice) and
+macOS (no Mac runner came within 15 minutes, twice) passed when re-run.
 Not yet tried on a real phone or iPhone.
 
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)

@@ -583,6 +583,12 @@ Regenerated references (tests fail when stale):
   (a whitelist), and a game started by the launcher only gets what
   `Launcher::gameOptions()` copies. A new option a phone test needs must
   be added to both (M31 lost a CI round to this).
+- GitHub's side sometimes fails a job before it tests anything (the
+  emulator's system image download "Error on ZipFile unknown archive", or
+  macOS waiting 15 minutes for a runner and then "cancelled" with no
+  steps): re-run only those jobs once the run ends,
+  `gh api -X POST repos/KasriXD/ProjectPixel/actions/runs/<id>/rerun-failed-jobs`
+  (M37's main run needed two re-runs).
 - To try CI changes without making a release, push to the claude branch
   first (`git push origin HEAD:claude/...`): the release only happens on
   `main`. Then push to `main`.
