@@ -1690,7 +1690,8 @@ passing run the turn worked without that, so it is not yet proven); once
 the simulator also started the app without a word (the step now starts it
 again). Branch run 47958782710 then passed all 15 jobs, with the emulated
 Android phone (640 x 320) and the simulated iPhone (2622 x 1206) each
-joining both test games, holding them sideways and playing them.
+joining both test games, holding them sideways and playing them. CI run
+47963846932 on main (which made the release v0.34.0) passed all 15 jobs.
 Not yet played by a person or on a real phone.
 
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
