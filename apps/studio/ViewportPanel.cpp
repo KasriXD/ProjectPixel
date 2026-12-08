@@ -1038,6 +1038,8 @@ void ViewportPanel::drawOverlays(StudioApp& app, Scene& scene, ImVec2 origin, Im
         const Vec2i res = project->manifest().settings.display.virtualResolution;
         const Vec2 screen{static_cast<float>(res.x), static_cast<float>(res.y)};
         const scene::WorldFilter world(scene);
+        // selection() returns a copy: keep one, so find() walks one vector.
+        const std::vector<Entity> selection = app.selection();
         int number = 0;
         for (const Entity e : scene.entities()) {
             const auto* cam = scene.tryGet<Camera>(e);
@@ -1071,8 +1073,7 @@ void ViewportPanel::drawOverlays(StudioApp& app, Scene& scene, ImVec2 origin, Im
                 label += std::format(" ({:.0f}x{:.0f} of the screen)", area.w, area.h);
             }
             dl->AddText({p0.x + 4.0f, p0.y + 2.0f}, color(255, 255, 255, 120), label.c_str());
-            const bool selected = std::find(app.selection().begin(), app.selection().end(), e) != app.selection().end();
-            if (!selected) continue;
+            if (std::find(selection.begin(), selection.end(), e) == selection.end()) continue;
             if (cam->deadZone.x > 0.0f || cam->deadZone.y > 0.0f) {
                 const auto [a, b] = screenRect(Rect::fromCenter(shown.position - cam->offset, cam->deadZone));
                 dl->AddRect(a, b, color(120, 220, 255, 150), 0.0f, 1.0f);

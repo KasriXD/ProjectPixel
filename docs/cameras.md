@@ -171,9 +171,14 @@ pixel art seen through a turned or zoomed camera keeps sharp pixels.
 - A pixel game at an in-between zoom (1.5) can have screen pixels whose
   middle falls exactly on the edge between two picture pixels; there the
   GPU renderer and the classic renderer may pick different ones (one row
-  or column of pixels; seen in 12 of 518400 pixels in a test).
+  or column of pixels; seen in 12 of 518400 pixels in a test). Even under
+  a turned camera such ties happen (1 pixel seen on a Mac and 1 on the
+  Android emulator), so the picture checks allow up to 8 of them there.
 - SDL's software renderer (only used where a computer has no graphics
   acceleration, and in some tests) draws turned tiles with thin gaps
   between them; the GPU and classic renderers on Vulkan, Direct3D, Metal
   and OpenGL do not.
 - Not yet tried on a real phone.
+- Cameras can make a split screen for two characters, but two players on
+  one device (two gamepads, or two people at one keyboard) come with
+  Milestone 110 (Split screen).

@@ -90,15 +90,24 @@ within() {
     sed -nE 's/.*differ: ([0-9]+) of ([0-9]+) pixels, by up to ([0-9]+) of 255.*/\1 \2 \3/p')"
   [ -n "${largest:-}" ] && [ "$largest" -le "$2" ] && [ $((differing * 1000)) -le $(($3 * pixels)) ]
 }
+# Are at most $2 pixels different (by any amount)? For ties under a turned camera.
+ties() {
+  echo "$1" | grep -q "are the same" && return 0
+  local differing
+  differing=$(echo "$1" | sed -nE 's/.*differ: ([0-9]+) of [0-9]+ pixels.*/\1/p')
+  [ -n "$differing" ] && [ "$differing" -le "$2" ]
+}
 
 upright
 # The last number: 0 pixel art (exact everywhere), 1 smooth art, 2 pixel art
 # with smooth movement (docs/smooth-movement.md#pixel-art: its sprites mix two
 # pixels where they meet inside a screen pixel, so judged like smooth art),
-# 3 pixel art seen through a turned camera (docs/cameras.md): exact against
-# SDL's renderer on the same interface on computers, but where a screen
-# pixel's middle falls on the edge of a turned picture pixel, two interfaces
-# may pick either one, so against OpenGL ES it is only reported.
+# 3 pixel art seen through a turned camera (docs/cameras.md#limits): where a
+# screen pixel's middle falls exactly on the edge of a turned picture pixel,
+# a renderer may pick either one (SDL's own Vulkan renderer on this phone
+# picked the other one in 1 pixel, where ours and OpenGL ES agreed), so up to
+# 8 such pixels may differ against SDL's renderer on the same interface, and
+# against OpenGL ES it is only reported.
 games=("platformer:examples/platformer:0" "topdown:examples/topdown:0"
   "hd-platformer:testgames/hd-platformer:1" "shooter:testgames/shooter:1"
   "physics-puzzle:testgames/physics-puzzle:1" "isometric:testgames/isometric:1"
@@ -155,7 +164,7 @@ for entry in "${games[@]}"; do
   # Does the GPU renderer draw like SDL's renderer on the same interface?
   said=$(compare "${name}_$driver" "${name}_gpu")
   echo "$name, GPU renderer and SDL's $driver renderer: $said" | tee -a "$out/pictures.txt"
-  within "$said" 2 5 || wrong="$wrong $name"
+  within "$said" 2 5 || { [ "$smooth" = 3 ] && ties "$said" 8; } || wrong="$wrong $name"
   echo "$said" | grep -q "are the same" || nearly=$((nearly + 1))
   # And like the classic renderer older phones get?
   said=$(compare "${name}_opengles2" "${name}_gpu")

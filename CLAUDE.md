@@ -6,7 +6,7 @@ the code and CI fit together, and what was learned the hard way. **Read it
 all before doing anything.** Then read the parts of `ROADMAP.md`,
 `ARCHITECTURE.md`, `CONTRIBUTING.md` and `docs/` that the task touches.
 
-Last updated: 2026-12-08, after Milestone 39 (v0.39.0). **Next: Milestone 40.**
+Last updated: 2026-12-08, after Milestone 40 (v0.40.0). **Next: Milestone 41.**
 Update this file whenever a rule, a habit or the state changes (at least
 the "Where we are" section after every milestone).
 
@@ -109,16 +109,46 @@ changing; never claim a result that was not tested** (say "untested" or
 
 ## 5. Where we are (update after every milestone)
 
-- **Version 0.39.0.** Milestones 0-39 are done. Next: **Milestone 40,
-  "Cameras 2.0"** (zoom, rotation, several cameras, shake, follow
-  settings; plus the "From the test games (M34)" and "(M35)" notes under
-  it: zoom per screen size, look-ahead, a camera not bound to tilemaps).
-  The four test games are permanent checks, also on phones (rule 4).
+- **Version 0.40.0.** Milestones 0-40 are done. Next: **Milestone 41,
+  "Layers and parallax"** (read its line in ROADMAP.md and any "From the
+  test games" notes under it). The four test games are permanent checks,
+  also on phones (rule 4).
 - **The real-iPhone test app (TestFlight) waits for launch**: it needs a
   paid Apple Developer account, and he has an iPhone 14 Pro and no Mac
   (his decision, 2026-12-06). The Android test app is the CI artifact
   `android-apk`.
 - Recent milestones, so you know what exists:
+  - **40 Cameras 2.0** (ADR 0065, docs/cameras.md): new Camera fields,
+    all `kFieldWrittenIfChanged` (a ComponentInfo flag: saved only when
+    not the default): `rotation`, `offset`, `deadZone`, `smoothing`,
+    `lookAhead`, `bounds` (own clamp rect; else the tilemaps'),
+    `enabled`, `order`, `area` (part of the screen, 0..1), `background`,
+    `border`, `borderWidth`; runtime-only `position`, `look`, `shake*`,
+    `placed`. `runtime::updateCameras(scene, CameraStep{bounds, viewSize,
+    viewZoom, dt, time})` places them (smoothing `1-exp(-dt/s)`,
+    look-ahead turns in ~0.5 s, clamp by area/zoom/turn).
+    `render::camerasForScene` (sorted by order; main = first enabled),
+    `renderScene(scene, span cameras, ...)` draws each view clipped
+    (`IRenderer2D::setClip`, both renderers + FrameRecorder +
+    ScaledRenderer), then the border, then screen items once.
+    `Camera2D::rotation` turns sprites/tiles/particles (texts stay
+    upright). Shake: `Camera.shake(strength, seconds, camera?)` from game
+    time; player menu SCREEN SHAKE ON/LESS/OFF (`screenShake=`).
+    `settings.display.worldZoom {phones, tablets}`; log "Cameras: the
+    world at 1.50x its zoom on a phone screen" (both picture_check.sh
+    read it). Scripts `Camera.main/getAll/shake`. **Protocol 12**
+    (camera fields replicate). TickBlend blends zoom and rotation.
+    Studio: camera views/dead zone/bounds in the Scene view, Project
+    Settings world zoom, game view draws all cameras, smoke test frames
+    64-67. Test games: HD platformer look-ahead + 1.5x on phones, shooter
+    radar + shakes, isometric bounds; `tests/data/camera-views`
+    (`gpu_pictures_camera-views`, ctest now **42**; 8th game of the phone
+    picture checks). Limits: a pixel game at an in-between zoom (1.5) can
+    pick different texels at exact ties in the two renderers (the camera
+    scene avoids near-zero turns); SDL's software renderer leaves gaps
+    between turned tiles. Also: macOS picture checks use `--window-size
+    960x540` and allow Metal 1 step in <= 30 px for smooth-movement pixel
+    art; make_package.py waits for every example's thumbnail.
   - **39 Smooth movement** (ADR 0064, docs/smooth-movement.md):
     `settings.display.movement` `"pixel"`/`"smooth"` (`project::Movement`;
     unset = follows the look, `movementOrLook()`; written only when set);
@@ -373,14 +403,12 @@ changing; never claim a result that was not tested** (say "untested" or
     side (top-down example uses it); `settings.display.orientation` per
     game (Android `setRequestedOrientation` via JNI, iOS hint +
     `requestGeometryUpdate`); `px-player --window-size WxH --safe-area L,T,R,B`.
-- **Pointers for Milestone 40:** read ADRs 0061-0064: every drawing
+- **Pointers for Milestone 41:** read ADRs 0061-0065: every drawing
   change must keep both renderers equal (`gpu_pictures_*`, Studio's
-  Compare, the phone picture checks). The camera is `render::Camera2D`
-  (`snap`, `smoothPixelArt`), blended between ticks by `TickBlend`
-  (a new camera field that moves must be blended there too); zoom and
-  camera rotation must keep pixel art sharp with smooth movement and keep
-  pixel games identical (snap 1, nearest). The camera's tilemap bounds
-  are the M35 note.
+  Compare, the phone picture checks). Parallax must work with every
+  camera of M40 (zoom, rotation, several cameras, shake, `worldZoom`)
+  and be blended between ticks (`TickBlend`); pixel games must stay
+  identical. The HD platformer's hills, sun and clouds are the M34 note.
 - **Known open issues** (keep honest about them):
   - Nothing has been tried on a **real phone**, gamepad or Mac yet (see the
     "Blockers and open items" table at the top of ROADMAP.md).
@@ -416,6 +444,12 @@ changing; never claim a result that was not tested** (say "untested" or
     a copy is chosen per drawing (no blending between copies), so a slowly
     shrinking picture switches copy at a point; tiles drawn below 1/8 can
     show a faint line again.
+  - Cameras 2.0 is untried on a real phone; a pixel game at an
+    in-between zoom (like 1.5) can differ by a texel between the two
+    renderers at exact ties; SDL's software renderer (no GPU, no Vulkan)
+    leaves thin gaps between turned tiles; split screen for two players
+    on one device is not there (cameras can follow anyone, but input for
+    two local players is Milestone 110's).
   - Smooth movement is untried on a real phone or a 120 Hz screen;
     pictures are drawn up to one tick behind; pixel-art sampling can mix
     in a pixel of the next frame at a sprite sheet frame's edge when
@@ -445,7 +479,7 @@ changing; never claim a result that was not tested** (say "untested" or
    line for anything a phone check must see.
 5. **ADR**: a new `docs/adr/00NN-name.md` (copy the style of the last one:
    Context, Decision, Consequences) and a line in `docs/adr/README.md`.
-   The last one is **0064**.
+   The last one is **0065**.
 6. **Version**: the minor version is the milestone number (Milestone 30 =
    `0.30.0`). Change it in:
    - `CMakeLists.txt` (`project(... VERSION x.y.z)`),
@@ -475,7 +509,7 @@ changing; never claim a result that was not tested** (say "untested" or
 
 All of these, every time:
 
-1. **All tests**: `cd build/dev && ctest -j4` (41 tests; `unit_tests` is
+1. **All tests**: `cd build/dev && ctest -j4` (42 tests; `unit_tests` is
    `build/dev/tests/px_tests`, run a subset with `-tc="Name*"`).
 2. **ASan+UBSan**: `cmake --preset asan` once, then
    `timeout 590 cmake --build build/asan -j2` (repeat until "no work to
@@ -574,7 +608,7 @@ Read `ARCHITECTURE.md` for the full module table. In short:
 | `engine/runtime` | `GameSession` (implements `IScriptHost`), input (`Input.hpp`: actions, `InputFrame`), movement (`Movement.cpp`), `TouchControls`, client scripts (`ClientScripts`) |
 | `engine/render` | `IRenderer2D`, cameras, text, scene rendering, particles, lighting, `ShapeTextures` (smooth circles), `Presentation` |
 | `engine/platform_sdl` | `SdlPlatform` (window, input, fingers, gamepads, vibration, presentation, orientation), `SdlRenderer2D`, `SdlAudio`, `IosHaptics.mm` |
-| `engine/net` | protocol (`Protocol.hpp`, `kProtocolVersion` = **11**), `GameServer`, `GameClient`, replication, encryption, LAN (`Lan.cpp`), game sharing |
+| `engine/net` | protocol (`Protocol.hpp`, `kProtocolVersion` = **12**), `GameServer`, `GameClient`, replication, encryption, LAN (`Lan.cpp`), game sharing |
 | `engine/online` | the platform client, package checks, stores |
 | `engine/editor` | Studio's model without UI (`EditorProject`, `SceneDocument` with undo, library) |
 | `apps/player` | `PlayerApp.cpp` (the game: input, HUD, menu, touch controls), `PlayerChat.cpp`, `PlayerTouchLayout.cpp`, `PlayerSettings`, `Launcher.cpp` (ImGui launcher sharing the window), `main.cpp` |

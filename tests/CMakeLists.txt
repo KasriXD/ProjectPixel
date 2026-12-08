@@ -178,14 +178,20 @@ if(PX_BUILD_CLIENT AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
     foreach(game "${PX_EXAMPLES_DIR}/platformer;0;" "${PX_EXAMPLES_DIR}/topdown;0;" "${PX_TESTGAMES_DIR}/hd-platformer;1;"
                  "${PX_TESTGAMES_DIR}/shooter;1;" "${PX_TESTGAMES_DIR}/physics-puzzle;1;"
                  "${PX_TESTGAMES_DIR}/isometric;1;" "${CMAKE_CURRENT_SOURCE_DIR}/data/turning-pixels;1;smooth"
-                 "${CMAKE_CURRENT_SOURCE_DIR}/data/camera-views;0;")
+                 "${CMAKE_CURRENT_SOURCE_DIR}/data/camera-views;0;;8")
         list(GET game 0 folder)
         list(GET game 1 smooth)
         list(GET game 2 movement)
+        # A fourth field: tie pixels allowed off Vulkan (gpu_pictures.cmake).
+        set(ties 0)
+        list(LENGTH game fields)
+        if(fields GREATER 3)
+            list(GET game 3 ties)
+        endif()
         get_filename_component(name "${folder}" NAME)
         add_test(NAME gpu_pictures_${name}
             COMMAND "${CMAKE_COMMAND}" -DPLAYER=$<TARGET_FILE:px_player> -DHEADLESS=$<TARGET_FILE:px_headless>
-                    "-DPROJECT=${folder}" -DNAME=${name} -DSMOOTH=${smooth} "-DMOVEMENT=${movement}"
+                    "-DPROJECT=${folder}" -DNAME=${name} -DSMOOTH=${smooth} "-DMOVEMENT=${movement}" -DTIES=${ties}
                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/gpu_pictures" -P "${CMAKE_CURRENT_SOURCE_DIR}/gpu_pictures.cmake")
         set_tests_properties(gpu_pictures_${name} PROPERTIES
             SKIP_REGULAR_EXPRESSION "GPU pictures skipped" TIMEOUT 600)

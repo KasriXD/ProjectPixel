@@ -83,7 +83,10 @@ games must not change, and old scene files must stay byte-identical.
 - A pixel game at an in-between zoom (1.5) can put a screen pixel's middle
   exactly on the edge between two picture pixels; the two renderers may
   break that tie differently (a row or column of pixels). The picture
-  checks avoid frames where that happens unturned; it is documented.
+  checks avoid frames where that happens unturned; under a turned camera
+  single tie pixels still happen (1 on Metal, 1 between SDL's Vulkan
+  renderer and ours on the Android emulator), so the camera scene allows
+  up to 8 differing pixels off Vulkan on computers and on the phones.
 - SDL's software renderer leaves thin gaps between turned tiles (it turns
   each picture on its own); only tests and computers without graphics
   acceleration use it.

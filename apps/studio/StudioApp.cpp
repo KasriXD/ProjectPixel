@@ -21,6 +21,11 @@
 #include "px/scene/ComponentInfo.hpp"
 
 #include <SDL3/SDL.h>
+#ifdef _WIN32
+#include <process.h>
+#else
+#include <unistd.h>
+#endif
 #include <imgui.h>
 #include <imgui_impl_sdl3.h>
 #include <imgui_impl_sdlrenderer3.h>
@@ -347,6 +352,20 @@ StudioApp::Status StudioApp::initWindowAndUi() {
     return Status::Continue;
 }
 
+namespace {
+// One folder per running Studio: two Studios (or two tests run at once)
+// must not delete each other's pictures.
+std::filesystem::path rendererCompareFolder() {
+#ifdef _WIN32
+    const int pid = _getpid();
+#else
+    const int pid = static_cast<int>(getpid());
+#endif
+    std::error_code ec;
+    return std::filesystem::temp_directory_path(ec) / std::format("px-studio-renderers-{}", pid);
+}
+} // namespace
+
 StudioApp::~StudioApp() {
     if (m_project && m_renderer2d) m_startPage.rememberPicture(*this);
     m_gameAudio.reset();
@@ -360,6 +379,9 @@ StudioApp::~StudioApp() {
     m_textures.reset(); // GPU textures before the renderer
     m_accountAvatars.reset();
     m_rendererCompare.cancel();
+    if (std::error_code ec; std::filesystem::exists(rendererCompareFolder(), ec)) {
+        std::filesystem::remove_all(rendererCompareFolder(), ec);
+    }
     for (auto& texture : m_compareTextures) {
         if (texture != render::kNoTexture && m_renderer2d) m_renderer2d->destroyTexture(texture);
         texture = render::kNoTexture;
@@ -1839,7 +1861,7 @@ void StudioApp::startRendererComparison(const std::string& device) {
     RendererCompareOptions options;
     options.project = m_project->root();
     options.device = device;
-    options.folder = std::filesystem::temp_directory_path() / "px-studio-renderers";
+    options.folder = rendererCompareFolder();
     if (auto started = m_rendererCompare.start(options); !started) notify(started.error().message, true);
 }
 

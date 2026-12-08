@@ -9,7 +9,14 @@
 # MOVEMENT=smooth plays a game with smooth movement (docs/smooth-movement.md):
 # pixel-art sprites then mix two pixels where they meet inside a screen pixel
 # (SDL's pixel-art scale mode), so it is judged like smooth art (SMOOTH=1);
-# on Metal, at most 30 pixels may also be one colour step apart at whole scales.
+# on Metal, at most 150 pixels may also be one colour step apart at whole
+# scales (also for a game whose own setting is smooth movement).
+#
+# TIES=N: pixel art seen through a turned camera at an in-between zoom
+# (docs/cameras.md#limits): where a screen pixel's middle falls exactly on
+# the edge between two picture pixels, a graphics interface may pick either
+# one. Off Vulkan (where the checks stay exact), up to N such pixels may
+# differ, by any amount.
 #
 # Three pictures (four for smooth art): the start (120 frames), along the game's recorded route
 # (900 frames) and the route on an iPhone 14 Pro's screen (a scale between
@@ -113,11 +120,18 @@ foreach(shot ${shots})
     set(driver "${CMAKE_MATCH_1}")
     # Pixel-art sampling (smooth movement) on Metal: Apple's shader compiler
     # rounds the mix of two picture pixels one colour step differently from
-    # SDL's own Metal shader in a few pixels (20 of 518400 seen); elsewhere
-    # (Vulkan, Direct3D 12) it is exact.
-    if(MOVEMENT STREQUAL "smooth" AND driver STREQUAL "metal" AND max_difference EQUAL 0)
+    # SDL's own Metal shader in a few pixels (20 of 518400 seen; 48 of 273048
+    # in the shooter on a phone's screen, whose radar shrinks every sprite);
+    # elsewhere (Vulkan, Direct3D 12) it is exact.
+    if(driver STREQUAL "metal" AND (MOVEMENT STREQUAL "smooth" OR gpu_log MATCHES "Movement: smooth")
+       AND max_difference LESS_EQUAL 1)
         set(max_difference 1)
-        set(max_differing 30)
+        set(max_differing 150)
+    endif()
+    # Ties under a turned camera (TIES, above): seen once on Metal (1 pixel).
+    if(TIES GREATER 0 AND NOT driver STREQUAL "vulkan")
+        set(max_difference 255)
+        set(max_differing ${TIES})
     endif()
     if(NOT EXISTS "${gpu_file}")
         message("${gpu_log}")

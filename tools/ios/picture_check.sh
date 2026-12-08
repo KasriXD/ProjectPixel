@@ -109,8 +109,11 @@ for entry in "${games[@]}"; do
   [ -f "$phone/${name}_classic.png" ] || failed "no picture of $name from the classic renderer"
   cp "$phone/${name}_gpu.png" "$phone/${name}_classic.png" "$out/"
 
+  # As on Macs (tests/gpu_pictures.cmake): Metal rounds pixel-art sampling a
+  # step differently in a few pixels, and a turned camera can meet ties.
   allowance=(--max-difference 0)
-  [ "$smooth" != 0 ] && allowance=(--max-difference 1 --max-differing 30)
+  [ "$smooth" = 1 ] || [ "$smooth" = 2 ] && allowance=(--max-difference 1 --max-differing 150)
+  [ "$smooth" = 3 ] && allowance=(--max-difference 255 --max-differing 8)
   said=$("$bin/px-headless" --compare-pictures "$out/${name}_classic.png" "$out/${name}_gpu.png" "${allowance[@]}" \
     --output "$out/${name}_where.png" 2>&1)
   same=$?

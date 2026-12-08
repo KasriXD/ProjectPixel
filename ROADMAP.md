@@ -2108,7 +2108,14 @@ screenshot); the picture held still behind the pause menu (0 pixels
 changed). Studio: Project Settings shows Movement; playing the turning
 pixels in a large panel drew the game view at 2x with pixel-art sampling,
 and in the iPhone 14 Pro preview; the smoke test plays the example with
-smooth movement half way between ticks (0.50). CI: PENDING.
+smooth movement half way between ticks (0.50). CI: the branch run
+48142625426 failed only on macOS (the picture checks' window was larger
+than the runner's screen, and Metal rounds pixel-art sampling one colour
+step differently in a few pixels), fixed in 3575b3f (a 960 x 540 window on
+Macs, one step in at most 30 pixels allowed for Metal); main run
+48155156262: all 15 jobs green, the Windows download after one re-run (its
+website check raced the examples' pictures, fixed in Milestone 40), which
+released v0.39.0.
 
 ## Milestone 40: Cameras 2.0 (**Done**)
 

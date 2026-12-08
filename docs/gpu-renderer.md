@@ -109,9 +109,15 @@ the isometric game 2 on the iPhone's screen; every other picture, the small
 phone's and the turning pixel art's included, is exact.) One more allowance,
 on Macs only: Apple's shader compiler rounds the pixel-art mix of two
 picture pixels one step differently from SDL's own Metal shader in a few
-pixels (20 in the turning pixel art at its start), so pixel art with
-smooth movement may be one step apart in up to 30 pixels on Metal at whole
-scales too. On a Mac the checks use a 960 x 540 window: macOS shrinks a
+pixels (20 in the turning pixel art at its start, 48 in the shooter on a
+phone's screen, whose radar shrinks every sprite), so pixel art with
+smooth movement may be one step apart in up to 150 pixels on Metal, at
+whole scales too. And for pixel art seen through a turned camera at an
+in-between zoom (the camera scene, [cameras.md](cameras.md#limits)), a
+screen pixel's middle can fall exactly on the edge between two picture
+pixels, where an interface may pick either one: off Vulkan (and on the
+phones), up to 8 such pixels may differ (1 seen on a Mac and 1 on the
+Android emulator). On a Mac the checks use a 960 x 540 window: macOS shrinks a
 larger window (the HD platformer's 1280 x 720) to fit the CI machine's
 small screen at a moment of its own, which made two runs differ in size.
 
@@ -172,7 +178,8 @@ windows open for a moment. It says one of:
 - "The same but for N pixels one colour step apart": smooth art at a
   phone's in-between scale; the picture checks allow this.
 - "N pixels differ": please report it, with the pictures (they are in
-  your computer's temporary folder, `px-studio-renderers`).
+  your computer's temporary folder, `px-studio-renderers-` and a number,
+  until Studio closes).
 - "This computer cannot run the GPU renderer": nothing to compare here.
 
 ![Test > Compare in Studio: the platformer on an iPhone 14 Pro's screen, the same with both renderers](images/gpu-renderer-compare.png)
