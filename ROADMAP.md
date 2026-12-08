@@ -2207,7 +2207,10 @@ the other side of a tie in 1 pixel (where ours and OpenGL ES agreed). Now
 Metal may round one step in up to 150 pixels for games with smooth
 movement, and the camera scene may have up to 8 tie pixels off Vulkan and
 on the phones; Direct3D 12 drew every picture exactly. Branch run
-48166504266: all 15 jobs green. Main: PENDING.
+48166504266: all 15 jobs green. Main run 48173865009: all 15 jobs green,
+the browser job after one re-run (the website's phone check flaked again:
+"iPhone 14 Pro upright: #login did not open"; it passed on the re-run and
+on the branch); v0.40.0 released.
 
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
 

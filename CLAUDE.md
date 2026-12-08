@@ -420,8 +420,9 @@ changing; never claim a result that was not tested** (say "untested" or
     real or simulated. The Android 10 line and the start file are guesses
     for real old phones; a player closing the app in its first half second
     looks like a GPU crash (classic until an update or a setting change).
-  - The website's phone check flaked once (M36 branch run: "iPhone 14 Pro
-    upright: #login did not open"); passed on the next run. Watch it.
+  - The website's phone check flakes sometimes (M36 branch run and M40
+    main run: "iPhone 14 Pro upright: #login did not open"); each passed
+    on the re-run. Watch it; fix it if it happens again.
   - The launcher check (Linux GCC) flaked once (M38 branch run: "the
     network game did not play": the game from px-server downloaded but
     did not play 240 ticks); passed when re-run and locally. Watch it.
