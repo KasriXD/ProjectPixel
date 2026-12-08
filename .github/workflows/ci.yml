@@ -728,11 +728,11 @@ jobs:
           if [ -f android-run/pictures/pictures.txt ]; then
             echo "== GPU picture checks on the phone"
             cat android-run/pictures/pictures.txt
-            for shot in android-run/pictures/platformer_gpu.png android-run/pictures/platformer_classic.png \
+            for shot in android-run/pictures/platformer_gpu.png android-run/pictures/platformer_vulkan.png \
                         android-run/pictures/isometric_gpu.png; do
               if [ -f "$shot" ]; then echo "== $shot"; python3 tools/browser/ascii_screenshot.py "$shot" || true; fi
             done
-            echo "::notice title=GPU pictures on Android::$(wc -l < android-run/pictures/pictures.txt) games compared: $(grep -c 'are the same' android-run/pictures/pictures.txt) every pixel the same"
+            echo "::notice title=GPU pictures on Android::$(grep -c "GPU renderer and SDL's vulkan renderer: The pictures are the same" android-run/pictures/pictures.txt) of 6 games the same as SDL's Vulkan renderer on the phone, every pixel; $(grep -c "GPU renderer and SDL's opengles2 renderer: The pictures are the same" android-run/pictures/pictures.txt) the same as its OpenGL ES renderer"
           fi
           python3 -c "import PIL" 2> /dev/null ||
             python3 -m pip install --break-system-packages --quiet pillow > /dev/null 2>&1 || true

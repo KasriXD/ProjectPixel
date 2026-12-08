@@ -1,18 +1,23 @@
 #!/usr/bin/env bash
 # The GPU renderer's picture checks on an emulated Android phone
-# (docs/gpu-renderer.md#on-phones): both examples and the four test games are
-# played on the phone to the same frame along their recorded routes, once
-# with the GPU renderer (Vulkan) and once with the classic renderer older
-# phones fall back to (SDL's OpenGL ES renderer), and the two pictures are
-# compared with px-headless --compare-pictures on this computer. Pixel games
-# must be the same, every pixel. Smooth art at the phone's in-between scale
-# is filtered by each interface's own texture sampling, which rounds a
-# little differently between Vulkan and OpenGL ES: it may differ by one
-# colour step in at most 1% of the pixels (ADR 0062). Every game is
-# compared before the check says whether it passed.
-# (Not SDL's classic Vulkan renderer: on a phone held sideways it draws its
-# picture turned with the screen and reads it back still turned.)
-# Pictures and logs in OUT_DIR (pictures.txt: one line a game).
+# (docs/gpu-renderer.md#on-phones). Both examples and the four test games are
+# played on the phone to the same frame along their recorded routes three
+# times: with the GPU renderer (Vulkan), with SDL's classic renderer on the
+# same interface (Vulkan), and with the classic renderer older phones fall
+# back to (SDL's OpenGL ES renderer). The pictures are compared with
+# px-headless --compare-pictures on this computer:
+#  - the GPU renderer against SDL's Vulkan renderer, by ADR 0061's rules:
+#    pixel games the same, every pixel; smooth art at the phone's in-between
+#    scale within one colour step in at most 30 pixels. This decides whether
+#    the GPU renderer draws right on the phone;
+#  - the GPU renderer against OpenGL ES: pixel games must be the same, every
+#    pixel. Smooth art is only reported: two graphics interfaces filter it
+#    with their own texture sampling, and on the emulator SDL's own Vulkan
+#    and OpenGL ES renderers differ there too (also reported).
+# The phone is held upright for these runs (its display ignores the games'
+# wish to turn sideways): turned, SDL's classic Vulkan renderer draws into a
+# turned swap chain and reads its picture back still turned.
+# Pictures and logs in OUT_DIR (pictures.txt: the comparisons, one a line).
 #   tools/android/picture_check.sh pixel-player.apk HOST_BIN_DIR OUT_DIR
 set -u
 apk=$1
@@ -28,6 +33,17 @@ adb install -r "$apk" > /dev/null || exit 1
 # input scripts there and writes screenshots there (PlayerActivity.getArguments).
 phone=/sdcard/Android/data/dev.px.player/files
 adb shell mkdir -p "$phone"
+
+upright() { # held upright, whatever the app asks for
+  timeout 20 adb shell settings put system accelerometer_rotation 0
+  timeout 20 adb shell settings put system user_rotation 0
+  timeout 20 adb shell wm fixed-to-user-rotation enabled
+}
+as_before() {
+  timeout 20 adb shell wm fixed-to-user-rotation default > /dev/null 2>&1
+  timeout 20 adb shell settings put system accelerometer_rotation 1 > /dev/null 2>&1
+}
+trap as_before EXIT
 
 failed() {
   echo "FAILED: $1"
@@ -57,6 +73,21 @@ play() {
   grep -qE "Finished [0-9]+ frames" "$log" || { tail -30 "$log"; failed "$name did not finish its run"; }
 }
 
+# compare A B: "The pictures are the same ..." or "The pictures differ: D of P pixels, by up to L of 255 ...".
+compare() {
+  "$bin/px-headless" --compare-pictures "$out/$1.png" "$out/$2.png" --output "$out/${1}_where.png" 2>&1 |
+    grep -m1 "The pictures"
+}
+# within SAID MAX_STEP MAX_PIXELS: whether a comparison is inside an allowance.
+within() {
+  echo "$1" | grep -q "are the same" && return 0
+  local differing pixels largest
+  read -r differing pixels largest <<< "$(echo "$1" |
+    sed -nE 's/.*differ: ([0-9]+) of ([0-9]+) pixels, by up to ([0-9]+) of 255.*/\1 \2 \3/p')"
+  [ -n "${largest:-}" ] && [ "$largest" -le "$2" ] && [ "$differing" -le "$3" ]
+}
+
+upright
 games=("platformer:examples/platformer:0" "topdown:examples/topdown:0"
   "hd-platformer:testgames/hd-platformer:1" "shooter:testgames/shooter:1"
   "physics-puzzle:testgames/physics-puzzle:1" "isometric:testgames/isometric:1")
@@ -73,39 +104,50 @@ for entry in "${games[@]}"; do
   # The GPU renderer first: it says which graphics interface it found.
   play "$name (GPU)" "$out/$name-gpu.log" $common --renderer gpu --screenshot "${name}_gpu.png"
   line=$(grep -m1 "Renderer:" "$out/$name-gpu.log" | sed 's/.*Renderer:/Renderer:/')
-  echo "$name: $line"
+  screen=$(grep -m1 "Screen [0-9]*x[0-9]* (safe area" "$out/$name-gpu.log" | sed 's/.*Screen /Screen /')
+  echo "$name: $line; $screen"
   driver=$(echo "$line" | sed -nE 's/^Renderer: GPU \(([a-z0-9]+).*/\1/p')
   [ -n "$driver" ] || failed "the GPU renderer did not draw $name on the phone ($line)"
+  read -r sw sh <<< "$(echo "$screen" | sed -nE 's/^Screen ([0-9]+)x([0-9]+).*/\1 \2/p')"
+  [ -n "${sh:-}" ] && [ "$sh" -gt "$sw" ] || failed "the phone was not held upright for $name ($screen)"
   timeout 60 adb pull "$phone/${name}_gpu.png" "$out/${name}_gpu.png" > /dev/null || failed "no picture of $name from the GPU renderer"
 
-  # The classic renderer older phones get.
-  play "$name (classic)" "$out/$name-classic.log" $common --renderer classic --render-driver opengles2 \
-    --screenshot "${name}_classic.png"
-  grep -q "Renderer: classic (opengles2)" "$out/$name-classic.log" ||
-    failed "the classic renderer (OpenGL ES) did not draw $name ($(grep -m1 "Renderer:" "$out/$name-classic.log"))"
-  timeout 60 adb pull "$phone/${name}_classic.png" "$out/${name}_classic.png" > /dev/null || failed "no picture of $name from the classic renderer"
+  # SDL's classic renderer on the same interface, then the one older phones get.
+  for classic in "$driver" opengles2; do
+    play "$name ($classic)" "$out/$name-$classic.log" $common --renderer classic --render-driver "$classic" \
+      --screenshot "${name}_$classic.png"
+    grep -q "Renderer: classic ($classic)" "$out/$name-$classic.log" ||
+      failed "SDL's classic renderer on $classic did not draw $name ($(grep -m1 "Renderer:" "$out/$name-$classic.log"))"
+    timeout 60 adb pull "$phone/${name}_$classic.png" "$out/${name}_$classic.png" > /dev/null ||
+      failed "no picture of $name from SDL's $classic renderer"
+  done
 
-  said=$("$bin/px-headless" --compare-pictures "$out/${name}_classic.png" "$out/${name}_gpu.png" \
-    --output "$out/${name}_where.png" 2>&1 | grep -m1 "The pictures")
-  echo "$name ($driver and opengles2): $said" | tee -a "$out/pictures.txt"
-  if echo "$said" | grep -q "are the same"; then
-    continue
-  fi
-  # "The pictures differ: D of P pixels, by up to L of 255 in a colour"
-  read -r differing pixels largest <<< "$(echo "$said" |
-    sed -nE 's/.*differ: ([0-9]+) of ([0-9]+) pixels, by up to ([0-9]+) of 255.*/\1 \2 \3/p')"
-  if [ "$smooth" = 1 ] && [ -n "${largest:-}" ] && [ "$largest" -le 1 ] && [ $((differing * 100)) -le "$pixels" ]; then
-    nearly=$((nearly + 1))
+  # Does the GPU renderer draw like SDL's renderer on the same interface?
+  said=$(compare "${name}_$driver" "${name}_gpu")
+  echo "$name, GPU renderer and SDL's $driver renderer: $said" | tee -a "$out/pictures.txt"
+  if [ "$smooth" = 1 ]; then
+    within "$said" 1 30 || wrong="$wrong $name"
+    echo "$said" | grep -q "are the same" || nearly=$((nearly + 1))
   else
-    wrong="$wrong $name"
+    within "$said" 0 0 || wrong="$wrong $name"
+  fi
+  # And like the classic renderer older phones get?
+  said=$(compare "${name}_opengles2" "${name}_gpu")
+  echo "$name, GPU renderer and SDL's opengles2 renderer: $said" | tee -a "$out/pictures.txt"
+  if [ "$smooth" = 1 ]; then
+    said=$(compare "${name}_opengles2" "${name}_$driver")
+    echo "$name, SDL's $driver and opengles2 renderers: $said (smooth art: reported, not judged)" |
+      tee -a "$out/pictures.txt"
+  else
+    within "$said" 0 0 || wrong="$wrong $name(opengles2)"
   fi
 done
 
-adb shell rm -f "$phone/*.png" "$phone/*.pxpkg" "$phone/*.input" > /dev/null 2>&1
+timeout 30 adb shell rm -f "$phone/*.png" "$phone/*.pxpkg" "$phone/*.input" > /dev/null 2>&1
 
-[ -z "$wrong" ] || failed "the GPU renderer drew$wrong differently on the phone (pixel games must be the same; smooth art within 1 colour step in 1% of the pixels; pictures in $out)"
+[ -z "$wrong" ] || failed "the GPU renderer drew$wrong differently on the phone (pictures in $out)"
 if [ "$nearly" -eq 0 ]; then
-  echo "PASSED: on the phone, the GPU renderer ($driver) drew both examples and the four test games exactly like the classic renderer older phones get (OpenGL ES), every pixel"
+  echo "PASSED: on the phone, the GPU renderer ($driver) drew both examples and the four test games exactly like SDL's $driver renderer, every pixel, and the pixel games exactly like the classic renderer older phones get (OpenGL ES)"
 else
-  echo "PASSED: on the phone, the GPU renderer ($driver) drew both examples and the four test games like the classic renderer older phones get (OpenGL ES; $nearly of the smooth games within 1 colour step in at most 1% of the pixels)"
+  echo "PASSED: on the phone, the GPU renderer ($driver) drew both examples and the four test games like SDL's $driver renderer ($nearly within one colour step in at most 30 pixels), and the pixel games exactly like the classic renderer older phones get (OpenGL ES)"
 fi

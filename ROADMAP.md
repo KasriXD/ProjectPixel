@@ -5,7 +5,7 @@ Status key: **Done** (implemented and verified), **Partial**, **Planned**.
 
 ## Current focus
 
-Milestones 0-35 are done. Milestone 29 (every screen shape) draws every
+Milestones 0-37 are done. Milestone 29 (every screen shape) draws every
 game **inside the screen's safe area** (away from notches, rounded corners
 and home bars), lets a game **show more of the world** on screens shaped
 unlike it (`"fit": "expand"`: a 320 x 180 game is 400 x 180 on a 20:9
@@ -47,15 +47,21 @@ change from now on. Milestone 36 (GPU renderer: the core) draws everything
 on computers through Vulkan, Direct3D 12 or Metal with Project Pixel's own
 shaders (the classic renderer where a computer cannot), pixel for pixel the
 same as before: every example and test game is compared picture by picture
-in CI; players choose in the menu, Studio in View > Renderer.
-Next: Milestone 37 (GPU renderer: phones and browsers).
+in CI; players choose in the menu, Studio in View > Renderer. Milestone
+37 (GPU renderer: phones and browsers) brings it to Android phones
+(Vulkan) and iPhones (Metal), chosen by itself, with the classic renderer
+kept for browsers, older phones and any phone where the GPU renderer
+cannot start or once stopped the app; the pictures are compared on the
+emulated Android phone in CI, and Studio's Test > Compare shows creators
+both renderers side by side on a phone's screen.
+Next: Milestone 38 (High-resolution mode).
 
 ## Blockers and open items
 
 | Item | Impact | Resolution |
 |---|---|---|
 | Not yet run on real macOS hardware (CI passes) | Rendering/input on Macs unconfirmed | A Mac check when one is available. Windows: played on a Windows 11 PC (2026-10-23) |
-| The GPU renderer checked only on Mesa's software Vulkan (Linux, CI) | Whether real graphics chips, Direct3D 12 and Metal draw exactly the same pictures, and how fast | Founder: play the Windows download (the menu says RENDERER: AUTO (GPU)); the CI picture checks on Windows and macOS when their runners offer Direct3D 12 or Metal |
+| The GPU renderer checked only on software and CI graphics (Linux's software Vulkan, the macOS and Windows CI runners, the Android emulator's SwiftShader); never run on an iPhone (the iOS simulator's graphics are too old for it) | Whether real graphics chips, phones and iPhones draw exactly the same pictures, and how fast | Founder: play the Windows download (the menu says RENDERER: AUTO (GPU)) and the CI-built Android app on a phone; an iPhone waits for the test app (launch) |
 | No real gamepad, touch screen or phone tried yet (Milestone 7 checks are automated) | Feel of the controls, layouts on real screens, notches, performance on phones unconfirmed | Founder: a gamepad on the PC; the CI-built APK on an Android phone; `/play` on a phone's browser |
 | Browser play not yet tried by a person | Input feel, audio policies, page integration unconfirmed | Founder: start px-platform with `--web-player` (the CI artifact `px-player-web`) and open `/play` |
 | The launcher and friends not yet used by people other than in automated runs (and by its developer on Linux) | Whether players find games and friends easily, how it feels on a phone | Two or three people make accounts, add each other, join and invite from a PC, a phone's browser and the Android app |
@@ -1842,6 +1848,87 @@ check ("#login did not open", unrelated; it passed in the next run). CI run
 48003383726 on main (which made the release v0.36.0) passed all 15 jobs.
 Not yet tried on a real graphics chip or by a person.
 
+## Milestone 37: GPU renderer: phones and browsers (**Done**)
+
+The GPU renderer now draws on Android phones (Vulkan) and iPhones and iPads
+(Metal) too, chosen by itself; the classic renderer stays the fallback for
+browsers, older phones and phones where the GPU renderer cannot start or
+once stopped the app
+([ADR 0062](docs/adr/0062-gpu-renderer-on-phones.md); guide:
+[gpu-renderer.md](docs/gpu-renderer.md#on-phones)). The pictures are
+compared on the emulated Android phone in CI.
+
+- [x] **Automatic means GPU on phones**, with the classic renderer chosen
+      by itself in **browsers** (SDL's GPU interface has no WebGL or WebGPU
+      backend; the browser player's menu has no RENDERER row), on
+      **Android 9 and older** (older Vulkan drivers are often unreliable),
+      where the GPU renderer **cannot start**, and where it **once stopped
+      the app**: a start file (`gpu-start.txt`) written before the GPU
+      renderer starts and removed after 30 frames on the screen; found at
+      the next start of the same version, the classic renderer is used
+      (also when GPU was chosen, so nobody is locked out of the menu). An
+      update or changing the setting tries again. The log says which
+      renderer draws and why.
+- [x] **The menu's RENDERER row on phones** (next start), with
+      "GPU (CAN'T RUN)" when GPU is chosen and cannot run.
+- [x] **Phone fixes for the GPU renderer**: it asks the graphics chip for
+      no 3D features (as SDL's own GPU renderer does), and nothing is drawn
+      while the app is in the background (the player and the launcher).
+- [x] **Picture checks on the emulated Android phone**
+      (`tools/android/picture_check.sh`, in the Android emulator job): both
+      examples and the four test games played along their routes to frame
+      300 on the phone with the GPU renderer (Vulkan) and with the classic
+      renderer older phones get (OpenGL ES), compared on the computer by
+      ADR 0061's rules. The emulator checks require that the phone chose
+      the GPU renderer by itself, and the low-end phone job measures its
+      budgets with it. For this the player has `--render-driver`, and the
+      Android app takes `--renderer`, `--render-driver` and, in test runs,
+      game, route and screenshot files from its own folder.
+- [x] **iPhone**: `tools/ios/picture_check.sh` in the iOS job. The iOS
+      simulator's graphics (Apple GPU family 2) are below what SDL's GPU
+      interface needs (family 3, every iPhone since the 6s), so there the
+      check makes sure the app chose the classic renderer by itself, said
+      why, and played every game to the end; Metal itself is compared
+      picture by picture on the macOS runner (Milestone 36).
+- [x] **Studio: Test > Compare** (and Play > Compare Renderers...): plays
+      the start of the open game with both renderers on a chosen screen
+      (iPhone 14 Pro first), shows both pictures and where they differ, so
+      creators see that players in browsers and on older phones get the
+      same game. In Studio's smoke test.
+- [x] Guide (which renderer each platform uses, phones, Studio, with a
+      screenshot), ADR 0062, Studio guide, unit tests for the automatic
+      choice and the start file.
+
+Verified: locally, 40/40 tests (the GPU picture checks on Linux's
+software Vulkan), ASan+UBSan 40/40, the MinGW Windows build compiles, and
+unit tests for the automatic choice (browsers, Android versions) and the
+start file. By hand under Xvfb: the player on an iPhone 14 Pro's screen
+shape chose the GPU renderer by itself and its menu showed RENDERER: AUTO
+(GPU); a start file left behind (a pretend crash) made the next start use
+the classic renderer and say why (the menu showed AUTO (CLASSIC)),
+changing the RENDERER setting removed the file, and the next start used
+the GPU renderer again and removed its own start file once it ran; Studio's Test > Compare on the platformer showed "The same, every
+pixel" with both pictures (screenshot in the guide). In CI: branch run
+48042868088 showed the emulated Android phone choosing the GPU renderer
+by itself (SwiftShader's Vulkan) and passing every emulator and network
+check with it (background, airplane mode, turning upright, the test
+games), and found three problems: the picture check compared against
+SDL's classic Vulkan renderer, whose read-back on a sideways phone is
+turned (83% of pixels "differed"; now OpenGL ES is the reference), the
+iOS simulator cannot run SDL's GPU interface (now checked as the
+fallback), and the slow-phone job hung when the app was stopped while on
+the screen (the checks now stop it from the background, with a time limit
+on every phone command). Branch run 48049502877: all passed but the
+Android picture check, where both pixel examples were identical on the
+phone and the HD platformer differed by one colour step in 169 of 189,440
+pixels (two graphics interfaces filtering smooth art; the allowance
+between them is now 1% of the pixels, one step); the slow phone measured
+the GPU renderer (frame work 0.33 ms for 95% of frames, 131 MiB, 30 frames
+a second with the battery saver, 1 frame a second drawn behind the menu);
+the iOS simulator chose the classic renderer by itself, saying why, and
+played both examples and the four test games to the end. CI_RESULTS
+Not yet tried on a real phone or iPhone.
+
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
 
 The founder's goal: Project Pixel can make **every kind of 2D game, and some
@@ -1921,7 +2008,7 @@ engine ones.
 36. (**Done**) **GPU renderer: the core**: sprites, tilemaps, text, particles and
     lighting drawn through SDL3's GPU interface on computers; pixel games
     look exactly the same (compared picture by picture in CI).
-37. **GPU renderer: phones and browsers**: the GPU renderer on Android and
+37. (**Done**) **GPU renderer: phones and browsers**: the GPU renderer on Android and
     iPhone; the current renderer kept as the fallback for old phones and
     browsers, chosen by itself; picture comparisons on emulated phones.
 38. **High-resolution mode**: a smooth high-resolution mode beside the

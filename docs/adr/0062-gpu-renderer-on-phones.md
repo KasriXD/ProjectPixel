@@ -64,26 +64,30 @@ What is different on phones:
 5. **Picture checks on emulated phones**: `tools/android/picture_check.sh`
    (the Android emulator job) plays both examples and the four test games
    along their routes to frame 300 on the phone with the GPU renderer
-   (Vulkan) and with the classic renderer older phones fall back to
-   (SDL's OpenGL ES renderer), pulls the pictures back and compares them on
-   the computer with `px-headless --compare-pictures`. Pixel games must be
-   the same, every pixel. Smooth art at an in-between scale may differ by
-   one colour step in at most 1% of the pixels, wider than ADR 0061's 30
-   pixels: the two pictures come from two graphics interfaces (Vulkan and
-   OpenGL ES), each filtering with its own sampling, which rounds a little
-   differently (the first run: the HD platformer 169 of 189,440 pixels one
-   step apart, the pixel games identical). The reference is not SDL's classic Vulkan renderer
-   here, unlike on computers: on a phone held sideways it pre-rotates its
-   swap chain (draws the picture turned with the screen) and its read-back
-   returns the picture still turned, so 83% of the pixels "differed" in the
-   first run. For this the player has `--render-driver NAME` (SDL's classic
-   renderer by name, instead of the `SDL_RENDER_DRIVER` environment
-   variable), and the Android app takes `--renderer`, `--render-driver`
-   and, in test runs only, `--package`, `--input-script` and `--screenshot`
-   by bare file name, resolved to the app's own folder on the phone's
-   storage. The emulator checks also require that the phone chose the GPU
-   renderer by itself, and the low-end phone job measures its budgets with
-   the renderer the phone chose.
+   (Vulkan), with SDL's classic renderer on Vulkan and with the classic
+   renderer older phones fall back to (SDL's OpenGL ES renderer), pulls the
+   pictures back and compares them on the computer with
+   `px-headless --compare-pictures`. The GPU renderer must match SDL's
+   Vulkan renderer by ADR 0061's rules (pixel games exact; smooth art within
+   1 step in 30 pixels at an in-between scale): that decides. Against
+   OpenGL ES, pixel games must be exact and smooth art is reported only: two
+   graphics interfaces filter it with their own sampling, and on the
+   emulator they differ by up to about 1% of the pixels, some by a lot,
+   where high-resolution art is shrunk to a small phone (seen in the branch
+   CI runs: the pixel games identical, the smooth test games 169 to 1,902 of
+   189,440 pixels apart; SDL's own Vulkan and OpenGL ES renderers differ
+   on a computer too). The phone is held upright for these runs (`wm
+   fixed-to-user-rotation`): on a phone held sideways SDL's classic Vulkan
+   renderer pre-rotates its swap chain and its read-back returns the
+   picture still turned, so 83% of the pixels "differed" in the first run.
+   For this the player has `--render-driver NAME` (SDL's classic renderer
+   by name, instead of the `SDL_RENDER_DRIVER` environment variable), and
+   the Android app takes `--renderer`, `--render-driver` and, in test runs
+   only, `--package`, `--input-script` and `--screenshot` by bare file
+   name, resolved to the app's own folder on the phone's storage. The
+   emulator checks also require that the phone chose the GPU renderer by
+   itself, held sideways, and the low-end phone job measures its budgets
+   with the renderer the phone chose.
    **The iOS simulator cannot run the GPU renderer**: its Metal device is
    Apple GPU family 2, and SDL's GPU interface requires family 3 (every
    iPhone since the 6s). `tools/ios/picture_check.sh` compares pictures
@@ -102,7 +106,8 @@ What is different on phones:
 - Phones that run Vulkan or Metal draw with Project Pixel's own shaders, so
   the later drawing milestones (43-46) reach phones.
 - The pictures are proven equal on the emulated Android phone (its software
-  Vulkan, SwiftShader, against its OpenGL ES) and with Metal on the Mac,
+  Vulkan, SwiftShader, against SDL's Vulkan renderer there; pixel games also
+  against its OpenGL ES) and with Metal on the Mac,
   not on a real phone's graphics chip, and the GPU renderer has never run
   on an iPhone, real or simulated; the Android 10 line and the start file
   are guesses at what real old phones need, untried on one.

@@ -107,21 +107,30 @@ The pictures, and a picture of where they differ (in red), are saved in
 
 - **On the emulated Android phone** (`tools/android/picture_check.sh`, in
   the Android emulator job) both examples and the four test games are put
-  on the phone and played along their routes to frame 300 with the GPU
-  renderer (Vulkan) and with the classic renderer older phones fall back to
-  (SDL's OpenGL ES renderer, the player's `--render-driver opengles2`); the
-  pictures are taken back and compared. Pixel games must be the same,
-  every pixel. Smooth art at the phone's in-between scale may differ by one
-  colour step (of 255) in at most 1% of the pixels: here the two pictures
-  come from two different graphics interfaces, and each smooths pictures
-  with its own texture filtering, which rounds a little differently (the
-  HD platformer: 169 of 189,440 pixels, one step apart). (SDL's classic
-  *Vulkan* renderer is no reference on a phone held sideways: it draws its
-  picture turned with the screen and reads it back still turned.) The
-  results are printed in the CI log ("GPU picture checks on the phone").
-  The other Android checks make sure the phone chose the GPU renderer by
-  itself ("Renderer: GPU (vulkan"), and the low-end phone's budgets
-  (docs/performance.md) are measured with the renderer it chose.
+  on the phone and played along their routes to frame 300 three times: with
+  the GPU renderer (Vulkan), with SDL's classic renderer on Vulkan, and with
+  the classic renderer older phones fall back to (SDL's OpenGL ES renderer,
+  the player's `--render-driver opengles2`). The pictures are taken back to
+  the computer and compared:
+  - the GPU renderer against SDL's Vulkan renderer, by the same rules as on
+    computers (pixel games the same, every pixel; smooth art at an
+    in-between scale within one colour step in at most 30 pixels). This is
+    what decides whether the GPU renderer draws right on the phone;
+  - the GPU renderer against OpenGL ES: pixel games must be the same, every
+    pixel. Smooth art is only reported: two graphics interfaces smooth
+    pictures with their own texture filtering, and on the emulator SDL's
+    own Vulkan and OpenGL ES renderers differ from each other there too
+    (by up to about 1% of the pixels, some by a lot, where art is shrunk to
+    a small phone screen).
+
+  For these runs the phone is held upright (its display ignores the games'
+  wish to turn): on a phone held sideways, SDL's classic Vulkan renderer
+  draws into a turned swap chain and reads its picture back still turned.
+  The results are printed in the CI log ("GPU picture checks on the
+  phone"). The other Android checks make sure the phone chose the GPU
+  renderer by itself ("Renderer: GPU (vulkan"), held sideways as players
+  hold it, and the low-end phone's budgets (docs/performance.md) are
+  measured with the renderer it chose.
 - **On the simulated iPhone** the GPU renderer cannot run: Apple's
   simulator offers graphics of Apple GPU family 2, and SDL's GPU interface
   needs family 3 (every iPhone since the iPhone 6s has it).
