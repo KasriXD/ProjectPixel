@@ -1672,7 +1672,26 @@ that it keeps doing it ([ADR 0059](docs/adr/0059-test-games.md); guide:
       > Open); no new Studio window: the games use what Studio already
       edits.
 
-Verified: PENDING
+Verified: both games were played to the end headlessly (the platformer's
+route rides the moving platform and takes the spring to the finish; the
+shooter's clears all 15 drones, also with two players over a lossy
+simulated network) and by hand under Xvfb with the keyboard and, as an
+iPhone 14 Pro, with the mouse as a finger (the fire button shoots, the
+joystick drives and turns the tank). Screenshots looked at on a computer,
+the iPhone 14 Pro and the 320-point Android phone: they showed the game's
+score under the engine's Chat button on phones (moved to the top centre)
+and the thin tile lines (written down for 38). Studio opens and plays both.
+24/24 tests, ASan+UBSan 24/24, the MinGW Windows build compiles. The first
+CI runs failed in the older upright-game step on both phones: the emulated
+Android phone joined its own 10.0.2.3 again (now always kept as 10.0.2.2)
+and the simulated iPhone showed upright while its window kept the sideways
+size (it now logs the window size and lays the window out again; in the
+passing run the turn worked without that, so it is not yet proven); once
+the simulator also started the app without a word (the step now starts it
+again). Branch run 47958782710 then passed all 15 jobs, with the emulated
+Android phone (640 x 320) and the simulated iPhone (2622 x 1206) each
+joining both test games, holding them sideways and playing them.
+Not yet played by a person or on a real phone.
 
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
 
