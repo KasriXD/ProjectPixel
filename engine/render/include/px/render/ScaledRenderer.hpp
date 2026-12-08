@@ -44,6 +44,9 @@ public:
     }
     void endLights() override { m_target.endLights(); }
     [[nodiscard]] bool canLight() const override { return m_target.canLight(); }
+    void setClip(std::optional<Rect> area) override {
+        m_target.setClip(area ? std::optional<Rect>(toGame(*area)) : std::nullopt);
+    }
 
 private:
     IRenderer2D& m_target;

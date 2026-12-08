@@ -35,6 +35,10 @@ void TextureCache::clear() {
         m_renderer.destroyTexture(m_missing);
         m_missing = kNoTexture;
     }
+    if (m_white != kNoTexture) {
+        m_renderer.destroyTexture(m_white);
+        m_white = kNoTexture;
+    }
 }
 
 TextureHandle TextureCache::missingTexture() {
@@ -56,6 +60,17 @@ TextureHandle TextureCache::missingTexture() {
         m_missing = m_renderer.createTexture(image, assets::TextureFilter::Nearest);
     }
     return m_missing;
+}
+
+TextureHandle TextureCache::white() {
+    if (m_white == kNoTexture) {
+        assets::Image image;
+        image.width = 4;
+        image.height = 4;
+        image.pixels.assign(4 * 4 * 4, 255);
+        m_white = m_renderer.createTexture(image, assets::TextureFilter::Nearest);
+    }
+    return m_white;
 }
 
 TextureHandle TextureCache::get(assets::AssetId id) {

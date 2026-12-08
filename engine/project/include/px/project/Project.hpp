@@ -70,6 +70,11 @@ struct DisplaySettings {
     // 1 = as designed, up to 3. Computers always draw them as designed.
     float phoneScreenScale = 1.0f;
     float tabletScreenScale = 1.0f;
+    // How much closer the cameras show the world on phones and on tablets
+    // (docs/cameras.md#phones): 1 = as on a computer, 1.5 = everything half
+    // as large again and less of the world; 0.5 to 4. Computers: 1.
+    float phoneWorldZoom = 1.0f;
+    float tabletWorldZoom = 1.0f;
     // Landscape or Portrait for Auto (by the resolution's shape); Any stays Any.
     [[nodiscard]] Orientation heldAs() const {
         if (orientation != Orientation::Auto) return orientation;

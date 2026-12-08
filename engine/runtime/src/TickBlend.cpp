@@ -4,6 +4,18 @@ namespace px::runtime {
 
 using namespace px::scene;
 
+TickBlend::CameraPose TickBlend::poseOf(const Camera& camera) {
+    return {camera.position, camera.zoom, camera.rotation, camera.shakeOffset, camera.shakeTurn};
+}
+
+void TickBlend::setPose(Camera& camera, const CameraPose& pose) {
+    camera.position = pose.position;
+    camera.zoom = pose.zoom;
+    camera.rotation = pose.rotation;
+    camera.shakeOffset = pose.shakeOffset;
+    camera.shakeTurn = pose.shakeTurn;
+}
+
 void TickBlend::remember(const Scene& scene) {
     m_transforms.clear();
     m_cameras.clear();
@@ -11,7 +23,7 @@ void TickBlend::remember(const Scene& scene) {
     // each() has no const form; nothing is changed here.
     auto& reg = const_cast<Registry&>(scene.registry());
     reg.each<Transform>([&](Entity e, const Transform& t) { m_transforms.emplace(Key{e.index, e.generation}, t); });
-    reg.each<Camera>([&](Entity e, const Camera& c) { m_cameras.emplace(Key{e.index, e.generation}, c.position); });
+    reg.each<Camera>([&](Entity e, const Camera& c) { m_cameras.emplace(Key{e.index, e.generation}, poseOf(c)); });
 }
 
 void TickBlend::apply(Scene& scene, float progress) {
@@ -32,10 +44,18 @@ void TickBlend::apply(Scene& scene, float progress) {
     reg.each<Camera>([&](Entity e, Camera& c) {
         const auto it = m_cameras.find(Key{e.index, e.generation});
         if (it == m_cameras.end()) return;
-        const Vec2 d = c.position - it->second;
-        if (d.x * d.x + d.y * d.y > kJump * kJump || (d.x == 0.0f && d.y == 0.0f)) return;
-        m_nowCameras.emplace_back(e, c.position);
-        c.position = it->second + d * progress;
+        const CameraPose now = poseOf(c);
+        const CameraPose& before = it->second;
+        const Vec2 d = now.position - before.position;
+        if (d.x * d.x + d.y * d.y > kJump * kJump || now == before) return; // a jump: shown at once
+        m_nowCameras.emplace_back(e, now);
+        CameraPose b;
+        b.position = before.position + d * progress;
+        b.zoom = before.zoom + (now.zoom - before.zoom) * progress;
+        b.rotation = lerpAngle(before.rotation, now.rotation, progress);
+        b.shakeOffset = before.shakeOffset + (now.shakeOffset - before.shakeOffset) * progress;
+        b.shakeTurn = before.shakeTurn + (now.shakeTurn - before.shakeTurn) * progress;
+        setPose(c, b);
     });
 }
 
@@ -46,8 +66,8 @@ void TickBlend::undo(Scene& scene) {
     for (const auto& [e, t] : m_nowTransforms) {
         if (auto* now = reg.tryGet<Transform>(e)) *now = t;
     }
-    for (const auto& [e, position] : m_nowCameras) {
-        if (auto* c = reg.tryGet<Camera>(e)) c->position = position;
+    for (const auto& [e, pose] : m_nowCameras) {
+        if (auto* c = reg.tryGet<Camera>(e)) setPose(*c, pose);
     }
     m_nowTransforms.clear();
     m_nowCameras.clear();

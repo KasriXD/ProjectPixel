@@ -1,5 +1,7 @@
 #include "px/scene/Components.hpp"
 
+#include <algorithm>
+
 #include <cmath>
 #include <numbers>
 
@@ -37,6 +39,20 @@ Transform compose(const Transform& parent, const Transform& local) {
     world.rotation = parent.rotation + local.rotation;
     world.scale = mul(parent.scale, local.scale);
     return world;
+}
+
+float cameraShakeLeft(const Camera& camera, float now) {
+    if (camera.shake <= 0.0f || camera.shakeLength <= 0.0f) return 0.0f;
+    return std::clamp(camera.shakeLength - (now - camera.shakeStart), 0.0f, camera.shakeLength);
+}
+
+void shakeCamera(Camera& camera, float strength, float seconds, float now) {
+    if (!(strength > 0.0f) || !(seconds > 0.0f)) return;
+    const float left = cameraShakeLeft(camera, now);
+    if (left > 0.0f && strength < camera.shake * left / camera.shakeLength) return;
+    camera.shake = strength;
+    camera.shakeLength = seconds;
+    camera.shakeStart = now;
 }
 
 std::optional<Transform> blendTransforms(const Transform& from, const Transform& to, float t, float jump) {

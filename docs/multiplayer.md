@@ -367,16 +367,26 @@ the server moves both predicted places by the same amount (the fading
 smoothing takes the difference away), so the character never jumps; a
 correction of more than 64 units is shown at once. With pixel movement the
 character is drawn where it is predicted now, as before. Nothing sent over
-the network changes (protocol 11).
+the network changes for it.
+
+### Cameras
+
+Cameras' settings replicate like other components (protocol 12): a server
+script that zooms, turns, switches or shakes a camera changes it for every
+player ([cameras](cameras.md)). Where each camera is placed is worked out
+on each device: a camera that follows a player's character (or nothing)
+follows that device's own character there, and a shake is worked out from
+the game's time, so it looks the same everywhere. A client script's changes
+and shakes stay on its own device.
 
 ### Protocol
 
 Messages start with a type byte; numbers are little-endian, most are
-variable-length (`net/Bytes.hpp`). Protocol version 11 (`net/Protocol.hpp`;
+variable-length (`net/Bytes.hpp`). Protocol version 12 (`net/Protocol.hpp`;
 version 3 is the [encrypted](#encryption) one, version 4 adds sounds and
 music, 6 the store, 7 client scripts' messages, 8 chat, 9 getting the game
 from the server, 10 coming back after a lost connection, 11 analog movement
-and vibration):
+and vibration, 12 cameras' settings and shakes replicated):
 
 | Message | Direction | Delivery | Content |
 |---|---|---|---|

@@ -312,6 +312,10 @@ public:
     // "fit": "expand" (docs/input-devices.md#screen-shapes). Cameras follow it.
     void setViewSize(Vec2 size) { m_viewSize = size; }
     [[nodiscard]] Vec2 viewSize() const { return m_viewSize; }
+    // The world shown this many times larger on this screen (zoom per screen
+    // size, docs/cameras.md#phones): the cameras keep their bounds with it.
+    void setViewZoom(float zoom) { m_viewZoom = zoom > 0.0f ? zoom : 1.0f; }
+    [[nodiscard]] float viewZoom() const { return m_viewZoom; }
     [[nodiscard]] double elapsedSeconds() const { return static_cast<double>(m_tick) * m_dt; }
 
     // First entity with a Player component, or kNullEntity.
@@ -350,7 +354,7 @@ private:
     void updateTriggers();
     void updateKillPlane();
     void updateAnimations();
-    void updateCameras();
+    void updateCameras(float dt);
     void updateAvatars();
     void deliverPurchases();
     struct Buyer {
@@ -435,6 +439,7 @@ private:
     ActionSet m_actions;
     CharacterActions m_characterActions;
     Vec2 m_viewSize;
+    float m_viewZoom = 1.0f;
     float m_dt;
     std::uint64_t m_tick = 0;
     InputFrame m_input; // shared input: the local player's, or (multiplayer) every player's combined

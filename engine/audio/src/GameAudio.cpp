@@ -58,7 +58,8 @@ Listener listenerForScene(const scene::Scene& scene, Vec2 viewport) {
     Listener listener;
     float zoom = 1.0f;
     for (const Entity e : scene.entities()) {
-        if (const auto* cam = scene.tryGet<scene::Camera>(e)) {
+        // The main camera: the first enabled one (docs/cameras.md).
+        if (const auto* cam = scene.tryGet<scene::Camera>(e); cam != nullptr && cam->enabled) {
             listener.position = cam->position;
             zoom = cam->zoom > 0.0f ? cam->zoom : 1.0f;
             break;

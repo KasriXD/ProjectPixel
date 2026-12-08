@@ -97,6 +97,10 @@ public:
     // --- Simulation time -------------------------------------------------------
     // Seconds of simulated time at the start of the current tick.
     [[nodiscard]] virtual double timeSeconds() const = 0;
+    // The clock camera shakes start on (Camera.shake, docs/cameras.md#shake):
+    // the game's time, or online on a player's device the time the world on
+    // its screen is at.
+    [[nodiscard]] virtual double cameraTime() const { return timeSeconds(); }
     [[nodiscard]] virtual std::uint64_t tickCount() const = 0;
 
     // --- Entities --------------------------------------------------------------

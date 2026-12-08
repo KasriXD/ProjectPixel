@@ -192,6 +192,19 @@ void ProjectSettingsPanel::draw(StudioApp& app, bool& open) {
                    "screen pixels. See it with the phone previews in the Scene view while testing.");
     percent("Screen items on tablets", m_edit.settings.display.tabletScreenScale);
     ui::helpMarker("The same for tablets. Computers always show screen items as designed.");
+    // The world closer on small screens (docs/cameras.md#phones).
+    const auto zoomSlider = [&](const char* label, float& value) {
+        int p = static_cast<int>(std::lround(value * 100.0f));
+        ImGui::SetNextItemWidth(em * 12.0f);
+        if (ImGui::SliderInt(label, &p, 50, 400, "%d%%"))
+            value = static_cast<float>(std::clamp(p / 5 * 5, 50, 400)) / 100.0f;
+    };
+    zoomSlider("World zoom on phones", m_edit.settings.display.phoneWorldZoom);
+    ui::helpMarker("How close every camera shows the world on phones. 100% shows as much as on a computer; 150% shows "
+                   "things 1.5 times larger, so less of the level fits (a large game stays readable on a small "
+                   "screen). It multiplies each camera's own zoom. See it with the phone previews while testing.");
+    zoomSlider("World zoom on tablets", m_edit.settings.display.tabletWorldZoom);
+    ui::helpMarker("The same for tablets. Computers always show the world at the cameras' own zoom.");
 
     ImGui::SeparatorText("Budgets for cheap phones");
     ImGui::PushTextWrapPos(0.0f);

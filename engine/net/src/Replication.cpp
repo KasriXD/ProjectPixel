@@ -215,7 +215,13 @@ std::vector<ReplicatedComponent> buildReplicated() {
         {"PlatformerController", {}, false},
         {"TopDownController", {}, false},
         {"Player", {}, false},
-        // Camera is per client (it follows that client's own character).
+        // Cameras: what the game sets (zoom, turn, area, follow settings,
+        // shakes). Where each camera is and what it follows are worked out
+        // on each client (it follows that client's own character).
+        {"Camera",
+         {"zoom", "clampToBounds", "rotation", "offset", "deadZone", "smoothing", "lookAhead", "bounds", "enabled",
+          "order", "area", "background", "border", "borderWidth", "shake", "shakeLength", "shakeStart"},
+         false},
         {"Tags", {}, false},
         {"Text", {}, false},
         {"AudioSource", {}, false},

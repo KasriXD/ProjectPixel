@@ -63,6 +63,7 @@ public:
     void drawLight(Vec2 centre, float radius, Color color) override;
     void endLights() override;
     [[nodiscard]] bool canLight() const override { return !m_lightingBroken; }
+    void setClip(std::optional<Rect> area) override;
 
     [[nodiscard]] SDL_Renderer* sdlRenderer() const override { return m_renderer; }
     [[nodiscard]] render::TextureHandle createRenderTarget(Vec2i size) override;
@@ -110,6 +111,7 @@ private:
         PixelRect area{}; // where drawing coordinates start (the game's area), in pixels
         Vec2 view{};      // the game area's size in drawing coordinates (window only)
         PixelRect clip{}; // pixels drawing is kept inside (the area, inside the texture)
+        PixelRect whole{}; // the clip without setClip
         bool window = false;
     };
     struct Vertex {

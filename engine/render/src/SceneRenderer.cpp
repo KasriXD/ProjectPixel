@@ -62,7 +62,14 @@ void drawTilemap(const Tilemap& map, const Transform& t, const Camera2D& camera,
             }
             const Rect world{t.position.x + static_cast<float>(x) * map.tileSize.x,
                              t.position.y + static_cast<float>(y) * map.tileSize.y, map.tileSize.x, map.tileSize.y};
-            draw.dest = snapRect(camera.worldRectToScreen(world), camera.snap);
+            if (camera.turned()) {
+                // A turned camera turns every tile around its middle; tiles
+                // meet exactly (no rounding to pixels, which would open gaps).
+                draw.dest = camera.worldRectToScreen(world);
+                draw.rotation = -camera.rotation;
+            } else {
+                draw.dest = snapRect(camera.worldRectToScreen(world), camera.snap);
+            }
             draw.tint = map.tint;
             renderer.drawSprite(draw);
             ++stats.tiles;
@@ -90,11 +97,20 @@ void drawSprite(const Sprite& sprite, const Transform& t, const Camera2D& camera
     SpriteDraw draw;
     draw.texture = textures.get(sprite.texture);
     if (!textures.isMissing(draw.texture)) draw.source = sprite.source;
-    Rect screen = camera.worldRectToScreen(world);
-    screen.x = camera.snapped(screen.x);
-    screen.y = camera.snapped(screen.y);
-    draw.dest = screen;
-    draw.rotation = t.rotation;
+    if (camera.turned()) {
+        // Turned around its pivot, which the camera turns around the view's middle.
+        const Vec2 at = camera.worldToScreen(t.position);
+        const Vec2 drawn = size * camera.zoom;
+        draw.dest = {camera.snapped(at.x) - drawn.x * sprite.pivot.x, camera.snapped(at.y) - drawn.y * sprite.pivot.y,
+                     drawn.x, drawn.y};
+        draw.rotation = t.rotation - camera.rotation;
+    } else {
+        Rect screen = camera.worldRectToScreen(world);
+        screen.x = camera.snapped(screen.x);
+        screen.y = camera.snapped(screen.y);
+        draw.dest = screen;
+        draw.rotation = t.rotation;
+    }
     draw.pivot = sprite.pivot;
     draw.smoothPixels = camera.smoothPixelArt;
     draw.flipX = sprite.flipX != (t.scale.x < 0.0f);
@@ -131,6 +147,7 @@ void drawAvatar(const Avatar& a, const Transform& t, const Camera2D& camera, IRe
     screen.x = camera.snapped(screen.x);
     screen.y = camera.snapped(screen.y);
     draw.dest = screen;
+    if (camera.turned()) draw.rotation = -camera.rotation; // around its middle
     draw.smoothPixels = camera.smoothPixelArt;
     draw.flipX = (direction == avatar::Direction::Left) != (t.scale.x < 0.0f);
     renderer.drawSprite(draw);
@@ -139,19 +156,63 @@ void drawAvatar(const Avatar& a, const Transform& t, const Camera2D& camera, IRe
 
 } // namespace
 
-Camera2D cameraForScene(const Scene& scene, Vec2 viewport) {
-    Camera2D camera;
-    camera.viewport = viewport;
+namespace {
+
+// The cameras drawn: enabled ones in the world, in the scene's order.
+std::vector<const Camera*> enabledCameras(const Scene& scene) {
+    std::vector<const Camera*> out;
     const WorldFilter world(scene);
     for (const Entity e : scene.entities()) {
         if (!world.inWorld(e)) continue;
-        if (const auto* cam = scene.tryGet<Camera>(e)) {
-            camera.center = cam->position;
-            camera.zoom = cam->zoom;
-            break;
-        }
+        if (const auto* cam = scene.tryGet<Camera>(e); cam != nullptr && cam->enabled) out.push_back(cam);
     }
+    return out;
+}
+
+} // namespace
+
+Camera2D cameraFrom(const Camera& cam, Vec2 screen, float viewZoom, float shake) {
+    Camera2D camera;
+    // Its area in whole game pixels, so cameras side by side meet exactly.
+    const float x0 = std::round(cam.area.x * screen.x);
+    const float y0 = std::round(cam.area.y * screen.y);
+    const float x1 = std::round((cam.area.x + cam.area.w) * screen.x);
+    const float y1 = std::round((cam.area.y + cam.area.h) * screen.y);
+    camera.offset = {x0, y0};
+    camera.viewport = {std::max(1.0f, x1 - x0), std::max(1.0f, y1 - y0)};
+    camera.center = cam.position + cam.shakeOffset * shake;
+    camera.zoom = cam.zoom * viewZoom;
+    camera.rotation = cam.rotation + cam.shakeTurn * shake;
+    camera.background = cam.background;
+    camera.border = cam.border;
+    camera.borderWidth = cam.borderWidth;
     return camera;
+}
+
+Camera2D cameraForScene(const Scene& scene, Vec2 viewport, float viewZoom, float shake) {
+    const auto cameras = enabledCameras(scene);
+    if (cameras.empty()) {
+        Camera2D camera;
+        camera.viewport = viewport;
+        return camera;
+    }
+    return cameraFrom(*cameras.front(), viewport, viewZoom, shake);
+}
+
+std::vector<Camera2D> camerasForScene(const Scene& scene, Vec2 screen, float viewZoom, float shake) {
+    auto cameras = enabledCameras(scene);
+    std::stable_sort(cameras.begin(), cameras.end(),
+                     [](const Camera* a, const Camera* b) { return a->order < b->order; });
+    std::vector<Camera2D> out;
+    out.reserve(std::max<std::size_t>(1, cameras.size()));
+    for (const Camera* cam : cameras)
+        out.push_back(cameraFrom(*cam, screen, viewZoom, shake));
+    if (out.empty()) {
+        Camera2D camera;
+        camera.viewport = screen;
+        out.push_back(camera);
+    }
+    return out;
 }
 
 TextPlacement placeText(const Scene& scene, Entity entity, const Text& text, const TextLayout& layout,
@@ -211,7 +272,7 @@ void drawUi(const Scene& scene, const DrawItem& item, const Camera2D& camera, IR
     if (const Panel* panel = item.panel) {
         const Rect box = snapBox(
             placeBox(scene, item.entity, panel->size, panel->anchor, panel->screen, {}, camera, options), camera.snap);
-        if (box.right() < 0.0f || box.bottom() < 0.0f || box.x > camera.viewport.x || box.y > camera.viewport.y) return;
+        if (!box.intersects(camera.area())) return;
         if (!panel->texture.isNil()) {
             SpriteDraw draw;
             draw.texture = textures.get(panel->texture);
@@ -229,7 +290,7 @@ void drawUi(const Scene& scene, const DrawItem& item, const Camera2D& camera, IR
         const Rect box =
             snapBox(placeBox(scene, item.entity, bar->size, bar->anchor, bar->screen, bar->offset, camera, options),
                     camera.snap);
-        if (box.right() < 0.0f || box.bottom() < 0.0f || box.x > camera.viewport.x || box.y > camera.viewport.y) return;
+        if (!box.intersects(camera.area())) return;
         const float full = bar->max > 0.0f ? std::clamp(bar->value / bar->max, 0.0f, 1.0f) : 0.0f;
         if (bar->backColor.a > 0) renderer.fillRect(box, bar->backColor);
         Rect fill = box;
@@ -287,7 +348,8 @@ void drawText(const Scene& scene, const DrawItem& item, const Camera2D& camera, 
     const TextLayout layout = layoutText(*font.data, text);
     const TextPlacement at = placeText(scene, item.entity, text, layout, camera, options);
     const Rect box{at.topLeft.x, at.topLeft.y, layout.size.x * at.pixelScale, layout.size.y * at.pixelScale};
-    if (box.right() < 0.0f || box.bottom() < 0.0f || box.left() > camera.viewport.x || box.top() > camera.viewport.y) {
+    const Rect area = camera.area();
+    if (box.right() < area.x || box.bottom() < area.y || box.left() > area.right() || box.top() > area.bottom()) {
         return;
     }
     drawTextLayout(renderer, font, layout, text, at.topLeft, at.pixelScale, camera.snap);
@@ -355,7 +417,9 @@ void drawLighting(const Scene& scene, const Camera2D& camera, IRenderer2D& rende
         lighting = scene.tryGet<Lighting>(e);
     }
     if (lighting == nullptr || !lighting->enabled) return;
-    if (!renderer.beginLights(camera.viewport, lighting->ambient)) return;
+    // The light map reaches the view's far corner (a camera in part of the
+    // screen: its area is clipped, docs/cameras.md).
+    if (!renderer.beginLights(camera.offset + camera.viewport, lighting->ambient)) return;
     stats.lit = true;
     const Rect view = camera.visibleWorldRect();
     for (const Entity e : scene.entities()) {
@@ -380,6 +444,12 @@ void drawLighting(const Scene& scene, const Camera2D& camera, IRenderer2D& rende
 
 SceneRenderStats renderScene(const Scene& scene, const Camera2D& camera, IRenderer2D& renderer,
                              TextureCache& textures, const SceneRenderOptions& options) {
+    return renderScene(scene, std::span<const Camera2D>(&camera, 1), camera.offset + camera.viewport, renderer,
+                       textures, options);
+}
+
+SceneRenderStats renderScene(const Scene& scene, std::span<const Camera2D> cameras, Vec2 screenSize,
+                             IRenderer2D& renderer, TextureCache& textures, const SceneRenderOptions& options) {
     std::vector<DrawItem> items;
     std::vector<DrawItem> overlay; // world UI: above the world and its darkness, below the screen
     std::vector<DrawItem> screen;
@@ -453,39 +523,94 @@ SceneRenderStats renderScene(const Scene& scene, const Camera2D& camera, IRender
     std::stable_sort(overlay.begin(), overlay.end(), byLayer);
 
     SceneRenderStats stats;
-    for (const DrawItem& item : items) {
-        if (item.tilemap != nullptr) {
-            drawTilemap(*item.tilemap, item.world, camera, renderer, textures, stats);
-        } else if (item.sprite != nullptr) {
-            drawSprite(*item.sprite, item.world, camera, renderer, textures, stats);
-        } else if (item.text != nullptr) {
-            drawText(scene, item, camera, renderer, options, stats);
-        } else if (item.avatar != nullptr) {
-            drawAvatar(*item.avatar, item.world, camera, renderer, *options.avatars, stats);
-        } else if (item.emitter != nullptr) {
-            options.particles->draw(scene, item.entity, *item.emitter, camera, renderer, textures);
-            ++stats.particles;
-        } else {
-            drawUi(scene, item, camera, renderer, textures, options, stats);
+    // Each camera draws the world in its area, by its order (docs/cameras.md).
+    for (const Camera2D& camera : cameras) {
+        const bool whole = camera.offset == Vec2{} && camera.viewport == screenSize;
+        if (!whole) renderer.setClip(camera.area());
+        if (camera.background.a > 0) renderer.fillRect(camera.area(), camera.background);
+        for (const DrawItem& item : items) {
+            if (item.tilemap != nullptr) {
+                drawTilemap(*item.tilemap, item.world, camera, renderer, textures, stats);
+            } else if (item.sprite != nullptr) {
+                drawSprite(*item.sprite, item.world, camera, renderer, textures, stats);
+            } else if (item.text != nullptr) {
+                drawText(scene, item, camera, renderer, options, stats);
+            } else if (item.avatar != nullptr) {
+                drawAvatar(*item.avatar, item.world, camera, renderer, *options.avatars, stats);
+            } else if (item.emitter != nullptr) {
+                options.particles->draw(scene, item.entity, *item.emitter, camera, renderer, textures);
+                ++stats.particles;
+            } else {
+                drawUi(scene, item, camera, renderer, textures, options, stats);
+            }
         }
+        if (options.lighting) drawLighting(scene, camera, renderer, options, stats);
+        for (const DrawItem& item : overlay)
+            drawUi(scene, item, camera, renderer, textures, options, stats);
+        if (camera.border.a > 0 && camera.borderWidth > 0.0f) {
+            // Its frame, inside the area: top, bottom, left, right.
+            const Rect a = camera.area();
+            const float w = std::min({camera.borderWidth, a.w * 0.5f, a.h * 0.5f});
+            renderer.fillRect({a.x, a.y, a.w, w}, camera.border);
+            renderer.fillRect({a.x, a.bottom() - w, a.w, w}, camera.border);
+            renderer.fillRect({a.x, a.y + w, w, a.h - 2.0f * w}, camera.border);
+            renderer.fillRect({a.right() - w, a.y + w, w, a.h - 2.0f * w}, camera.border);
+        }
+        if (!whole) renderer.setClip(std::nullopt);
     }
-    if (options.lighting) drawLighting(scene, camera, renderer, options, stats);
-    for (const DrawItem& item : overlay) drawUi(scene, item, camera, renderer, textures, options, stats);
+    // The screen, once, over all of it.
+    Camera2D screenCamera = cameras.empty() ? Camera2D{} : cameras.front();
+    screenCamera.offset = {};
+    screenCamera.viewport = screenSize;
+    screenCamera.rotation = 0.0f;
     for (const DrawItem& item : screen) {
         if (item.text != nullptr) {
-            drawText(scene, item, camera, renderer, options, stats);
+            drawText(scene, item, screenCamera, renderer, options, stats);
         } else {
-            drawUi(scene, item, camera, renderer, textures, options, stats);
+            drawUi(scene, item, screenCamera, renderer, textures, options, stats);
         }
     }
     return stats;
 }
 
-void renderCollisionOverlay(const Scene& scene, const Camera2D& camera, IRenderer2D& renderer) {
+namespace {
+
+// A 1-pixel outline of a world rectangle through a turned camera: its four
+// sides as thin turned strips of a white square.
+void turnedOutline(IRenderer2D& renderer, const Camera2D& camera, const Rect& world, Color color, TextureHandle white) {
+    const Vec2 corners[4] = {
+        camera.worldToScreen({world.left(), world.top()}), camera.worldToScreen({world.right(), world.top()}),
+        camera.worldToScreen({world.right(), world.bottom()}), camera.worldToScreen({world.left(), world.bottom()})};
+    for (int i = 0; i < 4; ++i) {
+        const Vec2 a = corners[i];
+        const Vec2 b = corners[(i + 1) % 4];
+        SpriteDraw side;
+        side.texture = white;
+        side.tint = color;
+        const float along = length(b - a);
+        // Sides 0 and 2 run along the rectangle's width, 1 and 3 along its height.
+        side.dest = Rect::fromCenter((a + b) * 0.5f, i % 2 == 0 ? Vec2{along, 1.0f} : Vec2{1.0f, along});
+        side.rotation = -camera.rotation;
+        renderer.drawSprite(side);
+    }
+}
+
+} // namespace
+
+void renderCollisionOverlay(const Scene& scene, const Camera2D& camera, IRenderer2D& renderer, TextureCache* textures) {
     const Rect view = camera.visibleWorldRect();
     const Color tileColor{80, 140, 255, 255};
     const Color solidColor{60, 230, 90, 255};
     const Color triggerColor{255, 220, 40, 255};
+    if (camera.turned() && textures == nullptr) return;
+    const TextureHandle white = camera.turned() ? textures->white() : kNoTexture;
+    const auto outlineOf = [&](const Rect& world, Color color) {
+        if (camera.turned()) {
+            turnedOutline(renderer, camera, world, color, white);
+        } else {
+            renderer.drawRect(snapRect(camera.worldRectToScreen(world)), color);
+        }
+    };
 
     const WorldFilter inWorld(scene);
     for (const Entity e : scene.entities()) {
@@ -498,15 +623,13 @@ void renderCollisionOverlay(const Scene& scene, const Camera2D& camera, IRendere
                     const Rect world{position.x + static_cast<float>(x) * map->tileSize.x,
                                      position.y + static_cast<float>(y) * map->tileSize.y, map->tileSize.x,
                                      map->tileSize.y};
-                    if (world.intersects(view)) renderer.drawRect(snapRect(camera.worldRectToScreen(world)), tileColor);
+                    if (world.intersects(view)) outlineOf(world, tileColor);
                 }
             }
         }
         if (const auto* c = scene.tryGet<BoxCollider>(e)) {
             const Rect world = c->worldRect(position);
-            if (world.intersects(view)) {
-                renderer.drawRect(snapRect(camera.worldRectToScreen(world)), c->isTrigger ? triggerColor : solidColor);
-            }
+            if (world.intersects(view)) outlineOf(world, c->isTrigger ? triggerColor : solidColor);
         }
     }
 }

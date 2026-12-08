@@ -369,13 +369,17 @@ std::vector<std::uint8_t> PlatformPanel::capturePicture(StudioApp& app) {
     // on a copy so the open scene is not touched.
     scene::Scene view = *scene;
     const Vec2 viewSize{static_cast<float>(res.x), static_cast<float>(res.y)};
-    runtime::updateCameras(view, runtime::tilemapBounds(view), viewSize);
+    runtime::CameraStep start;
+    start.bounds = runtime::tilemapBounds(view);
+    start.viewSize = viewSize;
+    runtime::updateCameras(view, start);
     r.setRenderTarget(target);
     r.beginFrame(view.settings().backgroundColor);
     render::SceneRenderOptions drawing;
     drawing.fonts = app.fonts();
     drawing.avatars = app.avatars();
-    render::renderScene(view, render::cameraForScene(view, viewSize), r, *app.textures(), drawing);
+    const auto cameras = render::camerasForScene(view, viewSize);
+    render::renderScene(view, cameras, viewSize, r, *app.textures(), drawing);
     std::vector<std::uint8_t> png = r.readPixelsPng();
     r.setRenderTarget(render::kNoTexture);
     r.destroyTexture(target);

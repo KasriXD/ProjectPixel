@@ -75,6 +75,16 @@ Input actions defined in the project's `input.actions`.
 | `Input.moveVector(player: Entity?): Vec2` | function, pure | all | Where the player is pushing, as a vector at most 1 long (right and down positive): a touch joystick's or gamepad stick's direction and how far it is pushed, or else the move_ actions (a diagonal is 1 long). For `player` (a character) if given, otherwise any player. Built-in controllers already walk slower when it is pushed only part of the way (docs/input-devices.md#analog-movement). |
 | `Input.vibrate(strength: number, seconds: number?, player: Entity?)` | function | all | Makes the phone (or the gamepad) vibrate: `strength` from 0 to 1, for `seconds` (default 0.1, at most 2). On the server, `player`'s device, or everyone's without it; in client scripts and playing alone, this device. Players who turned vibration off feel nothing; computers without a vibrating device ignore it (docs/input-devices.md#vibration). |
 
+## Camera
+
+The views of the game: the main camera, all of them, shakes (docs/cameras.md). A camera's settings (zoom, rotation, area, follow settings) are its Camera component's fields: `entity:set("Camera", "zoom", 2)`.
+
+| Member | Kind | Available in | Description |
+|---|---|---|---|
+| `Camera.main(): Entity?` | function, pure | all | The main camera: the first enabled Camera in the world (sounds are heard from it). Change its settings with entity:set, e.g. `Camera.main():set("Camera", "zoom", 2)`. |
+| `Camera.getAll(): {Entity}` | function, pure | all | Every camera in the world, enabled or not, in the scene's order: turn one on and the others off to switch views. |
+| `Camera.shake(strength: number, seconds: number?, camera: Entity?)` | function | all | Shakes the view `strength` world units (0 to 1000) for `seconds` (default 0.4, at most 10), fading out; every enabled camera, or only `camera`. A weaker shake than the one going on is not noticed. On the server every player sees it; in client scripts only this device. Players can make shakes weaker or turn them off in the menu (docs/cameras.md#shake). |
+
 ## Players
 
 The people playing. Each has a character: a copy of the scene's Player entity in multiplayer, the scene's Player entity when playing alone.

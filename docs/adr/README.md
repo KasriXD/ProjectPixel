@@ -66,5 +66,6 @@
 | [0062](0062-gpu-renderer-on-phones.md) | The GPU renderer on phones, chosen by itself; the classic renderer for browsers, older phones and a GPU that stopped the app; picture checks on emulated phones | Accepted |
 | [0063](0063-high-resolution-mode.md) | High-resolution mode: the Smooth look, picture detail, mipmaps made on the processor for both renderers, borders around smooth tiles, movement by screen pixels | Accepted |
 | [0064](0064-smooth-movement.md) | Smooth movement: a movement setting beside the look, pictures drawn between ticks (turns the short way round), pixel-art sampling in both renderers (a pixel-art shader), the own character online between its predicted ticks | Accepted |
+| [0065](0065-cameras.md) | Cameras 2.0: zoom, turning, several cameras in areas of the screen (a clip in both renderers), shake from the game's time, follow settings and bounds as Camera fields saved only when changed, the world's zoom on phones and tablets, cameras replicated (protocol 12) | Accepted |
 
 New ADRs: copy [0000-template.md](0000-template.md).

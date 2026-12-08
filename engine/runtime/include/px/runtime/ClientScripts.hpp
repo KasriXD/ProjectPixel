@@ -43,6 +43,9 @@ struct ClientScriptsOptions {
 
 class ClientScripts final : private scripting::IScriptHost {
 public:
+    // Online: the time of the world shown on this screen (GameClient sets it
+    // every picture), so camera shakes started here line up with the server's.
+    void setViewTime(double seconds) { m_viewTime = seconds; }
     // Whether the scene has client scripts at all (nothing to run otherwise).
     [[nodiscard]] static bool present(const scene::Scene& scene);
 
@@ -88,6 +91,7 @@ private:
     void setObjective(std::string) override {}
     void completeLevel(std::string) override {}
     [[nodiscard]] double timeSeconds() const override { return m_time; }
+    [[nodiscard]] double cameraTime() const override { return m_viewTime >= 0.0 ? m_viewTime : m_time; }
     [[nodiscard]] std::uint64_t tickCount() const override { return m_ticks; }
     void requestDestroy(scene::Entity entity) override;
     [[nodiscard]] assets::AssetId findAsset(assets::AssetType type, std::string_view name) const override;
@@ -113,6 +117,7 @@ private:
     std::unique_ptr<scripting::ScriptSystem> m_system;
     InputFrame m_input;
     double m_time = 0.0;
+    double m_viewTime = -1.0;
     std::uint64_t m_ticks = 0;
     std::size_t m_errors = 0;
     std::vector<scene::Entity> m_players;          // characters the scripts were told about

@@ -82,6 +82,10 @@ ComponentInfo component(std::string_view name, std::string_view category, std::s
     c.getConst = [](const Scene& s, Entity e) -> const void* { return s.tryGet<T>(e); };
     c.add = [](Scene& s, Entity e) { s.set<T>(e, T{}); };
     c.remove = [](Scene& s, Entity e) { s.registry().remove<T>(e); };
+    c.defaults = []() -> const void* {
+        static const T fresh{};
+        return &fresh;
+    };
     return c;
 }
 
@@ -261,9 +265,70 @@ struct Tables {
                                          "position).")
             .withFlags(kFieldOptional),
         field<&Camera::zoom>("zoom", "Screen pixels per world unit.").withRange(0.0, 64.0, true).withStep(0.05f),
-        field<&Camera::clampToBounds>("clampToBounds", "Keep the view inside the level (the union of all "
-                                                       "tilemaps)."),
+        field<&Camera::clampToBounds>("clampToBounds", "Keep the view inside `bounds`, or without bounds inside "
+                                                       "the level (the union of all tilemaps)."),
+        field<&Camera::rotation>("rotation", "Degrees the camera is turned clockwise: the world on the screen turns "
+                                             "the other way. Pixel art stays sharp when turned with smooth movement.")
+            .withRange(-3600.0, 3600.0)
+            .withStep(1.0f)
+            .withFlags(kFieldWrittenIfChanged),
+        field<&Camera::offset>("offset", "Added to the followed point, in world units: [0, -40] shows more of what "
+                                         "is above the player.")
+            .withFlags(kFieldWrittenIfChanged),
+        field<&Camera::deadZone>("deadZone", "Width and height of a box around the centre of the view in which the "
+                                             "followed entity moves without the camera moving (world units).")
+            .withRange(0.0, 100000.0)
+            .withStep(1.0f)
+            .withFlags(kFieldWrittenIfChanged),
+        field<&Camera::smoothing>("smoothing", "Seconds the camera takes to catch up most of the way (0: at once). "
+                                               "0.1 to 0.3 feels soft.")
+            .withRange(0.0, 10.0)
+            .withStep(0.01f)
+            .withFlags(kFieldWrittenIfChanged),
+        field<&Camera::lookAhead>("lookAhead", "How far the view looks ahead of the followed entity, sideways and "
+                                               "up or down, in the way it moves (world units). It keeps looking "
+                                               "that way when the entity stops.")
+            .withRange(0.0, 100000.0)
+            .withStep(1.0f)
+            .withFlags(kFieldWrittenIfChanged),
+        field<&Camera::bounds>("bounds", "With clampToBounds, the view stays inside this world rectangle (x, y, "
+                                         "width, height). Empty: inside the tilemaps.")
+            .withFlags(kFieldWrittenIfChanged),
+        field<&Camera::enabled>("enabled", "Drawn. Turn cameras on and off to switch between them; the first "
+                                           "enabled one is the main camera (sounds, the game's buttons).")
+            .withFlags(kFieldWrittenIfChanged),
+        field<&Camera::order>("order", "With several cameras: higher ones are drawn on top of lower ones.")
+            .withRange(-1000.0, 1000.0)
+            .withStep(1.0f)
+            .withFlags(kFieldWrittenIfChanged),
+        field<&Camera::area>("area", "Where on the screen the view is drawn, as parts of the screen (x, y, width, "
+                                     "height): [0, 0, 1, 1] is all of it, [0.75, 0.05, 0.2, 0.2] a small map at the "
+                                     "top right.")
+            .withRange(0.0, 1.0)
+            .withFlags(kFieldWrittenIfChanged),
+        field<&Camera::background>("background", "Filled behind the view in its area (see-through: nothing, the "
+                                                 "cameras below show).")
+            .withFlags(kFieldWrittenIfChanged),
+        field<&Camera::border>("border", "A frame around the view, inside its area (see-through: none). For "
+                                         "minimaps and split screens.")
+            .withFlags(kFieldWrittenIfChanged),
+        field<&Camera::borderWidth>("borderWidth", "How thick the frame is, in game pixels.")
+            .withRange(0.0, 64.0)
+            .withFlags(kFieldWrittenIfChanged),
+        field<&Camera::shake>("shake", "How far a shake moves the view, world units (scripts: Camera.shake).")
+            .withFlags(kFieldRuntime),
+        field<&Camera::shakeLength>("shakeLength", "Seconds the shake lasts; it fades out over them.")
+            .withFlags(kFieldRuntime),
+        field<&Camera::shakeStart>("shakeStart", "The game's time when the shake started (seconds).")
+            .withFlags(kFieldRuntime),
         field<&Camera::position>("position", "World point at the centre of the view.").withFlags(kFieldRuntime),
+        field<&Camera::look>("look", "How far it looks ahead now.").withFlags(kFieldRuntime),
+        field<&Camera::lastTarget>("lastTarget", "Where the followed entity was (for the way it moves).")
+            .withFlags(kFieldRuntime),
+        field<&Camera::shakeOffset>("shakeOffset", "How far the shake moves the view now.").withFlags(kFieldRuntime),
+        field<&Camera::shakeTurn>("shakeTurn", "How far the shake turns the view now (degrees).")
+            .withFlags(kFieldRuntime),
+        field<&Camera::placed>("placed", "Placed once; it follows from there.").withFlags(kFieldRuntime),
     };
     std::vector<FieldInfo> tags{
         field<&Tags::values>("values", "Labels scripts can search for (World.findWithTag) and test "
@@ -551,14 +616,17 @@ struct Tables {
                                          "Top-down walking in all directions, driven by the move_left, "
                                          "move_right, move_up and move_down input actions.",
                                          topDown, characterRequires),
-            component<Player>("Player", "Gameplay", "Marks the player character; it respawns at its start "
-                                                    "position after falling below the kill plane. In multiplayer "
-                                                    "every player who joins gets a copy of it.",
+            component<Player>("Player", "Gameplay",
+                              "Marks the player character; it respawns at its start "
+                              "position after falling below the kill plane. In multiplayer "
+                              "every player who joins gets a copy of it.",
                               player),
-            component<Camera>("Camera", "Rendering", "The view of the game. The first camera in the scene is used.",
+            component<Camera>("Camera", "Rendering",
+                              "A view of the game (docs/cameras.md). Every enabled camera is drawn in its area of "
+                              "the screen; the first enabled one is the main camera.",
                               camera),
-            component<Tags>("Tags", "Gameplay", "Labels for finding and classifying entities from scripts.", tags,
-                            {}, kComponentInlineField),
+            component<Tags>("Tags", "Gameplay", "Labels for finding and classifying entities from scripts.", tags, {},
+                            kComponentInlineField),
             component<Scripts>("Scripts", "Scripting", "Luau behaviours that run on this entity.", scripts, {},
                                kComponentInlineField),
             component<AudioSource>("AudioSource", "Audio",
@@ -575,21 +643,25 @@ struct Tables {
                                        "Sends out little particles: smoke, sparks, dust, rain, magic. Only drawn "
                                        "(each screen makes its own); scripts add bursts with entity:emit.",
                                        particles),
-            component<Panel>("Panel", "UI", "A box on the screen or in the world: a backdrop for the HUD, a window, "
-                                            "a picture.",
+            component<Panel>("Panel", "UI",
+                             "A box on the screen or in the world: a backdrop for the HUD, a window, "
+                             "a picture.",
                              panel),
-            component<Bar>("Bar", "UI", "A bar that fills up: health, energy, progress. Above a character or on "
-                                        "the screen.",
+            component<Bar>("Bar", "UI",
+                           "A bar that fills up: health, energy, progress. Above a character or on "
+                           "the screen.",
                            bar),
-            component<Button>("Button", "UI", "A button on the screen. Clicking or tapping it presses an input "
-                                              "action, which scripts read with Input.",
+            component<Button>("Button", "UI",
+                              "A button on the screen. Clicking or tapping it presses an input "
+                              "action, which scripts read with Input.",
                               button),
             component<Lighting>("Lighting", "Effects",
                                 "Makes the scene dark: things are drawn in the ambient colour except where Lights "
                                 "shine. The screen (HUD) stays lit. The first one in the scene counts.",
                                 lighting),
-            component<Light>("Light", "Effects", "A soft round light, seen where a Lighting component makes the "
-                                                 "scene dark: torches, lamps, glowing things.",
+            component<Light>("Light", "Effects",
+                             "A soft round light, seen where a Lighting component makes the "
+                             "scene dark: torches, lamps, glowing things.",
                              light),
             component<PrefabInstance>("PrefabInstance", "General",
                                       "Marks a copy of a prefab. Studio updates it when the prefab changes; "
@@ -747,6 +819,15 @@ std::vector<ComponentProblem> validateEntity(const Scene& scene, Entity entity, 
             std::vector<std::string_view> all(c.requiredComponents.begin(), c.requiredComponents.end());
             out.push_back({std::string(c.name), "", std::format("requires {} on the same entity", joinNames(all))});
         }
+        if (c.name == "Camera") {
+            // Its area is a part of the screen: something to draw in, inside the screen.
+            const Rect a = static_cast<const Camera*>(data)->area;
+            if (a.w <= 0.0f || a.h <= 0.0f || a.x + a.w > 1.0001f || a.y + a.h > 1.0001f) {
+                out.push_back({"Camera", "area",
+                               "must fit on the screen: width and height above 0, x + width and "
+                               "y + height at most 1"});
+            }
+        }
 
         for (const FieldInfo& f : c.fields) {
             if (f.isRuntime()) continue;
@@ -756,6 +837,17 @@ std::vector<ComponentProblem> validateEntity(const Scene& scene, Entity entity, 
                 case FieldKind::Vec2: {
                     const Vec2 v = f.ref<Vec2>(data);
                     if (f.range.bounded() && (!f.range.contains(v.x) || !f.range.contains(v.y))) {
+                        out.push_back({std::string(c.name), std::string(f.name), f.range.describe()});
+                    }
+                    break;
+                }
+                case FieldKind::Rect: {
+                    const Rect r = f.ref<Rect>(data);
+                    if (r.w < 0.0f || r.h < 0.0f) {
+                        out.push_back(
+                            {std::string(c.name), std::string(f.name), "width and height must not be negative"});
+                    } else if (f.range.bounded() && (!f.range.contains(r.x) || !f.range.contains(r.y) ||
+                                                     !f.range.contains(r.w) || !f.range.contains(r.h))) {
                         out.push_back({std::string(c.name), std::string(f.name), f.range.describe()});
                     }
                     break;
@@ -840,7 +932,6 @@ std::vector<ComponentProblem> validateEntity(const Scene& scene, Entity entity, 
                     break;
                 }
                 case FieldKind::Bool:
-                case FieldKind::Rect:
                 case FieldKind::Color: break;
             }
         }

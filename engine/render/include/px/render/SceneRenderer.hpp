@@ -10,8 +10,10 @@
 #include "px/scene/Services.hpp"
 
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace px::render {
 
@@ -54,11 +56,20 @@ struct SceneRenderOptions {
     scene::ScreenItems screenItems = scene::ScreenItems::PlayerScreen;
 };
 
-// Builds a camera from the scene's first Camera component (or a default
-// centred at the origin) for the given viewport size. Camera::position is
-// runtime state maintained by runtime::GameSession; for a scene that is not
-// being simulated (e.g. a future editor view) supply your own Camera2D.
-[[nodiscard]] Camera2D cameraForScene(const scene::Scene& scene, Vec2 viewport);
+// The view of a Camera component on a screen of `screen` game pixels: in its
+// area (whole game pixels), at its position plus `shake` times its shake
+// (0: the player turned shaking off), its zoom times `viewZoom` (zoom per
+// screen size, docs/cameras.md#phones), turned. Camera::position is runtime
+// state kept by runtime::updateCameras.
+[[nodiscard]] Camera2D cameraFrom(const scene::Camera& camera, Vec2 screen, float viewZoom = 1.0f, float shake = 1.0f);
+// The main camera: the first enabled Camera in the world (a default one
+// centred at the origin, the whole screen, when there is none).
+[[nodiscard]] Camera2D cameraForScene(const scene::Scene& scene, Vec2 viewport, float viewZoom = 1.0f,
+                                      float shake = 1.0f);
+// Every enabled camera in drawing order (by `order`, then the scene's order);
+// the default one when there is none.
+[[nodiscard]] std::vector<Camera2D> camerasForScene(const scene::Scene& scene, Vec2 screen, float viewZoom = 1.0f,
+                                                    float shake = 1.0f);
 
 // Draws tilemaps, sprites, avatars, particles and world texts ordered by layer
 // (stable within a layer: tilemaps, then the rest in hierarchy order), culling
@@ -67,7 +78,11 @@ struct SceneRenderOptions {
 // then the screen (texts, panels, bars, buttons) by layer.
 SceneRenderStats renderScene(const scene::Scene& scene, const Camera2D& camera, IRenderer2D& renderer,
                              TextureCache& textures, const SceneRenderOptions& options = {});
-
+// The same through several cameras (camerasForScene): each draws the world,
+// its darkness and the world's panels in its area (filled with its
+// background first); then the screen of `screenSize` game pixels, once.
+SceneRenderStats renderScene(const scene::Scene& scene, std::span<const Camera2D> cameras, Vec2 screenSize,
+                             IRenderer2D& renderer, TextureCache& textures, const SceneRenderOptions& options = {});
 // Where a Text is drawn: the top-left of its box on the screen and screen
 // pixels per font pixel. World texts sit at the entity with their anchor
 // point; screen texts are measured from that point of the screen by the
@@ -96,6 +111,8 @@ void drawLighting(const scene::Scene& scene, const Camera2D& camera, IRenderer2D
 
 // Debug overlay: outlines of colliders (solid = green, trigger = yellow) and
 // solid tilemap cells (blue) in the camera view.
-void renderCollisionOverlay(const scene::Scene& scene, const Camera2D& camera, IRenderer2D& renderer);
+// A turned camera draws them turned with `textures`' white square (none: not drawn).
+void renderCollisionOverlay(const scene::Scene& scene, const Camera2D& camera, IRenderer2D& renderer,
+                            TextureCache* textures = nullptr);
 
 } // namespace px::render

@@ -6,6 +6,7 @@
 #include "px/core/Math.hpp"
 
 #include <cstdint>
+#include <optional>
 #include <string_view>
 
 namespace px::render {
@@ -71,6 +72,12 @@ public:
     // Whether beginLights would work now (a renderer that records frames to
     // draw them later asks the real one).
     [[nodiscard]] virtual bool canLight() const { return false; }
+
+    // Several cameras (docs/cameras.md): drawing after setClip(area) lands
+    // only inside `area` (screen pixels, rounded to whole ones) until
+    // setClip(std::nullopt). Lights' darkness too. The clear in beginFrame
+    // ignores it. Renderers that cannot clip draw everywhere.
+    virtual void setClip(std::optional<Rect> /*area*/) {}
 
     static constexpr float kDebugGlyphSize = 8.0f;
 };

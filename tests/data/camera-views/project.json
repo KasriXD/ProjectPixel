@@ -1,0 +1,73 @@
+{
+  "format": "px.project",
+  "formatVersion": 2,
+  "id": "08c188e5-0f72-57eb-ab5e-ea7c283e015b",
+  "name": "Test: Camera Views",
+  "description": "A turned, zoomed, shaking camera that follows with look-ahead, and a minimap camera in a corner, with lights: the cameras' picture checks (docs/cameras.md).",
+  "engineVersion": "0.40.0",
+  "startScene": "c260ea34-5c37-5188-8213-898970ad3b6b",
+  "settings": {
+    "gameType": "topdown",
+    "tickRate": 60,
+    "display": {
+      "virtualResolution": [320, 180],
+      "scaling": "letterbox",
+      "windowScale": 3
+    },
+    "scripting": {
+      "apiVersion": 1
+    }
+  },
+  "input": {
+    "actions": {
+      "move_left": [
+        "Left",
+        "A"
+      ],
+      "move_right": [
+        "Right",
+        "D"
+      ]
+    }
+  },
+  "assets": [
+    {
+      "id": "f7c3abd9-a567-5b66-bd68-37e7f2278f08",
+      "type": "texture",
+      "name": "Arrow",
+      "path": "assets/arrow.png",
+      "filter": "nearest"
+    },
+    {
+      "id": "bc11a7ec-7115-527b-9e4b-bfeaf619e2eb",
+      "type": "texture",
+      "name": "Tiles",
+      "path": "assets/tiles.png",
+      "filter": "nearest"
+    },
+    {
+      "id": "e3338e09-2ba8-5a38-934a-bc9d8f5c5e27",
+      "type": "script",
+      "name": "Spin",
+      "path": "scripts/spin.luau"
+    },
+    {
+      "id": "373bc59f-c043-5bb4-a282-6e6eff9c58e2",
+      "type": "script",
+      "name": "Wander",
+      "path": "scripts/wander.luau"
+    },
+    {
+      "id": "ddce4237-099f-552f-8472-690c5387e0be",
+      "type": "script",
+      "name": "Turn Camera",
+      "path": "scripts/turn_camera.luau"
+    },
+    {
+      "id": "c260ea34-5c37-5188-8213-898970ad3b6b",
+      "type": "scene",
+      "name": "Camera Views",
+      "path": "scenes/main.scene.json"
+    }
+  ]
+}

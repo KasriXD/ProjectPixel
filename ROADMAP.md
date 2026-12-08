@@ -5,7 +5,7 @@ Status key: **Done** (implemented and verified), **Partial**, **Planned**.
 
 ## Current focus
 
-Milestones 0-39 are done. Milestone 29 (every screen shape) draws every
+Milestones 0-40 are done. Milestone 29 (every screen shape) draws every
 game **inside the screen's safe area** (away from notches, rounded corners
 and home bars), lets a game **show more of the world** on screens shaped
 unlike it (`"fit": "expand"`: a 320 x 180 game is 400 x 180 on a 20:9
@@ -64,8 +64,16 @@ screen's pixels and between the game's ticks (even on 120 Hz screens),
 turns blend the short way round, pixel art stays sharp while it turns or
 grows (a pixel-art shader in the GPU renderer, SDL's pixel-art mode in the
 classic one), and your own character online is drawn between its predicted
-ticks; the shooter test game uses it.
-Next: Milestone 40 (Cameras 2.0).
+ticks; the shooter test game uses it. Milestone 40 (cameras 2.0) lets
+cameras zoom, turn and shake, follow with an offset, a dead zone, smoothing
+and look-ahead, stay inside bounds of their own, and draws several cameras
+at once in parts of the screen (minimaps, radars, split screens, with a
+background and a border); games can show the world closer on phones and
+tablets, players can turn shaking down or off, and cameras' settings
+replicate online. The HD platformer looks ahead and is 1.5x closer on
+phones, the shooter has a radar and shakes, the isometric island's camera
+stays over the island.
+Next: Milestone 41 (Layers and parallax).
 
 ## Blockers and open items
 
@@ -2102,6 +2110,76 @@ pixels in a large panel drew the game view at 2x with pixel-art sampling,
 and in the iPhone 14 Pro preview; the smoke test plays the example with
 smooth movement half way between ticks (0.50). CI: PENDING.
 
+## Milestone 40: Cameras 2.0 (**Done**)
+
+Cameras zoom, turn, shake and follow in several ways, stay inside bounds of
+their own, and several can be drawn at once in parts of the screen
+([ADR 0065](docs/adr/0065-cameras.md); guide: [cameras.md](docs/cameras.md)).
+Every new setting is a Camera field saved only when changed, so existing
+games and files stay exactly as they were.
+
+- [x] **Camera fields**: `rotation`, `offset`, `deadZone`, `smoothing`,
+      `lookAhead`, `bounds`, `enabled`, `order`, `area`, `background`,
+      `border`, `borderWidth` (the runtime place, look-ahead and shake are
+      not saved); a new field flag writes them only when they differ from
+      the default (`kFieldWrittenIfChanged`, `ComponentInfo::defaults`);
+      checks on load (an area must fit on the screen, bounds not negative).
+- [x] **Following** (`runtime::updateCameras` with a `CameraStep`): offset,
+      a dead zone box, smoothing (the same at any tick rate), look-ahead
+      that turns round in about half a second, the clamp to the camera's
+      own bounds or the tilemaps' by its area, zoom and turn.
+- [x] **Several cameras**: every enabled camera drawn by `order` in its
+      `area` (whole game pixels), with a background and a border; the main
+      camera is the first enabled one (sounds, HUD, touch aiming).
+      `IRenderer2D::setClip` in both renderers (the GPU renderer copies
+      SDL's clip arithmetic), the frame recorder and the scaled renderer;
+      lights per camera; the screen drawn once over all views.
+- [x] **Turning**: `Camera2D::rotation` (around the view's middle); sprites,
+      avatars, tiles (each around its own middle, so they still meet) and
+      particles turn; texts and world panels stay upright at turned places;
+      the collision overlay draws turned.
+- [x] **Shake**: `Camera.shake(strength, seconds, camera)`, worked out from
+      the game's time (the same everywhere), fading out with a small turn;
+      a weaker shake during a stronger one is ignored; the player's menu
+      **SCREEN SHAKE: ON / LESS / OFF** (`screenShake=` in settings.txt).
+- [x] **Phones**: `settings.display.worldZoom {phones, tablets}` (0.5 to 4)
+      multiplies every camera's zoom there; the log line "Cameras: the
+      world at 1.50x its zoom on a phone screen".
+- [x] **Scripts**: `Camera.main()`, `Camera.getAll()`, `Camera.shake()`;
+      every setting through `entity:set("Camera", ...)`.
+- [x] **Online**: camera settings and shakes replicate (protocol 12); each
+      device places its cameras, following its own character.
+- [x] **Between ticks**: a camera's zoom and turn blend too with smooth
+      movement (the short way round).
+- [x] **Studio**: every camera's view in the Scene view (turned, zoomed,
+      in its area, labelled, "(off)"), the selected camera's dead zone and
+      bounds; Project Settings > World zoom on phones and tablets; the
+      game view draws every camera and previews phones with their world
+      zoom; the smoke test adds a minimap camera, shakes and previews a
+      phone at 1.5x while playing.
+- [x] **The test games and an example**: the HD platformer looks ahead
+      (160), has a dead zone and smoothing and is 1.5x closer on phones
+      (1.2x on tablets); the shooter has a radar (a second camera with a
+      border) and shakes when drones explode; the isometric island's camera
+      has bounds around the island; a new picture-check scene,
+      `tests/data/camera-views` (a turned, 1.5x, shaking camera following
+      with look-ahead, a minimap with a border, lights).
+- [x] Tests: `tests/test_cameras.cpp` (follow, dead zone, smoothing,
+      look-ahead, bounds by area/zoom/turn, shake, order and areas, clips
+      and borders drawn, turned maths, saving only changes, `worldZoom`,
+      the script API, replication, blending between ticks);
+      `gpu_pictures_camera-views` (42 ctest tests now); the Android and
+      iOS picture checks play the camera scene and read the Cameras line
+      (1.50x for the HD platformer on a phone).
+- [x] Guide with a screenshot, ADR 0065; docs for the project format,
+      Studio, multiplayer, scripting, player settings and the test games.
+      Also: the macOS picture checks use a window that fits the CI screen
+      and allow Metal's one-step pixel-art rounding (found in M39's CI);
+      the Windows download's website check waits for the examples'
+      pictures (it raced once).
+
+Verified: PENDING.
+
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
 
 The founder's goal: Project Pixel can make **every kind of 2D game, and some
@@ -2197,13 +2275,14 @@ engine ones.
     look the camera and everything drawn snap to whole screen pixels
     instead; M39: drawing between ticks, rotation and scaling, pixel art
     between pixels and multiplayer smoothing done.)
-40. **Cameras 2.0**: zoom, rotation, several cameras, shake, follow settings.
+40. (**Done**) **Cameras 2.0**: zoom, rotation, several cameras, shake, follow settings.
     *From the test games (M34):* no zoom per screen size (the HD platformer
     shows its whole 1280 x 720 view even on the smallest phone); no
     look-ahead in the follow.
     *From the test games (M35):* the camera can only stay inside tilemaps:
     the isometric island has none, so its camera shows the sea past the
-    edges.
+    edges. (All three done in M40: `worldZoom` per kind of screen,
+    `lookAhead`, a camera's own `bounds`.)
 41. **Layers and parallax**: drawing layers, parallax backgrounds, draw-order
     control, with Studio tools.
     *From the test games (M34):* the HD platformer's hills, sun and clouds

@@ -38,6 +38,7 @@ public:
     void drawLight(Vec2 centre, float radius, Color color) override;
     void endLights() override;
     [[nodiscard]] bool canLight() const override { return !m_lightingBroken; }
+    void setClip(std::optional<Rect> area) override;
 
     [[nodiscard]] SDL_Renderer* sdlRenderer() const override { return m_renderer; }
     [[nodiscard]] render::TextureHandle createRenderTarget(Vec2i size) override;

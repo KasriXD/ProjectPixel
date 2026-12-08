@@ -102,13 +102,15 @@ void ParticleSystem::draw(const Scene& scene, Entity entity, const ParticleEmitt
         const Color color = mix(emitter.startColor, emitter.endColor, t);
         if (color.a == 0) continue;
         Rect screen = camera.worldRectToScreen(world);
-        if (image) {
+        if (image || camera.turned()) {
+            // A turned camera turns each particle too (squares as a white picture).
             SpriteDraw draw;
-            draw.texture = texture;
-            draw.source = emitter.source;
+            draw.texture = image ? texture : textures.white();
+            if (image) draw.source = emitter.source;
             draw.dest = screen;
             draw.tint = color;
             draw.additive = emitter.additive;
+            if (camera.turned()) draw.rotation = -camera.rotation;
             renderer.drawSprite(draw);
         } else {
             // Squares a whole pixel big or more stay crisp.

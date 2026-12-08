@@ -94,11 +94,15 @@ within() {
 upright
 # The last number: 0 pixel art (exact everywhere), 1 smooth art, 2 pixel art
 # with smooth movement (docs/smooth-movement.md#pixel-art: its sprites mix two
-# pixels where they meet inside a screen pixel, so judged like smooth art).
+# pixels where they meet inside a screen pixel, so judged like smooth art),
+# 3 pixel art seen through a turned camera (docs/cameras.md): exact against
+# SDL's renderer on the same interface on computers, but where a screen
+# pixel's middle falls on the edge of a turned picture pixel, two interfaces
+# may pick either one, so against OpenGL ES it is only reported.
 games=("platformer:examples/platformer:0" "topdown:examples/topdown:0"
   "hd-platformer:testgames/hd-platformer:1" "shooter:testgames/shooter:1"
   "physics-puzzle:testgames/physics-puzzle:1" "isometric:testgames/isometric:1"
-  "turning-pixels:tests/data/turning-pixels:2")
+  "turning-pixels:tests/data/turning-pixels:2" "camera-views:tests/data/camera-views:3")
 : > "$out/pictures.txt"
 nearly=0
 wrong=""
@@ -126,6 +130,12 @@ for entry in "${games[@]}"; do
   movement=$(grep -m1 "Movement:" "$out/$name-gpu.log" | sed 's/.*Movement:/Movement:/')
   echo "$movement" | grep -q "^Movement: $moves" ||
     failed "$name did not move the $moves way (${movement:-no Movement line})"
+  # The world's zoom on a phone (docs/cameras.md#phones): only the HD platformer asks for one (1.5).
+  zoom=1.00
+  [ "$name" = hd-platformer ] && zoom=1.50
+  cameras=$(grep "Cameras:" "$out/$name-gpu.log" | tail -1 | sed 's/.*Cameras:/Cameras:/')
+  echo "$cameras" | grep -q "^Cameras: the world at $zoom" ||
+    failed "$name did not show the world at ${zoom}x on the phone (${cameras:-no Cameras line})"
   driver=$(echo "$line" | sed -nE 's/^Renderer: GPU \(([a-z0-9]+).*/\1/p')
   [ -n "$driver" ] || failed "the GPU renderer did not draw $name on the phone ($line)"
   read -r sw sh <<< "$(echo "$screen" | sed -nE 's/^Screen ([0-9]+)x([0-9]+).*/\1 \2/p')"
@@ -163,7 +173,7 @@ timeout 30 adb shell rm -f "$phone/*.png" "$phone/*.pxpkg" "$phone/*.input" > /d
 
 [ -z "$wrong" ] || failed "the GPU renderer drew$wrong differently on the phone (pictures in $out)"
 if [ "$nearly" -eq 0 ]; then
-  echo "PASSED: on the phone, the GPU renderer ($driver) drew both examples, the four test games and the turning pixel-art scene (smooth movement) exactly like SDL's $driver renderer, every pixel, and the pixel games exactly like the classic renderer older phones get (OpenGL ES)"
+  echo "PASSED: on the phone, the GPU renderer ($driver) drew both examples, the four test games, the turning pixel-art scene (smooth movement) and the camera scene exactly like SDL's $driver renderer, every pixel, and the pixel games exactly like the classic renderer older phones get (OpenGL ES)"
 else
-  echo "PASSED: on the phone, the GPU renderer ($driver) drew both examples, the four test games and the turning pixel-art scene (smooth movement) like SDL's $driver renderer ($nearly within 2 colour steps in at most 0.5% of the pixels), and the pixel games exactly like the classic renderer older phones get (OpenGL ES)"
+  echo "PASSED: on the phone, the GPU renderer ($driver) drew both examples, the four test games, the turning pixel-art scene (smooth movement) and the camera scene like SDL's $driver renderer ($nearly within 2 colour steps in at most 0.5% of the pixels), and the pixel games exactly like the classic renderer older phones get (OpenGL ES)"
 fi

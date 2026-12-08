@@ -487,6 +487,7 @@ GpuRenderer2D::Target GpuRenderer2D::windowTarget() {
     const SDL_Rect whole{0, 0, w, h};
     SDL_Rect clip{};
     if (SDL_GetRectIntersection(&pixels, &whole, &clip)) t.clip = {clip.x, clip.y, clip.w, clip.h};
+    t.whole = t.clip;
     return t;
 }
 
@@ -515,6 +516,7 @@ bool GpuRenderer2D::setRenderTarget(render::TextureHandle target) {
     next.size = t->size;
     next.clip = {0, 0, t->size.x, t->size.y};
     next.area = next.clip;
+    next.whole = next.clip;
     m_targetHandle = target;
     useTarget(next);
     return true;
@@ -793,6 +795,26 @@ bool GpuRenderer2D::makeLightTexture() {
     return true;
 }
 
+void GpuRenderer2D::setClip(std::optional<Rect> area) {
+    if (!area) {
+        m_target.clip = m_target.whole;
+        return;
+    }
+    // As SDL's renderers do it (SDL_SetRenderClipRect, UpdatePixelClipRect):
+    // whole game pixels, the corner rounded down and the size up to the
+    // screen's pixels, from the game's area; never outside the target.
+    const SDL_Rect r{static_cast<int>(std::lround(area->x)), static_cast<int>(std::lround(area->y)),
+                     static_cast<int>(std::lround(area->w)), static_cast<int>(std::lround(area->h))};
+    const SDL_Rect pixels{m_target.area.x + static_cast<int>(std::floor(static_cast<float>(r.x) * m_target.scale.x)),
+                          m_target.area.y + static_cast<int>(std::floor(static_cast<float>(r.y) * m_target.scale.y)),
+                          static_cast<int>(std::ceil(static_cast<float>(r.w) * m_target.scale.x)),
+                          static_cast<int>(std::ceil(static_cast<float>(r.h) * m_target.scale.y))};
+    const SDL_Rect whole{m_target.whole.x, m_target.whole.y, m_target.whole.w, m_target.whole.h};
+    SDL_Rect inside{};
+    if (!SDL_GetRectIntersection(&pixels, &whole, &inside)) inside = {0, 0, 0, 0};
+    m_target.clip = {inside.x, inside.y, inside.w, inside.h};
+}
+
 bool GpuRenderer2D::beginLights(Vec2 size, Color ambient) {
     if (m_lightingBroken || m_lighting || size.x < 1.0f || size.y < 1.0f) return false;
     const Vec2i pixels{static_cast<int>(std::ceil(size.x)), static_cast<int>(std::ceil(size.y))};
@@ -812,6 +834,7 @@ bool GpuRenderer2D::beginLights(Vec2 size, Color ambient) {
     map.size = pixels;
     map.clip = {0, 0, pixels.x, pixels.y};
     map.area = map.clip;
+    map.whole = map.clip;
     useTarget(map);
     clear(Color{ambient.r, ambient.g, ambient.b, 255});
     m_lightSize = size;

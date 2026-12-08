@@ -354,7 +354,11 @@ Json writeComponent(const ComponentInfo& c, const void* data) {
             if (f.kind == FieldKind::EntityRef && f.ref<Guid>(data).isNil()) continue;
             if (f.kind == FieldKind::Asset && f.ref<assets::AssetId>(data).isNil()) continue;
         }
-        out[std::string(f.name)] = writeField(f, data);
+        Json value = writeField(f, data);
+        if ((f.flags & kFieldWrittenIfChanged) != 0 && c.defaults != nullptr && value == writeField(f, c.defaults())) {
+            continue;
+        }
+        out[std::string(f.name)] = std::move(value);
     }
     return out;
 }

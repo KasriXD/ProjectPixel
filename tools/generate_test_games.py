@@ -319,8 +319,12 @@ def make_hd_platformer():
     tiles, things, width, height = platformer_ground()
     hero_id = p.id("entity/hero")
     E = []
+    # Cameras 2.0 (docs/cameras.md#following): it looks ahead the way the hero
+    # runs, lets small hops happen inside a dead zone and catches up smoothly.
     E.append(entity(p, "camera", "Main Camera", {"Transform": {"position": [640, 360]},
-                                                  "Camera": {"follow": hero_id, "zoom": 1, "clampToBounds": True}}))
+                                                  "Camera": {"follow": hero_id, "zoom": 1, "clampToBounds": True,
+                                                             "lookAhead": [160, 0], "deadZone": [48, 120],
+                                                             "smoothing": 0.12}}))
     E.append(entity(p, "level", "Level", {"Transform": {"position": [0, 0]}, "Tilemap": {
         "tileset": tex["tiles"], "tileSize": [T, T], "tilesetColumns": 4, "solid": True, "layer": 0, "rows": tiles}}))
     # Far away: the sun, hills and drifting clouds (they scroll with the level:
@@ -418,10 +422,13 @@ def make_hd_platformer():
         "description": "A test game: a smooth, high-resolution platformer (1280 x 720, the smooth look with 2x "
                        "soft-edged art, a smooth font, slopes, one-way planks, a turning saw). It checks the engine with something unlike "
                        "pixel art; what it cannot do yet is listed in docs/test-games.md.",
-        "engineVersion": "0.39.0", "startScene": scene,
+        "engineVersion": "0.40.0", "startScene": scene,
         "settings": {"gameType": "platformer", "tickRate": 60,
                      "display": {"virtualResolution": [1280, 720], "scaling": "letterbox", "windowScale": 1,
-                                 "fit": "expand", "orientation": "landscape", "look": "smooth"},
+                                 "fit": "expand", "orientation": "landscape", "look": "smooth",
+                                 # Closer on phones: 1280 x 720 of world is too small to read there
+                                 # (docs/cameras.md#phones).
+                                 "worldZoom": {"phones": 1.5, "tablets": 1.2}},
                      "scripting": {"apiVersion": 1}},
         "input": {"actions": {"move_left": ["Left", "A"], "move_right": ["Right", "D"], "move_up": ["Up", "W"],
                               "move_down": ["Down", "S"], "jump": ["Space", "Z", "Up", "W"]}},
@@ -505,6 +512,12 @@ def make_shooter():
     E = [
         entity(p, "camera", "Main Camera", {"Transform": {"position": [480, 270]},
                                             "Camera": {"follow": hero_id, "zoom": 1, "clampToBounds": True}}),
+        # A radar in the top-right corner, under the pause button on phones:
+        # a second camera far out, following the tank (docs/cameras.md#several-cameras).
+        entity(p, "radar", "Radar", {"Transform": {"position": [480, 270]},
+                                     "Camera": {"follow": hero_id, "zoom": 0.18, "clampToBounds": True, "order": 1,
+                                                "area": [0.82, 0.14, 0.16, 0.28], "background": "#0c1220",
+                                                "border": "#9fe8ff", "borderWidth": 2}}),
         entity(p, "floor", "Floor", {"Transform": {"position": [0, 0]}, "Tilemap": {
             "tileset": tex["tiles"], "tileSize": [T, T], "tilesetColumns": 4, "solid": False, "layer": -10,
             "rows": floor_rows}}),
@@ -548,7 +561,7 @@ def make_shooter():
                        "drones that turn as they fly, spinning blades, bullets turned the way they fly), in smooth "
                        "art at 960 x 540, with smooth movement (positions, turns and sizes between pixels and between "
                        "ticks). What it cannot do yet is listed in docs/test-games.md.",
-        "engineVersion": "0.39.0", "startScene": scene,
+        "engineVersion": "0.40.0", "startScene": scene,
         "settings": {"gameType": "topdown", "tickRate": 60,
                      "display": {"virtualResolution": [960, 540], "scaling": "letterbox", "windowScale": 1,
                                  "fit": "expand", "orientation": "landscape", "movement": "smooth"},
@@ -779,7 +792,7 @@ def make_physics_puzzle():
         "description": "A test game: a physics puzzle (crates to push and stack, pressure plates that open gates, "
                        "a heavy steel block kicked into an acid pit, a bouncing ball), in smooth art at 960 x 540. "
                        "What it cannot do yet is listed in docs/test-games.md.",
-        "engineVersion": "0.39.0", "startScene": scene,
+        "engineVersion": "0.40.0", "startScene": scene,
         "settings": {"gameType": "platformer", "tickRate": 60,
                      "display": {"virtualResolution": [960, 540], "scaling": "letterbox", "windowScale": 1,
                                  "fit": "expand", "orientation": "landscape"},
@@ -856,8 +869,17 @@ def make_isometric():
     font = p.font("hud", "HUD Font", 28)
 
     hero_id = p.id("entity/hero")
+    # The island has no tilemap to keep the camera in, so the camera has bounds
+    # of its own: the land and a cell of sea round it (docs/cameras.md#bounds).
+    land = [(i, j) for j, row in enumerate(ISLE_ROWS) for i, ch in enumerate(row) if ch != "~"]
+    corners = [iso_screen(i + di, j + dj) for i, j in land for di, dj in ((0, 0), (1, 0), (0, 1), (1, 1))]
+    left = min(c[0] for c in corners) - IW // 2
+    right = max(c[0] for c in corners) + IW // 2
+    top = min(c[1] for c in corners) - IH * 2  # room for raised cells and things standing on the top row
+    bottom = max(c[1] for c in corners) + IH
     E = [entity(p, "camera", "Main Camera", {"Transform": {"position": [480, 270]},
-                                             "Camera": {"follow": hero_id, "zoom": 1, "clampToBounds": False}}),
+                                             "Camera": {"follow": hero_id, "zoom": 1, "clampToBounds": True,
+                                                        "bounds": [left, top, right - left, bottom - top]}}),
          entity(p, "island", "Island", {}), entity(p, "things", "Things", {})]
     floor_kind = {"g": 0, "f": 1, "s": 2, "p": 3, "b": 4, "T": 0, "R": 0, "c": 0, "S": 0, "O": 3}
     start = portal_cell = None
@@ -962,7 +984,7 @@ def make_isometric():
         "description": "A test game: an isometric island (diamond cells, a raised plateau with stairs, trees to walk "
                        "behind, a bridge, six crystals and a portal), in smooth art at 960 x 540. Depth and height "
                        "are done by its scripts; what it cannot do yet is listed in docs/test-games.md.",
-        "engineVersion": "0.39.0", "startScene": scene,
+        "engineVersion": "0.40.0", "startScene": scene,
         "settings": {"gameType": "topdown", "tickRate": 60,
                      "display": {"virtualResolution": [960, 540], "scaling": "letterbox", "windowScale": 1,
                                  "fit": "expand", "orientation": "landscape"},
@@ -1047,7 +1069,7 @@ def make_turning_pixels():
         "format": "px.project", "formatVersion": 2, "id": p.id("project"), "name": "Test: Turning Pixels",
         "description": "Pixel-art sprites turned, grown by odd amounts and sliding between pixels, with smooth "
                        "movement: the picture checks of the pixel-art shader (docs/smooth-movement.md#pixel-art).",
-        "engineVersion": "0.39.0", "startScene": scene,
+        "engineVersion": "0.40.0", "startScene": scene,
         "settings": {"gameType": "topdown", "tickRate": 60,
                      "display": {"virtualResolution": [320, 180], "scaling": "letterbox", "windowScale": 3,
                                  "movement": "smooth"},
@@ -1059,12 +1081,118 @@ def make_turning_pixels():
                                     "900 -\n")
 
 
+# --- Camera views (the cameras' picture checks) ---------------------------------------------------------------
+
+def camera_views_tiles():
+    """Four 16 x 16 pixel-art tiles: grass, stone, water and brick, with hard
+    edges (a turned camera must not blur them or show seams)."""
+    from PIL import Image
+    image = Image.new("RGBA", (64, 16), (0, 0, 0, 0))
+    for x in range(16):
+        for y in range(16):
+            grass = (72, 150, 60, 255) if (x * 7 + y * 3) % 11 else (110, 190, 80, 255)
+            stone = (120, 120, 132, 255) if (x // 4 + y // 4) % 2 else (150, 150, 160, 255)
+            water = (40, 90, 170, 255) if (x + y * 2) % 8 else (120, 180, 230, 255)
+            brick = (30, 22, 30, 255) if y % 8 == 0 or (x + (8 if y // 8 else 0)) % 16 == 0 else (170, 70, 50, 255)
+            for k, colour in enumerate((grass, stone, water, brick)):
+                image.putpixel((k * 16 + x, y), colour)
+    return image
+
+
+def make_camera_views():
+    p = Project("camera-views", out=ROOT / "tests" / "data")
+    arrow = p.texture("arrow", "Arrow", turning_pixels_picture(), filter="nearest")
+    tiles = p.texture("tiles", "Tiles", camera_views_tiles(), filter="nearest")
+    spin = p.script("spin.luau", "Spin", OWN_SCRIPTS)
+    wander = p.script("wander.luau", "Wander", OWN_SCRIPTS)
+    turn = p.script("turn_camera.luau", "Turn Camera", OWN_SCRIPTS)
+    width, height = 40, 22  # tiles of 16: a 640 x 352 world
+    rows = []
+    for y in range(height):
+        row = []
+        for x in range(width):
+            if x in (0, width - 1) or y in (0, height - 1):
+                row.append(3)  # brick walls round the edge
+            elif 15 <= x <= 22 and 8 <= y <= 12:
+                row.append(2)  # a pond
+            elif (x * 3 + y * 5) % 13 == 0:
+                row.append(1)  # stones
+            else:
+                row.append(0)
+        rows.append(row)
+    runner_id = p.id("entity/runner")
+
+    def arrow_at(key, name, at, size=16, rotation=0, scripts=()):
+        transform = {"position": at}
+        if rotation:
+            transform["rotation"] = rotation
+        components = {"Transform": transform, "Sprite": {"texture": arrow, "size": [size, size], "layer": 5}}
+        if scripts:
+            components["Scripts"] = [{"script": s, "properties": props} for s, props in scripts]
+        return entity(p, key, name, components)
+
+    E = [
+        # The main camera: closer than the game's pixels (1.5x), turned to and
+        # fro, following the runner with look-ahead, a dead zone and
+        # smoothing, kept inside the walls (its own bounds).
+        entity(p, "camera", "Main Camera", {
+            "Transform": {"position": [320, 176]},
+            "Camera": {"follow": runner_id, "zoom": 1.5, "lookAhead": [40, 16], "deadZone": [24, 16],
+                       "smoothing": 0.2, "bounds": [0, 0, width * 16, height * 16]},
+            # 7 seconds a swing: none of the picture checks' frames (120, 300, 900)
+            # catches it unturned, where at zoom 1.5 a screen pixel's middle can
+            # fall exactly between two picture pixels (docs/cameras.md#limits).
+            "Scripts": [{"script": turn, "properties": {"swing": 14, "seconds": 7, "shakeEvery": 4}}]}),
+        # A minimap in the top-right corner: the whole world, drawn over the main view.
+        entity(p, "minimap", "Minimap", {
+            "Transform": {"position": [width * 8, height * 8]},
+            "Camera": {"zoom": 0.15, "clampToBounds": False, "order": 1, "area": [0.68, 0.04, 0.3, 0.3],
+                       "background": "#101828", "border": "#fff4c0"}}),
+        entity(p, "level", "Level", {"Transform": {"position": [0, 0]}, "Tilemap": {
+            "tileset": tiles, "tileSize": [16, 16], "tilesetColumns": 4, "solid": False, "layer": 0,
+            "rows": lib.tile_rows(rows)}}),
+        entity(p, "runner", "Runner", {
+            "Transform": {"position": [320, 176]},
+            "Sprite": {"texture": arrow, "size": [16, 16], "layer": 10},
+            "Light": {"radius": 70, "color": "#ffe6b0"},
+            "Scripts": [{"script": wander, "properties": {"width": 220, "height": 70, "seconds": 9}}]}),
+        arrow_at("spinner", "Spinner", [180, 120], size=24, scripts=[(spin, {"speed": 45})]),
+        arrow_at("tilted", "Tilted", [460, 230], size=32, rotation=20),
+        entity(p, "lamp", "Lamp", {"Transform": {"position": [460, 120]},
+                                   "Light": {"radius": 56, "color": "#90c8ff", "intensity": 1.4}}),
+        entity(p, "fountain", "Fountain", {"Transform": {"position": [296, 160]}, "ParticleEmitter": {
+            "rate": 30, "lifetime": 1.2, "speed": 50, "spread": 50, "gravity": [0, 60], "startSize": 3,
+            "endSize": 1, "startColor": "#d8f0ff", "endColor": "#5090ff00"}}),
+        entity(p, "sign", "Sign", {"Transform": {"position": [320, 60]},
+                                   "Text": {"text": "CAMERAS", "anchor": "center", "scale": 2, "color": "#fff4c0",
+                                            "shadow": "#000000a0"}}),
+        entity(p, "label", "Label", {"Transform": {"position": [4, 4]},
+                                     "Text": {"text": "two views", "screen": True, "color": "#ffffff"}}),
+        entity(p, "night", "Night", {"Lighting": {"ambient": "#8888b0"}}),
+    ]
+    scene = p.scene("main", "Camera Views", {"backgroundColor": "#203040"}, E)
+    p.finish({
+        "format": "px.project", "formatVersion": 2, "id": p.id("project"), "name": "Test: Camera Views",
+        "description": "A turned, zoomed, shaking camera that follows with look-ahead, and a minimap camera in "
+                       "a corner, with lights: the cameras' picture checks (docs/cameras.md).",
+        "engineVersion": "0.40.0", "startScene": scene,
+        "settings": {"gameType": "topdown", "tickRate": 60,
+                     "display": {"virtualResolution": [320, 180], "scaling": "letterbox", "windowScale": 3},
+                     "scripting": {"apiVersion": 1}},
+        "input": {"actions": {"move_left": ["Left", "A"], "move_right": ["Right", "D"]}},
+    })
+    # Nothing to press: the route is time going by.
+    p.write("tests/full_run.input", "# Camera views: nothing pressed; the runner wanders and the camera follows.\n"
+                                    "900 -\n")
+
+
 def main():
     gems = make_hd_platformer()
     make_shooter()
     make_physics_puzzle()
     crystals = make_isometric()
     make_turning_pixels()
+    make_camera_views()
     print(f"HD platformer: {gems} gems; isometric: {crystals} crystals")
 
 

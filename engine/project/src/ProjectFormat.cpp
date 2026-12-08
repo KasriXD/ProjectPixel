@@ -188,6 +188,20 @@ ProjectSettings readSettings(const Json& j, const std::string& path) {
             }
             sr.finish();
         }
+        if (const Json* zoom = d.find("worldZoom")) {
+            // {"phones": 1.5, "tablets": 1.2} (docs/cameras.md#phones)
+            const std::string zoomPath = detail::childPath(displayPath, "worldZoom");
+            ObjectReader zr(*zoom, zoomPath);
+            zr.optional("phones", settings.display.phoneWorldZoom);
+            zr.optional("tablets", settings.display.tabletWorldZoom);
+            for (const auto& [key, value] : {std::pair{"phones", settings.display.phoneWorldZoom},
+                                             std::pair{"tablets", settings.display.tabletWorldZoom}}) {
+                if (!(value >= 0.5f && value <= 4.0f)) {
+                    fail(detail::childPath(zoomPath, key), "must be between 0.5 and 4 (1: as on a computer)");
+                }
+            }
+            zr.finish();
+        }
         d.finish();
     }
     if (const Json* scripting = r.find("scripting")) {
@@ -583,6 +597,13 @@ std::string serializeProjectManifest(const ProjectManifest& m) {
         if (m.settings.display.phoneScreenScale != 1.0f) scale["phones"] = tidy(m.settings.display.phoneScreenScale);
         if (m.settings.display.tabletScreenScale != 1.0f) scale["tablets"] = tidy(m.settings.display.tabletScreenScale);
         display["screenScale"] = scale;
+    }
+    if (m.settings.display.phoneWorldZoom != 1.0f || m.settings.display.tabletWorldZoom != 1.0f) {
+        Json zoom = Json::object();
+        const auto tidy = [](float v) { return std::round(static_cast<double>(v) * 100.0) / 100.0; };
+        if (m.settings.display.phoneWorldZoom != 1.0f) zoom["phones"] = tidy(m.settings.display.phoneWorldZoom);
+        if (m.settings.display.tabletWorldZoom != 1.0f) zoom["tablets"] = tidy(m.settings.display.tabletWorldZoom);
+        display["worldZoom"] = zoom;
     }
     root["settings"] = Json{{"gameType", std::string(gameTypeName(m.settings.gameType))},
                             {"tickRate", m.settings.tickRate},

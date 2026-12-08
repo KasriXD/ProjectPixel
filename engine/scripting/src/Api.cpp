@@ -641,6 +641,64 @@ struct Bindings {
         return 0;
     }
 
+    // --- Camera ---------------------------------------------------------------------
+
+    // Cameras in the world, in the scene's order (enabled ones only, or all).
+    static std::vector<scene::Entity> worldCameras(ScriptSystem& s, bool enabledOnly) {
+        std::vector<scene::Entity> out;
+        const scene::WorldFilter world(s.m_scene);
+        for (const scene::Entity e : s.m_scene.entities()) {
+            if (!world.inWorld(e)) continue;
+            const auto* c = s.m_scene.tryGet<scene::Camera>(e);
+            if (c != nullptr && (c->enabled || !enabledOnly)) out.push_back(e);
+        }
+        return out;
+    }
+    static int cameraMain(lua_State* L) {
+        ScriptSystem& s = system(L);
+        const auto cameras = worldCameras(s, true);
+        if (cameras.empty()) {
+            lua_pushnil(L);
+        } else {
+            s.pushEntity(L, cameras.front());
+        }
+        return 1;
+    }
+    static int cameraGetAll(lua_State* L) {
+        ScriptSystem& s = system(L);
+        lua_createtable(L, 0, 0);
+        int n = 0;
+        for (const scene::Entity e : worldCameras(s, false)) {
+            s.pushEntity(L, e);
+            lua_rawseti(L, -2, ++n);
+        }
+        return 1;
+    }
+    static int cameraShake(lua_State* L) {
+        const double strength = luaL_checknumber(L, 1);
+        const double seconds = luaL_optnumber(L, 2, 0.4);
+        if (!(strength >= 0.0 && strength <= 1000.0)) {
+            luaL_errorL(L, "Camera.shake: strength must be between 0 and 1000 (world units)");
+        }
+        if (!(seconds > 0.0 && seconds <= 10.0)) luaL_errorL(L, "Camera.shake: seconds must be above 0 and at most 10");
+        ScriptSystem& s = system(L);
+        const auto now = static_cast<float>(s.m_host.cameraTime());
+        std::vector<scene::Entity> cameras;
+        if (lua_isnoneornil(L, 3)) {
+            cameras = worldCameras(s, true);
+        } else {
+            const scene::Entity e = checkEntity(L, 3);
+            if (s.m_scene.tryGet<scene::Camera>(e) == nullptr)
+                luaL_errorL(L, "Camera.shake: that entity has no Camera");
+            cameras.push_back(e);
+        }
+        for (const scene::Entity e : cameras) {
+            scene::shakeCamera(s.m_scene.get<scene::Camera>(e), static_cast<float>(strength),
+                               static_cast<float>(seconds), now);
+        }
+        return 0;
+    }
+
     // --- Players --------------------------------------------------------------------
 
     static int playersGetAll(lua_State* L) {
@@ -2273,6 +2331,22 @@ const Binding kBindings[] = {
       "(docs/input-devices.md#vibration).", false, false},
      &Bindings::inputVibrate},
 
+    // Camera: the views of the game (docs/cameras.md).
+    {{"Camera", "main", K::Function, A::Everywhere, "Camera.main(): Entity?",
+      "The main camera: the first enabled Camera in the world (sounds are heard from it). Change its settings "
+      "with entity:set, e.g. `Camera.main():set(\"Camera\", \"zoom\", 2)`.", false, true},
+     &Bindings::cameraMain},
+    {{"Camera", "getAll", K::Function, A::Everywhere, "Camera.getAll(): {Entity}",
+      "Every camera in the world, enabled or not, in the scene's order: turn one on and the others off to switch "
+      "views.", false, true},
+     &Bindings::cameraGetAll},
+    {{"Camera", "shake", K::Function, A::Everywhere, "Camera.shake(strength: number, seconds: number?, camera: Entity?)",
+      "Shakes the view `strength` world units (0 to 1000) for `seconds` (default 0.4, at most 10), fading out; "
+      "every enabled camera, or only `camera`. A weaker shake than the one going on is not noticed. On the server "
+      "every player sees it; in client scripts only this device. Players can make shakes weaker or turn them off "
+      "in the menu (docs/cameras.md#shake).", false, false},
+     &Bindings::cameraShake},
+
     // Players: the characters of the people playing.
     {{"Players", "getAll", K::Function, A::Everywhere, "Players.getAll(): {Entity}",
       "Every player character (entities with a Player component), in the order they joined.", false, true},
@@ -2578,8 +2652,8 @@ void Bindings::registerApi(lua_State* L, ScriptSystem& s) {
     };
 
     // Globals and library tables.
-    for (const char* group : {"Game", "World", "Input", "Players", "Teams", "Data", "Leaderboard", "Store", "Sound",
-                              "Events", "Chat", "Tween", "Physics"}) {
+    for (const char* group : {"Game", "World", "Input", "Camera", "Players", "Teams", "Data", "Leaderboard", "Store",
+                              "Sound", "Events", "Chat", "Tween", "Physics"}) {
         lua_createtable(L, 0, 8);
         for (const Binding& b : kBindings) {
             if (b.info.group != group || b.function == nullptr || !available(b)) continue;
@@ -2810,14 +2884,16 @@ std::string generateApiReferenceMarkdown() {
           "First, Player Setup, Player Screen: [client-scripts.md](client-scripts.md)); **all (client: own "
           "items)** means client scripts may use it only on their own items. *Pure* members have no side "
           "effects (data nodes in visual scripting).\n";
-    const char* groups[] = {"Lifecycle", "Globals", "Game",   "World",   "Input", "Players", "Teams", "Data",
-                            "Leaderboard", "Store", "Sound", "Events", "Chat", "Physics", "Tween", "Entity"};
+    const char* groups[] = {"Lifecycle",   "Globals", "Game",  "World",  "Input", "Camera",  "Players", "Teams", "Data",
+                            "Leaderboard", "Store",   "Sound", "Events", "Chat",  "Physics", "Tween",   "Entity"};
     const char* intro[] = {
         "Functions a behaviour table may define. The engine calls them; see the lifecycle rules in scripting.md.",
         "Global functions.",
         "Game state. Changes are authoritative and, in multiplayer, will be replicated to clients.",
         "Finding entities in the running scene.",
         "Input actions defined in the project's `input.actions`.",
+        "The views of the game: the main camera, all of them, shakes (docs/cameras.md). A camera's settings (zoom, "
+        "rotation, area, follow settings) are its Camera component's fields: `entity:set(\"Camera\", \"zoom\", 2)`.",
         "The people playing. Each has a character: a copy of the scene's Player entity in multiplayer, the "
         "scene's Player entity when playing alone.",
         "Teams of players: the teams in the Teams service, by name (docs/teams.md). A character's team is "
@@ -2829,8 +2905,10 @@ std::string generateApiReferenceMarkdown() {
         "Things the game sells for Pixels, declared in project.json (`products`): passes (bought once, kept) and "
         "consumables (bought again and again). The engine asks the player; the platform charges the published "
         "price. In Studio and when playing alone, purchases are tests: nothing is charged (docs/store.md).",
-        "Sound effects and music (docs/audio.md). Sounds are named by their asset name, as Studio shows it (e.g. \"Coin\"). "
-        "Volume 1 (the default) plays a sound as recorded, up to 4; pitch is 0.25..4 (2 is an octave up and twice as fast). "
+        "Sound effects and music (docs/audio.md). Sounds are named by their asset name, as Studio shows it (e.g. "
+        "\"Coin\"). "
+        "Volume 1 (the default) plays a sound as recorded, up to 4; pitch is 0.25..4 (2 is an octave up and twice as "
+        "fast). "
         "At most 32 sounds start per tick; more are an error. In multiplayer every player hears them "
         "unless they are played for one player.",
         "Custom events between scripts, and messages between the server and the players' computers "

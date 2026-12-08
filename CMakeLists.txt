@@ -15,7 +15,7 @@ else()
 endif()
 
 project(px
-    VERSION 0.39.0
+    VERSION 0.40.0
     DESCRIPTION "2D user-generated game platform: engine, runtime and tools"
     LANGUAGES C CXX)
 

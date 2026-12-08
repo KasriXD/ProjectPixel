@@ -41,10 +41,13 @@ enum class FieldKind : std::uint8_t {
 
 enum FieldFlags : std::uint32_t {
     kFieldNone = 0,
-    kFieldRuntime = 1u << 0,  // simulation state: not saved; Studio shows it read-only while playing
-    kFieldRequired = 1u << 1, // must be present in files
-    kFieldOptional = 1u << 2, // written only when it has a value (EntityRef or Asset that is not nil)
+    kFieldRuntime = 1u << 0,   // simulation state: not saved; Studio shows it read-only while playing
+    kFieldRequired = 1u << 1,  // must be present in files
+    kFieldOptional = 1u << 2,  // written only when it has a value (EntityRef or Asset that is not nil)
     kFieldMultiline = 1u << 3, // text that may span lines (Studio edits it in a bigger box)
+    // Written to files only when it differs from a new component's value, so
+    // files saved before the field existed stay the same (Camera's newer fields).
+    kFieldWrittenIfChanged = 1u << 4,
 };
 
 inline constexpr double kUnbounded = std::numeric_limits<double>::infinity();
@@ -133,6 +136,7 @@ struct ComponentInfo {
     const void* (*getConst)(const Scene&, Entity) = nullptr;
     void (*add)(Scene&, Entity) = nullptr;  // adds a default-constructed component
     void (*remove)(Scene&, Entity) = nullptr;
+    const void* (*defaults)() = nullptr; // a new component (its fields' default values)
 
     [[nodiscard]] const FieldInfo* findField(std::string_view fieldName) const;
 };

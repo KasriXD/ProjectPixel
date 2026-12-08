@@ -952,8 +952,9 @@ std::uint32_t PlayerApp::buttonActions(const std::vector<Vec2>& points) {
     if (points.empty()) return 0;
     const scene::Scene& scene = currentScene();
     const Vec2i res = screenSize();
-    const render::Camera2D camera =
-        render::cameraForScene(scene, {static_cast<float>(res.x), static_cast<float>(res.y)});
+    // The game's buttons are on its screen, whatever the cameras show.
+    render::Camera2D camera;
+    camera.viewport = {static_cast<float>(res.x), static_cast<float>(res.y)};
     const render::SceneRenderOptions options = uiOptions();
     std::uint32_t held = 0;
     for (const Vec2 p : points) {
@@ -1104,8 +1105,14 @@ PlayerApp::Status PlayerApp::iterate() {
     // A turned phone or a resized window: the game's screen may have grown
     // or shrunk (fit: expand). Cameras and the touch controls follow.
     const Vec2 view{static_cast<float>(screenSize().x), static_cast<float>(screenSize().y)};
-    if (m_session) m_session->setViewSize(view);
-    if (m_net) m_net->setViewSize(view);
+    if (m_session) {
+        m_session->setViewSize(view);
+        m_session->setViewZoom(m_worldZoom);
+    }
+    if (m_net) {
+        m_net->setViewSize(view);
+        m_net->setViewZoom(m_worldZoom);
+    }
     if (m_platform->screenChanges() != m_screenSeen) {
         m_screenSeen = m_platform->screenChanges();
         layoutTouchControls();
@@ -1176,12 +1183,19 @@ void PlayerApp::drawFrame() {
     // the last tick, for this picture only (put back after drawing the scene).
     std::optional<runtime::TickBlend::Scope> blended;
     if (!networked() && m_tickProgress < 1.0f) blended.emplace(m_tickBlend, scene, m_tickProgress);
-    render::Camera2D camera = render::cameraForScene(scene, viewport);
+    // Every enabled camera in its part of the screen (docs/cameras.md); the
+    // main one for the debug outlines and name tags.
+    std::vector<render::Camera2D> cameras = render::camerasForScene(scene, viewport, m_worldZoom, shakeFactor());
+    render::Camera2D camera = render::cameraForScene(scene, viewport, m_worldZoom, shakeFactor());
     // Smooth movement: things move by the screen's own pixels, not the game's,
     // and pixel art stays sharp between them (docs/smooth-movement.md).
     if (smoothMovement() && m_platform->gameScale() > 0.0f) {
         camera.snap = m_platform->gameScale();
         camera.smoothPixelArt = true;
+        for (render::Camera2D& c : cameras) {
+            c.snap = m_platform->gameScale();
+            c.smoothPixelArt = true;
+        }
     }
 
     renderer.beginFrame(scene.settings().backgroundColor);
@@ -1203,8 +1217,8 @@ void PlayerApp::drawFrame() {
             drawing.pointerDown = m_platform->mouseDown();
         }
     }
-    render::renderScene(scene, camera, renderer, *m_textures, drawing);
-    if (m_showDebug) render::renderCollisionOverlay(scene, camera, renderer);
+    render::renderScene(scene, cameras, viewport, renderer, *m_textures, drawing);
+    if (m_showDebug) render::renderCollisionOverlay(scene, camera, renderer, m_textures.get());
     if (networked()) drawNameTags(camera);
     blended.reset(); // the game's own places again
     drawHud();
@@ -1867,6 +1881,18 @@ void PlayerApp::updateUiScale() {
                                                                       : 1.0f;
     const float gameScale = m_platform->gameScale();
     m_screenItemScale = render::screenItemScale(wanted, gameScale, gameScale == std::floor(gameScale));
+    // The world closer on phones and tablets if the creator asked (docs/cameras.md#phones).
+    m_worldZoom = m_screenKind == render::ScreenKind::Phone    ? display.phoneWorldZoom
+                  : m_screenKind == render::ScreenKind::Tablet ? display.tabletWorldZoom
+                                                               : 1.0f;
+    if (m_session) m_session->setViewZoom(m_worldZoom);
+    if (m_net) m_net->setViewZoom(m_worldZoom);
+    std::string zoomLine = std::format("Cameras: the world at {:.2f}x its zoom on a {} screen", m_worldZoom,
+                                       render::screenKindName(m_screenKind));
+    if (zoomLine != m_zoomLogged) {
+        log::info("{}", zoomLine);
+        m_zoomLogged = std::move(zoomLine);
+    }
     // For tests on phones (tools/android/emulator_check.sh, tools/ios/online_check.sh).
     std::string line = std::format("Player text at {:.0f} screen pixels a letter pixel (menus {:.0f}x{:.0f}); a {} "
                                    "screen, the game's screen items at {:.2f}x",
@@ -1948,10 +1974,16 @@ bool PlayerApp::touchVisible() const {
     return !(m_platform->gamepadCount() > 0 && m_platform->lastPadUse() > m_platform->lastTouchUse());
 }
 
+float PlayerApp::shakeFactor() const {
+    return m_settings.screenShake == ScreenShake::Off    ? 0.0f
+           : m_settings.screenShake == ScreenShake::Less ? 0.5f
+                                                         : 1.0f;
+}
+
 std::vector<PlayerApp::MenuItem> PlayerApp::menuItems() const {
-    std::vector<MenuItem> items{MenuItem::Resume,  MenuItem::Volume,  MenuItem::Music,
-                                MenuItem::Effects, MenuItem::Vsync,   MenuItem::FrameLimit, MenuItem::BatterySaver,
-                                MenuItem::Scaling, MenuItem::TextSize, MenuItem::ShowFps};
+    std::vector<MenuItem> items{MenuItem::Resume,   MenuItem::Volume,      MenuItem::Music,        MenuItem::Effects,
+                                MenuItem::Vsync,    MenuItem::FrameLimit,  MenuItem::BatterySaver, MenuItem::Scaling,
+                                MenuItem::TextSize, MenuItem::ScreenShake, MenuItem::ShowFps};
     // Phones and browsers keep the classic renderer for now (Milestone 37).
     if (kRendererChoice) items.push_back(MenuItem::Renderer);
     for (const MenuItem item : {MenuItem::Touch, MenuItem::Stick, MenuItem::ControlSize, MenuItem::Vibration}) {
@@ -2042,6 +2074,10 @@ void PlayerApp::menuChange(int delta) {
             break;
         case MenuItem::TextSize:
             m_settings.textSize = static_cast<TextSize>((static_cast<int>(m_settings.textSize) + step + 3) % 3);
+            break;
+        case MenuItem::ScreenShake:
+            m_settings.screenShake =
+                static_cast<ScreenShake>((static_cast<int>(m_settings.screenShake) + step + 3) % 3);
             break;
         case MenuItem::ShowFps: m_settings.showFps = !m_settings.showFps; break;
         case MenuItem::Renderer:
@@ -2346,6 +2382,11 @@ void PlayerApp::drawMenu() {
                 break;
             case MenuItem::Scaling: items.push_back(std::format("SCALING: {}", scalingName(m_settings.scaling))); break;
             case MenuItem::TextSize: items.push_back(std::format("TEXT SIZE: {}", textSizeName(m_settings.textSize))); break;
+            case MenuItem::ScreenShake:
+                items.push_back(std::format("SCREEN SHAKE: {}", m_settings.screenShake == ScreenShake::Off    ? "OFF"
+                                                                : m_settings.screenShake == ScreenShake::Less ? "LESS"
+                                                                                                              : "ON"));
+                break;
             case MenuItem::ShowFps: items.push_back(std::format("SHOW FPS: {}", m_settings.showFps ? "ON" : "OFF")); break;
             case MenuItem::Renderer: items.push_back(rendererMenuText()); break;
             case MenuItem::Touch: items.push_back(std::format("TOUCH CONTROLS: {}", touchName(m_settings.touch))); break;

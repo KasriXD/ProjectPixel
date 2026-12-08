@@ -162,6 +162,15 @@ void FrameRecorder::drawLight(Vec2 centre, float radius, Color color) {
 
 void FrameRecorder::endLights() { op(Op::EndLights); }
 
+void FrameRecorder::setClip(std::optional<Rect> area) {
+    if (!area) {
+        op(Op::NoClip);
+        return;
+    }
+    op(Op::Clip);
+    put(*area);
+}
+
 void FrameRecorder::replay() {
     Reader in(m_current);
     bool lighting = false; // the real renderer took the light map
@@ -228,6 +237,8 @@ void FrameRecorder::replay() {
                 if (lighting) m_target.endLights();
                 lighting = false;
                 break;
+            case Op::Clip: m_target.setClip(in.rect()); break;
+            case Op::NoClip: m_target.setClip(std::nullopt); break;
         }
     }
     m_last = m_current;

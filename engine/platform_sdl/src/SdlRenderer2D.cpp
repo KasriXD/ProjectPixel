@@ -293,6 +293,16 @@ void SdlRenderer2D::fillRectAdditive(const Rect& rect, Color c) {
     SDL_SetRenderDrawBlendMode(m_renderer, SDL_BLENDMODE_BLEND);
 }
 
+void SdlRenderer2D::setClip(std::optional<Rect> area) {
+    if (!area) {
+        SDL_SetRenderClipRect(m_renderer, nullptr);
+        return;
+    }
+    const SDL_Rect r{static_cast<int>(std::lround(area->x)), static_cast<int>(std::lround(area->y)),
+                     static_cast<int>(std::lround(area->w)), static_cast<int>(std::lround(area->h))};
+    SDL_SetRenderClipRect(m_renderer, &r);
+}
+
 bool SdlRenderer2D::beginLights(Vec2 size, Color ambient) {
     if (m_lightingBroken || m_lighting || size.x < 1.0f || size.y < 1.0f) return false;
     const Vec2i pixels{static_cast<int>(std::ceil(size.x)), static_cast<int>(std::ceil(size.y))};

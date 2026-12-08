@@ -57,8 +57,19 @@ void addTilemapCollision(const scene::Scene& scene, physics::CollisionWorld& wor
 // left and right); otherwise top-down (four directions). Without a body it stands.
 void animateAvatar(scene::Avatar& avatar, const scene::KinematicBody* body, bool platformer, float dt);
 
-// Moves every Camera to its target: the followed entity (or the camera's own
-// position), kept inside `bounds` when clampToBounds is set.
-void updateCameras(scene::Scene& scene, const Rect& bounds, Vec2 viewSize);
+// What the cameras are moved with (updateCameras).
+struct CameraStep {
+    Rect bounds{};                 // the level's: the union of its tilemaps
+    Vec2 viewSize{320.0f, 180.0f}; // the screen, game pixels (each camera shows its area of it)
+    float viewZoom = 1.0f;         // the world shown this many times larger (zoom per screen size)
+    float dt = 0.0f;               // seconds since the last step (0: place them)
+    float time = 0.0f;             // the game's time now, seconds (shakes)
+};
+
+// Moves every Camera on by `step.dt` (docs/cameras.md): towards its target
+// (the followed entity, or the camera's own place) plus its offset and
+// look-ahead, through its dead zone and smoothing, kept inside its bounds
+// (or the level's) when clampToBounds is set, and shaken.
+void updateCameras(scene::Scene& scene, const CameraStep& step);
 
 } // namespace px::runtime

@@ -24,9 +24,10 @@ inline constexpr std::uint32_t kProtocolMagic = 0x31584E50; // "PNX1" in memory 
 // 2: Hello carries a connect token; 3: encrypted (Secure.hpp); 4: sounds and music; 5: avatars (Hello carries the look)
 // 6: the store; 7: client scripts' messages (docs/client-scripts.md); 8: chat (docs/chat.md)
 // 9: servers give their game to players who do not have it (docs/multiplayer.md#games-on-your-network)
-// 10: players who lose their connection come back to their place (resume keys, Away; docs/multiplayer.md#staying-connected)
-// 11: analog movement in inputs, vibration (docs/input-devices.md)
-inline constexpr std::uint16_t kProtocolVersion = 11;
+// 10: players who lose their connection come back to their place (resume keys, Away;
+// docs/multiplayer.md#staying-connected) 11: analog movement in inputs, vibration (docs/input-devices.md) 12: cameras
+// replicated: zoom, turn, area, follow settings, shakes (docs/cameras.md)
+inline constexpr std::uint16_t kProtocolVersion = 12;
 inline constexpr std::uint16_t kDefaultPort = 7777;
 
 // Clients only ever send small messages; anything larger is refused.

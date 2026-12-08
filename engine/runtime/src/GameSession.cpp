@@ -262,7 +262,7 @@ Result<std::unique_ptr<GameSession>> GameSession::create(const project::ProjectM
 
     session->buildStaticCollision();
     session->updateMovingSolids();
-    session->updateCameras();
+    session->updateCameras(0.0f); // placed where they start
     return session;
 }
 
@@ -633,7 +633,7 @@ void GameSession::tick(const InputFrame& input) {
     updateTriggers();
     updateKillPlane();
     updateAnimations();
-    updateCameras();
+    updateCameras(m_dt);
     if (m_client) {
         // The player's client scripts see the world as it is after this tick;
         // what they send the server arrives in the next.
@@ -1108,7 +1108,15 @@ void GameSession::updateAnimations() {
     });
 }
 
-void GameSession::updateCameras() { runtime::updateCameras(m_scene, m_worldBounds, m_viewSize); }
+void GameSession::updateCameras(float dt) {
+    CameraStep step;
+    step.bounds = m_worldBounds;
+    step.viewSize = m_viewSize;
+    step.viewZoom = m_viewZoom;
+    step.dt = dt;
+    step.time = static_cast<float>(elapsedSeconds());
+    runtime::updateCameras(m_scene, step);
+}
 
 // Avatars: the pose and the way they face follow the movement (docs/avatars.md).
 void GameSession::updateAvatars() {

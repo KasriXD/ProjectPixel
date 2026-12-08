@@ -230,12 +230,31 @@ private:
     void menuMove(int delta);
     void menuChange(int delta); // left/right or activate (0)
     enum class MenuItem {
-        Resume, Volume, Music, Effects, Vsync, FrameLimit, BatterySaver, Scaling, TextSize, ShowFps, Renderer, Touch, Stick,
-        ControlSize, Vibration, EditLayout, Invite, Quit
+        Resume,
+        Volume,
+        Music,
+        Effects,
+        Vsync,
+        FrameLimit,
+        BatterySaver,
+        Scaling,
+        TextSize,
+        ScreenShake,
+        ShowFps,
+        Renderer,
+        Touch,
+        Stick,
+        ControlSize,
+        Vibration,
+        EditLayout,
+        Invite,
+        Quit
     };
     [[nodiscard]] int menuShownRows() const; // rows that fit on the screen (the menu scrolls)
     [[nodiscard]] int firstMenuRow() const;
     [[nodiscard]] std::vector<MenuItem> menuItems() const;
+    // How strongly games' camera shakes are shown (the Screen shake setting).
+    [[nodiscard]] float shakeFactor() const;
     [[nodiscard]] std::string rendererMenuText() const;
     [[nodiscard]] int menuRows() const;   // rows shown now (the menu or the friends to invite)
     [[nodiscard]] int firstInvite() const; // the first friend shown (the list scrolls)
@@ -398,6 +417,10 @@ private:
     std::unique_ptr<render::ScaledRenderer> m_ui;
     render::UiScale m_uiScale;
     float m_screenItemScale = 1.0f;
+    // Zoom per screen size (docs/cameras.md#phones): the world this many times
+    // closer on this screen (the game's phone or tablet zoom; 1 on computers).
+    float m_worldZoom = 1.0f;
+    std::string m_zoomLogged;
     render::ScreenKind m_screenKind = render::ScreenKind::Computer;
     std::string m_uiLogged; // the last "Player text" line, logged when it changes
     project::TouchSettings m_touchMine;      // this player's layout for this game

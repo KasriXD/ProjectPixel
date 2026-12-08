@@ -17,6 +17,8 @@ enum class BatterySaver { Auto, On, Off };
 // Which renderer draws games (docs/gpu-renderer.md); used at the next start.
 enum class RendererSetting { Auto, Gpu, Classic };
 
+enum class ScreenShake { On, Less, Off };
+
 struct PlayerSettings {
     bool vsync = true;
     int frameLimit = 0; // frames per second; 0: no limit (vsync still applies)
@@ -29,6 +31,9 @@ struct PlayerSettings {
     ControlSize controlSize = ControlSize::Medium;
     TextSize textSize = TextSize::Normal;
     bool vibration = true; // games' vibrations and a tap when a touch button is pressed
+    // Games' camera shakes (docs/cameras.md#shake): as they are, half as
+    // strong, or none (some players feel sick from it).
+    ScreenShake screenShake = ScreenShake::On;
     // Sound, in percent (steps of 10).
     int volume = 80;
     int musicVolume = 100;

@@ -104,7 +104,11 @@ Result<std::unique_ptr<GameClient>> GameClient::create(const runtime::LoadedGame
     client->m_initial = captureWorld(client->m_view, client->m_ids, 0);
     client->m_contentHash = net::contentHash(game.manifest, client->m_initial);
     client->rebuildCollision();
-    runtime::updateCameras(client->m_view, client->m_worldBounds, client->m_viewSize);
+    runtime::CameraStep placed;
+    placed.bounds = client->m_worldBounds;
+    placed.viewSize = client->m_viewSize;
+    placed.viewZoom = client->m_viewZoom;
+    runtime::updateCameras(client->m_view, placed);
     if (runtime::ClientScripts::present(client->m_view)) {
         // The module scripts are found before Shared leaves the world (as the session does).
         auto modules = scene::moduleScripts(game.startScene, scene::ModuleScope::Client);
@@ -629,12 +633,24 @@ void GameClient::updateView(double now, float tickProgress) {
         if (auto* sprite = m_view.tryGet<Sprite>(own)) sprite->flipX = m_predicted->flipX;
     }
     animateAvatars(static_cast<float>(dt), own);
-    // Every client's camera follows its own character.
+    // Every client's camera that follows a player (or nothing) follows its
+    // own character; one that follows something else (a boss, a door) keeps
+    // following that.
     if (!own.isNull()) {
         const Guid id = m_view.get<EntityInfo>(own).id;
-        m_view.registry().each<Camera>([&](Entity, Camera& cam) { cam.follow = id; });
+        m_view.registry().each<Camera>([&](Entity, Camera& cam) {
+            const Entity followed = cam.follow.isNil() ? kNullEntity : m_view.findById(cam.follow);
+            if (followed.isNull() || m_view.tryGet<Player>(followed) != nullptr) cam.follow = id;
+        });
     }
-    runtime::updateCameras(m_view, m_worldBounds, m_viewSize);
+    runtime::CameraStep step;
+    step.bounds = m_worldBounds;
+    step.viewSize = m_viewSize;
+    step.viewZoom = m_viewZoom;
+    step.dt = static_cast<float>(dt);
+    step.time = static_cast<float>(std::max(0.0, renderTick) / m_tickRate);
+    if (m_clientScripts) m_clientScripts->setViewTime(step.time);
+    runtime::updateCameras(m_view, step);
     releaseSounds(renderTick);
 }
 

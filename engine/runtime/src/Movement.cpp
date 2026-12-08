@@ -200,25 +200,106 @@ void animateAvatar(scene::Avatar& a, const KinematicBody* body, bool platformer,
     a.frame = static_cast<int>(std::floor(a.time * avatar::framesPerSecond(p))) % count;
 }
 
-void updateCameras(Scene& scene, const Rect& bounds, Vec2 viewSize) {
+namespace {
+
+// How far a shake moves the view now: wobbling quickly and unevenly, from
+// the time left (so it is the same everywhere it is worked out).
+Vec2 shakeWobble(float t) {
+    return {0.6f * std::sin(t * 61.3f) + 0.4f * std::sin(t * 97.1f + 1.7f),
+            0.6f * std::sin(t * 53.9f + 0.9f) + 0.4f * std::sin(t * 89.3f + 2.3f)};
+}
+
+// How far a turned view reaches from its middle along each world axis.
+Vec2 turnedHalf(Vec2 half, float degrees) {
+    if (degrees == 0.0f) return half;
+    const float r = degrees * 3.14159265358979f / 180.0f;
+    const float c = std::abs(std::cos(r));
+    const float s = std::abs(std::sin(r));
+    return {half.x * c + half.y * s, half.x * s + half.y * c};
+}
+
+} // namespace
+
+void updateCameras(Scene& scene, const CameraStep& step) {
     auto& reg = scene.registry();
+    const float dt = step.dt;
     reg.each<Camera>([&](Entity e, Camera& cam) {
         Vec2 target = cam.position;
         if (reg.tryGet<Transform>(e) != nullptr) target = scene.worldPosition(e);
+        bool following = false;
         if (!cam.follow.isNil()) {
             const Entity followed = scene.findById(cam.follow);
-            if (reg.tryGet<Transform>(followed) != nullptr) target = scene.worldPosition(followed);
+            if (reg.tryGet<Transform>(followed) != nullptr) {
+                target = scene.worldPosition(followed);
+                following = true;
+            }
         }
-        if (cam.clampToBounds && !bounds.empty()) {
-            const Vec2 half = viewSize * (0.5f / cam.zoom);
+        // Looking ahead: towards where the followed entity goes, kept when it
+        // stops, turning to the other side over about half a second.
+        if (following && (cam.lookAhead.x > 0.0f || cam.lookAhead.y > 0.0f)) {
+            if (!cam.placed) cam.lastTarget = target;
+            Vec2 goal = cam.look;
+            if (dt > 0.0f) {
+                const Vec2 speed = (target - cam.lastTarget) / dt;
+                const float still = 3.0f; // world units a second: not going that way
+                if (cam.lookAhead.x > 0.0f && std::abs(speed.x) > still) {
+                    goal.x = speed.x > 0.0f ? cam.lookAhead.x : -cam.lookAhead.x;
+                }
+                if (cam.lookAhead.y > 0.0f && std::abs(speed.y) > still) {
+                    goal.y = speed.y > 0.0f ? cam.lookAhead.y : -cam.lookAhead.y;
+                }
+            }
+            const float k = dt > 0.0f ? std::min(1.0f, dt / 0.5f) : 0.0f;
+            cam.look = cam.look + (goal - cam.look) * k;
+            cam.lastTarget = target;
+            target = target + cam.look;
+        } else {
+            cam.look = {};
+            cam.lastTarget = target;
+        }
+        target = target + cam.offset;
+        Vec2 place = target;
+        if (cam.placed) {
+            // The dead zone: the view moves only when the target leaves the box.
+            place = cam.position;
+            const auto follow = [](float at, float goal, float half) {
+                if (goal > at + half) return goal - half;
+                if (goal < at - half) return goal + half;
+                return at;
+            };
+            place.x = follow(place.x, target.x, cam.deadZone.x * 0.5f);
+            place.y = follow(place.y, target.y, cam.deadZone.y * 0.5f);
+            if (cam.smoothing > 0.0f) {
+                const float k = dt > 0.0f ? 1.0f - std::exp(-dt / cam.smoothing) : 0.0f;
+                place = cam.position + (place - cam.position) * k;
+            }
+        }
+        const Rect limits = cam.bounds.w > 0.0f && cam.bounds.h > 0.0f ? cam.bounds : step.bounds;
+        if (cam.clampToBounds && !limits.empty()) {
+            const float zoom = std::max(cam.zoom * step.viewZoom, 1.0e-3f);
+            const Vec2 view{step.viewSize.x * cam.area.w, step.viewSize.y * cam.area.h};
+            const Vec2 half = turnedHalf(view * (0.5f / zoom), cam.rotation);
             const auto clampAxis = [](float v, float lo, float hi, float halfExtent) {
                 if (hi - lo <= 2.0f * halfExtent) return (lo + hi) * 0.5f; // world smaller than view: centre
                 return std::clamp(v, lo + halfExtent, hi - halfExtent);
             };
-            target.x = clampAxis(target.x, bounds.left(), bounds.right(), half.x);
-            target.y = clampAxis(target.y, bounds.top(), bounds.bottom(), half.y);
+            place.x = clampAxis(place.x, limits.left(), limits.right(), half.x);
+            place.y = clampAxis(place.y, limits.top(), limits.bottom(), half.y);
         }
-        cam.position = target;
+        cam.position = place;
+        cam.placed = true;
+        // Shaking: fading out over the seconds it was given, the same
+        // wherever it is worked out (from the game's time).
+        const float left = cameraShakeLeft(cam, step.time);
+        if (left > 0.0f) {
+            const float fade = left / cam.shakeLength;
+            const float strength = cam.shake * fade * fade;
+            cam.shakeOffset = shakeWobble(left) * strength;
+            cam.shakeTurn = 0.6f * std::sin(left * 43.7f + 0.5f) * std::min(strength * 0.15f, 3.0f);
+        } else {
+            cam.shakeOffset = {};
+            cam.shakeTurn = 0.0f;
+        }
     });
 }
 

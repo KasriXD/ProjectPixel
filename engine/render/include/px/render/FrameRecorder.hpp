@@ -44,9 +44,23 @@ public:
     void drawLight(Vec2 centre, float radius, Color color) override;
     void endLights() override;
     [[nodiscard]] bool canLight() const override { return m_target.canLight(); }
+    void setClip(std::optional<Rect> area) override;
 
 private:
-    enum class Op : std::uint8_t { Begin, Sprite, Fill, FillAdd, Outline, Text, TextScaled, Lights, Light, EndLights };
+    enum class Op : std::uint8_t {
+        Begin,
+        Sprite,
+        Fill,
+        FillAdd,
+        Outline,
+        Text,
+        TextScaled,
+        Lights,
+        Light,
+        EndLights,
+        Clip,
+        NoClip
+    };
     void op(Op o) { m_current.push_back(static_cast<std::uint8_t>(o)); }
     void put(float v);
     void put(std::uint32_t v);

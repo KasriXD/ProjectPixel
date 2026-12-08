@@ -19,7 +19,7 @@ namespace px::runtime {
 class TickBlend {
 public:
     // Before a tick: what the scene looks like now (local transforms and the
-    // cameras' positions).
+    // cameras: their places, zooms, turns and shakes).
     void remember(const scene::Scene& scene);
     // Moves everything `progress` (0..1) of the way from what was remembered
     // to now (blendTransforms: the short way round, no blending of jumps).
@@ -65,10 +65,21 @@ private:
     };
     const scene::Scene* m_scene = nullptr; // the scene remembered (another one is drawn as it is)
     std::unordered_map<Key, scene::Transform, KeyHash> m_transforms;
-    std::unordered_map<Key, Vec2, KeyHash> m_cameras;
+    // What of a camera is drawn between ticks.
+    struct CameraPose {
+        Vec2 position{};
+        float zoom = 1.0f;
+        float rotation = 0.0f;
+        Vec2 shakeOffset{};
+        float shakeTurn = 0.0f;
+        bool operator==(const CameraPose&) const = default;
+    };
+    static CameraPose poseOf(const scene::Camera& camera);
+    static void setPose(scene::Camera& camera, const CameraPose& pose);
+    std::unordered_map<Key, CameraPose, KeyHash> m_cameras;
     // What apply() replaced, for undo().
     std::vector<std::pair<scene::Entity, scene::Transform>> m_nowTransforms;
-    std::vector<std::pair<scene::Entity, Vec2>> m_nowCameras;
+    std::vector<std::pair<scene::Entity, CameraPose>> m_nowCameras;
     bool m_applied = false;
 };
 

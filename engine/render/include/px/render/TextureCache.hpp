@@ -48,6 +48,9 @@ public:
     [[nodiscard]] TextureHandle get(assets::AssetId id);
     [[nodiscard]] TextureHandle missingTexture();
     [[nodiscard]] bool isMissing(TextureHandle handle) const { return handle != kNoTexture && handle == m_missing; }
+    // A white square, for coloured rectangles drawn turned (a turned camera's
+    // particles and outlines, docs/cameras.md).
+    [[nodiscard]] TextureHandle white();
     // A tileset for a tilemap with tiles of `tileSize` game pixels (see TileSheet).
     [[nodiscard]] TileSheet tiles(assets::AssetId id, Vec2 tileSize);
 
@@ -69,6 +72,7 @@ private:
     std::map<SheetKey, TileSheet> m_sheets;
     std::map<SheetKey, bool> m_plainSheets;
     TextureHandle m_missing = kNoTexture;
+    TextureHandle m_white = kNoTexture;
     std::uint64_t m_bytes = 0;
 };
 

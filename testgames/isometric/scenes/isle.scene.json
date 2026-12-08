@@ -18,7 +18,8 @@
         "Camera": {
           "follow": "6d63b306-e496-52c8-a0a7-716ba890fb93",
           "zoom": 1,
-          "clampToBounds": false
+          "clampToBounds": true,
+          "bounds": [320, 96, 1408, 928]
         }
       }
     },

@@ -215,13 +215,44 @@ struct Player {
     bool away = false;
 };
 
-// Scene camera. Follows an entity (by stable id) if `follow` is set.
+// Scene camera (docs/cameras.md). Follows an entity (by stable id) if
+// `follow` is set. A scene can have several: every enabled one is drawn in
+// its part of the screen, by `order`; the first enabled one is the main
+// camera (sounds are heard from it, the game's buttons are under it).
 struct Camera {
     Guid follow;
     float zoom = 1.0f;
-    bool clampToBounds = true;  // keep the view inside the union of tilemap bounds
-    Vec2 position{};            // runtime: world point at the centre of the view
+    bool clampToBounds = true; // keep the view inside `bounds` (none: the union of tilemap bounds)
+    // Cameras 2.0: each written to files only when changed (kFieldWrittenIfChanged).
+    float rotation = 0.0f;             // degrees the camera is turned clockwise (the world turns the other way)
+    Vec2 offset{};                     // added to the followed point (world units)
+    Vec2 deadZone{};                   // the followed entity moves freely in a box this big around the centre
+    float smoothing = 0.0f;            // seconds the view takes to catch up most of the way (0: at once)
+    Vec2 lookAhead{};                  // how far the view looks ahead, in the way the followed entity moves
+    Rect bounds{};                     // the view stays inside it (empty: inside the tilemaps)
+    bool enabled = true;               // drawn
+    int order = 0;                     // several cameras: higher ones are drawn on top
+    Rect area{0.0f, 0.0f, 1.0f, 1.0f}; // where on the screen, as parts of it ([0, 0, 1, 1]: all of it)
+    Color background{0, 0, 0, 0};      // filled behind this camera's view (see-through: nothing)
+    Color border{0, 0, 0, 0};          // a frame drawn inside its area (see-through: none): minimaps, split screens
+    float borderWidth = 1.0f;          // game pixels
+    float shake = 0.0f;                // runtime: how far a shake moves it, world units (Camera.shake)
+    float shakeLength = 0.0f;          // runtime: seconds the shake lasts (it fades out over them)
+    float shakeStart = 0.0f;           // runtime: the game's time when it started (seconds)
+    Vec2 position{};                   // runtime: world point at the centre of the view
+    Vec2 look{};                       // runtime: the look-ahead now
+    Vec2 lastTarget{};                 // runtime: where the followed entity was (for its direction)
+    Vec2 shakeOffset{};                // runtime: this moment's shake
+    float shakeTurn = 0.0f;            // runtime: this moment's shake, turning (degrees)
+    bool placed = false;               // runtime: placed once (it follows from there)
 };
+
+// Shakes a camera `strength` world units for `seconds` from the game's time
+// `now` (docs/cameras.md#shake), fading out; a shake weaker than the one
+// going on is not noticed.
+void shakeCamera(Camera& camera, float strength, float seconds, float now);
+// Seconds of the camera's shake still to come at the game's time `now`.
+[[nodiscard]] float cameraShakeLeft(const Camera& camera, float now);
 
 // Plays animation clips (assets, "*.anim.json") on the entity's Sprite.
 // With a PlatformerController or TopDownController the idle/run/jump/fall

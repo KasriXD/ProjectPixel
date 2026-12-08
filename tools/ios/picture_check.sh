@@ -53,11 +53,12 @@ play() {
 }
 
 # The last number: 0 pixel art, 1 smooth art, 2 pixel art with smooth movement
-# (docs/smooth-movement.md#pixel-art: judged like smooth art).
+# (docs/smooth-movement.md#pixel-art: judged like smooth art), 3 pixel art
+# seen through a turned camera (docs/cameras.md: judged like smooth art).
 games=("platformer:examples/platformer:0" "topdown:examples/topdown:0"
   "hd-platformer:testgames/hd-platformer:1" "shooter:testgames/shooter:1"
   "physics-puzzle:testgames/physics-puzzle:1" "isometric:testgames/isometric:1"
-  "turning-pixels:tests/data/turning-pixels:2")
+  "turning-pixels:tests/data/turning-pixels:2" "camera-views:tests/data/camera-views:3")
 : > "$out/pictures.txt"
 nearly=0
 for entry in "${games[@]}"; do
@@ -83,6 +84,12 @@ for entry in "${games[@]}"; do
   movement=$(grep -m1 "Movement:" "$out/$name-gpu.log" | sed 's/.*Movement:/Movement:/')
   echo "$movement" | grep -q "^Movement: $moves" ||
     failed "$name did not move the $moves way (${movement:-no Movement line})"
+  # The world's zoom on a phone (docs/cameras.md#phones): only the HD platformer asks for one (1.5).
+  zoom=1.00
+  [ "$name" = hd-platformer ] && zoom=1.50
+  cameras=$(grep "Cameras:" "$out/$name-gpu.log" | tail -1 | sed 's/.*Cameras:/Cameras:/')
+  echo "$cameras" | grep -q "^Cameras: the world at $zoom" ||
+    failed "$name did not show the world at ${zoom}x on the phone (${cameras:-no Cameras line})"
   if echo "$line" | grep -q "^Renderer: classic (metal); the GPU renderer cannot run here: .*hardware requirements for SDL_GPU Metal"; then
     # The simulator: the fallback, chosen by itself (above); the game played to the end with it.
     echo "$name: the simulator cannot run the GPU renderer; the classic renderer (Metal) drew it instead" |
@@ -114,9 +121,9 @@ done
 rm -rf "$phone"
 
 if [ "${simulator:-0}" = 1 ]; then
-  echo "PASSED: the simulated iPhone cannot run the GPU renderer (its graphics are Apple GPU family 2; SDL's GPU interface needs family 3, which every iPhone since the 6s has): the app chose the classic renderer (Metal) by itself, said why, and played both examples, the four test games and the turning pixel-art scene (smooth movement) to the end; no pictures to compare here"
+  echo "PASSED: the simulated iPhone cannot run the GPU renderer (its graphics are Apple GPU family 2; SDL's GPU interface needs family 3, which every iPhone since the 6s has): the app chose the classic renderer (Metal) by itself, said why, and played both examples, the four test games, the turning pixel-art scene (smooth movement) and the camera scene to the end; no pictures to compare here"
 elif [ "$nearly" -eq 0 ]; then
-  echo "PASSED: on the iPhone, the GPU renderer ($driver) drew both examples, the four test games and the turning pixel-art scene (smooth movement) exactly like SDL's classic renderer on $driver, every pixel"
+  echo "PASSED: on the iPhone, the GPU renderer ($driver) drew both examples, the four test games, the turning pixel-art scene (smooth movement) and the camera scene exactly like SDL's classic renderer on $driver, every pixel"
 else
-  echo "PASSED: on the iPhone, the GPU renderer ($driver) drew both examples, the four test games and the turning pixel-art scene (smooth movement) like SDL's classic renderer on $driver ($nearly within the smooth-scaling allowance)"
+  echo "PASSED: on the iPhone, the GPU renderer ($driver) drew both examples, the four test games, the turning pixel-art scene (smooth movement) and the camera scene like SDL's classic renderer on $driver ($nearly within the smooth-scaling allowance)"
 fi

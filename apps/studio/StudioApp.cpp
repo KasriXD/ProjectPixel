@@ -9,14 +9,15 @@
 
 #include "px/avatar/Avatar.hpp"
 #include "px/core/Log.hpp"
+#include "px/core/Version.hpp"
 #include "px/editor/Picking.hpp"
 #include "px/editor/Prefabs.hpp"
 #include "px/editor/Templates.hpp"
-#include "px/core/Version.hpp"
 #include "px/platform_sdl/GpuRenderer2D.hpp"
 #include "px/platform_sdl/SdlKeys.hpp"
 #include "px/project/SceneFormat.hpp"
 #include "px/render/DeviceScreens.hpp"
+#include "px/render/SceneRenderer.hpp"
 #include "px/scene/ComponentInfo.hpp"
 
 #include <SDL3/SDL.h>
@@ -2670,6 +2671,58 @@ void StudioApp::runSmokeTest() {
         log::info("Smoke test: smooth movement while playing: drawn at {:.0f}x the game's pixels, {:.2f} of the way "
                   "between ticks",
                   drawn, m_smokeProgress);
+    }
+    // Cameras 2.0 (docs/cameras.md), in the running game only: a minimap
+    // camera in a corner, a shake, and the world closer on phones.
+    if (m_frame == 64 && m_play) {
+        scene::Scene& played = m_play->session().scene();
+        scene::Camera* main = nullptr;
+        for (const scene::Entity e : played.entities()) {
+            if (auto* cam = played.tryGet<scene::Camera>(e); cam != nullptr && cam->enabled) {
+                main = cam;
+                break;
+            }
+        }
+        if (main == nullptr) return fail("the example has no camera");
+        scene::shakeCamera(*main, 6.0f, 0.5f, static_cast<float>(m_play->session().elapsedSeconds()));
+        const scene::Entity map = played.createEntity("Smoke test minimap");
+        played.set<scene::Transform>(map, {});
+        scene::Camera mini;
+        mini.area = {0.7f, 0.05f, 0.25f, 0.25f};
+        mini.zoom = 0.25f;
+        mini.order = 1;
+        mini.clampToBounds = false;
+        mini.background = {20, 24, 40, 255};
+        played.set<scene::Camera>(map, mini);
+        m_project->manifestForEdit().settings.display.phoneWorldZoom = 1.5f;
+        if (!m_viewport->previewDevice("iphone-14-pro")) return fail("no iPhone preview");
+    }
+    if (m_frame == 67 && m_play) {
+        scene::Scene& played = m_play->session().scene();
+        const auto& p = m_viewport->preview();
+        const auto cameras =
+            render::camerasForScene(played, {static_cast<float>(p.screen.x), static_cast<float>(p.screen.y)});
+        const scene::Camera* main = nullptr;
+        for (const scene::Entity e : played.entities()) {
+            if (const auto* cam = played.tryGet<scene::Camera>(e); cam != nullptr && cam->enabled) {
+                main = cam;
+                break;
+            }
+        }
+        if (p.worldZoom != 1.5f) return fail("the phone preview does not show the world at the phones' zoom");
+        if (cameras.size() != 2 || cameras[1].offset.x <= 0.0f || cameras[1].viewport.x >= cameras[0].viewport.x) {
+            return fail("the minimap camera is not drawn in its corner");
+        }
+        if (main == nullptr || (main->shakeOffset.x == 0.0f && main->shakeOffset.y == 0.0f)) {
+            return fail("the camera did not shake");
+        }
+        log::info("Smoke test: cameras while playing: {} drawn (the second {:.0f}x{:.0f} at {:.0f},{:.0f}), the world "
+                  "at {:.2f}x on a phone, shaking {:.1f},{:.1f}",
+                  cameras.size(), cameras[1].viewport.x, cameras[1].viewport.y, cameras[1].offset.x,
+                  cameras[1].offset.y, p.worldZoom, main->shakeOffset.x, main->shakeOffset.y);
+        played.destroyEntity(played.findByName("Smoke test minimap"));
+        m_project->manifestForEdit().settings.display.phoneWorldZoom = 1.0f;
+        m_viewport->previewDevice("");
     }
     if (m_frame == 135) {
         m_keysDown = {};

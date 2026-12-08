@@ -92,6 +92,8 @@ public:
     void updateView(double now, float tickProgress = 1.0f);
     // How much of the world this screen shows (see GameSession::setViewSize).
     void setViewSize(Vec2 size) { m_viewSize = size; }
+    // The world shown this many times larger (see GameSession::setViewZoom).
+    void setViewZoom(float zoom) { m_viewZoom = zoom > 0.0f ? zoom : 1.0f; }
     // Says goodbye to the server.
     void disconnect();
 
@@ -186,6 +188,7 @@ private:
     int m_tickRate = 60;
     int m_snapshotInterval = 2;
     Vec2 m_viewSize;
+    float m_viewZoom = 1.0f;
 
     Status m_status = Status::Connecting;
     std::string m_statusText = "Connecting...";

@@ -23,6 +23,27 @@
       }
     },
     {
+      "id": "b57f6753-2158-579b-8a89-44dcf31eafef",
+      "name": "Radar",
+      "components": {
+        "Transform": {
+          "position": [480, 270],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Camera": {
+          "follow": "60ca9676-3486-5ce0-9389-a13a11ecacb2",
+          "zoom": 0.18,
+          "clampToBounds": true,
+          "order": 1,
+          "area": [0.82, 0.14, 0.16, 0.28],
+          "background": "#0c1220",
+          "border": "#9fe8ff",
+          "borderWidth": 2
+        }
+      }
+    },
+    {
       "id": "ff43962e-f7ad-5dff-ab47-b5641936d71d",
       "name": "Floor",
       "components": {

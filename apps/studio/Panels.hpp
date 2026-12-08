@@ -124,6 +124,7 @@ public:
         float itemScale = 1.0f;
         bool sideways = true;
         float drawScale = 1.0f; // the game's pixels drawn this many times larger (smooth movement)
+        float worldZoom = 1.0f; // the game's world zoom for that kind of screen (docs/cameras.md#phones)
     };
     [[nodiscard]] const PreviewInfo& preview() const { return m_preview; }
 

@@ -164,15 +164,27 @@ Runtime: `spawnPoint` (Where the player respawns (its position when the game sta
 
 ## Camera
 
-*Rendering.* The view of the game. The first camera in the scene is used.
+*Rendering.* A view of the game (docs/cameras.md). Every enabled camera is drawn in its area of the screen; the first enabled one is the main camera.
 
 | Field | Type | Default | Allowed values | Description |
 |---|---|---|---|---|
 | `follow` | entity | none |  | Entity to keep in the centre of the view (none: the camera's own position). |
 | `zoom` | number | 1 | must be greater than 0 and at most 64 | Screen pixels per world unit. |
-| `clampToBounds` | boolean | true |  | Keep the view inside the level (the union of all tilemaps). |
+| `clampToBounds` | boolean | true |  | Keep the view inside `bounds`, or without bounds inside the level (the union of all tilemaps). |
+| `rotation` | number | 0 | must be between -3600 and 3600 | Degrees the camera is turned clockwise: the world on the screen turns the other way. Pixel art stays sharp when turned with smooth movement. |
+| `offset` | vector | [0, 0] |  | Added to the followed point, in world units: [0, -40] shows more of what is above the player. |
+| `deadZone` | vector | [0, 0] | must be between 0 and 1e+05 | Width and height of a box around the centre of the view in which the followed entity moves without the camera moving (world units). |
+| `smoothing` | number | 0 | must be between 0 and 10 | Seconds the camera takes to catch up most of the way (0: at once). 0.1 to 0.3 feels soft. |
+| `lookAhead` | vector | [0, 0] | must be between 0 and 1e+05 | How far the view looks ahead of the followed entity, sideways and up or down, in the way it moves (world units). It keeps looking that way when the entity stops. |
+| `bounds` | rectangle | [0, 0, 0, 0] |  | With clampToBounds, the view stays inside this world rectangle (x, y, width, height). Empty: inside the tilemaps. |
+| `enabled` | boolean | true |  | Drawn. Turn cameras on and off to switch between them; the first enabled one is the main camera (sounds, the game's buttons). |
+| `order` | integer | 0 | must be between -1000 and 1000 | With several cameras: higher ones are drawn on top of lower ones. |
+| `area` | rectangle | [0, 0, 1, 1] | must be between 0 and 1 | Where on the screen the view is drawn, as parts of the screen (x, y, width, height): [0, 0, 1, 1] is all of it, [0.75, 0.05, 0.2, 0.2] a small map at the top right. |
+| `background` | colour | #00000000 |  | Filled behind the view in its area (see-through: nothing, the cameras below show). |
+| `border` | colour | #00000000 |  | A frame around the view, inside its area (see-through: none). For minimaps and split screens. |
+| `borderWidth` | number | 1 | must be between 0 and 64 | How thick the frame is, in game pixels. |
 
-Runtime: `position` (World point at the centre of the view.)
+Runtime: `shake` (How far a shake moves the view, world units (scripts: Camera.shake).), `shakeLength` (Seconds the shake lasts; it fades out over them.), `shakeStart` (The game's time when the shake started (seconds).), `position` (World point at the centre of the view.), `look` (How far it looks ahead now.), `lastTarget` (Where the followed entity was (for the way it moves).), `shakeOffset` (How far the shake moves the view now.), `shakeTurn` (How far the shake turns the view now (degrees).), `placed` (Placed once; it follows from there.)
 
 ## Tags
 

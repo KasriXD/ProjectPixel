@@ -392,6 +392,18 @@ run at once.
 `entity:emit` (particle bursts) and lighting in [effects.md](effects.md);
 panels, bars and buttons in [game-ui.md](game-ui.md).
 
+## Cameras
+
+`Camera.main()` is the main camera, `Camera.getAll()` every camera, and
+`Camera.shake(strength, seconds)` shakes the view. Zoom, turn, follow
+settings and where a view goes on the screen are Camera fields, changed
+with `entity:set`: [cameras.md](cameras.md).
+
+```lua
+Camera.main():set("Camera", "zoom", 1.5)
+Camera.shake(6, 0.35)
+```
+
 ## Sound and text
 
 `Sound.play`, `Sound.playAt`, `entity:playSound`, `Sound.playFor` and the

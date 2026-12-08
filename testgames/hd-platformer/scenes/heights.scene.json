@@ -19,7 +19,10 @@
         "Camera": {
           "follow": "0e9336b3-79ec-57c3-a777-c99aee67ef5e",
           "zoom": 1,
-          "clampToBounds": true
+          "clampToBounds": true,
+          "deadZone": [48, 120],
+          "smoothing": 0.12,
+          "lookAhead": [160, 0]
         }
       }
     },

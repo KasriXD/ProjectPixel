@@ -276,7 +276,8 @@ def check_website(top, exe, folder, prefix, env):
                 games = get("/api/v1/games")["games"]
             except OSError:
                 continue
-            if len(games) >= 2:
+            # Each example's picture is added just after it is published: wait for both.
+            if len(games) >= 2 and all(g.get("thumbnail") for g in games):
                 break
         if len(games) < 2:
             fail("the example games were not published")

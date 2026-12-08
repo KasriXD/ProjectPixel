@@ -279,12 +279,15 @@ void ViewportPanel::drawSceneView(StudioApp& app, ImVec2 size) {
                 const scene::WorldFilter world(scene);
                 for (const Entity e : scene.entities()) {
                     const auto* cam = scene.tryGet<Camera>(e);
-                    if (cam == nullptr || scene.tryGet<Transform>(e) == nullptr || !world.inWorld(e)) continue;
+                    if (cam == nullptr || !cam->enabled || scene.tryGet<Transform>(e) == nullptr || !world.inWorld(e)) {
+                        continue;
+                    }
                     game.center = scene.worldPosition(e);
                     if (const Entity followed = scene.findById(cam->follow);
                         !followed.isNull() && scene.tryGet<Transform>(followed) != nullptr) {
                         game.center = scene.worldPosition(followed);
                     }
+                    game.center = game.center + cam->offset;
                     game.zoom = cam->zoom;
                     break;
                 }
@@ -394,10 +397,15 @@ void ViewportPanel::drawGameView(StudioApp& app, ImVec2 size) {
                                                                           : 1.0f;
         m_preview.itemScale = render::screenItemScale(wanted, layout.scale, in.integer && layout.scale >= 1.0f);
         m_preview.scale = layout.scale;
+        // The world closer on phones and tablets if the game asks (docs/cameras.md#phones).
+        m_preview.worldZoom = device->kind == render::ScreenKind::Phone    ? display.phoneWorldZoom
+                              : device->kind == render::ScreenKind::Tablet ? display.tabletWorldZoom
+                                                                           : 1.0f;
     }
     m_preview.screen = res;
     const Vec2 view{static_cast<float>(res.x), static_cast<float>(res.y)};
     play->session().setViewSize(view); // the camera shows as much of the world as that screen would
+    play->session().setViewZoom(m_preview.worldZoom);
     // Smooth movement (docs/smooth-movement.md): the game is drawn at about the
     // panel's own pixels (up to 4 a game pixel), so things move between game
     // pixels as they will on a screen. Pixel movement: at the game's pixels.
@@ -420,11 +428,15 @@ void ViewportPanel::drawGameView(StudioApp& app, ImVec2 size) {
     // Between ticks, for this picture only.
     std::optional<runtime::TickBlend::Scope> blended;
     app.blendPlay(blended, scene);
-    render::Camera2D camera = render::cameraForScene(scene, view);
+    // Every enabled camera in its area of the screen (docs/cameras.md).
+    std::vector<render::Camera2D> cameras = render::camerasForScene(scene, view, m_preview.worldZoom);
     if (app.smoothMovement()) {
-        camera.snap = k;
-        camera.smoothPixelArt = true;
+        for (render::Camera2D& camera : cameras) {
+            camera.snap = k;
+            camera.smoothPixelArt = true;
+        }
     }
+    const render::Camera2D& camera = cameras.front(); // the main camera
     auto& window = app.renderer();
     render::ScaledRenderer scaled(window, k);
     render::IRenderer2D& r = k != 1.0f ? static_cast<render::IRenderer2D&>(scaled) : window;
@@ -442,8 +454,10 @@ void ViewportPanel::drawGameView(StudioApp& app, ImVec2 size) {
         drawing.screenArea = {0.0f, 0.0f, view.x, view.y};
         drawing.screenScale = m_preview.itemScale;
     }
-    render::renderScene(scene, camera, r, *app.textures(), drawing);
-    if (app.settings().showColliders && !app.gameCameraInPlay) render::renderCollisionOverlay(scene, camera, r);
+    render::renderScene(scene, cameras, view, r, *app.textures(), drawing);
+    if (app.settings().showColliders && !app.gameCameraInPlay) {
+        render::renderCollisionOverlay(scene, camera, r, app.textures());
+    }
 
     // A minimal HUD, like px-player's (objective, win banner, script errors),
     // at the size the player's text has on the previewed screen.
@@ -1017,21 +1031,58 @@ void ViewportPanel::drawOverlays(StudioApp& app, Scene& scene, ImVec2 origin, Im
         dl->AddText({origin.x + 6.0f, y - ImGui::GetFontSize() - 2.0f}, color(255, 120, 120, 200), "kill plane");
     }
 
-    // What each camera will show at the start (virtual resolution / zoom).
+    // What each camera shows (at the start when not playing): its view,
+    // turned and in its area of the screen; the selected one's dead zone
+    // and bounds too (docs/cameras.md).
     if (const auto* project = app.project()) {
         const Vec2i res = project->manifest().settings.display.virtualResolution;
+        const Vec2 screen{static_cast<float>(res.x), static_cast<float>(res.y)};
         const scene::WorldFilter world(scene);
+        int number = 0;
         for (const Entity e : scene.entities()) {
             const auto* cam = scene.tryGet<Camera>(e);
             if (cam == nullptr || scene.tryGet<Transform>(e) == nullptr || !world.inWorld(e)) continue;
-            Vec2 center = scene.worldPosition(e);
-            if (const Entity followed = scene.findById(cam->follow); !followed.isNull() && scene.tryGet<Transform>(followed)) {
-                center = scene.worldPosition(followed);
+            ++number;
+            Camera shown = *cam;
+            shown.zoom = cam->zoom > 0.0f ? cam->zoom : 1.0f;
+            shown.shakeOffset = {};
+            shown.shakeTurn = 0.0f;
+            if (!app.playing() || !cam->placed) {
+                Vec2 center = scene.worldPosition(e);
+                if (const Entity followed = scene.findById(cam->follow);
+                    !followed.isNull() && scene.tryGet<Transform>(followed) != nullptr) {
+                    center = scene.worldPosition(followed);
+                }
+                shown.position = center + cam->offset;
             }
-            const Rect view = Rect::fromCenter(center, {static_cast<float>(res.x) / cam->zoom, static_cast<float>(res.y) / cam->zoom});
-            const auto [a, b] = screenRect(view);
-            dl->AddRect(a, b, color(255, 255, 255, 90), 0.0f, 1.0f);
-            dl->AddText({a.x + 4.0f, a.y + 2.0f}, color(255, 255, 255, 120), "camera view");
+            render::Camera2D view = render::cameraFrom(shown, screen);
+            view.pixelSnap = false;
+            const Rect area = view.area();
+            const Vec2 corners[4] = {view.screenToWorld(area.position()), view.screenToWorld({area.right(), area.y}),
+                                     view.screenToWorld({area.right(), area.bottom()}),
+                                     view.screenToWorld({area.x, area.bottom()})};
+            const ImU32 line = cam->enabled ? color(255, 255, 255, 90) : color(255, 255, 255, 40);
+            const ImVec2 p0 = worldToScreen(corners[0], origin);
+            dl->AddQuad(p0, worldToScreen(corners[1], origin), worldToScreen(corners[2], origin),
+                        worldToScreen(corners[3], origin), line, 1.0f);
+            std::string label = number == 1 ? "camera view" : std::format("camera view {}", number);
+            if (!cam->enabled) label += " (off)";
+            if (area.w < screen.x || area.h < screen.y) {
+                label += std::format(" ({:.0f}x{:.0f} of the screen)", area.w, area.h);
+            }
+            dl->AddText({p0.x + 4.0f, p0.y + 2.0f}, color(255, 255, 255, 120), label.c_str());
+            const bool selected = std::find(app.selection().begin(), app.selection().end(), e) != app.selection().end();
+            if (!selected) continue;
+            if (cam->deadZone.x > 0.0f || cam->deadZone.y > 0.0f) {
+                const auto [a, b] = screenRect(Rect::fromCenter(shown.position - cam->offset, cam->deadZone));
+                dl->AddRect(a, b, color(120, 220, 255, 150), 0.0f, 1.0f);
+                dl->AddText({a.x + 3.0f, a.y + 1.0f}, color(120, 220, 255, 180), "dead zone");
+            }
+            if (!cam->bounds.empty()) {
+                const auto [a, b] = screenRect(cam->bounds);
+                dl->AddRect(a, b, color(255, 170, 60, 170), 0.0f, 1.5f);
+                dl->AddText({a.x + 4.0f, b.y - ImGui::GetFontSize() - 2.0f}, color(255, 170, 60, 200), "camera bounds");
+            }
         }
     }
 
