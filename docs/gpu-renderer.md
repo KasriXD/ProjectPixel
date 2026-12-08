@@ -112,10 +112,13 @@ The pictures, and a picture of where they differ (in red), are saved in
   the classic renderer older phones fall back to (SDL's OpenGL ES renderer,
   the player's `--render-driver opengles2`). The pictures are taken back to
   the computer and compared:
-  - the GPU renderer against SDL's Vulkan renderer, by the same rules as on
-    computers (pixel games the same, every pixel; smooth art at an
-    in-between scale within one colour step in at most 30 pixels). This is
-    what decides whether the GPU renderer draws right on the phone;
+  - the GPU renderer against SDL's Vulkan renderer: at most 2 colour steps
+    (of 255) apart, in at most 0.5% of the pixels. This is what decides
+    whether the GPU renderer draws right on the phone. It is wider than on
+    computers because on the emulator's software Vulkan (SwiftShader)
+    SDL's own Vulkan and OpenGL ES renderers differ from each other by one
+    step in the soft edges of the touch controls (46 pixels), and the GPU
+    renderer matches one of them; a real drawing mistake is many steps off;
   - the GPU renderer against OpenGL ES: pixel games must be the same, every
     pixel. Smooth art is only reported: two graphics interfaces smooth
     pictures with their own texture filtering, and on the emulator SDL's

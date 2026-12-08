@@ -137,9 +137,14 @@ changing; never claim a result that was not tested** (say "untested" or
     `--render-driver`, and in test runs `--package/--input-script/
     --screenshot` by bare file name in `getExternalFilesDir`.
     `tools/android/picture_check.sh` (emulator job): 6 games to frame 300,
-    GPU (Vulkan) vs **classic OpenGL ES** (SDL's classic Vulkan renderer
-    pre-rotates its swap chain on a sideways phone and reads back a turned
-    picture: never use it as the phone reference). **The iOS simulator
+    three runs each, **phone held upright** (`wm fixed-to-user-rotation`:
+    SDL's classic Vulkan renderer pre-rotates its swap chain on a sideways
+    phone and reads back a turned picture): GPU within 2 steps in 0.5% of
+    the pixels of SDL's classic Vulkan (on SwiftShader SDL's own Vulkan and
+    GLES renderers differ by a step in 46 touch-control pixels); pixel
+    games must equal OpenGL ES exactly;
+    smooth art vs OpenGL ES only reported (up to ~1% of pixels differ,
+    some by 150 steps, between the two interfaces). **The iOS simulator
     cannot run SDL_GPU** (Metal family 2 < 3): `tools/ios/picture_check.sh`
     checks the fallback there. Studio: Test > Compare / Play > Compare
     Renderers... (`apps/studio/RendererCompare.cpp`: runs px-player twice,

@@ -1877,11 +1877,15 @@ compared on the emulated Android phone in CI.
 - [x] **Picture checks on the emulated Android phone**
       (`tools/android/picture_check.sh`, in the Android emulator job): both
       examples and the four test games played along their routes to frame
-      300 on the phone with the GPU renderer (Vulkan) and with the classic
-      renderer older phones get (OpenGL ES), compared on the computer by
-      ADR 0061's rules. The emulator checks require that the phone chose
-      the GPU renderer by itself, and the low-end phone job measures its
-      budgets with it. For this the player has `--render-driver`, and the
+      300 on the phone with the GPU renderer (Vulkan), with SDL's classic
+      Vulkan renderer and with the classic renderer older phones get
+      (OpenGL ES), compared on the computer: the GPU renderer must match
+      SDL's Vulkan renderer within 2 colour steps in 0.5% of the pixels
+      (SDL's own two renderers differ by a step there), and the pixel games
+      must match OpenGL ES exactly (smooth art there is reported: two
+      graphics interfaces filter it differently). The emulator checks require that
+      the phone chose the GPU renderer by itself, and the low-end phone job
+      measures its budgets with it. For this the player has `--render-driver`, and the
       Android app takes `--renderer`, `--render-driver` and, in test runs,
       game, route and screenshot files from its own folder.
 - [x] **iPhone**: `tools/ios/picture_check.sh` in the iOS job. The iOS

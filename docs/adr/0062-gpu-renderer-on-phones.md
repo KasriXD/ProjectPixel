@@ -68,8 +68,12 @@ What is different on phones:
    renderer older phones fall back to (SDL's OpenGL ES renderer), pulls the
    pictures back and compares them on the computer with
    `px-headless --compare-pictures`. The GPU renderer must match SDL's
-   Vulkan renderer by ADR 0061's rules (pixel games exact; smooth art within
-   1 step in 30 pixels at an in-between scale): that decides. Against
+   Vulkan renderer within 2 colour steps in at most 0.5% of the pixels:
+   that decides. (Wider than ADR 0061's 1 step in 30 pixels: on the
+   emulator's SwiftShader, SDL's own Vulkan and OpenGL ES renderers differ
+   by one step in 46 pixels of the touch controls' soft edges, and the GPU
+   renderer matched OpenGL ES there exactly; the largest seen was 2 steps
+   in 46 pixels. A drawing mistake is many steps off.) Against
    OpenGL ES, pixel games must be exact and smooth art is reported only: two
    graphics interfaces filter it with their own sampling, and on the
    emulator they differ by up to about 1% of the pixels, some by a lot,
