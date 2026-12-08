@@ -88,6 +88,14 @@ if ! grep -q "Player text at .* a phone screen" "$out/android-log-game.txt"; the
   exit 1
 fi
 echo "text: $(grep "Player text at" "$out/android-log-game.txt" | tail -1 | sed 's/.*Player text/Player text/')"
+# The renderer the phone chose by itself: the GPU renderer where Vulkan runs
+# (docs/gpu-renderer.md#which-one-is-used).
+renderer=$(grep -m1 "Renderer:" "$out/android-log-game.txt" | sed 's/.*Renderer: //')
+echo "renderer: $renderer"
+if ! echo "$renderer" | grep -q "^GPU (vulkan"; then
+  echo "FAILED: the phone did not choose the GPU renderer by itself"
+  exit 1
+fi
 adb exec-out screencap -p > "$out/android-game.png"
 adb shell input keyevent KEYCODE_BACK
 sleep 2
@@ -210,4 +218,4 @@ if ! grep -q "Launcher finished" "$out/android-log-roundtrip.txt" || ! grep -q "
   system_log
   exit 1
 fi
-echo "PASSED: three starts opened the launcher (the activity was created again in $recreated of them); it started the game on this device, whose back button opened the menu; touch: the joystick and jump button worked, $vibrated, a moved button stayed moved; a game went back to the launcher in the same window"
+echo "PASSED: the GPU renderer drew (${renderer%%;*}); three starts opened the launcher (the activity was created again in $recreated of them); it started the game on this device, whose back button opened the menu; touch: the joystick and jump button worked, $vibrated, a moved button stayed moved; a game went back to the launcher in the same window"

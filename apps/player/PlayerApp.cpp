@@ -40,10 +40,10 @@ namespace px::player {
 
 namespace {
 
-// Phones and browsers keep the classic renderer for now (Milestone 37), so
-// their menu has no renderer row.
+// Browsers have only the classic renderer, so their menu has no renderer
+// row; computers and phones have both (docs/gpu-renderer.md).
 constexpr bool kRendererChoice =
-#if defined(__ANDROID__) || defined(__EMSCRIPTEN__) || (defined(__APPLE__) && TARGET_OS_IOS)
+#if defined(__EMSCRIPTEN__)
     false;
 #else
     true;
@@ -125,8 +125,10 @@ const char* playerUsage() {
            "  --performance       log the frame rate, frames drawn and skipped, frame times and memory\n"
            "                      every 5 s (docs/performance.md)\n"
            "  --battery-level N   act as if on the battery with N% left (tests the battery saver)\n"
-           "  --renderer WHICH    gpu, classic or auto (the default: the GPU renderer on computers where\n"
-           "                      it runs, else the classic one; docs/gpu-renderer.md)\n"
+           "  --renderer WHICH    gpu, classic or auto (the default: the GPU renderer where it runs,\n"
+           "                      else the classic one; docs/gpu-renderer.md)\n"
+           "  --render-driver NAME the classic renderer on this SDL driver (vulkan, metal, opengles2...;\n"
+           "                      the picture checks compare it with the GPU renderer on the same one)\n"
            "  --launcher          open the launcher (the default when no game is given): log in to a\n"
            "                      platform (--platform URL [--user NAME --password TEXT]), browse, play\n"
            "  --invite NAME       with --play: invite this friend once in the game (also from the menu)\n"
@@ -340,6 +342,13 @@ std::optional<PlayerOptions> parsePlayerArgs(int argc, char** argv, std::string&
                 error = "--renderer needs gpu, classic or auto";
                 return std::nullopt;
             }
+        } else if (arg == "--render-driver") {
+            const char* v = value();
+            if (v == nullptr || *v == '\0') {
+                error = "--render-driver needs the name of one of SDL's renderers (vulkan, metal, opengles2...)";
+                return std::nullopt;
+            }
+            o.renderDriver = v;
         } else if (arg == "--package" || arg == "--token" || arg == "--server-key") {
             const char* v = value();
             if (v == nullptr) {
@@ -493,6 +502,12 @@ platform::RendererChoice rendererFor(const PlayerOptions& options, const PlayerS
                                                            : platform::RendererChoice::Automatic;
 }
 
+std::filesystem::path gpuStartFile(const PlayerOptions& options, const std::filesystem::path& settingsFolder) {
+    // --renderer (tests, Studio's comparison) is tried every time, whatever happened before.
+    if (options.renderer || settingsFolder.empty()) return {};
+    return settingsFolder / "gpu-start.txt";
+}
+
 bool wantsLauncher(const PlayerOptions& o) {
     if (o.launcher) return true;
 #if defined(PX_HAVE_LAUNCHER)
@@ -579,6 +594,9 @@ Result<std::unique_ptr<PlayerApp>> PlayerApp::create(PlayerOptions options, std:
     window.vsync = !app->m_deterministic && app->m_settings.vsync;
     window.mouseAsTouch = app->m_options.touch;
     window.renderer = rendererFor(app->m_options, app->m_settings);
+    window.renderDriver = app->m_options.renderDriver;
+    app->m_rendererAtStart = window.renderer;
+    window.gpuStartFile = gpuStartFile(app->m_options, app->m_settingsFile.parent_path());
     if (app->m_settings.scaling != Scaling::GameDefault) {
         window.presentation = app->m_settings.scaling == Scaling::PixelPerfect ? platform::Presentation::IntegerScale
                                                                                : platform::Presentation::Letterbox;
@@ -1169,6 +1187,7 @@ void PlayerApp::drawFrame() {
     const bool lastFrame = m_options.frames > 0 && m_frame + 1 >= m_options.frames;
     const bool shotNow = lastFrame && !m_options.screenshotPath.empty();
     if (!showFrame(m_platform->secondsSinceStart(), shotNow || !m_pendingScreenshot.empty())) return;
+    m_platform->frameShown();
     if (shotNow) saveScreenshot(m_options.screenshotPath);
     if (!m_pendingScreenshot.empty()) {
         saveScreenshot(m_pendingScreenshot);
@@ -1190,7 +1209,10 @@ bool PlayerApp::showFrame(double now, bool mustShow) {
     if (changed) m_sameSince = now;
     // A frame like the last one shown is not drawn again; once a second it
     // is anyway, in case the system lost what was on the screen.
-    const bool show = changed || mustShow || m_redraw || !m_skipSame || now - m_lastShown >= 1.0;
+    // Nothing reaches the screen of an app in the background, and phones do
+    // not allow drawing there (iOS stops graphics work from the background).
+    const bool show = !m_inBackground &&
+                      (changed || mustShow || m_redraw || !m_skipSame || now - m_lastShown >= 1.0);
     m_workDone = m_platform->secondsSinceStart();
     m_shownLast = show;
     if (!show) {
@@ -1761,6 +1783,10 @@ std::string PlayerApp::rendererMenuText() const {
                           ? m_options.renderer.value_or(platform::RendererChoice::Automatic) ==
                                 platform::RendererChoice::Automatic
                           : (m_settings.renderer == RendererSetting::Gpu) == gpuNow;
+    // Asked for the GPU renderer, but it does not run here (or stopped the app once).
+    if (m_settings.renderer == RendererSetting::Gpu && m_rendererAtStart == platform::RendererChoice::Gpu && !gpuNow) {
+        return "RENDERER: GPU (CAN'T RUN)";
+    }
     if (!same) return std::format("RENDERER: {} (NEXT START)", setting);
     if (m_settings.renderer == RendererSetting::Auto) return std::format("RENDERER: AUTO ({})", gpuNow ? "GPU" : "CLASSIC");
     return std::format("RENDERER: {}", setting);
@@ -1970,6 +1996,11 @@ void PlayerApp::menuChange(int delta) {
         case MenuItem::Renderer:
             // Used from the next start (the window keeps the renderer it was made with).
             m_settings.renderer = static_cast<RendererSetting>((static_cast<int>(m_settings.renderer) + step + 3) % 3);
+            // A GPU renderer that once stopped the app is tried again (docs/gpu-renderer.md#which-one-is-used).
+            if (!m_settingsFile.empty()) {
+                std::error_code ec;
+                std::filesystem::remove(m_settingsFile.parent_path() / "gpu-start.txt", ec);
+            }
             break;
         case MenuItem::Touch:
             m_settings.touch = static_cast<TouchMode>((static_cast<int>(m_settings.touch) + step + 3) % 3);

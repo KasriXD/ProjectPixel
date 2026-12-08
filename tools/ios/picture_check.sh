@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+# The GPU renderer's picture checks on a simulated iPhone
+# (docs/gpu-renderer.md#picture-checks): both examples and the four test
+# games are played in the app to the same frame along their recorded routes,
+# once with the GPU renderer and once with SDL's classic renderer on the same
+# graphics interface (Metal), and the two pictures are compared with
+# px-headless --compare-pictures on this Mac. Pixel games must be the same,
+# every pixel; smooth art at the phone's in-between scale may differ by one
+# colour step in at most 30 pixels (ADR 0061).
+# Pictures and logs in OUT_DIR (pictures.txt: one line a game).
+#   tools/ios/picture_check.sh DEVICE HOST_BIN_DIR OUT_DIR
+set -u
+device=$1
+bin=$(cd "$2" && pwd)
+out=${3:-.}
+root=$(cd "$(dirname "$0")/../.." && pwd)
+mkdir -p "$out"
+out=$(cd "$out" && pwd)
+cleanup() { xcrun simctl terminate "$device" dev.px.player > /dev/null 2>&1; }
+trap cleanup EXIT
+failed() {
+  echo "FAILED: $1"
+  exit 1
+}
+
+# The app's own folder in the simulator (on this Mac's disk): games, input
+# scripts and screenshots go there.
+data=$(xcrun simctl get_app_container "$device" dev.px.player data) || failed "the app is not installed"
+phone="$data/Documents/pictures"
+mkdir -p "$phone"
+
+# play NAME LOG ARGS...: a test run of the app with player options; waits until it is done.
+play() {
+  local name=$1 log=$2
+  shift 2
+  xcrun simctl terminate "$device" dev.px.player > /dev/null 2>&1
+  sleep 1
+  xcrun simctl launch --console-pty "$device" dev.px.player "$@" > "$log" 2>&1 &
+  local launcher=$!
+  for _ in $(seq 1 180); do
+    grep -qE "Finished [0-9]+ frames|ERROR" "$log" && break
+    sleep 1
+  done
+  sleep 1
+  xcrun simctl terminate "$device" dev.px.player > /dev/null 2>&1
+  kill "$launcher" 2> /dev/null
+  wait "$launcher" 2> /dev/null
+  grep -qE "Finished [0-9]+ frames" "$log" || { tail -30 "$log"; failed "$name did not finish its run"; }
+}
+
+games=("platformer:examples/platformer:0" "topdown:examples/topdown:0"
+  "hd-platformer:testgames/hd-platformer:1" "shooter:testgames/shooter:1"
+  "physics-puzzle:testgames/physics-puzzle:1" "isometric:testgames/isometric:1")
+: > "$out/pictures.txt"
+nearly=0
+for entry in "${games[@]}"; do
+  IFS=: read -r name dir smooth <<< "$entry"
+  "$bin/px-headless" "$root/$dir" --pack "$phone/$name.pxpkg" > /dev/null || failed "could not pack $name"
+  cp "$root/$dir/tests/full_run.input" "$phone/$name.input" || failed "no route for $name"
+  common=(--package "$phone/$name.pxpkg" --input-script "$phone/$name.input" --frames 300 --verbose)
+
+  # The GPU renderer first: it says which graphics interface it found.
+  rm -f "$phone/${name}_gpu.png" "$phone/${name}_classic.png"
+  play "$name (GPU)" "$out/$name-gpu.log" "${common[@]}" --renderer gpu --screenshot "$phone/${name}_gpu.png"
+  line=$(grep -m1 "Renderer:" "$out/$name-gpu.log" | sed 's/.*Renderer:/Renderer:/')
+  echo "$name: $line"
+  driver=$(echo "$line" | sed -nE 's/^Renderer: GPU \(([a-z0-9]+).*/\1/p')
+  [ -n "$driver" ] || failed "the GPU renderer did not draw $name on the iPhone ($line)"
+  [ -f "$phone/${name}_gpu.png" ] || failed "no picture of $name from the GPU renderer"
+
+  # SDL's classic renderer on the same interface.
+  play "$name (classic)" "$out/$name-classic.log" "${common[@]}" --renderer classic --render-driver "$driver" \
+    --screenshot "$phone/${name}_classic.png"
+  grep -q "Renderer: classic ($driver)" "$out/$name-classic.log" ||
+    failed "SDL's classic renderer on $driver did not draw $name ($(grep -m1 "Renderer:" "$out/$name-classic.log"))"
+  [ -f "$phone/${name}_classic.png" ] || failed "no picture of $name from the classic renderer"
+  cp "$phone/${name}_gpu.png" "$phone/${name}_classic.png" "$out/"
+
+  allowance=(--max-difference 0)
+  [ "$smooth" = 1 ] && allowance=(--max-difference 1 --max-differing 30)
+  said=$("$bin/px-headless" --compare-pictures "$out/${name}_classic.png" "$out/${name}_gpu.png" "${allowance[@]}" \
+    --output "$out/${name}_where.png" 2>&1)
+  same=$?
+  echo "$name ($driver): $said" | tee -a "$out/pictures.txt"
+  [ "$same" -eq 0 ] || failed "the GPU renderer drew $name differently on the iPhone (pictures in $out)"
+  echo "$said" | grep -q "are the same" || nearly=$((nearly + 1))
+done
+rm -rf "$phone"
+
+if [ "$nearly" -eq 0 ]; then
+  echo "PASSED: on the iPhone, the GPU renderer ($driver) drew both examples and the four test games exactly like SDL's classic renderer on $driver, every pixel"
+else
+  echo "PASSED: on the iPhone, the GPU renderer ($driver) drew both examples and the four test games like SDL's classic renderer on $driver ($nearly within the smooth-scaling allowance)"
+fi

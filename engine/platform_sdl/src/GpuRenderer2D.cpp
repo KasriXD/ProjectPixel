@@ -126,6 +126,12 @@ SDL_GPUDevice* GpuRenderer2D::createDevice(std::string& why) {
     SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_SHADERS_MSL_BOOLEAN, true);
     SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_SHADERS_DXBC_BOOLEAN,
                            (formats & SDL_GPU_SHADERFORMAT_DXBC) != 0);
+    // 3D features a 2D renderer never uses, not asked for, so that phones
+    // whose graphics chips lack them can run it too (as SDL's own GPU renderer does).
+    SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_FEATURE_CLIP_DISTANCE_BOOLEAN, false);
+    SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_FEATURE_DEPTH_CLAMPING_BOOLEAN, false);
+    SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_FEATURE_INDIRECT_DRAW_FIRST_INSTANCE_BOOLEAN, false);
+    SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_FEATURE_ANISOTROPY_BOOLEAN, false);
     // The graphics interface's own checks, slow: only when asked (docs/gpu-renderer.md).
     const char* debug = SDL_getenv("PX_GPU_DEBUG");
     SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_DEBUGMODE_BOOLEAN, debug != nullptr && debug[0] == '1');
@@ -175,6 +181,7 @@ bool GpuRenderer2D::init(SDL_GPUDevice* device, SDL_Renderer* renderer, bool pre
         info.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
         info.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
         info.rasterizer_state.front_face = SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE;
+        info.rasterizer_state.enable_depth_clip = true; // no depth clamping asked for (createDevice)
         info.target_info.color_target_descriptions = &target;
         info.target_info.num_color_targets = 1;
         m_pipelines[static_cast<std::size_t>(blend)] = SDL_CreateGPUGraphicsPipeline(device, &info);

@@ -143,11 +143,15 @@ platform::WindowSettings launcherWindow(const PlayerOptions& base, bool test) {
     // The renderer: --renderer, else the player's setting. Every game started
     // from here uses this window, and so the same renderer.
     PlayerSettings settings;
+    std::filesystem::path folder;
     if (char* prefs = test ? nullptr : SDL_GetPrefPath("ProjectPixel", "player")) {
-        settings = PlayerSettings::load(std::filesystem::path(prefs) / "settings.txt");
+        folder = std::filesystem::path(prefs);
+        settings = PlayerSettings::load(folder / "settings.txt");
         SDL_free(prefs);
     }
     w.renderer = rendererFor(base, settings);
+    w.renderDriver = base.renderDriver;
+    w.gpuStartFile = gpuStartFile(base, folder);
     return w;
 }
 
@@ -930,6 +934,7 @@ PlayerOptions Launcher::gameOptions(const std::string& title) {
     o.performance = m_base.performance;   // the phone test (tools/android/perf_check.sh)
     o.batteryLevel = m_base.batteryLevel;
     o.renderer = m_base.renderer;
+    o.renderDriver = m_base.renderDriver;
     o.inputScriptPath = m_base.inputScriptPath;
     // The same screen as the launcher's (a phone on a computer); the game holds it its own way.
     o.device = m_base.device;
@@ -1154,6 +1159,11 @@ Launcher::Status Launcher::handleEvent(const SDL_Event& event) {
         m_quit = true;
         return Status::Quit;
     }
+    if (event.type == SDL_EVENT_WILL_ENTER_BACKGROUND || event.type == SDL_EVENT_DID_ENTER_BACKGROUND) {
+        m_inBackground = true;
+    } else if (event.type == SDL_EVENT_WILL_ENTER_FOREGROUND || event.type == SDL_EVENT_DID_ENTER_FOREGROUND) {
+        m_inBackground = false;
+    }
     if (event.type == SDL_EVENT_DID_ENTER_FOREGROUND && m_me) refreshSocial();
     if (event.type == SDL_EVENT_KEY_DOWN && !event.key.repeat) {
         const bool back = event.key.scancode == SDL_SCANCODE_AC_BACK;
@@ -1194,6 +1204,12 @@ Launcher::Status Launcher::iterate() {
 
     SDL_Renderer* r = m_window->sdlRenderer();
     const ImGuiIO& io = ImGui::GetIO();
+    if (m_inBackground && !m_test) {
+        // Nothing reaches the screen, and phones do not allow drawing in the
+        // background (iOS stops graphics work there).
+        SDL_Delay(100);
+        return Status::Continue;
+    }
     SDL_SetRenderTarget(r, nullptr);
     SDL_SetRenderScale(r, io.DisplayFramebufferScale.x, io.DisplayFramebufferScale.y);
     SDL_SetRenderDrawColorFloat(r, kBackground.x, kBackground.y, kBackground.z, 1.0f);
@@ -1217,6 +1233,7 @@ Launcher::Status Launcher::iterate() {
                 }
             }
             SDL_RenderPresent(r);
+            m_window->frameShown();
             if (m_base.checkLayout && finishLayoutCheck() > 0) status = Status::Failed;
             if (!m_error.empty()) {
                 log::error("Launcher: {}", m_error);
@@ -1236,6 +1253,7 @@ Launcher::Status Launcher::iterate() {
         }
     }
     SDL_RenderPresent(r);
+    m_window->frameShown();
     if (!m_test) {
         // No faster than 60 frames a second, slowly when hidden, and 20 frames
         // a second once nobody has touched it for 2 s and nothing is loading

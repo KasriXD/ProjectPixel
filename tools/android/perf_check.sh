@@ -81,6 +81,9 @@ pss=$(adb shell dumpsys meminfo dev.px.player | grep -E "TOTAL PSS:|^ *TOTAL " |
 wait "$thumb"
 adb logcat -d -s SDL:V SDL/APP:V > "$out/perf-log-game.txt"
 [ -n "${fps:-}" ] || failed "the app wrote no performance line"
+# The renderer the phone chose by itself (docs/gpu-renderer.md#which-one-is-used): the budgets hold for it.
+renderer=$(grep -m1 "Renderer:" "$out/perf-log-game.txt" | sed 's/.*Renderer: //')
+echo "renderer: $renderer"
 pss_mib=$(( ${pss:-0} / 1024 ))
 echo "playing: $fps frames a second, $drawn drawn; frame work $avg ms on average, $p95 ms for 95%, $worst ms at worst; memory $pss_mib MiB (Android's count), $mem MiB (the app's)"
 above "$p95" "$max_work_ms" && failed "95% of frames took up to $p95 ms of work, over the budget of $max_work_ms ms"
@@ -120,4 +123,4 @@ echo "battery saver: $(grep "Battery saver on" "$out/perf-log-battery.txt" | tai
 [ "$saver" = on ] || failed "the performance line says the battery saver is off"
 [ "$fps" -le "$max_saver_fps" ] || failed "with the battery saver on, the app ran $fps frames a second (at most 30)"
 
-echo "PASSED: on a small, slow phone: frame work within $max_work_ms ms for 95% of frames, memory within $max_memory_mib MiB; behind the menu at most $max_idle_drawn frames a second drawn; the battery saver held the game to 30 frames a second"
+echo "PASSED: on a small, slow phone (renderer: ${renderer%%;*}): frame work within $max_work_ms ms for 95% of frames, memory within $max_memory_mib MiB; behind the menu at most $max_idle_drawn frames a second drawn; the battery saver held the game to 30 frames a second"

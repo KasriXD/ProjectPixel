@@ -77,6 +77,7 @@ struct PlayerOptions {
     bool performance = false;              // --performance: a performance line every 5 s (docs/performance.md)
     int batteryLevel = -1;                 // --battery-level N: as if on the battery with N% left (tests)
     std::optional<platform::RendererChoice> renderer; // --renderer auto|gpu|classic (else the setting)
+    std::string renderDriver;                         // --render-driver NAME: SDL's classic renderer by name
     std::string packagePath;               // --package FILE: play a game package (the browser page uses it)
     std::string token;                     // --token TEXT: connect token for --connect (from a ticket)
     std::string serverKey;                 // --server-key KEY: the identity the server must prove (from a ticket)
@@ -96,6 +97,9 @@ struct PlayerOptions {
 
 // The renderer asked for: --renderer, else the player's setting (docs/gpu-renderer.md).
 [[nodiscard]] platform::RendererChoice rendererFor(const PlayerOptions& options, const PlayerSettings& settings);
+// The GPU renderer's start file in the player's settings folder (none with
+// --renderer, or without a settings folder: tests).
+[[nodiscard]] std::filesystem::path gpuStartFile(const PlayerOptions& options, const std::filesystem::path& settingsFolder);
 
 // --window-size, --safe-area and --device (a phone's screen on a computer)
 // applied to a window held this way; logs the device shown.
@@ -321,6 +325,7 @@ private:
     Reconnect m_reconnect;
     PlayerSettings m_settings;
     std::filesystem::path m_settingsFile;
+    platform::RendererChoice m_rendererAtStart = platform::RendererChoice::Automatic; // what the window was made with
     runtime::TouchControls m_touch;
     float m_touchDensity = -1.0f;  // virtual pixels per mm the controls were laid out for
     std::uint32_t m_touchHeld = 0; // for drawing pressed buttons

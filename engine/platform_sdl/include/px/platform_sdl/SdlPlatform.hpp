@@ -30,11 +30,25 @@ enum class Presentation {
 };
 
 // Which renderer draws the game (docs/gpu-renderer.md). Automatic: the GPU
-// renderer on computers where it can run, else the classic one (phones and
-// browsers keep the classic one until the GPU renderer is tried there).
+// renderer where it can run (computers, Android 10 and later, iPhones), else
+// the classic one (browsers, older phones, and a device where the GPU
+// renderer once stopped the app as it started).
 enum class RendererChoice { Automatic, Gpu, Classic };
 [[nodiscard]] const char* rendererChoiceName(RendererChoice choice); // "auto", "gpu", "classic"
 [[nodiscard]] std::optional<RendererChoice> rendererChoiceFromName(std::string_view name);
+
+// Why "Automatic" keeps the classic renderer here without trying the GPU one
+// (empty: it tries). `browser`: running in a web page; `androidApiLevel`:
+// Android's API level (0 elsewhere). Older Android phones' Vulkan drivers
+// are often unreliable: Android 10 (API level 29) is the first that needs
+// Vulkan 1.1 on every new 64-bit phone.
+[[nodiscard]] std::string automaticKeepsClassic(bool browser, int androidApiLevel);
+constexpr int kFirstAndroidForGpu = 29;
+
+// The GPU renderer's start file (WindowSettings::gpuStartFile) says that it
+// stopped this version of the app while starting: then it is not tried again
+// until an update, or until the player changes the renderer setting.
+[[nodiscard]] bool gpuStoppedTheApp(const std::filesystem::path& file, std::string_view version);
 
 // How a phone or tablet is held while the game runs.
 enum class Orientation { Landscape, Portrait, Any };
@@ -63,6 +77,15 @@ struct WindowSettings {
     float pointsPerInch = 0.0f;
     bool handheld = false;
     RendererChoice renderer = RendererChoice::Automatic;
+    // SDL's classic renderer by this name ("vulkan", "opengles2", "metal"...;
+    // empty: SDL's own choice). The picture checks on phones use it to draw
+    // with the classic renderer on the GPU renderer's interface.
+    std::string renderDriver;
+    // A file kept while the GPU renderer starts (the player's settings
+    // folder; empty: none). Written before it starts and removed once 30
+    // frames were shown or the app closes: still there at the next start, it
+    // means the GPU renderer stopped the app, and the classic one is used.
+    std::filesystem::path gpuStartFile;
 };
 
 // Owns the SDL window and renderer and tracks keyboard state.
@@ -215,6 +238,9 @@ public:
     [[nodiscard]] GpuRenderer2D* gpuRenderer() { return m_gpu.get(); }
     // Why the GPU renderer is not drawing (empty when it is, or was not asked for).
     [[nodiscard]] const std::string& gpuUnavailable() const { return m_gpuWhy; }
+    // A frame reached the screen: after 30 of them the GPU renderer has
+    // started well (its start file is removed).
+    void frameShown();
 
     // Saves the current frame (call after drawing, before endFrame()) as PNG.
     [[nodiscard]] Status saveScreenshot(const std::filesystem::path& path);
@@ -235,6 +261,8 @@ private:
     std::unique_ptr<GpuRenderer2D> m_gpu;
     WindowRenderer* m_active = nullptr;
     std::string m_gpuWhy;
+    std::filesystem::path m_gpuStartFile; // while the GPU renderer has not shown 30 frames yet
+    int m_framesShown = 0;
     void updatePad();
 
     KeyStates m_down{};

@@ -2,6 +2,7 @@ package dev.px.player;
 
 import org.libsdl.app.SDLActivity;
 
+import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -27,6 +28,11 @@ public class PlayerActivity extends SDLActivity {
      * is taken only in a test run (--frames: it saves nothing and ends by
      * itself), and a platform only on the computer an emulator runs on
      * (10.0.2.2) or the phone itself (tools/android/online_check.sh).
+     * The renderer can be chosen (--renderer, --render-driver: nothing is
+     * saved). The picture checks (tools/android/picture_check.sh) also give,
+     * in a test run, a game package, an input script and a screenshot by
+     * file name only: they are in the app's own folder on the phone's
+     * storage, where adb puts and takes them.
      */
     @Override
     protected String[] getArguments() {
@@ -47,6 +53,21 @@ public class PlayerActivity extends SDLActivity {
             } else if (w.equals("--open") && next.matches("local:[0-9]{1,2}|game:[0-9]{1,18}|friends|you|account|forgot")) {
                 args.add(w);
                 args.add(words[++i]);
+            } else if (w.equals("--renderer") && next.matches("auto|gpu|classic")) {
+                args.add(w); // the GPU or classic renderer (docs/gpu-renderer.md)
+                args.add(words[++i]);
+            } else if (w.equals("--render-driver") && next.matches("vulkan|opengles2|gpu")) {
+                args.add(w);
+                args.add(words[++i]);
+            } else if ((w.equals("--package") && next.matches("[A-Za-z0-9_-]{1,40}\\.pxpkg"))
+                       || (w.equals("--input-script") && next.matches("[A-Za-z0-9_-]{1,40}\\.input"))
+                       || (w.equals("--screenshot") && next.matches("[A-Za-z0-9_-]{1,40}\\.png"))) {
+                File folder = getExternalFilesDir(null);
+                ++i;
+                if (folder != null) {
+                    online.add(w);
+                    online.add(new File(folder, words[i]).getAbsolutePath());
+                }
             } else if (w.equals("--battery-level") && next.matches("[0-9]{1,2}|100")) {
                 args.add(w); // the battery saver, tried without a battery (docs/performance.md)
                 args.add(words[++i]);

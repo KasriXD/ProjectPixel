@@ -47,15 +47,63 @@ std::optional<RendererChoice> rendererChoiceFromName(std::string_view name) {
     return std::nullopt;
 }
 
+std::string automaticKeepsClassic(bool browser, int androidApiLevel) {
+    if (browser) {
+        return "browsers have no Vulkan, Direct3D 12 or Metal (SDL's GPU interface reaches neither WebGL nor WebGPU)";
+    }
+    if (androidApiLevel > 0 && androidApiLevel < kFirstAndroidForGpu) {
+        // API levels 24 to 28: Android 7.0, 7.1, 8.0, 8.1 and 9.
+        static constexpr const char* kNames[] = {"7.0", "7.1", "8.0", "8.1", "9"};
+        const int index = androidApiLevel - 24;
+        const std::string name = index >= 0 && index < 5 ? kNames[index] : std::to_string(androidApiLevel);
+        return std::format("Android {} is older than Android 10, and its phones' Vulkan drivers are often "
+                           "unreliable (choose GPU in the menu to try it)",
+                           name);
+    }
+    return {};
+}
+
+bool gpuStoppedTheApp(const std::filesystem::path& file, std::string_view version) {
+    if (file.empty()) return false;
+    std::size_t size = 0;
+    void* data = SDL_LoadFile(file.string().c_str(), &size);
+    if (data == nullptr) return false;
+    const std::string_view text(static_cast<const char*>(data), size);
+    // The version that was starting; an update tries the GPU renderer again.
+    const bool same = text.substr(0, text.find('\n')) == version;
+    SDL_free(data);
+    return same;
+}
+
 namespace {
-// Computers try the GPU renderer by themselves; phones and browsers wait for
-// it to be tried there (Milestone 37).
-constexpr bool kGpuByDefault =
-#if defined(SDL_PLATFORM_ANDROID) || defined(SDL_PLATFORM_IOS) || defined(SDL_PLATFORM_EMSCRIPTEN)
-    false;
+constexpr int kFramesToTrustGpu = 30;
+
+void writeGpuStartFile(const std::filesystem::path& file) {
+    if (file.empty()) return;
+    const std::string text = std::string(version::string) + "\n";
+    if (!SDL_SaveFile(file.string().c_str(), text.data(), text.size())) {
+        log::debug("Could not write {}: {}", file.string(), SDL_GetError());
+    }
+}
+
+void removeGpuStartFile(const std::filesystem::path& file) {
+    if (file.empty()) return;
+    std::error_code ec;
+    std::filesystem::remove(file, ec);
+}
+
+#if defined(SDL_PLATFORM_EMSCRIPTEN)
+constexpr bool kBrowser = true;
 #else
-    true;
+constexpr bool kBrowser = false;
 #endif
+int androidApiLevel() {
+#if defined(SDL_PLATFORM_ANDROID)
+    return SDL_GetAndroidSDKVersion();
+#else
+    return 0;
+#endif
+}
 } // namespace
 
 Result<std::unique_ptr<SdlPlatform>> SdlPlatform::create(const WindowSettings& settings) {
@@ -88,8 +136,18 @@ Result<std::unique_ptr<SdlPlatform>> SdlPlatform::create(const WindowSettings& s
 #else
     const SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
 #endif
-    const bool wantGpu = settings.renderer == RendererChoice::Gpu ||
-                         (settings.renderer == RendererChoice::Automatic && kGpuByDefault);
+    // The classic renderer by name (the picture checks on phones), else SDL's choice.
+    if (!settings.renderDriver.empty()) SDL_SetHint(SDL_HINT_RENDER_DRIVER, settings.renderDriver.c_str());
+    // Where the GPU renderer is not tried, why (docs/gpu-renderer.md#which-one-is-used).
+    if (settings.renderer == RendererChoice::Automatic) {
+        platform->m_gpuWhy = automaticKeepsClassic(kBrowser, androidApiLevel());
+    }
+    if (settings.renderer != RendererChoice::Classic && platform->m_gpuWhy.empty() &&
+        gpuStoppedTheApp(settings.gpuStartFile, version::string)) {
+        platform->m_gpuWhy = "it stopped the app the last time it started (it is tried again after an update, or "
+                             "when the renderer setting is changed)";
+    }
+    const bool wantGpu = settings.renderer != RendererChoice::Classic && platform->m_gpuWhy.empty();
     if (!wantGpu) {
         if (!SDL_CreateWindowAndRenderer(settings.title.c_str(), width, height, flags, &platform->m_window,
                                          &platform->m_renderer)) {
@@ -100,7 +158,15 @@ Result<std::unique_ptr<SdlPlatform>> SdlPlatform::create(const WindowSettings& s
         if (platform->m_window == nullptr) {
             return makeError(ErrorCode::Unsupported, "Could not create a window: {}", SDL_GetError());
         }
+        // Kept until the GPU renderer has shown 30 frames: if it stops the
+        // app before that, the next start uses the classic renderer.
+        writeGpuStartFile(settings.gpuStartFile);
         platform->startGpu(settings.renderer == RendererChoice::Gpu);
+        if (platform->m_gpu) {
+            platform->m_gpuStartFile = settings.gpuStartFile;
+        } else {
+            removeGpuStartFile(settings.gpuStartFile); // it could not run, and said so: nothing stopped
+        }
         if (platform->m_renderer == nullptr) {
             // The classic renderer, where the GPU renderer cannot run.
             platform->m_renderer = SDL_CreateRenderer(platform->m_window, nullptr);
@@ -129,6 +195,9 @@ Result<std::unique_ptr<SdlPlatform>> SdlPlatform::create(const WindowSettings& s
     log::info("Window {}x{} ({})", width, height, platform->description());
     if (platform->m_gpuWhy.empty()) {
         log::info("Renderer: {}", platform->m_active->name());
+    } else if (!wantGpu) {
+        log::info("Renderer: {}; the GPU renderer is not used here: {}", platform->m_active->name(),
+                  platform->m_gpuWhy);
     } else {
         log::info("Renderer: {}; the GPU renderer cannot run here: {}", platform->m_active->name(), platform->m_gpuWhy);
     }
@@ -166,7 +235,15 @@ void SdlPlatform::startGpu(bool asked) {
     m_gpuDevice = nullptr;
 }
 
+void SdlPlatform::frameShown() {
+    if (m_gpuStartFile.empty() || ++m_framesShown < kFramesToTrustGpu) return;
+    removeGpuStartFile(m_gpuStartFile);
+    m_gpuStartFile.clear();
+    log::debug("The GPU renderer started well ({} frames shown)", m_framesShown);
+}
+
 SdlPlatform::~SdlPlatform() {
+    removeGpuStartFile(m_gpuStartFile); // closed normally: the GPU renderer did not stop the app
     if (m_haptic != nullptr) SDL_CloseHaptic(m_haptic);
     if (m_hapticTried && SDL_WasInit(SDL_INIT_HAPTIC) != 0) SDL_QuitSubSystem(SDL_INIT_HAPTIC);
     for (SDL_Gamepad* pad : m_pads) SDL_CloseGamepad(pad);

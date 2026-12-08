@@ -718,12 +718,18 @@ jobs:
           target: google_apis
           disable-animations: true
           # One line: the runner starts each line of a script on its own.
-          script: chmod +x host-tools/* && tools/android/emulator_check.sh pixel-player.apk android-run && tools/android/online_check.sh pixel-player.apk host-tools android-run
+          script: chmod +x host-tools/* && tools/android/emulator_check.sh pixel-player.apk android-run && tools/android/online_check.sh pixel-player.apk host-tools android-run && tools/android/picture_check.sh pixel-player.apk host-tools android-run/pictures
 
       - name: What the screen showed
         if: always()
         run: |
           # (Only a look at the screenshots: nothing here fails the job.)
+          # The GPU renderer's picture checks on the phone (docs/gpu-renderer.md#picture-checks).
+          if [ -f android-run/pictures/pictures.txt ]; then
+            echo "== GPU picture checks on the phone"
+            cat android-run/pictures/pictures.txt
+            echo "::notice title=GPU pictures on Android::$(wc -l < android-run/pictures/pictures.txt) games compared: $(grep -c 'are the same' android-run/pictures/pictures.txt) every pixel the same"
+          fi
           python3 -c "import PIL" 2> /dev/null ||
             python3 -m pip install --break-system-packages --quiet pillow > /dev/null 2>&1 || true
           for shot in android-run/android-launcher.png android-run/android-game.png android-run/android-menu.png \
@@ -840,6 +846,9 @@ jobs:
           for _ in $(seq 1 60); do grep -q "Finished" simulator.log && break; sleep 1; done
           cat simulator.log
           grep -q "Finished 900 frames" simulator.log || { echo "::error title=iOS simulator::the app did not finish its run"; exit 1; }
+          # The renderer the iPhone chose by itself: the GPU renderer on Metal (docs/gpu-renderer.md).
+          grep -q "Renderer: GPU (metal" simulator.log ||
+            { echo "::error title=iOS simulator::the iPhone did not choose the GPU renderer: $(grep -m1 Renderer: simulator.log)"; exit 1; }
           echo "::notice title=iOS simulator::$(grep Finished simulator.log)"
           # Started without a game: the launcher.
           xcrun simctl launch --console-pty "$device" dev.px.player > launcher.log 2>&1 &
@@ -862,6 +871,12 @@ jobs:
           cat online.log
           [ "$online" -eq 0 ] || { echo "::error title=iOS simulator::$(grep FAILED online.log | head -1)"; exit 1; }
           echo "::notice title=iOS simulator online::$(grep PASSED online.log)"
+          # The GPU renderer's picture checks on the iPhone (docs/gpu-renderer.md#picture-checks).
+          tools/ios/picture_check.sh "$device" host-tools ios-pictures > pictures.log 2>&1
+          pictures=$?
+          cat pictures.log
+          [ "$pictures" -eq 0 ] || { echo "::error title=iOS simulator::$(grep FAILED pictures.log | head -1)"; exit 1; }
+          echo "::notice title=GPU pictures on the iPhone::$(grep PASSED pictures.log)"
 
       - name: Upload the app
         if: always()
@@ -883,3 +898,5 @@ jobs:
             online.log
             launcher.log
             roundtrip.log
+            pictures.log
+            ios-pictures/

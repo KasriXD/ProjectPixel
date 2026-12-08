@@ -5,12 +5,15 @@
 #include <doctest.h>
 
 #include "px/core/Log.hpp"
+#include "px/core/Version.hpp"
 #include "px/platform_sdl/SdlPlatform.hpp"
 
 #include <SDL3/SDL.h>
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
+#include <filesystem>
 #include <memory>
 
 using namespace px;
@@ -308,4 +311,55 @@ TEST_CASE("SDL platform: the renderer setting's names; asking for the GPU render
     CHECK(pixel[1] == 0);
     SDL_DestroySurface(rgba);
     window.endFrame();
+}
+
+TEST_CASE("SDL platform: where Automatic keeps the classic renderer by itself") {
+    CHECK(automaticKeepsClassic(false, 0).empty());  // computers and iPhones try the GPU renderer
+    CHECK(automaticKeepsClassic(false, 29).empty()); // Android 10
+    CHECK(automaticKeepsClassic(false, 35).empty());
+    CHECK(automaticKeepsClassic(false, 28).find("Android 9 ") != std::string::npos);
+    CHECK(automaticKeepsClassic(false, 24).find("Android 7.0") != std::string::npos);
+    CHECK(automaticKeepsClassic(true, 0).find("browsers") != std::string::npos);
+}
+
+TEST_CASE("SDL platform: a GPU renderer that stopped the app is not tried again until an update") {
+    const auto folder = std::filesystem::temp_directory_path() / "px-gpu-start-test";
+    std::filesystem::create_directories(folder);
+    const auto file = folder / "gpu-start.txt";
+    std::filesystem::remove(file);
+    CHECK_FALSE(gpuStoppedTheApp(file, version::string));
+    CHECK_FALSE(gpuStoppedTheApp({}, version::string));
+
+    WindowSettings settings;
+    settings.title = "test";
+    settings.virtualResolution = {320, 180};
+    settings.vsync = false;
+    settings.gpuStartFile = file;
+
+    // Left behind by a start of this version that never showed 30 frames: the classic renderer, and why.
+    REQUIRE(SDL_SaveFile(file.string().c_str(), version::string, std::strlen(version::string)));
+    CHECK(gpuStoppedTheApp(file, version::string));
+    for (const RendererChoice choice : {RendererChoice::Automatic, RendererChoice::Gpu}) {
+        settings.renderer = choice;
+        auto platform = SdlPlatform::create(settings);
+        REQUIRE(platform.ok());
+        CHECK(platform.value()->gpuRenderer() == nullptr);
+        CHECK(platform.value()->gpuUnavailable().find("stopped the app") != std::string::npos);
+    }
+    CHECK(std::filesystem::exists(file)); // kept: not tried again in this version
+
+    // From another version (an update): tried again. Here it cannot run (no
+    // window it can show on), says so, and the file goes: nothing stopped the app.
+    const std::string older = "0.0.1\n";
+    REQUIRE(SDL_SaveFile(file.string().c_str(), older.data(), older.size()));
+    CHECK_FALSE(gpuStoppedTheApp(file, version::string));
+    settings.renderer = RendererChoice::Automatic;
+    {
+        auto platform = SdlPlatform::create(settings);
+        REQUIRE(platform.ok());
+        CHECK(platform.value()->gpuUnavailable().find("stopped the app") == std::string::npos);
+        for (int i = 0; i < 30; ++i) platform.value()->frameShown();
+    }
+    CHECK_FALSE(std::filesystem::exists(file));
+    std::filesystem::remove_all(folder);
 }
