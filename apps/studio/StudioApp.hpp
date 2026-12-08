@@ -4,6 +4,7 @@
 #include "GuideView.hpp"
 #include "Icons.hpp"
 #include "MultiplayerTest.hpp"
+#include "RendererCompare.hpp"
 #include "Ribbon.hpp"
 #include "StartPage.hpp"
 #include "Theme.hpp"
@@ -155,6 +156,7 @@ public:
     bool gameCameraInPlay = true;   // viewport shows the game camera while playing
     bool showProjectSettings = false;
     bool showTouchControls = false;
+    bool showRendererCompare = false; // Test > Compare Renderers (docs/gpu-renderer.md#in-studio)
     bool showDemoWindow = false;
     bool entityShortcuts = false;   // the focused panel wants Delete, Ctrl+D, Ctrl+C/V
     // Where new entities appear: the centre of the scene view, on the grid.
@@ -233,6 +235,10 @@ public:
     void openPlatformPanel();
     void showToolboxCategory(std::string category);
     [[nodiscard]] bool multiplayerActive() const { return m_multiplayer.active(); }
+    // Saves, then plays the game's start with both renderers on `device` (a
+    // render::deviceScreens() id; empty: the game window) and compares the pictures.
+    void startRendererComparison(const std::string& device);
+    [[nodiscard]] RendererCompare& rendererCompare() { return m_rendererCompare; }
     void stopMultiplayerTest() { m_multiplayer.stop(); }
 
     // Keyboard state for the game, fed only while the viewport has focus.
@@ -362,6 +368,13 @@ private:
     // purchases are tests and the game waits for the answer.
     std::deque<runtime::PurchasePrompt> m_storeAsks;
     MultiplayerTest m_multiplayer;
+    RendererCompare m_rendererCompare;
+    std::string m_compareDevice = "iphone-14-pro";
+    render::TextureHandle m_compareTextures[3] = {render::kNoTexture, render::kNoTexture, render::kNoTexture};
+    int m_compareShown = 0; // the comparison's result the textures show
+    void drawRendererComparison();
+    bool m_smokeFinishing = false; // waiting for the smoke test's renderer comparison
+    std::uint64_t m_smokeCompareStarted = 0;
     FixedStepClock m_playClock{1.0 / 60.0};
     runtime::KeyBindings m_bindings;
     KeyStates m_keysDown{};

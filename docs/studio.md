@@ -130,6 +130,13 @@ component's under its title: handy while learning, off by default.
 applies the next time Studio starts, and the menu says which renderer is
 drawing now. See [gpu-renderer.md](gpu-renderer.md).
 
+**Test > Compare** (the Renderers group; also *Play > Compare Renderers...*) checks that your game looks the
+same with both renderers: players on computers and newer phones get the GPU
+renderer, players in browsers and on older phones the classic one. It plays
+the start of your game with each on a phone's screen and shows both
+pictures and any pixels that differ, in red. See
+[gpu-renderer.md#in-studio](gpu-renderer.md#in-studio).
+
 ### Themes
 
 *View > Theme* chooses Studio's colours: **Pixel** (the default: deep blue

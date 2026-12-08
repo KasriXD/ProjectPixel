@@ -2,13 +2,13 @@
 
 Project Pixel can draw games in two ways:
 
-- **The GPU renderer** (new in version 0.36.0) draws with the computer's
-  graphics chip through **Vulkan, Direct3D 12 or Metal**, using Project
-  Pixel's own small drawing programs (shaders). Later milestones build on
-  it: shaders for creators (43), screen effects (44), soft lights and
-  shadows (45, 46).
+- **The GPU renderer** (new in version 0.36.0 on computers, 0.37.0 on
+  phones) draws with the device's graphics chip through **Vulkan,
+  Direct3D 12 or Metal**, using Project Pixel's own small drawing programs
+  (shaders). Later milestones build on it: shaders for creators (43),
+  screen effects (44), soft lights and shadows (45, 46).
 - **The classic renderer** is SDL's 2D renderer, the way every version
-  before 0.36.0 drew.
+  before 0.36.0 drew. Browsers and older phones keep using it.
 
 **Games look exactly the same with both.** The tests play every example
 and test game with both renderers and compare the pictures, pixel by pixel
@@ -21,29 +21,48 @@ the touch controls all draw through the same engine interface
 
 ## Which one is used
 
-On **computers** (Windows, macOS, Linux) the player, the launcher and
-Studio use the GPU renderer **when the computer can run it**, and the
-classic renderer when it cannot (no Vulkan, Direct3D 12 or Metal, for
-example an old graphics driver or a remote desktop). You never have to
-choose.
+The player, the launcher and Studio choose by themselves; you never have
+to. They use the GPU renderer **where the device can run it**:
 
-On **phones and in browsers** the classic renderer is used for now:
-Milestone 37 brings the GPU renderer to Android and iPhone, with the
-classic one kept for old phones and browsers.
+- **Computers** (Windows, macOS, Linux) with Vulkan, Direct3D 12 or Metal.
+- **Android phones and tablets with Android 10 or later** (Vulkan).
+- **iPhones and iPads** (Metal; every iPhone since the 6s. Apple's iOS
+  simulator cannot run it: its graphics are an older family).
+
+They use the classic renderer:
+
+- **In browsers.** SDL's GPU interface has no WebGL or WebGPU, so the
+  browser player always draws with the classic renderer (WebGL).
+- **On Android 9 and older.** Those phones often have Vulkan drivers that
+  draw wrongly or crash; Android 10 is the first that needs Vulkan 1.1 on
+  every new phone. (A player can still choose GPU in the menu.)
+- **Where the GPU renderer cannot start**: no Vulkan, Direct3D 12 or Metal
+  (an old graphics driver, a remote desktop), or a graphics chip that
+  lacks what it needs.
+- **Where it once stopped the app while starting.** A small file in the
+  player's settings folder (`gpu-start.txt`) is there while the GPU
+  renderer starts and goes once it has shown 30 frames. If the app was
+  stopped before that (a crash in a phone's graphics driver), the file is
+  still there at the next start, and the classic renderer is used, until
+  the app is updated or the player changes the RENDERER setting.
 
 | Graphics interface | Where |
 |---|---|
-| Metal | macOS |
+| Metal | macOS, iPhone, iPad |
 | Direct3D 12 | Windows (Windows 10 and later), when built with Visual Studio |
-| Vulkan | Linux, and Windows when the graphics driver has it |
+| Vulkan | Linux, Android 10 and later, and Windows when the graphics driver has it |
+
+While the app is in the background on a phone, nothing is drawn (phones
+do not allow drawing there); the game is drawn again as soon as it is back.
 
 ### Choosing yourself
 
-- **The player:** the menu (Esc) has **RENDERER: AUTO (GPU)**, **GPU** or
+- **The player** (computers and phones): the menu (Esc, or the pause
+  button on a phone) has **RENDERER: AUTO (GPU)**, **GPU** or
   **CLASSIC**; the change applies at the next start (the row says
-  "NEXT START" until then). The setting is kept in the player's
-  `settings.txt` as `renderer=auto|gpu|classic`. On phones the row is not
-  shown.
+  "NEXT START" until then, and "GPU (CAN'T RUN)" when GPU is chosen but
+  cannot run here). The setting is kept in the player's `settings.txt` as
+  `renderer=auto|gpu|classic`. In browsers the row is not shown.
 - **Studio:** **View > Renderer**: Automatic, GPU or Classic, applied the
   next time Studio starts. The menu also says which renderer is drawing now.
 - **From the command line:** `px-player --renderer gpu|classic|auto` and
@@ -55,7 +74,9 @@ why:
 
 ```
 Renderer: GPU (vulkan, NVIDIA GeForce RTX 3060)
+Renderer: GPU (metal, Apple A16 GPU)
 Renderer: classic (direct3d11); the GPU renderer cannot run here: no Vulkan, Direct3D 12 or Metal graphics here (...)
+Renderer: classic (opengles2); the GPU renderer is not used here: Android 9 is older than Android 10, ...
 ```
 
 ## Picture checks
@@ -81,6 +102,48 @@ other five pictures are exact.)
 
 The pictures, and a picture of where they differ (in red), are saved in
 `build/<preset>/tests/gpu_pictures/`; CI keeps them with the screenshots.
+
+### On phones
+
+- **On the emulated Android phone** (`tools/android/picture_check.sh`, in
+  the Android emulator job) both examples and the four test games are put
+  on the phone and played along their routes to frame 300 with the GPU
+  renderer (Vulkan) and with the classic renderer older phones fall back to
+  (SDL's OpenGL ES renderer, the player's `--render-driver opengles2`); the
+  pictures are taken back and compared with the same rules. (SDL's classic
+  *Vulkan* renderer is no reference on a phone held sideways: it draws its
+  picture turned with the screen and reads it back still turned.) The
+  results are printed in the CI log ("GPU picture checks on the phone").
+  The other Android checks make sure the phone chose the GPU renderer by
+  itself ("Renderer: GPU (vulkan"), and the low-end phone's budgets
+  (docs/performance.md) are measured with the renderer it chose.
+- **On the simulated iPhone** the GPU renderer cannot run: Apple's
+  simulator offers graphics of Apple GPU family 2, and SDL's GPU interface
+  needs family 3 (every iPhone since the iPhone 6s has it).
+  `tools/ios/picture_check.sh` compares the pictures where the GPU renderer
+  runs; in the simulator it checks the fallback instead: the app chose the
+  classic renderer (Metal) by itself, said why, and played every game to
+  the end with it. The GPU renderer's Metal drawing is compared picture by
+  picture on the Mac in CI (the same Metal code and shaders as an iPhone),
+  including the iPhone 14 Pro's screen shape.
+
+### In Studio
+
+**Test > Compare** (the Renderers group) plays the first two seconds of
+your game twice, with the GPU renderer and with the classic renderer on
+the same graphics interface, on a phone's screen (iPhone 14 Pro first;
+choose another screen in the window), and shows the two pictures and where
+they differ, in red. Studio saves the project first, and two player
+windows open for a moment. It says one of:
+
+- "The same, every pixel": players see the same picture everywhere.
+- "The same but for N pixels one colour step apart": smooth art at a
+  phone's in-between scale; the picture checks allow this.
+- "N pixels differ": please report it, with the pictures (they are in
+  your computer's temporary folder, `px-studio-renderers`).
+- "This computer cannot run the GPU renderer": nothing to compare here.
+
+![Test > Compare in Studio: the platformer on an iPhone 14 Pro's screen, the same with both renderers](images/gpu-renderer-compare.png)
 To compare two pictures yourself:
 
 ```sh
@@ -130,6 +193,19 @@ is the same as with the classic renderer).
   when the generated files are older than the shaders.
 - Windows builds made with MinGW have no Direct3D 12 shaders, so there the
   GPU renderer needs Vulkan.
+- The GPU device asks for none of the 3D features a 2D renderer never uses
+  (depth clamping, clip distances, anisotropic filtering, indirect drawing),
+  like SDL's own GPU renderer, so more phones' graphics chips can run it.
+- `SdlPlatform::create` decides: `automaticKeepsClassic()` (browsers,
+  Android before 10), `gpuStoppedTheApp()` (the start file), then
+  `startGpu()`, which falls back to the classic renderer by itself. The
+  player's `--render-driver NAME` picks SDL's classic renderer by name, as
+  the picture checks need on phones, where no environment variable can be
+  set. The Android app takes `--renderer` and `--render-driver`, and in
+  test runs a game package, input script and screenshot by file name, in
+  the app's own folder on the phone's storage.
 - `PX_GPU_DEBUG=1` turns on the graphics interface's debug checks.
 
-Decision record: [ADR 0061](adr/0061-gpu-renderer.md).
+Decision records: [ADR 0061](adr/0061-gpu-renderer.md) (the GPU
+renderer), [ADR 0062](adr/0062-gpu-renderer-on-phones.md) (phones and
+browsers).

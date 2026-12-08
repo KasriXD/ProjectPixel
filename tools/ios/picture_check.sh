@@ -8,6 +8,10 @@
 # every pixel; smooth art at the phone's in-between scale may differ by one
 # colour step in at most 30 pixels (ADR 0061).
 # Pictures and logs in OUT_DIR (pictures.txt: one line a game).
+# The iOS simulator's graphics are Apple GPU family 2, below what SDL's GPU
+# interface needs (family 3: every iPhone since the 6s), so there the GPU
+# renderer cannot run: then the check makes sure the app chose the classic
+# renderer by itself, said why, and played the games to the end with it.
 #   tools/ios/picture_check.sh DEVICE HOST_BIN_DIR OUT_DIR
 set -u
 device=$1
@@ -64,6 +68,13 @@ for entry in "${games[@]}"; do
   play "$name (GPU)" "$out/$name-gpu.log" "${common[@]}" --renderer gpu --screenshot "$phone/${name}_gpu.png"
   line=$(grep -m1 "Renderer:" "$out/$name-gpu.log" | sed 's/.*Renderer:/Renderer:/')
   echo "$name: $line"
+  if echo "$line" | grep -q "^Renderer: classic (metal); the GPU renderer cannot run here: .*hardware requirements for SDL_GPU Metal"; then
+    # The simulator: the fallback, chosen by itself (above); the game played to the end with it.
+    echo "$name: the simulator cannot run the GPU renderer; the classic renderer (Metal) drew it instead" |
+      tee -a "$out/pictures.txt"
+    simulator=1
+    continue
+  fi
   driver=$(echo "$line" | sed -nE 's/^Renderer: GPU \(([a-z0-9]+).*/\1/p')
   [ -n "$driver" ] || failed "the GPU renderer did not draw $name on the iPhone ($line)"
   [ -f "$phone/${name}_gpu.png" ] || failed "no picture of $name from the GPU renderer"
@@ -87,7 +98,9 @@ for entry in "${games[@]}"; do
 done
 rm -rf "$phone"
 
-if [ "$nearly" -eq 0 ]; then
+if [ "${simulator:-0}" = 1 ]; then
+  echo "PASSED: the simulated iPhone cannot run the GPU renderer (its graphics are Apple GPU family 2; SDL's GPU interface needs family 3, which every iPhone since the 6s has): the app chose the classic renderer (Metal) by itself, said why, and played both examples and the four test games to the end; no pictures to compare here"
+elif [ "$nearly" -eq 0 ]; then
   echo "PASSED: on the iPhone, the GPU renderer ($driver) drew both examples and the four test games exactly like SDL's classic renderer on $driver, every pixel"
 else
   echo "PASSED: on the iPhone, the GPU renderer ($driver) drew both examples and the four test games like SDL's classic renderer on $driver ($nearly within the smooth-scaling allowance)"

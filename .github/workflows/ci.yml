@@ -724,10 +724,14 @@ jobs:
         if: always()
         run: |
           # (Only a look at the screenshots: nothing here fails the job.)
-          # The GPU renderer's picture checks on the phone (docs/gpu-renderer.md#picture-checks).
+          # The GPU renderer's picture checks on the phone (docs/gpu-renderer.md#on-phones).
           if [ -f android-run/pictures/pictures.txt ]; then
             echo "== GPU picture checks on the phone"
             cat android-run/pictures/pictures.txt
+            for shot in android-run/pictures/platformer_gpu.png android-run/pictures/platformer_classic.png \
+                        android-run/pictures/isometric_gpu.png; do
+              if [ -f "$shot" ]; then echo "== $shot"; python3 tools/browser/ascii_screenshot.py "$shot" || true; fi
+            done
             echo "::notice title=GPU pictures on Android::$(wc -l < android-run/pictures/pictures.txt) games compared: $(grep -c 'are the same' android-run/pictures/pictures.txt) every pixel the same"
           fi
           python3 -c "import PIL" 2> /dev/null ||
@@ -846,9 +850,13 @@ jobs:
           for _ in $(seq 1 60); do grep -q "Finished" simulator.log && break; sleep 1; done
           cat simulator.log
           grep -q "Finished 900 frames" simulator.log || { echo "::error title=iOS simulator::the app did not finish its run"; exit 1; }
-          # The renderer the iPhone chose by itself: the GPU renderer on Metal (docs/gpu-renderer.md).
-          grep -q "Renderer: GPU (metal" simulator.log ||
-            { echo "::error title=iOS simulator::the iPhone did not choose the GPU renderer: $(grep -m1 Renderer: simulator.log)"; exit 1; }
+          # The renderer the iPhone chose by itself (docs/gpu-renderer.md): the GPU renderer on
+          # Metal, or in the simulator, whose graphics (Apple GPU family 2) are below what SDL's
+          # GPU interface needs (family 3), the classic renderer, saying why.
+          renderer=$(grep -m1 "Renderer:" simulator.log | sed 's/.*Renderer: //')
+          echo "::notice title=iOS renderer::$renderer"
+          echo "$renderer" | grep -qE "^GPU \(metal|^classic \(metal\); the GPU renderer cannot run here: .*hardware requirements for SDL_GPU Metal" ||
+            { echo "::error title=iOS simulator::the iPhone did not choose its renderer by itself: $renderer"; exit 1; }
           echo "::notice title=iOS simulator::$(grep Finished simulator.log)"
           # Started without a game: the launcher.
           xcrun simctl launch --console-pty "$device" dev.px.player > launcher.log 2>&1 &

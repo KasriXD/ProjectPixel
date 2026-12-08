@@ -29,6 +29,7 @@ add_executable(px_studio
     TouchControlsPanel.cpp
     ToolboxPanel.cpp
     MultiplayerTest.cpp
+    RendererCompare.cpp
     PlatformPanel.cpp
     Icons.cpp
     StartPage.cpp

@@ -74,7 +74,7 @@ draws scenes into render targets that Dear ImGui shows.
    (RENDERER, next start; `renderer=` in settings.txt), Studio in View >
    Renderer, both with `--renderer gpu|classic|auto`; the launcher passes
    the choice to its games. Phones and browsers keep the classic renderer
-   until Milestone 37.
+   until Milestone 37 (ADR 0062 brings it to phones).
 
 ## Consequences
 

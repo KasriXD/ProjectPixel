@@ -28,24 +28,34 @@ adb shell dumpsys battery reset > /dev/null 2>&1 || true
 
 failed() {
   echo "FAILED: $1"
-  adb logcat -d -s SDL:V SDL/APP:V > "$out/perf-log-failed.txt" 2> /dev/null
+  # Every adb call here has a time limit: a phone (or emulator) that stops
+  # answering fails the check with what it last said, instead of hanging it.
+  timeout 30 adb logcat -d -s SDL:V SDL/APP:V > "$out/perf-log-failed.txt" 2> /dev/null
   tail -30 "$out/perf-log-failed.txt"
-  adb shell dumpsys battery reset > /dev/null 2>&1 || true
+  echo "--- the phone's own log, last lines:"
+  timeout 30 adb logcat -d -t 40 2> /dev/null | cut -c1-200
+  echo "--- the app's processes:"
+  timeout 15 adb shell ps -A 2> /dev/null | grep -E "dev.px.player|PID" || echo "(none, or the phone did not answer)"
+  timeout 15 adb exec-out screencap -p > "$out/perf-failed.png" 2> /dev/null
+  timeout 15 adb shell dumpsys battery reset > /dev/null 2>&1 || true
   exit 1
 }
 
-# start [ARGS]: a fresh start of the app with player options.
+# start [ARGS]: a fresh start of the app with player options. The app goes
+# to the background first and is stopped there, as a phone stops apps.
 start() {
-  adb shell am force-stop dev.px.player
-  adb shell input keyevent KEYCODE_HOME
+  timeout 20 adb shell input keyevent KEYCODE_HOME
   sleep 2
-  adb logcat -c
-  adb shell am start -W -n dev.px.player/.PlayerActivity --es args "\"$*\"" > /dev/null
+  timeout 20 adb shell am force-stop dev.px.player || failed "the phone did not stop the app"
+  sleep 1
+  timeout 20 adb logcat -c
+  timeout 60 adb shell am start -W -n dev.px.player/.PlayerActivity --es args "\"$*\"" > /dev/null ||
+    failed "the app did not start within a minute"
 }
 
 wait_for() { # TEXT SECONDS
   for _ in $(seq 1 "$2"); do
-    adb logcat -d -s SDL/APP:I | grep -q "$1" && return 0
+    timeout 20 adb logcat -d -s SDL/APP:I | grep -q "$1" && return 0
     sleep 1
   done
   return 1
@@ -54,7 +64,7 @@ wait_for() { # TEXT SECONDS
 # The newest performance line, as numbers: frames-a-second drawn-a-second
 # average-ms p95-ms worst-ms memory-MiB battery-saver.
 measure() {
-  adb logcat -d -s SDL/APP:I | grep "Performance:" | tail -1 |
+  timeout 20 adb logcat -d -s SDL/APP:I | grep "Performance:" | tail -1 |
     sed -E 's/.*Performance: ([0-9]+) frames a second, ([0-9]+) drawn.*frame work ([0-9.]+) ms on average, ([0-9.]+) ms for 95%, ([0-9.]+) ms at worst; memory ([0-9]+) MiB.*battery saver (on|off).*/\1 \2 \3 \4 \5 \6 \7/'
 }
 above() { awk -v a="$1" -v b="$2" 'BEGIN { exit !(a > b) }'; } # A > B (decimals)
@@ -65,21 +75,21 @@ echo "phone: $(adb shell getprop ro.build.version.release | tr -d '\r'), $(adb s
 start --open local:0 --performance
 wait_for "Loaded project" 90 || failed "the game did not load"
 wait_for "Touch controls on the screen" 30 || failed "the touch controls were not placed"
-place=$(adb logcat -d -s SDL/APP:I | grep "Touch controls on the screen" | tail -1)
+place=$(timeout 20 adb logcat -d -s SDL/APP:I | grep "Touch controls on the screen" | tail -1)
 read -r sx sy <<< "$(echo "$place" | sed -E 's/.*joystick at (-?[0-9]+),(-?[0-9]+).*/\1 \2/')"
 size=$(adb shell wm size | grep -oE '[0-9]+x[0-9]+' | tail -1)
 w=${size%x*}
 h=${size#*x}
 if [ "$h" -gt "$w" ]; then w=$h; fi # the game is landscape
 # A thumb holds the joystick to the right for 14 s: the level scrolls, every frame changes.
-adb shell input swipe "$sx" "$sy" $((sx + w / 6)) "$sy" 14000 &
+timeout 40 adb shell input swipe "$sx" "$sy" $((sx + w / 6)) "$sy" 14000 &
 thumb=$!
 sleep 12
-adb exec-out screencap -p > "$out/perf-game.png"
+timeout 20 adb exec-out screencap -p > "$out/perf-game.png"
 read -r fps drawn avg p95 worst mem saver <<< "$(measure)"
-pss=$(adb shell dumpsys meminfo dev.px.player | grep -E "TOTAL PSS:|^ *TOTAL " | head -1 | grep -oE '[0-9]+' | head -1)
+pss=$(timeout 30 adb shell dumpsys meminfo dev.px.player | grep -E "TOTAL PSS:|^ *TOTAL " | head -1 | grep -oE '[0-9]+' | head -1)
 wait "$thumb"
-adb logcat -d -s SDL:V SDL/APP:V > "$out/perf-log-game.txt"
+timeout 30 adb logcat -d -s SDL:V SDL/APP:V > "$out/perf-log-game.txt"
 [ -n "${fps:-}" ] || failed "the app wrote no performance line"
 # The renderer the phone chose by itself (docs/gpu-renderer.md#which-one-is-used): the budgets hold for it.
 renderer=$(grep -m1 "Renderer:" "$out/perf-log-game.txt" | sed 's/.*Renderer: //')
@@ -96,29 +106,29 @@ used=$pss_mib
 [ "$drawn" -ge 10 ] || failed "only $drawn frames a second were drawn while the player moved"
 
 # --- 2. Nothing moves behind the menu ---------------------------------------------------------------
-adb shell input keyevent KEYCODE_BACK
+timeout 20 adb shell input keyevent KEYCODE_BACK
 wait_for "Menu opened" 10 || failed "the back button did not open the menu"
 sleep 13 # two whole performance lines in the menu
-adb exec-out screencap -p > "$out/perf-menu.png"
+timeout 20 adb exec-out screencap -p > "$out/perf-menu.png"
 read -r fps drawn avg p95 worst mem saver <<< "$(measure)"
-adb logcat -d -s SDL:V SDL/APP:V > "$out/perf-log-menu.txt"
+timeout 30 adb logcat -d -s SDL:V SDL/APP:V > "$out/perf-log-menu.txt"
 echo "menu: $fps frames a second, $drawn drawn (the rest the same as the last one shown)"
 [ "$drawn" -le "$max_idle_drawn" ] || failed "the menu, where nothing moves, drew $drawn frames a second (at most $max_idle_drawn)"
 
 # --- 3. The battery saver -------------------------------------------------------------------------
-adb shell dumpsys battery unplug
-adb shell dumpsys battery set level 15
+timeout 20 adb shell dumpsys battery unplug || failed "the phone did not answer"
+timeout 20 adb shell dumpsys battery set level 15
 start --open local:0 --performance
 wait_for "Loaded project" 90 || failed "the game did not load (on the battery)"
 wait_for "Battery saver on" 30 || failed "on the battery with 15% left, the battery saver did not turn on"
-adb shell input swipe "$sx" "$sy" $((sx + w / 6)) "$sy" 12000 &
+timeout 40 adb shell input swipe "$sx" "$sy" $((sx + w / 6)) "$sy" 12000 &
 thumb=$!
 sleep 11
-adb exec-out screencap -p > "$out/perf-battery.png"
+timeout 20 adb exec-out screencap -p > "$out/perf-battery.png"
 read -r fps drawn avg p95 worst mem saver <<< "$(measure)"
 wait "$thumb"
-adb logcat -d -s SDL:V SDL/APP:V > "$out/perf-log-battery.txt"
-adb shell dumpsys battery reset
+timeout 30 adb logcat -d -s SDL:V SDL/APP:V > "$out/perf-log-battery.txt"
+timeout 20 adb shell dumpsys battery reset
 echo "battery saver: $(grep "Battery saver on" "$out/perf-log-battery.txt" | tail -1 | sed 's/.*Battery saver/Battery saver/'); $fps frames a second, $drawn drawn"
 [ "$saver" = on ] || failed "the performance line says the battery saver is off"
 [ "$fps" -le "$max_saver_fps" ] || failed "with the battery saver on, the app ran $fps frames a second (at most 30)"

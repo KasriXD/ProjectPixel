@@ -16,6 +16,7 @@
 #include "px/platform_sdl/GpuRenderer2D.hpp"
 #include "px/platform_sdl/SdlKeys.hpp"
 #include "px/project/SceneFormat.hpp"
+#include "px/render/DeviceScreens.hpp"
 #include "px/scene/ComponentInfo.hpp"
 
 #include <SDL3/SDL.h>
@@ -357,6 +358,11 @@ StudioApp::~StudioApp() {
     m_avatars.reset();
     m_textures.reset(); // GPU textures before the renderer
     m_accountAvatars.reset();
+    m_rendererCompare.cancel();
+    for (auto& texture : m_compareTextures) {
+        if (texture != render::kNoTexture && m_renderer2d) m_renderer2d->destroyTexture(texture);
+        texture = render::kNoTexture;
+    }
     if (m_renderer2d) {
         m_startPage.release(*this);
         m_guide.release(*this);
@@ -1289,6 +1295,7 @@ StudioApp::Status StudioApp::iterate() {
     }
     advancePlay(elapsed);
     m_multiplayer.update();
+    m_rendererCompare.update();
 
     ImGui_ImplSDLRenderer3_NewFrame();
     ImGui_ImplSDL3_NewFrame();
@@ -1401,6 +1408,7 @@ void StudioApp::drawUi() {
         drawTutorial();
         if (showProjectSettings) m_projectSettings->draw(*this, showProjectSettings);
         if (showTouchControls) m_touchControls->draw(*this, showTouchControls);
+        if (showRendererCompare) drawRendererComparison();
         if (showDemoWindow) ImGui::ShowDemoWindow(&showDemoWindow);
     }
     handleShortcuts();
@@ -1552,6 +1560,11 @@ void StudioApp::drawMenuBar() {
             if (ImGui::MenuItem("Stop Multiplayer Test", nullptr, false, m_multiplayer.active())) m_multiplayer.stop();
             ImGui::EndMenu();
         }
+        if (ImGui::MenuItem("Compare Renderers...", nullptr, false, !m_play && !m_rendererCompare.running())) {
+            startRendererComparison(m_compareDevice);
+        }
+        ui::tooltip("Plays the start of the game with the GPU renderer (computers, newer phones) and the classic "
+                    "renderer (browsers, older phones) and shows any pixels that differ (docs/gpu-renderer.md).");
         ImGui::Separator();
         ImGui::MenuItem("Game Camera While Playing", nullptr, &gameCameraInPlay);
         ImGui::MenuItem("Clear Output On Play", nullptr, &m_settings.clearConsoleOnPlay);
@@ -1774,6 +1787,92 @@ void StudioApp::startMultiplayerTest(int players) {
         log::error("{}", started.error().message);
         notify(started.error().message);
     }
+}
+
+void StudioApp::startRendererComparison(const std::string& device) {
+    if (!m_project) return;
+    showRendererCompare = true;
+    m_compareDevice = device;
+    // px-player plays what is on disk.
+    if (hasUnsavedChanges() && !saveAll()) {
+        notify("Save the project first: the comparison plays what is on disk");
+        return;
+    }
+    RendererCompareOptions options;
+    options.project = m_project->root();
+    options.device = device;
+    options.folder = std::filesystem::temp_directory_path() / "px-studio-renderers";
+    if (auto started = m_rendererCompare.start(options); !started) notify(started.error().message, true);
+}
+
+void StudioApp::drawRendererComparison() {
+    ImGui::SetNextWindowSize({ImGui::GetFontSize() * 52.0f, ImGui::GetFontSize() * 26.0f}, ImGuiCond_FirstUseEver);
+    if (!ImGui::Begin("Renderer Comparison", &showRendererCompare)) {
+        ImGui::End();
+        return;
+    }
+    ImGui::TextWrapped("Plays the first two seconds of your game twice: with the GPU renderer (computers and "
+                       "newer phones) and with the classic renderer (browsers and older phones), on the same "
+                       "graphics interface, and compares the pictures pixel by pixel. Two player windows open "
+                       "for a moment.");
+    const auto devices = render::deviceScreens();
+    std::string shown = "Game window";
+    for (const auto& d : devices) {
+        if (d.id == m_compareDevice) shown = std::string(d.name);
+    }
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 12.0f);
+    if (ImGui::BeginCombo("Screen", shown.c_str())) {
+        if (ImGui::Selectable("Game window", m_compareDevice.empty())) m_compareDevice.clear();
+        for (const auto& d : devices) {
+            if (ImGui::Selectable(d.name.data(), d.id == m_compareDevice)) m_compareDevice = std::string(d.id);
+        }
+        ImGui::EndCombo();
+    }
+    ImGui::SameLine();
+    const bool busy = m_rendererCompare.running();
+    ImGui::BeginDisabled(busy || !m_project || m_play != nullptr);
+    if (ImGui::Button("Compare")) startRendererComparison(m_compareDevice);
+    ImGui::EndDisabled();
+    const auto& c = m_rendererCompare;
+    if (busy) {
+        ImGui::SameLine();
+        ImGui::TextDisabled(c.state() == RendererCompare::State::Gpu ? "Playing with the GPU renderer..."
+                                                                       : "Playing with the classic renderer...");
+    }
+    if (!c.summary().empty() && !busy) {
+        const ImVec4 colour = c.state() == RendererCompare::State::Failed ? ImVec4(1.0f, 0.45f, 0.4f, 1.0f)
+                              : c.withinAllowance() || !c.compared()   ? ImVec4(0.55f, 0.9f, 0.55f, 1.0f)
+                                                                       : ImVec4(1.0f, 0.75f, 0.35f, 1.0f);
+        ImGui::PushStyleColor(ImGuiCol_Text, colour);
+        ImGui::TextWrapped("%s", c.summary().c_str());
+        ImGui::PopStyleColor();
+    }
+    // The three pictures, side by side: GPU, classic, where they differ.
+    if (c.compared() && !busy) {
+        if (m_compareShown != c.resultNumber()) {
+            const assets::Image* images[3] = {&c.gpuPicture(), &c.classicPicture(), &c.wherePicture()};
+            for (int i = 0; i < 3; ++i) {
+                if (m_compareTextures[i] != render::kNoTexture) renderer().destroyTexture(m_compareTextures[i]);
+                m_compareTextures[i] = renderer().createTexture(*images[i], assets::TextureFilter::Linear);
+            }
+            m_compareShown = c.resultNumber();
+        }
+        const char* labels[3] = {"GPU renderer", "Classic renderer", "Where they differ (red)"};
+        const float gap = ImGui::GetStyle().ItemSpacing.x;
+        const float w = std::max(40.0f, (ImGui::GetContentRegionAvail().x - 2.0f * gap) / 3.0f);
+        const auto& picture = c.gpuPicture();
+        const float h = picture.width > 0 ? w * static_cast<float>(picture.height) / static_cast<float>(picture.width) : w;
+        for (int i = 0; i < 3; ++i) {
+            if (i > 0) ImGui::SameLine();
+            ImGui::BeginGroup();
+            ImGui::TextDisabled("%s", labels[i]);
+            if (m_compareTextures[i] != render::kNoTexture) {
+                ImGui::Image(ImTextureRef(ui::textureId(*this, m_compareTextures[i])), {w, h});
+            }
+            ImGui::EndGroup();
+        }
+    }
+    ImGui::End();
 }
 
 void StudioApp::handleShortcuts() {
@@ -2470,6 +2569,12 @@ void StudioApp::runSmokeTest() {
         }
         log::info("Smoke test: within the budgets for cheap phones ({} checked)", m_projectSettings->budgets()->lines.size());
     }
+    // Test > Compare Renderers (docs/gpu-renderer.md#in-studio): the example on an iPhone's screen.
+    if (m_frame == 56 && m_options.scriptScreenshotPath.empty() && m_options.explorerScreenshotPath.empty()) {
+        startRendererComparison("iphone-14-pro");
+        if (!m_rendererCompare.running()) return fail("the renderer comparison did not start");
+        m_smokeCompareStarted = SDL_GetTicks();
+    }
     if (m_frame == 52 && m_viewport->preview().screen != m_project->manifest().settings.display.virtualResolution) {
         return fail("the game window preview is not the game's own size");
     }
@@ -2491,8 +2596,23 @@ void StudioApp::runSmokeTest() {
             return fail(std::format("the tutorial is at '{}', not 'Play and win'", m_tutorial.step().title));
         }
         if (m_options.scriptScreenshotPath.empty() && m_options.explorerScreenshotPath.empty()) {
-            m_smokeStep = -1; // done: screenshot (if any) this frame, then exit
+            m_smokeFinishing = true; // done once the renderer comparison is
         }
+    }
+    if (m_smokeFinishing) {
+        if (m_rendererCompare.running()) {
+            if (SDL_GetTicks() - m_smokeCompareStarted > 240000) return fail("the renderer comparison did not finish");
+            return;
+        }
+        const auto& c = m_rendererCompare;
+        if (c.state() != RendererCompare::State::Done) return fail(c.summary());
+        // Where Studio itself draws with the GPU renderer, the comparison must have run and found the same picture.
+        if (m_renderer2d->gpu() && !(c.compared() && c.same())) {
+            return fail("the renderer comparison: " + c.summary());
+        }
+        log::info("Smoke test: compared the renderers on an iPhone: {}", c.summary());
+        m_smokeFinishing = false;
+        m_smokeStep = -1; // done: screenshot (if any) this frame, then exit
     }
     // --explorer-screenshot: the game tree, World closed, the rules in Server Scripts and a module in Shared.
     if (!m_options.explorerScreenshotPath.empty() && m_document) {

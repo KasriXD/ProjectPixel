@@ -498,6 +498,16 @@ void Ribbon::drawTest(StudioApp& app) {
         }
     }
     {
+        Group g("Renderers");
+        if (bigButton(app, "screen", "Compare",
+                      "Compare Renderers: plays the start of your game with the GPU renderer (computers, newer "
+                      "phones) and the classic renderer (browsers, older phones) on a phone's screen and shows "
+                      "any pixels that differ. Saves first.",
+                      {}, haveDoc && !app.playing() && !app.rendererCompare().running())) {
+            app.startRendererComparison("iphone-14-pro");
+        }
+    }
+    {
         Group g("Multiplayer");
         const bool canStart = haveDoc && !app.playing();
         if (bigButton(app, "multiplayer", "2 Players", "Saves, then starts a server and two player windows on this "

@@ -183,7 +183,10 @@ single header in `third_party/` and record it in `third_party/VERSIONS.md`.
   compares the pictures (docs/gpu-renderer.md#picture-checks); skipped
   without Vulkan, Direct3D 12 or Metal (on Linux: `apt install
   mesa-vulkan-drivers`), required in Linux CI. `launcher_gpu_renderer` and
-  `studio_gpu_renderer` run the launcher and Studio's smoke test on it. If
+  `studio_gpu_renderer` run the launcher and Studio's smoke test on it
+  (Studio's smoke test also runs Test > Compare). On phones, CI runs
+  `tools/android/picture_check.sh` (emulator) and `tools/ios/picture_check.sh`
+  (simulator), the same comparison on the phone. If
   you change how either renderer draws, change the other too.
 - `studio_tutorial_headless_display` starts at Studio's welcome screen and
   goes through the whole tutorial (docs/start-here.md) with the real UI.
