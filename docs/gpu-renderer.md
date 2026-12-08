@@ -106,7 +106,14 @@ apart in a few pixels (at most 30), because graphics chips round smooth
 scaling in slightly different ways: SDL's own renderers differ from each
 other there by as much. (Today the HD platformer shows 6 such pixels and
 the isometric game 2 on the iPhone's screen; every other picture, the small
-phone's and the turning pixel art's included, is exact.)
+phone's and the turning pixel art's included, is exact.) One more allowance,
+on Macs only: Apple's shader compiler rounds the pixel-art mix of two
+picture pixels one step differently from SDL's own Metal shader in a few
+pixels (20 in the turning pixel art at its start), so pixel art with
+smooth movement may be one step apart in up to 30 pixels on Metal at whole
+scales too. On a Mac the checks use a 960 x 540 window: macOS shrinks a
+larger window (the HD platformer's 1280 x 720) to fit the CI machine's
+small screen at a moment of its own, which made two runs differ in size.
 
 The pictures, and a picture of where they differ (in red), are saved in
 `build/<preset>/tests/gpu_pictures/`; CI keeps them with the screenshots.

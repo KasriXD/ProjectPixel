@@ -8,7 +8,8 @@
 #
 # MOVEMENT=smooth plays a game with smooth movement (docs/smooth-movement.md):
 # pixel-art sprites then mix two pixels where they meet inside a screen pixel
-# (SDL's pixel-art scale mode), so it is judged like smooth art (SMOOTH=1).
+# (SDL's pixel-art scale mode), so it is judged like smooth art (SMOOTH=1);
+# on Metal, at most 30 pixels may also be one colour step apart at whole scales.
 #
 # Three pictures (four for smooth art): the start (120 frames), along the game's recorded route
 # (900 frames) and the route on an iPhone 14 Pro's screen (a scale between
@@ -38,6 +39,14 @@ file(WRITE "${summary}" "")
 # Vulkan swap chain (Mesa's lavapipe in CI). Windows and macOS: real windows.
 if(CMAKE_HOST_UNIX AND NOT CMAKE_HOST_APPLE)
     set(ENV{SDL_VIDEO_DRIVER} offscreen)
+endif()
+# macOS shrinks a window that does not fit its screen (CI's is 1024 x 768),
+# at a moment of its own, so two runs of a large game (1280 x 720) could end
+# up a pixel or two apart in size. A window that fits: 960 x 540, the size
+# of the other games' windows.
+set(window_args "")
+if(CMAKE_HOST_APPLE)
+    set(window_args ",--window-size,960x540")
 endif()
 set(ENV{SDL_AUDIO_DRIVER} dummy)
 unset(ENV{SDL_RENDER_DRIVER})
@@ -69,8 +78,8 @@ endfunction()
 # The shots: name | the player's options (split at commas) | the largest
 # difference allowed in a colour | how many pixels may differ (-1: any).
 set(shots
-    "start|--frames,120|0|-1"
-    "route|--frames,900,--input-script,${route}|0|-1")
+    "start|--frames,120${window_args}|0|-1"
+    "route|--frames,900,--input-script,${route}${window_args}|0|-1")
 if(SMOOTH)
     list(APPEND shots "phone|--device,iphone-14-pro,--frames,300,--input-script,${route}|1|30")
     # A small phone: a large game drawn at under half its size, from the
@@ -102,6 +111,14 @@ foreach(shot ${shots})
         message(FATAL_ERROR "GPU pictures of ${NAME} (${shot_name}): the GPU renderer did not start")
     endif()
     set(driver "${CMAKE_MATCH_1}")
+    # Pixel-art sampling (smooth movement) on Metal: Apple's shader compiler
+    # rounds the mix of two picture pixels one colour step differently from
+    # SDL's own Metal shader in a few pixels (20 of 518400 seen); elsewhere
+    # (Vulkan, Direct3D 12) it is exact.
+    if(MOVEMENT STREQUAL "smooth" AND driver STREQUAL "metal" AND max_difference EQUAL 0)
+        set(max_difference 1)
+        set(max_differing 30)
+    endif()
     if(NOT EXISTS "${gpu_file}")
         message("${gpu_log}")
         message(FATAL_ERROR "GPU pictures of ${NAME} (${shot_name}): no picture from the GPU renderer")
