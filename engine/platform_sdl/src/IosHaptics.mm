@@ -71,10 +71,29 @@ extern "C" void px_ios_update_orientation(void* uiWindow, int orientation) {
     [window.rootViewController setNeedsUpdateOfSupportedInterfaceOrientations];
     // What iOS made of it, a moment later (the phone checks show it).
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, 2 * NSEC_PER_SEC), dispatch_get_main_queue(), ^{
-      fprintf(stderr, "iOS screen: asked %d, showing orientation %ld, allowed mask %lu, device orientation %ld\n",
-              orientation, static_cast<long>(window.windowScene.interfaceOrientation),
+      const UIInterfaceOrientation showing = window.windowScene.interfaceOrientation;
+      const CGSize size = window.bounds.size;
+      fprintf(stderr,
+              "iOS screen: asked %d, showing orientation %ld, allowed mask %lu, device orientation %ld, "
+              "window %.0fx%.0f\n",
+              orientation, static_cast<long>(showing),
               static_cast<unsigned long>([window.rootViewController supportedInterfaceOrientations]),
-              static_cast<long>([UIDevice currentDevice].orientation));
+              static_cast<long>([UIDevice currentDevice].orientation), size.width, size.height);
+      // The simulator was once seen showing upright while the window kept its
+      // sideways size, so the game never heard of the turn: then the window
+      // takes the scene's size and is laid out again (SDL reports the resize).
+      const bool upright = UIInterfaceOrientationIsPortrait(showing);
+      const bool sideways = UIInterfaceOrientationIsLandscape(showing);
+      if ((upright && size.width > size.height) || (sideways && size.height > size.width)) {
+          const CGRect scene = window.windowScene.coordinateSpace.bounds;
+          if ((scene.size.height > scene.size.width) == upright) window.frame = scene;
+          [window setNeedsLayout];
+          [window layoutIfNeeded];
+          [window.rootViewController.view setNeedsLayout];
+          [window.rootViewController.view layoutIfNeeded];
+          fprintf(stderr, "iOS screen: the window was %.0fx%.0f for that orientation; now %.0fx%.0f\n", size.width,
+                  size.height, window.bounds.size.width, window.bounds.size.height);
+      }
     });
     // Allowing every way needs no turn; a request for it, made while the app
     // opens, can be carried out late and undo a game's turn after it.
