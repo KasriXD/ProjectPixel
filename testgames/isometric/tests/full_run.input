@@ -1,0 +1,38 @@
+# A full playthrough of the isometric game ("Isle of Lights"). One line = <ticks> <actions>.
+# Two arrows at once walk along the map: right+down is map x+, left+up map x-,
+# left+down map y+, right+up map y-. One cell takes 20 ticks.
+# Crystal 1, on the beach in the south: 3 cells y+, 2 cells x+.
+60 move_left+move_down
+40 move_right+move_down
+# Crystal 2, by the west shore: 3 cells y-, 3 cells x-, 3 cells y-.
+60 move_right+move_up
+60 move_left+move_up
+60 move_right+move_up
+# Crystal 3, in the north: 2 cells y-, 3 cells x+.
+40 move_right+move_up
+60 move_right+move_down
+# Crystal 4, on the plateau: 2 cells x+, 5 cells y+, 1 cell x- onto the stairs,
+# 2 cells y- up the stairs and across the top, 1 cell x-.
+40 move_right+move_down
+100 move_left+move_down
+20 move_left+move_up
+40 move_right+move_up
+20 move_left+move_up
+# Crystal 5, by the east shore: back down the stairs (1 cell x+, 2 cells y+),
+# 3 cells x+ along the path, 2 cells y-, 1 cell x+.
+20 move_right+move_down
+40 move_left+move_down
+60 move_right+move_down
+40 move_right+move_up
+20 move_right+move_down
+# Crystal 6, on the small island: 2 cells y+, then 6 cells x+ over the bridge
+# (with a hop on it), 1 cell y+. The portal opens.
+40 move_left+move_down
+40 move_right+move_down
+20 move_right+move_down+jump
+60 move_right+move_down
+20 move_left+move_down
+# Into the portal: 1 cell y-, 1 cell x-.
+20 move_right+move_up
+20 move_left+move_up
+30 -

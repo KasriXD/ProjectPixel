@@ -1,0 +1,11 @@
+{
+  "format": "px.animation",
+  "formatVersion": 1,
+  "texture": "d02df20a-794d-54e3-a98d-65f6706d099f",
+  "frames": [
+    [576, 0, 64, 96]
+  ],
+  "framesPerSecond": 1,
+  "loop": false,
+  "cellSize": [64, 96]
+}

@@ -25,27 +25,38 @@ def mix(a, b, t):
 class Canvas:
     """A picture drawn at SS times its size; coordinates are in final pixels."""
 
-    def __init__(self, w, h):
+    def __init__(self, w, h, blend=False):
+        """With blend, see-through colours are laid over what is under them; without, they replace it."""
         self.w, self.h = w, h
         self.img = Image.new("RGBA", (w * SS, h * SS), (0, 0, 0, 0))
         self.d = ImageDraw.Draw(self.img)
+        self.blend = blend
+
+    def _shape(self, draw):
+        if not self.blend:
+            draw(self.d)
+            return
+        layer = Image.new("RGBA", self.img.size, (0, 0, 0, 0))
+        draw(ImageDraw.Draw(layer))
+        self.img.alpha_composite(layer)
 
     def s(self, *v):
         return [x * SS for x in v]
 
     def ellipse(self, x0, y0, x1, y1, fill, outline=None, width=0):
-        self.d.ellipse(self.s(x0, y0, x1, y1), fill=fill, outline=outline, width=int(width * SS))
+        self._shape(lambda d: d.ellipse(self.s(x0, y0, x1, y1), fill=fill, outline=outline, width=int(width * SS)))
 
     def rect(self, x0, y0, x1, y1, fill, radius=0, outline=None, width=0):
-        self.d.rounded_rectangle(self.s(x0, y0, x1, y1), radius=radius * SS, fill=fill, outline=outline,
-                                 width=int(width * SS))
+        self._shape(lambda d: d.rounded_rectangle(self.s(x0, y0, x1, y1), radius=radius * SS, fill=fill,
+                                                  outline=outline, width=int(width * SS)))
 
     def poly(self, points, fill, outline=None, width=0):
-        self.d.polygon([(x * SS, y * SS) for x, y in points], fill=fill, outline=outline,
-                       width=int(width * SS) if outline else 0)
+        self._shape(lambda d: d.polygon([(x * SS, y * SS) for x, y in points], fill=fill, outline=outline,
+                                        width=int(width * SS) if outline else 0))
 
     def line(self, points, fill, width):
-        self.d.line([(x * SS, y * SS) for x, y in points], fill=fill, width=int(width * SS), joint="curve")
+        self._shape(lambda d: d.line([(x * SS, y * SS) for x, y in points], fill=fill, width=int(width * SS),
+                                     joint="curve"))
 
     def vgradient(self, x0, y0, x1, y1, top, bottom, mask=None):
         """A vertical gradient in a box, optionally only where `mask` (an L image of the whole canvas) is set."""
@@ -419,4 +430,382 @@ def make_pad(size=96):
     c = Canvas(size, size)
     c.ellipse(4, 4, size - 4, size - 4, hexrgb("#2a2f3d"), hexrgb("#e2475b", 200), 3)
     c.ellipse(20, 20, size - 20, size - 20, hexrgb("#e2475b", 60))
+    return c.done()
+
+
+# --- The physics puzzle --------------------------------------------------------------------------------------
+
+LT = 48  # the lab's tile size
+
+STEEL = hexrgb("#8a94a8")
+STEEL_LIGHT = hexrgb("#c3cad8")
+STEEL_DARK = hexrgb("#4d5566")
+HAZARD = hexrgb("#ffc93c")
+
+
+def _rivets(c, x0, y0, w, h, colour, inset=6, r=2.2):
+    for x, y in ((x0 + inset, y0 + inset), (x0 + w - inset, y0 + inset), (x0 + inset, y0 + h - inset),
+                 (x0 + w - inset, y0 + h - inset)):
+        c.ellipse(x - r, y - r, x + r, y + r, colour)
+
+
+def make_lab_tiles():
+    """4 x 2 tiles of 48: 0 floor (a lit top edge), 1 wall, 2 back panel, 3 back panel with a pipe,
+    4 wall with a light, 5 back panel with a vent."""
+    c = Canvas(4 * LT, 2 * LT)
+
+    def at(i):
+        return (i % 4) * LT, (i // 4) * LT
+
+    for i in (0, 1, 4):
+        x0, y0 = at(i)
+        c.vgradient(x0, y0, x0 + LT, y0 + LT, STEEL, STEEL_DARK)
+        c.rect(x0 + 1, y0 + 1, x0 + LT - 1, y0 + LT - 1, None, radius=4, outline=hexrgb("#3b4250"),
+               width=1.5)
+        _rivets(c, x0, y0, LT, LT, STEEL_LIGHT)
+        if i == 0:
+            c.rect(x0, y0, x0 + LT, y0 + 7, STEEL_LIGHT)
+            for k in range(4):
+                bx = x0 + k * 12
+                c.poly([(bx, y0 + 7), (bx + 6, y0 + 7), (bx + 12, y0 + 12), (bx + 6, y0 + 12)], HAZARD)
+        if i == 4:
+            c.ellipse(x0 + 17, y0 + 17, x0 + 31, y0 + 31, hexrgb("#7ef0ff"))
+            c.ellipse(x0 + 20, y0 + 20, x0 + 28, y0 + 28, hexrgb("#e6fdff"))
+    for i in (2, 3, 5):
+        x0, y0 = at(i)
+        c.rect(x0, y0, x0 + LT, y0 + LT, hexrgb("#262b38"))
+        c.rect(x0 + 2, y0 + 2, x0 + LT - 2, y0 + LT - 2, hexrgb("#2d3343"), radius=3)
+        if i == 3:
+            c.rect(x0 + 18, y0, x0 + 30, y0 + LT, hexrgb("#3e475b"))
+            c.rect(x0 + 16, y0 + 20, x0 + 32, y0 + 28, hexrgb("#55607a"), radius=2)
+        if i == 5:
+            for k in range(4):
+                c.rect(x0 + 10, y0 + 12 + k * 7, x0 + 38, y0 + 15 + k * 7, hexrgb("#1c202a"), radius=1.5)
+    return c.done()
+
+
+def make_crate(size=40):
+    c = Canvas(size, size)
+    wood, dark, light = hexrgb("#c98a4b"), hexrgb("#7c4e27"), hexrgb("#e6b276")
+    c.rect(0.5, 0.5, size - 0.5, size - 0.5, wood, radius=3, outline=dark, width=2)
+    c.rect(4, 4, size - 4, size - 4, None, radius=2, outline=dark, width=2)
+    c.line([(6, 6), (size - 6, size - 6)], dark, 3.5)
+    c.line([(7, 5), (size - 5, size - 7)], light, 1.2)
+    return c.done()
+
+
+def make_steel_block(size=96):
+    c = Canvas(size, size)
+    c.vgradient(0, 0, size, size, hexrgb("#a9b3c6"), hexrgb("#5a6376"))
+    c.rect(1, 1, size - 1, size - 1, None, radius=6, outline=hexrgb("#2e3440"), width=3)
+    c.rect(10, 10, size - 10, size - 10, None, radius=4, outline=hexrgb("#7d879b"), width=2)
+    _rivets(c, 0, 0, size, size, hexrgb("#dfe5ef"), inset=7, r=3)
+    # A heavy band of warning stripes across the middle.
+    c.rect(10, size / 2 - 10, size - 10, size / 2 + 10, hexrgb("#2e3440"), radius=3)
+    for k in range(12, int(size) - 16, 14):
+        c.poly([(k, size / 2 + 8), (k + 7, size / 2 - 8), (k + 14, size / 2 - 8), (k + 7, size / 2 + 8)], HAZARD)
+    return c.done()
+
+
+def make_ball(size=40):
+    c = Canvas(size, size)
+    c.ellipse(1, 1, size - 1, size - 1, hexrgb("#e2475b"))
+    c.ellipse(1, 1, size - 1, size - 1, None, outline=hexrgb("#8f2235"), width=2)
+    c.line([(4, size / 2), (size - 4, size / 2)], hexrgb("#ffd23f"), 4)
+    c.ellipse(9, 7, 19, 15, hexrgb("#ffffff", 170))
+    return c.done()
+
+
+def make_plate(w=LT):
+    """Two frames of w x 12 side by side: off, on (glowing)."""
+    frames = []
+    for on in (False, True):
+        c = Canvas(w, 12)
+        c.rect(0, 4, w, 12, STEEL_DARK, radius=2)
+        c.rect(3, 0, w - 3, 7, hexrgb("#7ef0a0") if on else hexrgb("#d84a5c"), radius=3)
+        if on:
+            c.rect(6, 1, w - 6, 3, hexrgb("#e9fff0"), radius=1)
+        frames.append(c.done())
+    return sheet(frames)
+
+
+def make_button():
+    """Two frames of 48 x 20: up (red), pressed (green)."""
+    frames = []
+    for pressed in (False, True):
+        c = Canvas(LT, 20)
+        c.rect(2, 12, LT - 2, 20, STEEL_DARK, radius=3)
+        top = 8 if pressed else 2
+        c.rect(10, top, LT - 10, 14, hexrgb("#4fd37a") if pressed else hexrgb("#ff5a6e"), radius=5)
+        c.rect(14, top + 1, LT - 14, top + 3, hexrgb("#ffffff", 150), radius=1)
+        frames.append(c.done())
+    return sheet(frames)
+
+
+def make_gate(w=48, h=192):
+    c = Canvas(w, h)
+    c.rect(4, 0, w - 4, h, hexrgb("#353c4c"), radius=4)
+    for k in range(0, h, 24):
+        c.poly([(4, k), (w - 4, k + 12), (w - 4, k + 24), (4, k + 12)], HAZARD)
+    for x in (12, w / 2, w - 12):
+        c.rect(x - 2.5, 2, x + 2.5, h - 2, hexrgb("#c3cad8"), radius=2)
+    c.rect(0, h - 10, w, h, STEEL_DARK, radius=3)
+    return c.done()
+
+
+def make_chute(w=48, h=96):
+    c = Canvas(w, h)
+    c.vgradient(4, 0, w - 4, h - 12, hexrgb("#6b7488"), hexrgb("#4d5566"))
+    c.rect(0, h - 16, w, h, STEEL_LIGHT, radius=4)
+    c.rect(6, h - 10, w - 6, h - 2, hexrgb("#1c202a"), radius=3)
+    for k in range(3):
+        c.rect(2, 10 + k * 24, w - 2, 16 + k * 24, STEEL, radius=2)
+    return c.done()
+
+
+def make_piston(w=48, h=64):
+    c = Canvas(w, h)
+    c.rect(0, 4, 26, h - 4, STEEL_DARK, radius=4)
+    c.rect(26, h / 2 - 6, w - 8, h / 2 + 6, STEEL_LIGHT, radius=2)
+    c.rect(w - 10, 8, w, h - 8, hexrgb("#ffc93c"), radius=3)
+    _rivets(c, 0, 4, 26, h - 8, STEEL_LIGHT, inset=5, r=2)
+    return c.done()
+
+
+def make_exit_door(w=96, h=96):
+    c = Canvas(w, h)
+    c.rect(0, 0, w, h, STEEL_DARK, radius=10)
+    c.rect(8, 8, w - 8, h, hexrgb("#1b2a35"), radius=6)
+    for k in range(5):
+        a = 60 + k * 35
+        c.rect(14 + k * 3, 14 + k * 3, w - 14 - k * 3, h - k * 2, hexrgb("#7ef0ff", a), radius=5)
+    c.rect(w / 2 - 22, 2, w / 2 + 22, 9, hexrgb("#4fd37a"), radius=3)
+    return c.done()
+
+
+def make_acid(w=48, h=24):
+    c = Canvas(w, h)
+    c.vgradient(0, 4, w, h, hexrgb("#9cff57", 230), hexrgb("#3e8f1f", 240))
+    for x, y, r in ((10, 8, 3), (26, 12, 2.5), (38, 7, 3.5), (18, 16, 2)):
+        c.ellipse(x - r, y - r, x + r, y + r, hexrgb("#e8ffd0", 200))
+    c.line([(0, 4), (12, 2), (24, 5), (36, 2), (48, 4)], hexrgb("#d8ff9e"), 2)
+    return c.done()
+
+
+# --- The isometric game --------------------------------------------------------------------------------------
+
+IW, IH = 128, 64  # a map cell's diamond on the screen
+IZ = 32  # one height step on the screen
+SEA = hexrgb("#3a9fc4")
+
+
+def _diamond(x0, y0, w=IW, h=IH, grow=0.0):
+    """A cell's diamond; grow makes it that much larger (a cell's top grows by 1 pixel to cover the
+    soft edge of the cell behind it, so no sea shows through between cells)."""
+    return [(x0 + w / 2, y0 - grow), (x0 + w + grow * 2, y0 + h / 2), (x0 + w / 2, y0 + h + grow),
+            (x0 - grow * 2, y0 + h / 2)]
+
+
+def _sides(c, x0, top, depth, left, right):
+    """The two faces under a diamond whose top corner is at (x0 + IW / 2, top), `depth` tall. They
+    start 2 pixels up, under the diamond, so no gap shows between the top and the sides."""
+    c.poly([(x0, top + IH / 2 - 2), (x0 + IW / 2, top + IH - 2), (x0 + IW / 2, top + IH + depth),
+            (x0, top + IH / 2 + depth)], left)
+    c.poly([(x0 + IW / 2, top + IH - 2), (x0 + IW, top + IH / 2 - 2), (x0 + IW, top + IH / 2 + depth),
+            (x0 + IW / 2, top + IH + depth)], right)
+
+
+def _speckle(c, x0, y0, colour, count, seed, size=(2, 4)):
+    """Little marks scattered inside the diamond at (x0, y0)."""
+    rnd = random.Random(seed)
+    for _ in range(count):
+        u, v = rnd.uniform(0.12, 0.88), rnd.uniform(0.12, 0.88)
+        x = x0 + (u - v) * IW / 2 + IW / 2
+        y = y0 + (u + v) * IH / 2
+        r = rnd.uniform(*size)
+        c.ellipse(x - r, y - r * 0.55, x + r, y + r * 0.55, colour)
+
+
+def _cell_point(u, v, x0=0, y0=0):
+    """The point of a cell's diamond at u along the map's x axis and v along its y axis (0 to 1)."""
+    return (x0 + IW / 2 + (u - v) * IW / 2, y0 + (u + v) * IH / 2)
+
+
+def make_iso_tiles():
+    """Five floor cells of 128 x 80 (a diamond with 16 pixels of earth under it):
+    0 grass, 1 grass with flowers, 2 sand, 3 path, 4 a bridge of planks."""
+    frames = []
+    for kind in range(5):
+        c = Canvas(IW, IH + 16, blend=True)
+        if kind == 4:
+            # Planks across the water (the bridge runs along the map's x axis), on a beam each side.
+            for v in (0.12, 0.88):
+                a, b = _cell_point(0, v), _cell_point(1, v)
+                c.poly([a, b, (b[0], b[1] + 12), (a[0], a[1] + 12)], hexrgb("#5a3a22"))
+            for k in range(8):
+                u0, u1 = k / 8 + 0.008, (k + 1) / 8 - 0.008
+                quad = [_cell_point(u0, 0.08), _cell_point(u1, 0.08), _cell_point(u1, 0.92), _cell_point(u0, 0.92)]
+                c.poly(quad, hexrgb("#c08a52") if k % 2 else hexrgb("#b07b46"), outline=hexrgb("#6b4428"), width=1.2)
+            for v in (0.1, 0.9):  # rope rails
+                c.line([_cell_point(0, v), _cell_point(1, v)], hexrgb("#e8d3a0"), 2)
+            frames.append(c.done())
+            continue
+        top = {0: GRASS, 1: GRASS, 2: hexrgb("#f1d79a"), 3: hexrgb("#d6b48a")}[kind]
+        _sides(c, 0, 0, 16, hexrgb("#a8693f"), hexrgb("#7d4a2b"))
+        if kind in (0, 1):
+            _sides(c, 0, 0, 5, GRASS_DARK, hexrgb("#356f2f"))
+        c.poly(_diamond(0, 0, grow=1), top)
+        if kind in (0, 1):
+            _speckle(c, 0, 0, GRASS_LIGHT, 9, 3 + kind)
+            _speckle(c, 0, 0, GRASS_DARK, 6, 11 + kind, (1.5, 3))
+        if kind == 1:
+            rnd = random.Random(7)
+            for _ in range(6):
+                u, v = rnd.uniform(0.2, 0.8), rnd.uniform(0.2, 0.8)
+                x, y = (u - v) * IW / 2 + IW / 2, (u + v) * IH / 2
+                col = hexrgb(rnd.choice(["#ffffff", "#ffd23f", "#ff8fb1"]))
+                for a in range(5):
+                    ang = a * 2 * math.pi / 5
+                    c.ellipse(x + math.cos(ang) * 2.6 - 1.8, y + math.sin(ang) * 1.5 - 1.2,
+                              x + math.cos(ang) * 2.6 + 1.8, y + math.sin(ang) * 1.5 + 1.2, col)
+                c.ellipse(x - 1.2, y - 0.8, x + 1.2, y + 0.8, hexrgb("#e2a33c"))
+        if kind == 2:
+            _speckle(c, 0, 0, hexrgb("#d9b874"), 10, 21, (1.5, 3))
+        if kind == 3:
+            _speckle(c, 0, 0, hexrgb("#b89470"), 7, 31, (3, 6))
+            _speckle(c, 0, 0, hexrgb("#ead2b0"), 6, 37, (2, 4))
+        c.poly(_diamond(0, 0), None, outline=hexrgb("#000000", 28), width=1)
+        frames.append(c.done())
+    return sheet(frames)
+
+
+def make_iso_block(height=2):
+    """A raised cell `height` steps tall: 128 x (64 + 32 * height), grass on top, rock sides."""
+    depth = IZ * height
+    c = Canvas(IW, IH + depth, blend=True)
+    _sides(c, 0, 0, depth, hexrgb("#9c8f84"), hexrgb("#6f655d"))
+    rnd = random.Random(height)
+    for k in range(1, height * 2):  # rock layers
+        y = k * depth / (height * 2)
+        c.line([(0, IH / 2 + y), (IW / 2, IH + y), (IW, IH / 2 + y)], hexrgb("#5b524b", 120), 1.5)
+    for _ in range(10):
+        side = rnd.random() < 0.5
+        u, v = rnd.uniform(0.1, 0.9), rnd.uniform(0.15, 0.9)
+        x = u * IW / 2 + (IW / 2 if side else 0)
+        y = (IH / 2 + u * IH / 2 if not side else IH - u * IH / 2) + v * depth
+        c.ellipse(x - 3, y - 2, x + 3, y + 2, hexrgb("#b5aaa0", 150))
+    _sides(c, 0, 0, 7, GRASS_DARK, hexrgb("#356f2f"))
+    # A lighter top than the ground below, with a sunny rim on its back edges, so a plateau reads
+    # as high ground even where only its top shows.
+    c.poly(_diamond(0, 0, grow=1), mix(GRASS, GRASS_LIGHT, 0.3))
+    _speckle(c, 0, 0, GRASS_LIGHT, 9, 41)
+    c.line([(0, IH / 2), (IW / 2, 0), (IW, IH / 2)], hexrgb("#d8f7a8"), 2.5)
+    return c.done()
+
+
+def make_iso_stairs():
+    """Stone stairs, 128 x 128: four steps rising from the ground at the cell's front (larger map y)
+    to two steps up at its back, where they meet the plateau. The ground-level middle of the cell
+    is at (64, 96)."""
+    c = Canvas(IW, IH + 2 * IZ, blend=True)
+
+    def at(u, v, z):
+        return (IW / 2 + (u - v) * IW / 2, 2 * IZ + (u + v) * IH / 2 - z)
+
+    for k in range(3, -1, -1):  # back (high) to front (low)
+        v0, v1, z = 0.75 - 0.25 * k, 1.0 - 0.25 * k, 16 * (k + 1)
+        c.poly([at(1, v0, z + 1), at(1, v1, z + 1), at(1, v1, 0), at(1, v0, 0)], hexrgb("#7d736b"))
+        c.poly([at(0, v1, z + 1), at(1, v1, z + 1), at(1, v1, 0), at(0, v1, 0)], hexrgb("#a49a92"))
+        c.poly([at(0, v0, z), at(1, v0, z), at(1, v1, z), at(0, v1, z)], mix(hexrgb("#e3dbd2"), hexrgb("#c3b9af"), k / 3))
+        c.line([at(0, v1, z), at(1, v1, z)], hexrgb("#f4eee8"), 1.5)
+    return c.done()
+
+
+def make_iso_tree(w=128, h=192):
+    """A round tree whose trunk stands at (w / 2, h - 16)."""
+    c = Canvas(w, h, blend=True)
+    c.ellipse(w / 2 - 30, h - 28, w / 2 + 30, h - 6, hexrgb("#000000", 60))
+    c.rect(w / 2 - 9, h - 90, w / 2 + 9, h - 14, hexrgb("#8a5a36"), radius=5)
+    c.rect(w / 2 - 9, h - 90, w / 2 - 2, h - 14, hexrgb("#a8714a"), radius=3)
+    for x, y, r, col in ((w / 2, h - 118, 46, GRASS_DARK), (w / 2 - 24, h - 100, 32, GRASS_DARK),
+                         (w / 2 + 24, h - 100, 32, hexrgb("#357a31")), (w / 2 - 6, h - 132, 36, GRASS),
+                         (w / 2 + 16, h - 120, 28, GRASS), (w / 2 - 14, h - 146, 18, GRASS_LIGHT)):
+        c.ellipse(x - r, y - r, x + r, y + r, col)
+    return c.done()
+
+
+def make_iso_rock(w=96, h=72):
+    c = Canvas(w, h, blend=True)
+    c.ellipse(10, h - 22, w - 10, h - 4, hexrgb("#000000", 60))
+    c.poly([(14, h - 14), (22, 26), (46, 10), (74, 20), (84, h - 16), (50, h - 8)], hexrgb("#8d8a94"))
+    c.poly([(46, 10), (74, 20), (84, h - 16), (50, h - 8)], hexrgb("#6c6974"))
+    c.poly([(22, 26), (46, 10), (52, 30), (30, 38)], hexrgb("#b4b1bc"))
+    return c.done()
+
+
+def make_crystal(w=48, h=80):
+    """A glowing crystal standing on its point at (w / 2, h - 8)."""
+    c = Canvas(w, h, blend=True)
+    c.ellipse(4, 8, w - 4, h - 20, hexrgb("#7ef0ff", 50))
+    c.poly([(w / 2, 6), (w - 10, 30), (w / 2, h - 8), (10, 30)], hexrgb("#4fd2f0"))
+    c.poly([(w / 2, 6), (w / 2, h - 8), (10, 30)], hexrgb("#9cecff"))
+    c.poly([(w / 2, 6), (w / 2 + 6, 28), (w / 2, h - 18)], hexrgb("#e6fdff", 200))
+    c.poly([(w / 2, 6), (w - 10, 30), (w / 2, h - 8), (10, 30)], None, outline=hexrgb("#1d7fa3"), width=1.5)
+    return c.done()
+
+
+def make_portal(w=128, h=176):
+    """A stone ring on a step, its middle full of light; it stands at (w / 2, h - 20)."""
+    c = Canvas(w, h, blend=True)
+    c.ellipse(8, h - 44, w - 8, h - 4, hexrgb("#8d8a94"))
+    c.ellipse(16, h - 40, w - 16, h - 12, hexrgb("#b4b1bc"))
+    c.ellipse(18, 10, w - 18, h - 30, hexrgb("#6c6974"))
+    c.ellipse(30, 22, w - 30, h - 42, hexrgb("#7ef0ff"))
+    for k in range(4):
+        c.ellipse(36 + k * 6, 28 + k * 8, w - 36 - k * 6, h - 48 - k * 8, hexrgb("#e6fdff", 60 + k * 40))
+    for a in range(8):
+        ang = a * math.pi / 4
+        x, y = w / 2 + math.cos(ang) * (w / 2 - 24), (h - 20) / 2 + 2 + math.sin(ang) * ((h - 40) / 2 - 6)
+        c.ellipse(x - 4, y - 4, x + 4, y + 4, hexrgb("#ffd23f"))
+    return c.done()
+
+
+def _iso_hero(back, step):
+    c = Canvas(64, 96, blend=True)
+    bob = -2 if step else 0
+    lx, rx = (-4, 4) if step == 1 else ((4, -4) if step == 2 else (0, 0))
+    # Feet and legs.
+    for x, dy in ((24, lx), (40, rx)):
+        c.rect(x - 6, 70 + dy * 0.5, x + 6, 90 + dy * 0.5, hexrgb("#3b3f6b"), radius=4)
+        c.ellipse(x - 8, 84 + dy * 0.5, x + 8, 93 + dy * 0.5, hexrgb("#2a2333"))
+    # Body.
+    c.rect(14, 44 + bob, 50, 78 + bob, hexrgb("#e2475b"), radius=12)
+    if back:
+        c.rect(18, 46 + bob, 46, 72 + bob, hexrgb("#b0763c"), radius=8)  # a backpack
+        c.rect(22, 50 + bob, 42, 56 + bob, hexrgb("#d39a5a"), radius=3)
+    else:
+        c.rect(26, 50 + bob, 38, 76 + bob, hexrgb("#ffd23f"), radius=4)
+    # Head.
+    c.ellipse(12, 6 + bob, 52, 48 + bob, hexrgb("#ffcf9e"))
+    if back:
+        c.ellipse(12, 4 + bob, 52, 44 + bob, hexrgb("#5a3a2a"))
+    else:
+        c.poly([(12, 22 + bob), (20, 6 + bob), (44, 4 + bob), (54, 20 + bob), (40, 14 + bob), (24, 16 + bob)],
+               hexrgb("#5a3a2a"))
+        for x in (24, 40):
+            c.ellipse(x - 4, 24 + bob, x + 4, 33 + bob, hexrgb("#ffffff"))
+            c.ellipse(x - 2, 27 + bob, x + 2.5, 32 + bob, hexrgb("#2a2333"))
+        c.ellipse(28, 36 + bob, 36, 41 + bob, hexrgb("#c86a5a"))
+    return c.done()
+
+
+def make_iso_hero():
+    """Six frames of 64 x 96: facing the viewer (idle, step, step), then facing away.
+    Left and right are the same frames mirrored."""
+    return sheet([_iso_hero(back, step) for back in (False, True) for step in (0, 1, 2)])
+
+
+def make_shadow(w=48, h=20):
+    c = Canvas(w, h, blend=True)
+    c.ellipse(1, 1, w - 1, h - 1, hexrgb("#000000", 80))
     return c.done()

@@ -1,6 +1,6 @@
 # Architecture
 
-This describes the system **as it exists now** (v0.34.0). Planned parts are
+This describes the system **as it exists now** (v0.35.0). Planned parts are
 marked as such. Decisions and their alternatives are recorded in
 [docs/adr/](docs/adr/).
 
@@ -190,7 +190,9 @@ the launcher), `library/` (Studio's Toolbox), `templates/` and `testgames/`
 [ADR 0059](docs/adr/0059-test-games.md)) are written by scripts in `tools/`
 and saved through `px-headless --resave`. The test games are played to the
 end in ctest and on the phone checks, so every engine change is tried on a
-smooth high-resolution game and on sprites turning to any angle.
+smooth high-resolution game, sprites turning to any angle, physics bodies
+(crates, plates, impulses) and an isometric map whose depth and heights its
+scripts work out ([ADR 0060](docs/adr/0060-test-games-2.md)).
 
 ## Key boundaries
 

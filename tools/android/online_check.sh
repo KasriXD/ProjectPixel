@@ -14,13 +14,15 @@
 #  4. Every screen shape (docs/input-devices.md#screen-shapes): a game made
 #     to be held upright (180 x 320, portrait) from the network: the phone
 #     turns upright and the game fills the screen's height.
-#  5. The test games (docs/test-games.md): the HD platformer and the
-#     rotating shooter from the network, held sideways, played to the end.
+#  5. The test games (docs/test-games.md): the HD platformer, the rotating
+#     shooter, the physics puzzle and the isometric game from the network,
+#     held sideways, played to the end.
 #  6. The launcher on a phone (docs/launcher.md#on-a-phone): logged in, its
 #     pages with --check-layout (buttons a finger can tap, nothing cut off).
 # Screenshots: android-lan-list.png, android-lan-game.png, android-chat-keyboard.png,
 # android-reconnected.png, android-portrait.png, android-test-hd-platformer.png,
-# android-test-shooter.png, android-platform-game.png.
+# android-test-shooter.png, android-test-physics-puzzle.png, android-test-isometric.png,
+# android-platform-game.png.
 #   tools/android/online_check.sh pixel-player.apk HOST_BIN_DIR OUT_DIR
 # HOST_BIN_DIR has px-server, px-platform and px-headless built for this computer.
 set -u
@@ -181,11 +183,11 @@ echo "$held" | grep -q "Held either way" || failed "the launcher was not free to
 adb shell am force-stop dev.px.player
 
 # --- 5. The test games (docs/test-games.md) --------------------------------------------------------
-# The high-resolution platformer and the rotating shooter, each hosted here:
+# The four test games, each hosted here:
 # the phone joins from the launcher, holds the game sideways and plays it.
 kill "$tallserver" 2> /dev/null || true
 wait "$tallserver" 2> /dev/null || true
-for testgame in hd-platformer shooter; do
+for testgame in hd-platformer shooter physics-puzzle isometric; do
   "$bin/px-server" "$root/testgames/$testgame" --port 7777 --name Test-computer --verbose \
     > "$out/test-$testgame-server.log" 2>&1 &
   testserver=$!
@@ -258,4 +260,4 @@ for page in games "game:$game" friends you account; do
     { grep -E "Launcher|ERROR" "$out/android-launcher-$name.txt" | tail -20; failed "the launcher's $name page on the phone"; }
   echo "launcher $name: $(grep "Launcher layout" "$out/android-launcher-$name.txt" | sed 's/.*INFO  //')"
 done
-echo "PASSED: the phone found a game on the network, got it from the server and played with a computer; typed in the chat with its keyboard; came back to its place after 15 s in the background and after 12 s without a network; turned upright for a portrait game; played both test games from the network; joined server 1 of a platform game from its server list and played with a computer there; the launcher's pages suit fingers on its screen"
+echo "PASSED: the phone found a game on the network, got it from the server and played with a computer; typed in the chat with its keyboard; came back to its place after 15 s in the background and after 12 s without a network; turned upright for a portrait game; played all four test games from the network; joined server 1 of a platform game from its server list and played with a computer there; the launcher's pages suit fingers on its screen"

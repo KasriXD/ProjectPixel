@@ -92,7 +92,8 @@ add_test(NAME example_budgets_topdown COMMAND px_headless "${PX_EXAMPLES_DIR}/to
 # for cheap phones, and the shooter is also played by two players over a
 # simulated network.
 set(PX_TESTGAMES_DIR "${PROJECT_SOURCE_DIR}/testgames")
-foreach(game hd-platformer shooter)
+set(PX_TESTGAMES hd-platformer shooter physics-puzzle isometric)
+foreach(game ${PX_TESTGAMES})
     add_test(NAME testgame_${game}_playthrough
         COMMAND px_headless "${PX_TESTGAMES_DIR}/${game}"
                 --input-script "${PX_TESTGAMES_DIR}/${game}/tests/full_run.input" --ticks 1800
@@ -100,11 +101,15 @@ foreach(game hd-platformer shooter)
                 --audio-out "${CMAKE_CURRENT_BINARY_DIR}/testgame_${game}.wav" --expect-sound)
     add_test(NAME testgame_${game}_budgets COMMAND px_headless "${PX_TESTGAMES_DIR}/${game}" --budgets)
 endforeach()
-add_test(NAME testgame_shooter_multiplayer
-    COMMAND px_headless "${PX_TESTGAMES_DIR}/shooter" --net-test --clients 2
-            --latency 60 --jitter 15 --loss 5 --ticks 1800
-            --input-script "${PX_TESTGAMES_DIR}/shooter/tests/full_run.input"
-            --expect-joined --expect-level-complete --expect-no-script-errors)
+# Played together over a slow, lossy network. (The HD platformer's route is
+# tick-exact on a moving platform, which is not predicted yet: Milestone 55.)
+foreach(game shooter physics-puzzle isometric)
+    add_test(NAME testgame_${game}_multiplayer
+        COMMAND px_headless "${PX_TESTGAMES_DIR}/${game}" --net-test --clients 2
+                --latency 60 --jitter 15 --loss 5 --ticks 1800
+                --input-script "${PX_TESTGAMES_DIR}/${game}/tests/full_run.input"
+                --expect-joined --expect-level-complete --expect-no-script-errors)
+endforeach()
 
 # Multiplayer end-to-end: a server and three clients in one process over a
 # simulated network with latency, jitter and loss; client 1 plays the
@@ -141,7 +146,7 @@ if(PX_BUILD_CLIENT AND NOT EMSCRIPTEN)
         ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_RENDER_DRIVER=software;SDL_FRAMEBUFFER_ACCELERATION=0;SDL_AUDIO_DRIVER=dummy")
     # The test games in the real client, as on the smallest phone screen
     # (smooth, rotated and filtered drawing; touch controls; docs/test-games.md).
-    foreach(game hd-platformer shooter)
+    foreach(game ${PX_TESTGAMES})
         add_test(NAME testgame_${game}_on_a_phone
             COMMAND px_player "${PX_TESTGAMES_DIR}/${game}" --device android-small --frames 120
                     --screenshot "${CMAKE_CURRENT_BINARY_DIR}/testgame_${game}_phone.png")

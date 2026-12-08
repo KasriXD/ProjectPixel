@@ -1,0 +1,1023 @@
+{
+  "format": "px.scene",
+  "formatVersion": 5,
+  "name": "Crate Lab",
+  "settings": {
+    "backgroundColor": "#1c202a",
+    "killPlaneY": 696
+  },
+  "entities": [
+    {
+      "id": "0c5c82e6-6d2e-57f9-a0cd-491120b68af7",
+      "name": "Main Camera",
+      "components": {
+        "Transform": {
+          "position": [480, 270],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Camera": {
+          "follow": "a34dee9a-cf61-5626-9208-e43cc5806ed2",
+          "zoom": 1,
+          "clampToBounds": true
+        }
+      }
+    },
+    {
+      "id": "c7ee90c0-03f9-5b5f-8904-104fbd6625ed",
+      "name": "Back Wall",
+      "components": {
+        "Transform": {
+          "position": [0, 0],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Tilemap": {
+          "tileset": "1ec4aef6-b312-5de6-b814-7b3c83021504",
+          "tileSize": [48, 48],
+          "tilesetColumns": 4,
+          "solid": false,
+          "layer": -20,
+          "tint": "#ffffff",
+          "rows": [
+            "5 2 2 2 3 2 2 5 2 2 2 2 2 3 5 2 2 2 2 2 2 5 3 2 2 2 2 2 5 2 2 3 2 2 2 5 2 2 2 2 3 2 5 2",
+            "2 2 2 2 3 2 5 2 2 2 2 2 2 3 2 2 2 2 2 2 5 2 3 2 2 2 2 5 2 2 2 3 2 2 5 2 2 2 2 2 3 5 2 2",
+            "2 2 2 2 3 5 2 2 2 2 2 2 5 3 2 2 2 2 2 5 2 2 3 2 2 2 5 2 2 2 2 3 2 5 2 2 2 2 2 2 3 2 2 2",
+            "2 2 2 2 3 2 2 2 2 2 2 5 2 3 2 2 2 2 5 2 2 2 3 2 2 5 2 2 2 2 2 3 5 2 2 2 2 2 2 5 3 2 2 2",
+            "2 2 2 5 3 2 2 2 2 2 5 2 2 3 2 2 2 5 2 2 2 2 3 2 5 2 2 2 2 2 2 3 2 2 2 2 2 2 5 2 3 2 2 2",
+            "2 2 5 2 3 2 2 2 2 5 2 2 2 3 2 2 5 2 2 2 2 2 3 5 2 2 2 2 2 2 5 3 2 2 2 2 2 5 2 2 3 2 2 2",
+            "2 5 2 2 3 2 2 2 5 2 2 2 2 3 2 5 2 2 2 2 2 2 3 2 2 2 2 2 2 5 2 3 2 2 2 2 5 2 2 2 3 2 2 5",
+            "5 2 2 2 3 2 2 5 2 2 2 2 2 3 5 2 2 2 2 2 2 5 3 2 2 2 2 2 5 2 2 3 2 2 2 5 2 2 2 2 3 2 5 2",
+            "2 2 2 2 3 2 5 2 2 2 2 2 2 3 2 2 2 2 2 2 5 2 3 2 2 2 2 5 2 2 2 3 2 2 5 2 2 2 2 2 3 5 2 2",
+            "2 2 2 2 3 5 2 2 2 2 2 2 5 3 2 2 2 2 2 5 2 2 3 2 2 2 5 2 2 2 2 3 2 5 2 2 2 2 2 2 3 2 2 2",
+            "2 2 2 2 3 2 2 2 2 2 2 5 2 3 2 2 2 2 5 2 2 2 3 2 2 5 2 2 2 2 2 3 5 2 2 2 2 2 2 5 3 2 2 2",
+            "2 2 2 5 3 2 2 2 2 2 5 2 2 3 2 2 2 5 2 2 2 2 3 2 5 2 2 2 2 2 2 3 2 2 2 2 2 2 5 2 3 2 2 2"
+          ]
+        }
+      }
+    },
+    {
+      "id": "bcc773be-39b6-554b-a73e-a49451293914",
+      "name": "Walls",
+      "components": {
+        "Transform": {
+          "position": [0, 0],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Tilemap": {
+          "tileset": "1ec4aef6-b312-5de6-b814-7b3c83021504",
+          "tileSize": [48, 48],
+          "tilesetColumns": 4,
+          "solid": true,
+          "layer": 0,
+          "tint": "#ffffff",
+          "rows": [
+            "4 1 1 1 1 1 1 1 1 1 1 4 1 1 1 1 1 1 1 1 1 1 4 1 1 1 1 1 1 1 1 1 1 4 1 1 1 1 1 1 1 1 1 1",
+            "1 . . . . . . . . . . . 1 . . . . . . . . . . . . . . . . . . . . . . . . . . . 1 . . 1",
+            "1 . . . . . . . . . . . 4 . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 1",
+            "1 . . . . . . . . . . . 1 . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 1",
+            "1 . . . . . . . . . . . 1 . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 1",
+            "1 . . . . . . . . . . . 1 . . . . . . . . . . . . . . . . . . . . . . . . . . . . . . 1",
+            "1 . . . . . . . . . . . . . . . . . . . . 0 0 0 0 0 0 0 . . . . . 0 0 0 0 . . 0 0 0 0 1",
+            "1 . . . . . . . . . . . . . . . . . . . . 1 1 1 1 1 1 1 . . . . . 1 1 1 1 1 1 1 1 1 4 1",
+            "1 . . . . . . . . . . . . . . . . . . . . 1 1 1 1 1 4 1 . . . . . 1 1 1 1 4 1 1 1 1 1 1",
+            "1 . . . . . . . . . . . . . . . . . . . . 4 1 1 1 1 1 1 . . . . . 1 1 1 1 1 1 1 1 1 1 4",
+            "1 0 0 0 0 0 0 0 0 . 0 0 0 0 0 0 0 0 0 0 0 1 1 1 1 1 1 4 0 0 0 0 0 1 1 1 1 1 4 1 1 1 1 1",
+            "4 1 1 1 1 1 1 1 1 1 1 4 1 1 1 1 1 1 1 1 1 1 4 1 1 1 1 1 1 1 1 1 1 4 1 1 1 1 1 1 1 1 1 1"
+          ]
+        }
+      }
+    },
+    {
+      "id": "091cfafc-a888-5f6a-8c12-690742d35aec",
+      "name": "Crate",
+      "components": {
+        "Transform": {
+          "position": [264, 460],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "1b159f01-d4b8-59bc-b72e-83551120af22",
+          "source": [0, 0, 0, 0],
+          "size": [40, 40],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 4,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "BoxCollider": {
+          "size": [40, 40],
+          "offset": [0, 0],
+          "isTrigger": false,
+          "oneWay": false
+        },
+        "PhysicsBody": {
+          "gravity": 1400,
+          "bounce": 0,
+          "friction": 900,
+          "drag": 0,
+          "mass": 1,
+          "maxSpeed": 800,
+          "pushable": true
+        },
+        "Tags": [
+          "crate"
+        ],
+        "PrefabInstance": {
+          "prefab": "a01f4d19-74fd-5cca-82a0-2625fd69f1c9"
+        }
+      }
+    },
+    {
+      "id": "d203c577-52b9-5fae-b32a-8f776a92a4df",
+      "name": "Plate A",
+      "components": {
+        "Transform": {
+          "position": [456, 524],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "5001a6b6-99d8-50ad-99be-b86e78753174",
+          "source": [0, 0, 48, 12],
+          "size": [48, 12],
+          "pivot": [0.5, 0.6667],
+          "tint": "#ffffff",
+          "layer": 2,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "BoxCollider": {
+          "size": [48, 8],
+          "offset": [0, 0],
+          "isTrigger": false,
+          "oneWay": false
+        },
+        "Scripts": [
+          {
+            "script": "59093c84-a102-52ff-9d7b-e5a7d16626c1",
+            "properties": {
+              "channel": "A",
+              "area": [36, 14]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "2bc2fff5-5234-5784-94d5-3585662b5aad",
+      "name": "Lit",
+      "parent": "d203c577-52b9-5fae-b32a-8f776a92a4df",
+      "components": {
+        "Transform": {
+          "position": [0, 0],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "5001a6b6-99d8-50ad-99be-b86e78753174",
+          "source": [48, 0, 48, 12],
+          "size": [48, 12],
+          "pivot": [0.5, 0.6667],
+          "tint": "#ffffff",
+          "layer": 3,
+          "flipX": false,
+          "flipY": false,
+          "visible": false
+        }
+      }
+    },
+    {
+      "id": "e9db46a3-fdf7-572c-8242-8e863c7e074c",
+      "name": "Gate A",
+      "components": {
+        "Transform": {
+          "position": [600, 384],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "88c5bf9e-b373-5785-b65b-cbe721437b09",
+          "source": [0, 0, 0, 0],
+          "size": [48, 192],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": -5,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "BoxCollider": {
+          "size": [40, 192],
+          "offset": [0, 0],
+          "isTrigger": false,
+          "oneWay": false
+        },
+        "Scripts": [
+          {
+            "script": "61048a87-583e-5be9-bfc5-b33b619273bd",
+            "properties": {
+              "channel": "A",
+              "lift": 192
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "5049bcfe-4b70-54e1-9d5e-cd045c3dc0da",
+      "name": "Crate Button",
+      "components": {
+        "Transform": {
+          "position": [792, 470],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "644c1769-feb4-5177-92c0-a0754e1c619f",
+          "source": [0, 0, 48, 20],
+          "size": [48, 20],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 2,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "BoxCollider": {
+          "size": [36, 24],
+          "offset": [0, -4],
+          "isTrigger": true,
+          "oneWay": false
+        },
+        "Scripts": [
+          {
+            "script": "f7cbd982-bf39-5b55-8ff8-8527e225afe4",
+            "properties": {
+              "prefab": "Crate",
+              "chute": "Chute",
+              "most": 3
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "5f79d758-5dd2-583f-88c1-fefbf643cfb7",
+      "name": "Pressed",
+      "parent": "5049bcfe-4b70-54e1-9d5e-cd045c3dc0da",
+      "components": {
+        "Transform": {
+          "position": [0, 0],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "644c1769-feb4-5177-92c0-a0754e1c619f",
+          "source": [48, 0, 48, 20],
+          "size": [48, 20],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 3,
+          "flipX": false,
+          "flipY": false,
+          "visible": false
+        }
+      }
+    },
+    {
+      "id": "945d2b4a-c905-5886-bbeb-d67f434272a7",
+      "name": "Chute",
+      "components": {
+        "Transform": {
+          "position": [984, 96],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "3a06bb1c-d0bf-5f0e-a2f6-bd4cd5fc1f36",
+          "source": [0, 0, 0, 0],
+          "size": [48, 96],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 6,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        }
+      }
+    },
+    {
+      "id": "adbad2f6-22cb-5539-b592-cf25dc849985",
+      "name": "Checkpoint",
+      "components": {
+        "Transform": {
+          "position": [1080, 240],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "937783c5-0bb3-54bb-8564-576ee1d502f9",
+          "source": [0, 0, 0, 0],
+          "size": [48, 96],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 1,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "BoxCollider": {
+          "size": [40, 96],
+          "offset": [0, 0],
+          "isTrigger": true,
+          "oneWay": false
+        },
+        "Scripts": [
+          {
+            "script": "8b367ace-6551-549b-ab28-cefd119b1c8b",
+            "properties": {}
+          }
+        ]
+      }
+    },
+    {
+      "id": "f0118ad3-3250-5ceb-a89f-b2b05732a079",
+      "name": "Blast Switch",
+      "components": {
+        "Transform": {
+          "position": [1128, 278],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "644c1769-feb4-5177-92c0-a0754e1c619f",
+          "source": [0, 0, 48, 20],
+          "size": [48, 20],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 2,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "BoxCollider": {
+          "size": [36, 24],
+          "offset": [0, -4],
+          "isTrigger": true,
+          "oneWay": false
+        },
+        "Scripts": [
+          {
+            "script": "af5218f8-712e-53cc-b648-f8e1ac20b34c",
+            "properties": {
+              "target": "Steel Block",
+              "piston": "Piston",
+              "impulse": [2000, 0]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "1449d005-3429-597f-9a1b-80e4295e204c",
+      "name": "Pressed",
+      "parent": "f0118ad3-3250-5ceb-a89f-b2b05732a079",
+      "components": {
+        "Transform": {
+          "position": [0, 0],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "644c1769-feb4-5177-92c0-a0754e1c619f",
+          "source": [48, 0, 48, 20],
+          "size": [48, 20],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 3,
+          "flipX": false,
+          "flipY": false,
+          "visible": false
+        }
+      }
+    },
+    {
+      "id": "42a599d2-47ee-5a47-825c-ccf0d710d026",
+      "name": "Piston",
+      "components": {
+        "Transform": {
+          "position": [1172, 248],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "9fd7a58a-a188-5c54-95fa-713fd524746a",
+          "source": [0, 0, 0, 0],
+          "size": [48, 64],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 3,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        }
+      }
+    },
+    {
+      "id": "07b6346e-6da2-55b1-b5eb-30d140a659ab",
+      "name": "Steel Block",
+      "components": {
+        "Transform": {
+          "position": [1248, 240],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "1e69be93-7676-5a56-ade5-13b757647b00",
+          "source": [0, 0, 0, 0],
+          "size": [96, 96],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 4,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "BoxCollider": {
+          "size": [96, 96],
+          "offset": [0, 0],
+          "isTrigger": false,
+          "oneWay": false
+        },
+        "PhysicsBody": {
+          "gravity": 1400,
+          "bounce": 0,
+          "friction": 300,
+          "drag": 0,
+          "mass": 4,
+          "maxSpeed": 800,
+          "pushable": false
+        }
+      }
+    },
+    {
+      "id": "e44df52f-98c8-5883-9030-0fff26ac6ae8",
+      "name": "Acid",
+      "components": {}
+    },
+    {
+      "id": "7faaee30-7a0a-54ce-bb06-01e0db228e0b",
+      "name": "Acid Pool",
+      "parent": "e44df52f-98c8-5883-9030-0fff26ac6ae8",
+      "components": {
+        "Transform": {
+          "position": [1368, 468],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "32a4f227-22ff-53e9-a4e7-ae54f1a3f809",
+          "source": [0, 0, 0, 0],
+          "size": [48, 24],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 5,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "BoxCollider": {
+          "size": [48, 20],
+          "offset": [0, 2],
+          "isTrigger": true,
+          "oneWay": false
+        },
+        "Scripts": [
+          {
+            "script": "a02805ff-0282-52d8-925b-aae6f7902c4d",
+            "properties": {}
+          }
+        ]
+      }
+    },
+    {
+      "id": "9eb13d34-c623-504d-b728-4fa58d348b7b",
+      "name": "Acid Pool",
+      "parent": "e44df52f-98c8-5883-9030-0fff26ac6ae8",
+      "components": {
+        "Transform": {
+          "position": [1416, 468],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "32a4f227-22ff-53e9-a4e7-ae54f1a3f809",
+          "source": [0, 0, 0, 0],
+          "size": [48, 24],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 5,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "BoxCollider": {
+          "size": [48, 20],
+          "offset": [0, 2],
+          "isTrigger": true,
+          "oneWay": false
+        },
+        "Scripts": [
+          {
+            "script": "a02805ff-0282-52d8-925b-aae6f7902c4d",
+            "properties": {}
+          }
+        ]
+      }
+    },
+    {
+      "id": "0e090139-646b-5d67-8196-3c681e44ab20",
+      "name": "Acid Pool",
+      "parent": "e44df52f-98c8-5883-9030-0fff26ac6ae8",
+      "components": {
+        "Transform": {
+          "position": [1464, 468],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "32a4f227-22ff-53e9-a4e7-ae54f1a3f809",
+          "source": [0, 0, 0, 0],
+          "size": [48, 24],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 5,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "BoxCollider": {
+          "size": [48, 20],
+          "offset": [0, 2],
+          "isTrigger": true,
+          "oneWay": false
+        },
+        "Scripts": [
+          {
+            "script": "a02805ff-0282-52d8-925b-aae6f7902c4d",
+            "properties": {}
+          }
+        ]
+      }
+    },
+    {
+      "id": "5bd23493-dc30-5dd6-ba83-788ae55e53ad",
+      "name": "Acid Pool",
+      "parent": "e44df52f-98c8-5883-9030-0fff26ac6ae8",
+      "components": {
+        "Transform": {
+          "position": [1512, 468],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "32a4f227-22ff-53e9-a4e7-ae54f1a3f809",
+          "source": [0, 0, 0, 0],
+          "size": [48, 24],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 5,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "BoxCollider": {
+          "size": [48, 20],
+          "offset": [0, 2],
+          "isTrigger": true,
+          "oneWay": false
+        },
+        "Scripts": [
+          {
+            "script": "a02805ff-0282-52d8-925b-aae6f7902c4d",
+            "properties": {}
+          }
+        ]
+      }
+    },
+    {
+      "id": "586c04db-e0d1-5fc3-9763-38860c0b810d",
+      "name": "Acid Pool",
+      "parent": "e44df52f-98c8-5883-9030-0fff26ac6ae8",
+      "components": {
+        "Transform": {
+          "position": [1560, 468],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "32a4f227-22ff-53e9-a4e7-ae54f1a3f809",
+          "source": [0, 0, 0, 0],
+          "size": [48, 24],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 5,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "BoxCollider": {
+          "size": [48, 20],
+          "offset": [0, 2],
+          "isTrigger": true,
+          "oneWay": false
+        },
+        "Scripts": [
+          {
+            "script": "a02805ff-0282-52d8-925b-aae6f7902c4d",
+            "properties": {}
+          }
+        ]
+      }
+    },
+    {
+      "id": "19ea0a62-9496-5149-9e8c-852e109817a6",
+      "name": "Ball",
+      "components": {
+        "Transform": {
+          "position": [1704, 268],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "b7cc87a4-b360-52f9-b7e5-05399f051863",
+          "source": [0, 0, 0, 0],
+          "size": [40, 40],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 4,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "BoxCollider": {
+          "size": [40, 40],
+          "offset": [0, 0],
+          "isTrigger": false,
+          "oneWay": false
+        },
+        "PhysicsBody": {
+          "gravity": 1400,
+          "bounce": 0.75,
+          "friction": 200,
+          "drag": 0,
+          "mass": 0.5,
+          "maxSpeed": 800,
+          "pushable": true
+        }
+      }
+    },
+    {
+      "id": "73d78d8a-6983-54e5-ae78-fafaa1845577",
+      "name": "Plate B",
+      "components": {
+        "Transform": {
+          "position": [1824, 332],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "8f4c236e-76ad-5442-9313-7847bda75d5c",
+          "source": [0, 0, 96, 12],
+          "size": [96, 12],
+          "pivot": [0.5, 0.6667],
+          "tint": "#ffffff",
+          "layer": 2,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "BoxCollider": {
+          "size": [96, 8],
+          "offset": [0, 0],
+          "isTrigger": false,
+          "oneWay": false
+        },
+        "Scripts": [
+          {
+            "script": "59093c84-a102-52ff-9d7b-e5a7d16626c1",
+            "properties": {
+              "channel": "B",
+              "area": [84, 14]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "7c771b9f-9e48-54ac-93b7-73994898eeb6",
+      "name": "Lit",
+      "parent": "73d78d8a-6983-54e5-ae78-fafaa1845577",
+      "components": {
+        "Transform": {
+          "position": [0, 0],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "8f4c236e-76ad-5442-9313-7847bda75d5c",
+          "source": [96, 0, 96, 12],
+          "size": [96, 12],
+          "pivot": [0.5, 0.6667],
+          "tint": "#ffffff",
+          "layer": 3,
+          "flipX": false,
+          "flipY": false,
+          "visible": false
+        }
+      }
+    },
+    {
+      "id": "daaed9ad-56df-5c1f-88d2-78ff8136576e",
+      "name": "Gate B",
+      "components": {
+        "Transform": {
+          "position": [1944, 192],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "88c5bf9e-b373-5785-b65b-cbe721437b09",
+          "source": [0, 0, 0, 0],
+          "size": [48, 192],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": -5,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "BoxCollider": {
+          "size": [40, 192],
+          "offset": [0, 0],
+          "isTrigger": false,
+          "oneWay": false
+        },
+        "Scripts": [
+          {
+            "script": "61048a87-583e-5be9-bfc5-b33b619273bd",
+            "properties": {
+              "channel": "B",
+              "lift": 192
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "f475bc0f-e662-5bdb-a633-4c4d5075de12",
+      "name": "Exit",
+      "components": {
+        "Transform": {
+          "position": [2016, 240],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "5b13ba99-979d-5a4d-809b-e958841f53c1",
+          "source": [0, 0, 0, 0],
+          "size": [96, 96],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": -4,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "BoxCollider": {
+          "size": [48, 96],
+          "offset": [0, 0],
+          "isTrigger": true,
+          "oneWay": false
+        },
+        "Scripts": [
+          {
+            "script": "e3216f74-ee57-567c-9422-85cc1ca92042",
+            "properties": {
+              "message": "LAB COMPLETE!",
+              "sound": "Complete"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "808e9e20-d018-5c1e-bb57-328b83ad52a5",
+      "name": "Lab Rules",
+      "components": {
+        "Scripts": [
+          {
+            "script": "9de10e8d-0c8e-5554-a778-5dfee986ef0e",
+            "properties": {
+              "steps": "0:PUSH THE CRATE ONTO THE PLATE;610:STEP ON THE BUTTON. STACK TWO CRATES;1010:STEP ON THE SWITCH;1590:PUSH THE BALL ONTO THE PLATE",
+              "music": "Theme",
+              "hint": "Hint"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "094086ed-c237-5f67-91d2-602465122932",
+      "name": "Hint",
+      "components": {
+        "Transform": {
+          "position": [0, 14],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Text": {
+          "text": "",
+          "font": "98aaa72a-1a87-5afe-b9ba-607e759ce595",
+          "scale": 1,
+          "color": "#e6fdff",
+          "anchor": "top",
+          "align": "center",
+          "wrapWidth": 0,
+          "lineSpacing": 0,
+          "shadow": "#10131c",
+          "background": "#00000000",
+          "padding": 2,
+          "layer": 100,
+          "screen": true,
+          "visible": true
+        }
+      }
+    },
+    {
+      "id": "a34dee9a-cf61-5626-9208-e43cc5806ed2",
+      "name": "Hero",
+      "components": {
+        "Transform": {
+          "position": [120, 444],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "d02df20a-794d-54e3-a98d-65f6706d099f",
+          "source": [0, 0, 64, 96],
+          "size": [48, 72],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 10,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "Animator": {
+          "idle": "03765bfe-32bc-59bc-9040-f22ee024fa90",
+          "run": "e8a036fb-088b-5012-9fcd-3a31a660951f",
+          "jump": "e5237a93-7670-581a-97da-6d422a23f6fb",
+          "fall": "3eee22c4-3bed-5c05-b133-d6b35071cba1",
+          "speed": 1,
+          "playing": true
+        },
+        "BoxCollider": {
+          "size": [28, 60],
+          "offset": [0, 6],
+          "isTrigger": false,
+          "oneWay": false
+        },
+        "KinematicBody": {},
+        "PlatformerController": {
+          "maxSpeed": 260,
+          "acceleration": 2600,
+          "deceleration": 3400,
+          "airAcceleration": 2000,
+          "jumpSpeed": 800,
+          "gravity": 2400,
+          "maxFallSpeed": 1200,
+          "jumpCutMultiplier": 0.45,
+          "coyoteTime": 0.08,
+          "jumpBufferTime": 0.1
+        },
+        "Player": {
+          "team": ""
+        },
+        "Scripts": [
+          {
+            "script": "8b7cc815-f872-5b38-9947-e01a13ed72be",
+            "properties": {
+              "jump": "Jump"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000001",
+      "name": "World",
+      "components": {
+        "Service": {
+          "kind": "world"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000002",
+      "name": "Atmosphere",
+      "components": {
+        "Service": {
+          "kind": "atmosphere"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000009",
+      "name": "Loads First",
+      "components": {
+        "Service": {
+          "kind": "loadsFirst"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000003",
+      "name": "Shared",
+      "components": {
+        "Service": {
+          "kind": "shared"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000004",
+      "name": "Server Scripts",
+      "components": {
+        "Service": {
+          "kind": "serverScripts"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000005",
+      "name": "Server Vault",
+      "components": {
+        "Service": {
+          "kind": "serverVault"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-00000000000a",
+      "name": "Player Screen",
+      "components": {
+        "Service": {
+          "kind": "playerScreen"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-00000000000b",
+      "name": "Player Setup",
+      "components": {
+        "Service": {
+          "kind": "playerSetup"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000006",
+      "name": "Audio",
+      "components": {
+        "Service": {
+          "kind": "audio"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000007",
+      "name": "Teams",
+      "components": {
+        "Service": {
+          "kind": "teams"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000008",
+      "name": "Chat",
+      "components": {
+        "Service": {
+          "kind": "chat"
+        }
+      }
+    }
+  ]
+}

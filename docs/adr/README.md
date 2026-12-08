@@ -61,5 +61,6 @@
 | [0057](0057-website-on-phones.md) | The website on phones: touch sizes only for touch, safe areas, keyboard hints and a phone audit in CI | Accepted |
 | [0058](0058-launcher-on-phones.md) | The launcher on phones: finger sizes, tabs at the bottom, keyboards for each field and a layout check through Dear ImGui's test hooks | Accepted |
 | [0059](0059-test-games.md) | Test games: generated like the examples, played to the end in ctest and on phones | Accepted |
+| [0060](0060-test-games-2.md) | Test games 2: a physics puzzle and an isometric island, made by scripts on today's engine | Accepted |
 
 New ADRs: copy [0000-template.md](0000-template.md).

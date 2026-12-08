@@ -1,0 +1,185 @@
+{
+  "format": "px.project",
+  "formatVersion": 2,
+  "id": "31a07e90-f253-5843-8e1c-f252ff3c68b8",
+  "name": "Test: Isometric",
+  "description": "A test game: an isometric island (diamond cells, a raised plateau with stairs, trees to walk behind, a bridge, six crystals and a portal), in smooth art at 960 x 540. Depth and height are done by its scripts; what it cannot do yet is listed in docs/test-games.md.",
+  "engineVersion": "0.35.0",
+  "startScene": "44817e83-1055-5d75-84ef-9d2e2997d47c",
+  "settings": {
+    "gameType": "topdown",
+    "tickRate": 60,
+    "display": {
+      "virtualResolution": [960, 540],
+      "scaling": "letterbox",
+      "windowScale": 1,
+      "orientation": "landscape",
+      "fit": "expand"
+    },
+    "scripting": {
+      "apiVersion": 1
+    }
+  },
+  "input": {
+    "actions": {
+      "move_left": [
+        "Left",
+        "A"
+      ],
+      "move_right": [
+        "Right",
+        "D"
+      ],
+      "move_up": [
+        "Up",
+        "W"
+      ],
+      "move_down": [
+        "Down",
+        "S"
+      ],
+      "jump": [
+        "Space",
+        "Z"
+      ]
+    }
+  },
+  "assets": [
+    {
+      "id": "76e7ded9-1368-5e2d-980e-24faa3dad9b6",
+      "type": "texture",
+      "name": "Island Tiles",
+      "path": "assets/iso_tiles.png",
+      "filter": "linear"
+    },
+    {
+      "id": "48130168-0843-597e-9c61-ff375f9c9e7d",
+      "type": "texture",
+      "name": "Plateau Block",
+      "path": "assets/iso_block.png",
+      "filter": "linear"
+    },
+    {
+      "id": "b8bf4567-204e-593c-afea-e6fa252ea98b",
+      "type": "texture",
+      "name": "Stairs",
+      "path": "assets/iso_stairs.png",
+      "filter": "linear"
+    },
+    {
+      "id": "564f5648-e24c-5d1c-bd20-c3d8d4128cb0",
+      "type": "texture",
+      "name": "Tree",
+      "path": "assets/iso_tree.png",
+      "filter": "linear"
+    },
+    {
+      "id": "aa85beda-88cf-59c7-bf73-7057b7ef7ea4",
+      "type": "texture",
+      "name": "Rock",
+      "path": "assets/iso_rock.png",
+      "filter": "linear"
+    },
+    {
+      "id": "48588f19-e193-5c93-b496-8f57a74ec5f7",
+      "type": "texture",
+      "name": "Crystal",
+      "path": "assets/crystal.png",
+      "filter": "linear"
+    },
+    {
+      "id": "2c6ded47-f1f7-56d2-a7ba-e0be81c627e0",
+      "type": "texture",
+      "name": "Portal",
+      "path": "assets/portal.png",
+      "filter": "linear"
+    },
+    {
+      "id": "94a684fc-e8d4-56e1-bd39-b328a306258e",
+      "type": "texture",
+      "name": "Island Hero",
+      "path": "assets/iso_hero.png",
+      "filter": "linear"
+    },
+    {
+      "id": "0d018758-7714-5d0f-a3ea-35c14f183c95",
+      "type": "texture",
+      "name": "Shadow",
+      "path": "assets/shadow.png",
+      "filter": "linear"
+    },
+    {
+      "id": "ea311302-8c4a-59b4-82d3-494498af8758",
+      "type": "script",
+      "name": "Iso",
+      "path": "scripts/iso.luau"
+    },
+    {
+      "id": "9f6b28c3-1abc-5cd3-b212-cd4d90450e91",
+      "type": "script",
+      "name": "Iso Walker",
+      "path": "scripts/iso_walker.luau"
+    },
+    {
+      "id": "57fbea54-e14b-5282-962d-5cd89b37cc64",
+      "type": "script",
+      "name": "Crystal",
+      "path": "scripts/crystal.luau"
+    },
+    {
+      "id": "db6b3a4c-d78f-5272-81a9-b13799a14cdb",
+      "type": "script",
+      "name": "Isle Rules",
+      "path": "scripts/isle_rules.luau"
+    },
+    {
+      "id": "7d2ccc81-c8e5-5f7e-b8c9-4c93ec77041b",
+      "type": "sound",
+      "name": "Chime",
+      "path": "sounds/coin.wav"
+    },
+    {
+      "id": "1b0cb6b7-4b41-5090-b966-bb528c86cfa9",
+      "type": "sound",
+      "name": "Hop",
+      "path": "sounds/jump.wav"
+    },
+    {
+      "id": "a0816373-d8e9-58c2-b10b-28dc7302ed71",
+      "type": "sound",
+      "name": "Portal",
+      "path": "sounds/door.wav"
+    },
+    {
+      "id": "945abd10-2daa-5ef5-8fd1-76bafeb56a6a",
+      "type": "sound",
+      "name": "Complete",
+      "path": "sounds/complete.wav"
+    },
+    {
+      "id": "3a9ffb78-4321-5ea9-a75c-35528a7dfdd6",
+      "type": "sound",
+      "name": "Theme",
+      "path": "sounds/theme.ogg"
+    },
+    {
+      "id": "bb61bf06-d567-534e-b210-b1bc2c022dac",
+      "type": "texture",
+      "name": "HUD Font Letters",
+      "path": "fonts/hud.png",
+      "filter": "linear"
+    },
+    {
+      "id": "ceb40e85-5f87-52df-8589-0fd84b9a2dd3",
+      "type": "font",
+      "name": "HUD Font",
+      "path": "fonts/hud.font.json"
+    },
+    {
+      "id": "44817e83-1055-5d75-84ef-9d2e2997d47c",
+      "type": "scene",
+      "name": "Isle of Lights",
+      "path": "scenes/isle.scene.json"
+    }
+  ]
+}

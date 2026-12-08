@@ -5,13 +5,15 @@
 #     network), gets the game from the server and joins.
 #  2. px-platform runs here with the example published and a desktop bot
 #     playing; the app logs in and joins server 1 from the game's server list.
-#  3. The test games (docs/test-games.md): the HD platformer and the
-#     rotating shooter from the network, held sideways, played to the end.
+#  3. The test games (docs/test-games.md): the HD platformer, the rotating
+#     shooter, the physics puzzle and the isometric game from the network,
+#     held sideways, played to the end.
 #  4. The launcher on an iPhone (docs/launcher.md#on-a-phone): its first page
 #     and, logged in, its pages with --check-layout: buttons a finger can tap,
 #     nothing cut off or under the Dynamic Island or the home bar.
 # Screenshots: ios-lan-list.png, ios-lan-game.png, ios-test-hd-platformer.png,
-# ios-test-shooter.png, ios-platform-game.png.
+# ios-test-shooter.png, ios-test-physics-puzzle.png, ios-test-isometric.png,
+# ios-platform-game.png.
 #   tools/ios/online_check.sh DEVICE HOST_BIN_DIR OUT_DIR
 set -u
 device=$1
@@ -133,11 +135,11 @@ echo "text: $(grep "Player text at" "$out/ios-tall.log" | tail -1 | sed 's/.*Pla
 xcrun simctl terminate "$device" dev.px.player > /dev/null 2>&1
 
 # --- The test games (docs/test-games.md) ----------------------------------------------------------
-# The high-resolution platformer and the rotating shooter, each hosted here:
+# The four test games, each hosted here:
 # the app joins from the launcher, turns sideways for it and plays it.
 kill "$tallserver" 2> /dev/null || true
 wait "$tallserver" 2> /dev/null || true
-for testgame in hd-platformer shooter; do
+for testgame in hd-platformer shooter physics-puzzle isometric; do
   "$bin/px-server" "$root/testgames/$testgame" --port 7777 --name Test-computer --verbose \
     > "$out/test-$testgame-server.log" 2>&1 &
   testserver=$!
@@ -209,4 +211,4 @@ for page in first games "game:$game" friends you account; do
     { grep -E "Launcher|ERROR" "$out/ios-launcher-$name.log" | tail -20; failed "the launcher's $name page on the iPhone"; }
   echo "launcher $name: $(grep "Launcher layout" "$out/ios-launcher-$name.log" | sed 's/.*INFO  //')"
 done
-echo "PASSED: the simulated iPhone found a game on the network, got it from the server and played with a computer; came back to its place after 15 s behind another app; it played both test games from the network, held sideways; it joined server 1 of a platform game from its server list and played with a computer there; the launcher's pages suit fingers on its screen"
+echo "PASSED: the simulated iPhone found a game on the network, got it from the server and played with a computer; came back to its place after 15 s behind another app; it played all four test games from the network, held sideways; it joined server 1 of a platform game from its server list and played with a computer there; the launcher's pages suit fingers on its screen"

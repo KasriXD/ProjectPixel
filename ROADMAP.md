@@ -5,7 +5,7 @@ Status key: **Done** (implemented and verified), **Partial**, **Planned**.
 
 ## Current focus
 
-Milestones 0-33 are done. Milestone 29 (every screen shape) draws every
+Milestones 0-35 are done. Milestone 29 (every screen shape) draws every
 game **inside the screen's safe area** (away from notches, rounded corners
 and home bars), lets a game **show more of the world** on screens shaped
 unlike it (`"fit": "expand"`: a 320 x 180 game is 400 x 180 on a 20:9
@@ -38,7 +38,13 @@ platformer (smooth art at 1280 x 720, a smooth font) and a top-down
 shooter (sprites turning to any angle, waves of drones, multiplayer), played
 to the end in the tests and on the emulated phones; what they cannot do yet
 is written under the milestones that will add it ("From the test games").
-Next: Milestone 35 (test games 2: a physics puzzle and an isometric game).
+Milestone 35 (test games 2) adds a physics puzzle (crates to push and
+stack, pressure plates, a heavy block kicked into a pit, a bouncing ball)
+and an isometric island (a plateau with stairs, walking behind trees,
+hopping; its scripts sort what is drawn in front); all four test games are
+played to the end alone, together and on the emulated phones by every
+change from now on.
+Next: Milestone 36 (GPU renderer: the core).
 
 ## Blockers and open items
 
@@ -1694,6 +1700,66 @@ joining both test games, holding them sideways and playing them. CI run
 47963846932 on main (which made the release v0.34.0) passed all 15 jobs.
 Not yet played by a person or on a real phone.
 
+## Milestone 35: Test games 2 (**Done**)
+
+Two more test games, made the same way as Milestone 34's, as far as the
+engine allows today ([ADR 0060](docs/adr/0060-test-games-2.md); guide:
+[test-games.md](docs/test-games.md)). With them, all four test games are
+permanent checks, also on phones.
+
+- [x] **Physics Puzzle** (`testgames/physics-puzzle`, "Crate Lab", 960 x
+      540, 48-pixel tiles): push a crate into a slot onto a pressure plate
+      to open a gate; a button drops crates from a chute (at most three) to
+      stack against a ledge one jump too high; a switch's piston kicks a
+      steel block four times as heavy as a crate into an acid pit, where it
+      becomes the stepping stone (a checkpoint before it); push a bouncing
+      ball into a wide slot onto the last plate; the exit. New scripts:
+      pressure plate (weighs only physics bodies, waits 0.3 s before going
+      off), gate, dispenser, blaster, lab rules (the step shown on the
+      screen).
+- [x] **Isometric Island** (`testgames/isometric`, "Isle of Lights", 960 x
+      540): 18 x 14 diamond cells (128 x 64), grass, flowers, sand, a path,
+      a bridge to a small island, a plateau two steps up with stone stairs,
+      trees and a rock to walk behind, six crystals (one on the plateau)
+      and a portal that opens when all are found. Depth and heights by
+      script: the `Iso` module (map, projection, draw order; written by the
+      generator) and the Iso Walker (map movement from the stick, one step
+      up at a time, a hop with the shadow left on the ground, facing
+      pictures).
+- [x] Permanent checks: 10 new ctests (both played to the end with sound
+      and no script errors, both within the budgets, both by two players
+      over a lossy simulated network, both in the real player on the
+      smallest phone screen); all four test games in the Android and iPhone
+      online checks (`online_check.sh`).
+- [x] What they cannot do yet, written under the milestones that will add
+      it ("From the test games (M35)"): 40 (camera bounds only from
+      tilemaps), 50 (no circles or rolling; stacked bodies not carried), 52
+      (no physics debug view), 53 (gates and pistons are scripts, not
+      joints), 55 (bodies do not push characters), 56 (bodies not predicted
+      online), 86 (paths only on square grids), 103 (depth, heights and the
+      isometric character done by scripts, not predicted online), 104 (the
+      island is ~140 separate sprites, not a tilemap painted in Studio).
+- [x] Guide (how the island works, a new picture of all four), ADR 0060.
+      Studio opens and plays both (File > Open); no new Studio window: the
+      games use what Studio already edits.
+
+Verified: both games were played to the end headlessly (the puzzle's
+route drops the crate onto plate A, stacks three crates, climbs, kicks the
+block into the pit, jumps over it and pushes the ball onto plate B; the
+island's collects all six crystals, climbing the stairs for one and hopping
+on the bridge, and walks into the portal), also by two players over a lossy
+simulated network (the puzzle corrected 45 times, the island's character
+not predicted). By hand under Xvfb: the puzzle with the keyboard (crate into
+the slot, gate open, two crates from the button, up the stack and onto the
+ledge, the switch kicked the block into the pit) and the island as an
+iPhone 14 Pro with the mouse as a finger (the joystick walks along the
+map). Screenshots looked at on a computer, the iPhone 14 Pro and the
+320-point Android phone; they showed a gap between the ground's diamonds
+(the cells now grow by a pixel), a plateau top that looked like the ground
+(now lighter, with a rim) and the ball rolling over its one-cell slot (now
+two cells wide). Studio opens and plays both. 32/32 tests, ASan+UBSan
+32/32, the MinGW Windows build compiles. CI_PLACEHOLDER
+
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
 
 The founder's goal: Project Pixel can make **every kind of 2D game, and some
@@ -1765,7 +1831,7 @@ engine ones.
 34. (**Done**) **Test games 1**: a smooth high-resolution platformer and a top-down
     shooter with rotating sprites, as far as the engine allows today; what
     they cannot do yet is written down for the milestones below.
-35. **Test games 2**: a physics puzzle and an isometric game, the same way.
+35. (**Done**) **Test games 2**: a physics puzzle and an isometric game, the same way.
     All four become permanent checks, also on phones.
 
 ### Drawing
@@ -1790,6 +1856,9 @@ engine ones.
     *From the test games (M34):* no zoom per screen size (the HD platformer
     shows its whole 1280 x 720 view even on the smallest phone); no
     look-ahead in the follow.
+    *From the test games (M35):* the camera can only stay inside tilemaps:
+    the isometric island has none, so its camera shows the sea past the
+    edges.
 41. **Layers and parallax**: drawing layers, parallax backgrounds, draw-order
     control, with Studio tools.
     *From the test games (M34):* the HD platformer's hills, sun and clouds
@@ -1822,12 +1891,19 @@ engine ones.
     that stack, roll and bounce; friction and bounciness.
     *From the test games (M34):* colliders are boxes that never turn: the
     shooter's tank turns but its collider does not.
+    *From the test games (M35):* the physics puzzle's ball is a box that
+    bounces but never rolls or turns; a body standing on a moving body is
+    not carried along.
 51. **Physics queries and scripts**: triggers, raycasts, shape casts and
     contact events for every shape, in the script API; the existing
     controllers keep working.
 52. **Physics in Studio**: editing collision shapes, a physics debug view,
     physics materials.
+    *From the test games (M35):* no way to see the boxes the physics uses
+    while playing.
 53. **Joints**: hinges, springs, sliders, welds, motors.
+    *From the test games (M35):* the puzzle's gates and piston are moved by
+    scripts (tweens), not sliders or motors.
 54. **Ropes, chains and ragdolls**: ragdoll characters (People Playground,
     Stick Fight).
 55. **Physics characters**: platformer and top-down controllers on slopes,
@@ -1835,7 +1911,11 @@ engine ones.
     *From the test games (M34):* in multiplayer, riding a moving platform or
     a spring is not predicted on the player's device: the HD platformer's
     route is corrected about 70 times (the game still plays).
+    *From the test games (M35):* physics bodies do not push characters (the
+    puzzle's sliding steel block would stop at a player).
 56. **Physics in multiplayer**: rigid bodies sent to players and predicted.
+    *From the test games (M35):* standing on and pushing the puzzle's crates
+    is corrected on the player's device about 45 times over its route.
 57. **(W) Messages: instant**: messages arrive at once, with safe limits for
     who may message whom.
 
@@ -1896,6 +1976,8 @@ engine ones.
 85. **(W) Discovery**: genres and tags, better charts and recommendations,
     play time counted.
 86. **Path-finding on grids**: paths over tiles, shown in Studio.
+    *From the test games (M35):* `Physics.findPath` knows square grids,
+    not the isometric island's diamonds and heights.
 87. **Navigation and crowds**: navigation areas for free movement, flow
     fields for crowds (Age of Empires II, Bloons TD 6).
 88. **AI: decisions**: state machines and behaviour trees, with a visual
@@ -1931,7 +2013,13 @@ engine ones.
 102. **Light in tile worlds**: light spreading through tiles as the world
      changes.
 103. **2.5D: depth**: sorting by depth, height levels (Don't Starve).
+     *From the test games (M35):* the isometric island's scripts sort what
+     is drawn in front (Sprite layers from map x + y) and work out heights;
+     there is no isometric character controller, so its scripted character
+     is not predicted online (it moves when the server's snapshot arrives).
 104. **2.5D: isometric tilemaps**: painted in Studio.
+     *From the test games (M35):* the island is ~140 separate sprite
+     entities written by the generator; nobody can paint it in Studio.
 105. **2.5D: floors**: several floors (Project Zomboid).
 106. **Fake 3D: stacked and upright sprites**: stacked sprites, upright
      sprites in a tilted world (Cult of the Lamb looks).

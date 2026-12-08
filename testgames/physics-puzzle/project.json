@@ -1,0 +1,288 @@
+{
+  "format": "px.project",
+  "formatVersion": 2,
+  "id": "91685691-c6e2-50d2-aa75-99881488992f",
+  "name": "Test: Physics Puzzle",
+  "description": "A test game: a physics puzzle (crates to push and stack, pressure plates that open gates, a heavy steel block kicked into an acid pit, a bouncing ball), in smooth art at 960 x 540. What it cannot do yet is listed in docs/test-games.md.",
+  "engineVersion": "0.35.0",
+  "startScene": "aecc224a-f273-5963-af13-b4b018a9e244",
+  "settings": {
+    "gameType": "platformer",
+    "tickRate": 60,
+    "display": {
+      "virtualResolution": [960, 540],
+      "scaling": "letterbox",
+      "windowScale": 1,
+      "orientation": "landscape",
+      "fit": "expand"
+    },
+    "scripting": {
+      "apiVersion": 1
+    }
+  },
+  "input": {
+    "actions": {
+      "move_left": [
+        "Left",
+        "A"
+      ],
+      "move_right": [
+        "Right",
+        "D"
+      ],
+      "move_up": [
+        "Up",
+        "W"
+      ],
+      "move_down": [
+        "Down",
+        "S"
+      ],
+      "jump": [
+        "Space",
+        "Z",
+        "Up",
+        "W"
+      ]
+    }
+  },
+  "assets": [
+    {
+      "id": "1ec4aef6-b312-5de6-b814-7b3c83021504",
+      "type": "texture",
+      "name": "Lab Tiles",
+      "path": "assets/lab.png",
+      "filter": "linear"
+    },
+    {
+      "id": "d02df20a-794d-54e3-a98d-65f6706d099f",
+      "type": "texture",
+      "name": "HD Hero",
+      "path": "assets/hero.png",
+      "filter": "linear"
+    },
+    {
+      "id": "1b159f01-d4b8-59bc-b72e-83551120af22",
+      "type": "texture",
+      "name": "Crate",
+      "path": "assets/crate.png",
+      "filter": "linear"
+    },
+    {
+      "id": "1e69be93-7676-5a56-ade5-13b757647b00",
+      "type": "texture",
+      "name": "Steel Block",
+      "path": "assets/steel.png",
+      "filter": "linear"
+    },
+    {
+      "id": "b7cc87a4-b360-52f9-b7e5-05399f051863",
+      "type": "texture",
+      "name": "Ball",
+      "path": "assets/ball.png",
+      "filter": "linear"
+    },
+    {
+      "id": "5001a6b6-99d8-50ad-99be-b86e78753174",
+      "type": "texture",
+      "name": "Pressure Plate",
+      "path": "assets/plate.png",
+      "filter": "linear"
+    },
+    {
+      "id": "8f4c236e-76ad-5442-9313-7847bda75d5c",
+      "type": "texture",
+      "name": "Wide Pressure Plate",
+      "path": "assets/plate_wide.png",
+      "filter": "linear"
+    },
+    {
+      "id": "644c1769-feb4-5177-92c0-a0754e1c619f",
+      "type": "texture",
+      "name": "Button",
+      "path": "assets/button.png",
+      "filter": "linear"
+    },
+    {
+      "id": "88c5bf9e-b373-5785-b65b-cbe721437b09",
+      "type": "texture",
+      "name": "Gate",
+      "path": "assets/gate.png",
+      "filter": "linear"
+    },
+    {
+      "id": "3a06bb1c-d0bf-5f0e-a2f6-bd4cd5fc1f36",
+      "type": "texture",
+      "name": "Chute",
+      "path": "assets/chute.png",
+      "filter": "linear"
+    },
+    {
+      "id": "9fd7a58a-a188-5c54-95fa-713fd524746a",
+      "type": "texture",
+      "name": "Piston",
+      "path": "assets/piston.png",
+      "filter": "linear"
+    },
+    {
+      "id": "5b13ba99-979d-5a4d-809b-e958841f53c1",
+      "type": "texture",
+      "name": "Exit Door",
+      "path": "assets/exit.png",
+      "filter": "linear"
+    },
+    {
+      "id": "32a4f227-22ff-53e9-a4e7-ae54f1a3f809",
+      "type": "texture",
+      "name": "Acid",
+      "path": "assets/acid.png",
+      "filter": "linear"
+    },
+    {
+      "id": "937783c5-0bb3-54bb-8564-576ee1d502f9",
+      "type": "texture",
+      "name": "HD Checkpoint",
+      "path": "assets/checkpoint.png",
+      "filter": "linear"
+    },
+    {
+      "id": "03765bfe-32bc-59bc-9040-f22ee024fa90",
+      "type": "animation",
+      "name": "HD Hero Idle",
+      "path": "animations/hero_idle.anim.json"
+    },
+    {
+      "id": "e8a036fb-088b-5012-9fcd-3a31a660951f",
+      "type": "animation",
+      "name": "HD Hero Run",
+      "path": "animations/hero_run.anim.json"
+    },
+    {
+      "id": "e5237a93-7670-581a-97da-6d422a23f6fb",
+      "type": "animation",
+      "name": "HD Hero Jump",
+      "path": "animations/hero_jump.anim.json"
+    },
+    {
+      "id": "3eee22c4-3bed-5c05-b133-d6b35071cba1",
+      "type": "animation",
+      "name": "HD Hero Fall",
+      "path": "animations/hero_fall.anim.json"
+    },
+    {
+      "id": "a02805ff-0282-52d8-925b-aae6f7902c4d",
+      "type": "script",
+      "name": "Hazard",
+      "path": "scripts/hazard.luau"
+    },
+    {
+      "id": "8b367ace-6551-549b-ab28-cefd119b1c8b",
+      "type": "script",
+      "name": "Checkpoint",
+      "path": "scripts/checkpoint.luau"
+    },
+    {
+      "id": "e3216f74-ee57-567c-9422-85cc1ca92042",
+      "type": "script",
+      "name": "Goal",
+      "path": "scripts/goal.luau"
+    },
+    {
+      "id": "8b7cc815-f872-5b38-9947-e01a13ed72be",
+      "type": "script",
+      "name": "Player Sounds",
+      "path": "scripts/player_sounds.luau"
+    },
+    {
+      "id": "59093c84-a102-52ff-9d7b-e5a7d16626c1",
+      "type": "script",
+      "name": "Pressure Plate",
+      "path": "scripts/plate.luau"
+    },
+    {
+      "id": "61048a87-583e-5be9-bfc5-b33b619273bd",
+      "type": "script",
+      "name": "Gate",
+      "path": "scripts/gate.luau"
+    },
+    {
+      "id": "f7cbd982-bf39-5b55-8ff8-8527e225afe4",
+      "type": "script",
+      "name": "Dispenser",
+      "path": "scripts/dispenser.luau"
+    },
+    {
+      "id": "af5218f8-712e-53cc-b648-f8e1ac20b34c",
+      "type": "script",
+      "name": "Blaster",
+      "path": "scripts/blaster.luau"
+    },
+    {
+      "id": "9de10e8d-0c8e-5554-a778-5dfee986ef0e",
+      "type": "script",
+      "name": "Lab Rules",
+      "path": "scripts/lab_rules.luau"
+    },
+    {
+      "id": "11f0142c-0b05-528e-b514-231ac4cdd679",
+      "type": "sound",
+      "name": "Click",
+      "path": "sounds/coin.wav"
+    },
+    {
+      "id": "2de4453f-c0e5-50bf-892f-e35b25141cc7",
+      "type": "sound",
+      "name": "Door",
+      "path": "sounds/door.wav"
+    },
+    {
+      "id": "ec00dee2-53e7-55e1-a109-425e9c1161fd",
+      "type": "sound",
+      "name": "Key",
+      "path": "sounds/key.wav"
+    },
+    {
+      "id": "9803d616-47cd-5615-bc3b-16d8e0bcad5f",
+      "type": "sound",
+      "name": "Jump",
+      "path": "sounds/jump.wav"
+    },
+    {
+      "id": "1243f31f-0693-5456-be1f-a419ac51665c",
+      "type": "sound",
+      "name": "Complete",
+      "path": "sounds/complete.wav"
+    },
+    {
+      "id": "5e2e2146-1200-5626-8c5f-f0f2a155151e",
+      "type": "sound",
+      "name": "Theme",
+      "path": "sounds/theme.ogg"
+    },
+    {
+      "id": "53809a31-0089-50a1-9547-2474dec20ba8",
+      "type": "texture",
+      "name": "HUD Font Letters",
+      "path": "fonts/hud.png",
+      "filter": "linear"
+    },
+    {
+      "id": "98aaa72a-1a87-5afe-b9ba-607e759ce595",
+      "type": "font",
+      "name": "HUD Font",
+      "path": "fonts/hud.font.json"
+    },
+    {
+      "id": "a01f4d19-74fd-5cca-82a0-2625fd69f1c9",
+      "type": "prefab",
+      "name": "Crate",
+      "path": "prefabs/crate.prefab.json"
+    },
+    {
+      "id": "aecc224a-f273-5963-af13-b4b018a9e244",
+      "type": "scene",
+      "name": "Crate Lab",
+      "path": "scenes/lab.scene.json"
+    }
+  ]
+}

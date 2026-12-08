@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Generates the test games in testgames/ (ROADMAP.md, Milestone 34).
+"""Generates the test games in testgames/ (ROADMAP.md, Milestones 34 and 35).
 
 Test games are permanent checks that push the engine the way real games
 would, and show what it cannot do yet (docs/test-games.md):
@@ -12,9 +12,16 @@ would, and show what it cannot do yet (docs/test-games.md):
                            whose body and turret turn on their own, drones
                            that turn to face where they fly, with blades
                            spinning on top, bullets turned the way they fly.
+  testgames/physics-puzzle a physics puzzle: crates to push and stack, pressure
+                           plates that open gates, a heavy steel block kicked
+                           by a piston into an acid pit, a bouncing ball.
+  testgames/isometric      an isometric island: diamond cells, a plateau with
+                           stairs, trees to walk behind, a bridge, six
+                           crystals and a portal; depth and heights are done
+                           by its scripts (the Iso module).
 
 The art is drawn by tools/testgames/art.py; the scripts written for the
-shooter are in tools/testgames/scripts/, the rest come from the starter
+test games are in tools/testgames/scripts/, the rest come from the starter
 library (library/) and the platformer example. Needs Pillow and a built
 px-headless (for the fonts, made from Inter by --bake-font, and to store the
 projects exactly as Studio does).
@@ -391,7 +398,7 @@ def make_hd_platformer():
         "description": "A test game: a smooth, high-resolution platformer (1280 x 720, soft-edged art, a smooth "
                        "font, slopes, one-way planks, a turning saw). It checks the engine with something unlike "
                        "pixel art; what it cannot do yet is listed in docs/test-games.md.",
-        "engineVersion": "0.34.0", "startScene": scene,
+        "engineVersion": "0.35.0", "startScene": scene,
         "settings": {"gameType": "platformer", "tickRate": 60,
                      "display": {"virtualResolution": [1280, 720], "scaling": "letterbox", "windowScale": 1,
                                  "fit": "expand", "orientation": "landscape"},
@@ -520,7 +527,7 @@ def make_shooter():
         "description": "A test game: a top-down shooter with rotating sprites (a tank whose body and turret turn, "
                        "drones that turn as they fly, spinning blades, bullets turned the way they fly), in smooth "
                        "art at 960 x 540. What it cannot do yet is listed in docs/test-games.md.",
-        "engineVersion": "0.34.0", "startScene": scene,
+        "engineVersion": "0.35.0", "startScene": scene,
         "settings": {"gameType": "topdown", "tickRate": 60,
                      "display": {"virtualResolution": [960, 540], "scaling": "letterbox", "windowScale": 1,
                                  "fit": "expand", "orientation": "landscape"},
@@ -529,11 +536,418 @@ def make_shooter():
                               "move_down": ["Down", "S"], "fire": ["Space", "J", "LeftCtrl"]}},
     })
 
+# --- The physics puzzle ------------------------------------------------------------------------------------
+
+LT = art.LT
+# The lab, 44 x 12 tiles of 48 pixels (2112 x 576). # wall, = floor (a wall
+# with a lit top), . back panel. Four rooms, left to right:
+#   A  push the crate into the slot (x 9) onto the plate: gate 1 (x 12) opens;
+#   B  step on the button (x 16): crates drop from the chute (x 20); stack two
+#      to climb the ledge (3 tiles up: higher than a jump);
+#   C  step on the switch (x 23): the piston kicks the heavy steel block into
+#      the acid pit (x 28-32), where it becomes a stepping stone;
+#   D  push the bouncing ball into the wide slot (x 37-38; a rolling ball would
+#      roll over a narrow one): gate 2 (x 40) opens to the exit.
+LAB_W, LAB_H = 44, 12
+LAB_LEDGE_TOP = 6  # the ledge's first row (y 288)
+LAB_PIT = range(28, 33)
+LAB_SLOTS = {"A": (9, 10, 1), "B": (37, LAB_LEDGE_TOP, 2)}  # the plates' first cell and width in tiles
+LAB_GATES = {"A": (12, 6), "B": (40, 2)}  # each gate's column and top row (4 tiles tall)
+
+
+def lab_grid():
+    g = [["."] * LAB_W for _ in range(LAB_H)]
+    for x in range(LAB_W):
+        g[0][x] = "#"
+    for y in range(LAB_H):
+        g[y][0] = g[y][LAB_W - 1] = "#"
+    for x in range(1, 21):
+        g[10][x], g[11][x] = "=", "#"
+    for x in range(21, LAB_W - 1):
+        for y in range(LAB_LEDGE_TOP, LAB_H):
+            g[y][x] = "=" if y == LAB_LEDGE_TOP else "#"
+    for x in LAB_PIT:  # the pit, acid at its bottom
+        for y in range(LAB_LEDGE_TOP, 10):
+            g[y][x] = "."
+        g[10][x] = "="
+    for x, y, w in LAB_SLOTS.values():
+        for i in range(w):
+            g[y][x + i] = "."
+    for x, top in LAB_GATES.values():  # wall above each gate
+        for y in range(1, top):
+            g[y][x] = "#"
+    return g
+
+
+def make_physics_puzzle():
+    p = Project("physics-puzzle")
+    tex = {
+        "tiles": p.texture("lab", "Lab Tiles", art.make_lab_tiles()),
+        "hero": p.texture("hero", "HD Hero", art.make_hero_sheet()),
+        "crate": p.texture("crate", "Crate", art.make_crate()),
+        "steel": p.texture("steel", "Steel Block", art.make_steel_block()),
+        "ball": p.texture("ball", "Ball", art.make_ball()),
+        "plate": p.texture("plate", "Pressure Plate", art.make_plate()),
+        "plate_wide": p.texture("plate_wide", "Wide Pressure Plate", art.make_plate(2 * LT)),
+        "button": p.texture("button", "Button", art.make_button()),
+        "gate": p.texture("gate", "Gate", art.make_gate()),
+        "chute": p.texture("chute", "Chute", art.make_chute()),
+        "piston": p.texture("piston", "Piston", art.make_piston()),
+        "exit": p.texture("exit", "Exit Door", art.make_exit_door()),
+        "acid": p.texture("acid", "Acid", art.make_acid()),
+        "checkpoint": p.texture("checkpoint", "HD Checkpoint", art.make_checkpoint()),
+    }
+    clips = {}
+    for name, (frames, fps, loop) in art.HERO_CLIPS.items():
+        doc = example.clip_document(tex["hero"], frames, fps, loop, cell=(64, 96))
+        p.write(f"animations/hero_{name}.anim.json", dump(doc) + "\n")
+        clips[name] = p.id("animation/" + name)
+        p.assets.append({"id": clips[name], "type": "animation", "name": f"HD Hero {name.title()}",
+                         "path": f"animations/hero_{name}.anim.json"})
+    lib_dir = ROOT / "library" / "scripts"
+    S = {
+        "hazard": p.script("hazard.luau", "Hazard", lib_dir, lib.SCRIPT["hazard"]),
+        "checkpoint": p.script("checkpoint.luau", "Checkpoint", lib_dir, lib.SCRIPT["checkpoint"]),
+        "goal": p.script("goal.luau", "Goal", lib_dir, lib.SCRIPT["goal"]),
+        "player_sounds": p.script("player_sounds.luau", "Player Sounds", ROOT / "examples" / "platformer" / "scripts"),
+    }
+    for name, title in (("plate", "Pressure Plate"), ("gate", "Gate"), ("dispenser", "Dispenser"),
+                        ("blaster", "Blaster"), ("lab_rules", "Lab Rules")):
+        S[name] = p.script(f"{name}.luau", title, OWN_SCRIPTS)
+    topdown = ROOT / "examples" / "topdown" / "sounds"
+    for name, file in (("Click", topdown / "coin.wav"), ("Door", topdown / "door.wav"), ("Key", topdown / "key.wav"),
+                       ("Jump", ROOT / "examples" / "platformer" / "sounds" / "jump.wav"),
+                       ("Complete", topdown / "complete.wav"), ("Theme", topdown / "theme.ogg")):
+        p.sound(name, file)
+    font = p.font("hud", "HUD Font", 26)
+
+    def crate_components(position):
+        return {"Transform": {"position": position},
+                "Sprite": {"texture": tex["crate"], "size": [40, 40], "layer": 4},
+                "BoxCollider": {"size": [40, 40]},
+                "PhysicsBody": {"gravity": 1400, "friction": 900, "mass": 1}, "Tags": ["crate"]}
+
+    crate_prefab = p.prefab("crate", "Crate", [{"id": p.id("prefab-entity/crate"), "name": "Crate",
+                                                "components": crate_components([0, 0])}])
+
+    g = lab_grid()
+    walls = [[None if c == "." else (0 if c == "=" else (4 if (x * 5 + y * 3) % 11 == 0 else 1))
+              for x, c in enumerate(row)] for y, row in enumerate(g)]
+    back = [[(3 if x % 9 == 4 else (5 if (x + y) % 7 == 0 else 2)) for x in range(LAB_W)] for y in range(LAB_H)]
+    hero_id = p.id("entity/hero")
+    floor_y = 10 * LT  # rooms A and B
+    ledge_y = LAB_LEDGE_TOP * LT  # rooms C and D
+    E = [
+        entity(p, "camera", "Main Camera", {"Transform": {"position": [480, 270]},
+                                            "Camera": {"follow": hero_id, "zoom": 1, "clampToBounds": True}}),
+        entity(p, "back", "Back Wall", {"Transform": {"position": [0, 0]}, "Tilemap": {
+            "tileset": tex["tiles"], "tileSize": [LT, LT], "tilesetColumns": 4, "solid": False, "layer": -20,
+            "rows": lib.tile_rows(back)}}),
+        entity(p, "walls", "Walls", {"Transform": {"position": [0, 0]}, "Tilemap": {
+            "tileset": tex["tiles"], "tileSize": [LT, LT], "tilesetColumns": 4, "solid": True, "layer": 0,
+            "rows": lib.tile_rows(walls)}}),
+    ]
+
+    def plate(key, channel):
+        x, y, tiles = LAB_SLOTS[key]
+        w = tiles * LT
+        cx, bottom = x * LT + w // 2, (y + 1) * LT
+        picture = tex["plate"] if tiles == 1 else tex["plate_wide"]
+        # A thin solid at the slot's bottom: what drops in (40 high) ends level with the floor.
+        E.append(entity(p, f"plate/{key}", f"Plate {key}", {
+            "Transform": {"position": [cx, bottom - 4]},
+            "Sprite": {"texture": picture, "source": [0, 0, w, 12], "size": [w, 12], "pivot": [0.5, 0.6667],
+                       "layer": 2},
+            "BoxCollider": {"size": [w, 8]},
+            "Scripts": [{"script": S["plate"], "properties": {"channel": channel, "area": [w - 12, 14]}}]}))
+        E.append(entity(p, f"plate/{key}/lit", "Lit", {
+            "Transform": {"position": [0, 0]},
+            "Sprite": {"texture": picture, "source": [w, 0, w, 12], "size": [w, 12], "pivot": [0.5, 0.6667],
+                       "layer": 3, "visible": False}}, f"plate/{key}"))
+
+    def gate(key, channel):
+        x, top = LAB_GATES[key]
+        # Behind the walls (layer -5): it slides up into the wall above it.
+        E.append(entity(p, f"gate/{key}", f"Gate {key}", {
+            "Transform": {"position": [x * LT + LT // 2, top * LT + 2 * LT]},
+            "Sprite": {"texture": tex["gate"], "size": [LT, 4 * LT], "layer": -5},
+            "BoxCollider": {"size": [LT - 8, 4 * LT]},
+            "Scripts": [{"script": S["gate"], "properties": {"channel": channel, "lift": 4 * LT}}]}))
+
+    def switch(key, name, x, y, script, properties):
+        E.append(entity(p, key, name, {
+            "Transform": {"position": [x * LT + LT // 2, y - 10]},
+            "Sprite": {"texture": tex["button"], "source": [0, 0, LT, 20], "size": [LT, 20], "layer": 2},
+            "BoxCollider": {"size": [36, 24], "offset": [0, -4], "isTrigger": True},
+            "Scripts": [{"script": S[script], "properties": properties}]}))
+        E.append(entity(p, key + "/pressed", "Pressed", {
+            "Transform": {"position": [0, 0]},
+            "Sprite": {"texture": tex["button"], "source": [LT, 0, LT, 20], "size": [LT, 20], "layer": 3,
+                       "visible": False}}, key))
+
+    # Room A: a crate, the slot with plate A, gate A.
+    E.append(entity(p, "crate/start", "Crate", {**crate_components([5 * LT + LT // 2, floor_y - 20]),
+                                                "PrefabInstance": {"prefab": crate_prefab}}))
+    plate("A", "A")
+    gate("A", "A")
+    # Room B: the button and the chute the crates drop from.
+    switch("dispenser", "Crate Button", 16, floor_y, "dispenser", {"prefab": "Crate", "chute": "Chute", "most": 3})
+    E.append(entity(p, "chute", "Chute", {"Transform": {"position": [20 * LT + LT // 2, LT + LT]},
+                                          "Sprite": {"texture": tex["chute"], "size": [LT, 2 * LT], "layer": 6}}))
+    # Room C: a checkpoint, the switch, the piston and the steel block over the acid pit.
+    E.append(entity(p, "checkpoint", "Checkpoint", {
+        "Transform": {"position": [22 * LT + LT // 2, ledge_y - 48]},
+        "Sprite": {"texture": tex["checkpoint"], "size": [48, 96], "layer": 1},
+        "BoxCollider": {"size": [40, 96], "isTrigger": True},
+        "Scripts": [{"script": S["checkpoint"], "properties": {}}]}))
+    switch("blaster", "Blast Switch", 23, ledge_y, "blaster", {
+        "target": "Steel Block", "piston": "Piston", "impulse": [2000, 0]})
+    E.append(entity(p, "piston", "Piston", {"Transform": {"position": [24 * LT + LT // 2 - 4, ledge_y - 40]},
+                                            "Sprite": {"texture": tex["piston"], "size": [LT, 64], "layer": 3}}))
+    # Four times as heavy as a crate: the switch's kick moves it a quarter as
+    # fast, characters cannot push it, and it slides on the floor until friction stops it.
+    E.append(entity(p, "steel", "Steel Block", {
+        "Transform": {"position": [26 * LT, ledge_y - 48]},
+        "Sprite": {"texture": tex["steel"], "size": [96, 96], "layer": 4},
+        "BoxCollider": {"size": [96, 96]},
+        "PhysicsBody": {"gravity": 1400, "friction": 300, "mass": 4, "pushable": False}}))
+    E.append(entity(p, "acid", "Acid", {}))
+    for x in LAB_PIT:
+        E.append(entity(p, f"acid/{x}", "Acid Pool", {
+            "Transform": {"position": [x * LT + LT // 2, floor_y - 12]},
+            "Sprite": {"texture": tex["acid"], "size": [LT, 24], "layer": 5},
+            "BoxCollider": {"size": [LT, 20], "offset": [0, 2], "isTrigger": True},
+            "Scripts": [{"script": S["hazard"], "properties": {}}]}, "acid"))
+    # Room D: the bouncing ball, plate B, gate B and the exit.
+    E.append(entity(p, "ball", "Ball", {
+        "Transform": {"position": [35 * LT + LT // 2, ledge_y - 20]},
+        "Sprite": {"texture": tex["ball"], "size": [40, 40], "layer": 4},
+        "BoxCollider": {"size": [40, 40]},
+        "PhysicsBody": {"gravity": 1400, "bounce": 0.75, "friction": 200, "mass": 0.5}}))
+    plate("B", "B")
+    gate("B", "B")
+    E.append(entity(p, "exit", "Exit", {
+        "Transform": {"position": [42 * LT, ledge_y - 48]},
+        "Sprite": {"texture": tex["exit"], "size": [96, 96], "layer": -4},
+        "BoxCollider": {"size": [48, 96], "isTrigger": True},
+        "Scripts": [{"script": S["goal"], "properties": {"message": "LAB COMPLETE!", "sound": "Complete"}}]}))
+    E.append(entity(p, "rules", "Lab Rules", {"Scripts": [{"script": S["lab_rules"], "properties": {
+        "steps": "0:PUSH THE CRATE ONTO THE PLATE;610:STEP ON THE BUTTON. STACK TWO CRATES;"
+                 "1010:STEP ON THE SWITCH;1590:PUSH THE BALL ONTO THE PLATE",
+        "music": "Theme", "hint": "Hint"}}]}))
+    # Top centre: the engine's objective line and, on phones, the Chat
+    # button take the top left corner, the pause button the top right.
+    E.append(entity(p, "hud/hint", "Hint", {"Transform": {"position": [0, 14]}, "Text": {
+        "text": "", "font": font, "anchor": "top", "align": "center", "color": "#e6fdff", "shadow": "#10131c",
+        "screen": True}}))
+    E.append(entity(p, "hero", "Hero", {
+        "Transform": {"position": [2 * LT + LT // 2, floor_y - 36]},
+        "Sprite": {"texture": tex["hero"], "source": [0, 0, 64, 96], "size": [48, 72], "layer": 10},
+        "Animator": {"idle": clips["idle"], "run": clips["run"], "jump": clips["jump"], "fall": clips["fall"]},
+        "BoxCollider": {"size": [28, 60], "offset": [0, 6]},
+        "KinematicBody": {},
+        # A jump reaches 133 pixels up: a crate (40) helps, the ledge (144) needs two.
+        "PlatformerController": {"maxSpeed": 260, "acceleration": 2600, "deceleration": 3400,
+                                 "airAcceleration": 2000, "jumpSpeed": 800, "gravity": 2400,
+                                 "maxFallSpeed": 1200},
+        "Player": {},
+        "Scripts": [{"script": S["player_sounds"], "properties": {"jump": "Jump"}}]}))
+    scene = p.scene("lab", "Crate Lab", {"backgroundColor": "#1c202a", "killPlaneY": LAB_H * LT + 120}, E)
+    p.finish({
+        "format": "px.project", "formatVersion": 2, "id": p.id("project"), "name": "Test: Physics Puzzle",
+        "description": "A test game: a physics puzzle (crates to push and stack, pressure plates that open gates, "
+                       "a heavy steel block kicked into an acid pit, a bouncing ball), in smooth art at 960 x 540. "
+                       "What it cannot do yet is listed in docs/test-games.md.",
+        "engineVersion": "0.35.0", "startScene": scene,
+        "settings": {"gameType": "platformer", "tickRate": 60,
+                     "display": {"virtualResolution": [960, 540], "scaling": "letterbox", "windowScale": 1,
+                                 "fit": "expand", "orientation": "landscape"},
+                     "scripting": {"apiVersion": 1}},
+        "input": {"actions": {"move_left": ["Left", "A"], "move_right": ["Right", "D"], "move_up": ["Up", "W"],
+                              "move_down": ["Down", "S"], "jump": ["Space", "Z", "Up", "W"]}},
+    })
+
+
+# --- The isometric game ------------------------------------------------------------------------------------
+
+IW, IH, IZ = art.IW, art.IH, art.IZ
+# The island, 18 x 14 map cells (see tools/testgames/scripts/iso.luau for the
+# letters). Map x runs to the bottom right of the screen, map y to the bottom left.
+ISLE_ROWS = [
+    "~" * 18,
+    "~~ssggTgf" + "~" * 9,
+    "~sggcgggg" + "~" * 9,
+    "~sTggggpgT" + "~" * 8,
+    "~cgHHHgpggs" + "~" * 7,
+    "~gTHCHgpgcs" + "~~" + "ssg" + "~~",
+    "~gfHHHgpggs" + "~~" + "gggg" + "~",
+    "~gSgguppppp" + "bb" + "pOgg~",
+    "~ggRgggpggs" + "~~" + "sgcg" + "~",
+    "~sgggTgpgTs" + "~~" + "sgg" + "~~",
+    "~~sgcggpgs" + "~" * 8,
+    "~~~ssggggs" + "~" * 8,
+    "~~~~~ssss" + "~" * 9,
+    "~" * 18,
+]
+ISLE_HEIGHT = {"H": 2, "C": 2, "u": 1}
+ISLE_ORIGIN = (len(ISLE_ROWS) * IW // 2 + 64, 128)  # the screen point of the map's top corner
+
+
+def iso_screen(mx, my, z=0):
+    return [ISLE_ORIGIN[0] + (mx - my) * IW / 2, ISLE_ORIGIN[1] + (mx + my) * IH / 2 - z * IZ]
+
+
+def iso_layer(i, j, raised=False):
+    """The layer of something standing in the middle of cell (i, j); the same sum as Iso.layer."""
+    return (i + j + 1) * 100 + (60 if raised else 50)
+
+
+def make_isometric():
+    p = Project("isometric")
+    assert all(len(r) == len(ISLE_ROWS[0]) for r in ISLE_ROWS)
+    tex = {
+        "tiles": p.texture("iso_tiles", "Island Tiles", art.make_iso_tiles()),
+        "block": p.texture("iso_block", "Plateau Block", art.make_iso_block(2)),
+        "stairs": p.texture("iso_stairs", "Stairs", art.make_iso_stairs()),
+        "tree": p.texture("iso_tree", "Tree", art.make_iso_tree()),
+        "rock": p.texture("iso_rock", "Rock", art.make_iso_rock()),
+        "crystal": p.texture("crystal", "Crystal", art.make_crystal()),
+        "portal": p.texture("portal", "Portal", art.make_portal()),
+        "hero": p.texture("iso_hero", "Island Hero", art.make_iso_hero()),
+        "shadow": p.texture("shadow", "Shadow", art.make_shadow()),
+    }
+    # The module script shares the map: write it with this level in it.
+    template = (OWN_SCRIPTS / "iso.luau").read_text()
+    rows = "\n".join(f'    "{r}",' for r in ISLE_ROWS)
+    module = template.replace("--[[ROWS]]", rows).replace(
+        "--[[ORIGIN]]", f"Vec2({ISLE_ORIGIN[0]}, {ISLE_ORIGIN[1]})")
+    p.write("scripts/iso.luau", module)
+    iso_id = p.id("script/iso.luau")
+    p.assets.append({"id": iso_id, "type": "script", "name": "Iso", "path": "scripts/iso.luau"})
+    S = {name: p.script(f"{name}.luau", title, OWN_SCRIPTS) for name, title in (
+        ("iso_walker", "Iso Walker"), ("crystal", "Crystal"), ("isle_rules", "Isle Rules"))}
+    platformer_sounds = ROOT / "examples" / "platformer" / "sounds"
+    topdown = ROOT / "examples" / "topdown" / "sounds"
+    for name, file in (("Chime", platformer_sounds / "coin.wav"), ("Hop", platformer_sounds / "jump.wav"),
+                       ("Portal", topdown / "door.wav"), ("Complete", platformer_sounds / "complete.wav"),
+                       ("Theme", platformer_sounds / "theme.ogg")):
+        p.sound(name, file)
+    font = p.font("hud", "HUD Font", 28)
+
+    hero_id = p.id("entity/hero")
+    E = [entity(p, "camera", "Main Camera", {"Transform": {"position": [480, 270]},
+                                             "Camera": {"follow": hero_id, "zoom": 1, "clampToBounds": False}}),
+         entity(p, "island", "Island", {}), entity(p, "things", "Things", {})]
+    floor_kind = {"g": 0, "f": 1, "s": 2, "p": 3, "b": 4, "T": 0, "R": 0, "c": 0, "S": 0, "O": 3}
+    start = portal_cell = None
+    crystals = 0
+    for j, row in enumerate(ISLE_ROWS):
+        for i, ch in enumerate(row):
+            centre = (i + 0.5, j + 0.5)
+            if ch == "~":
+                continue
+            if ch in floor_kind:
+                kind = floor_kind[ch]
+                if kind == 0 and (i * 7 + j * 3) % 5 == 0:
+                    kind = 1  # a few flowers
+                # Flat ground is drawn first, back to front, under everything.
+                E.append(entity(p, f"cell/{i}/{j}", "Ground", {
+                    "Transform": {"position": iso_screen(*centre)},
+                    "Sprite": {"texture": tex["tiles"], "source": [kind * IW, 0, IW, IH + 16], "size": [IW, IH + 16],
+                               "pivot": [0.5, 0.4], "layer": -100000 + i + j}}, "island"))
+            else:
+                # Raised cells are drawn in order with the things standing around them.
+                # The plateau's block hangs from its top; the stairs (one step up for walking, drawn
+                # rising from the ground to the plateau) stand on the ground.
+                h = ISLE_HEIGHT[ch]
+                tall = IH + 2 * IZ
+                E.append(entity(p, f"cell/{i}/{j}", "Plateau" if h == 2 else "Stairs", {
+                    "Transform": {"position": iso_screen(*centre, h if h == 2 else 0)},
+                    "Sprite": {"texture": tex["block"] if h == 2 else tex["stairs"], "size": [IW, tall],
+                               "pivot": [0.5, (IH / 2) / tall if h == 2 else (tall - IH / 2) / tall],
+                               "layer": (i + j + 1) * 100}}, "island"))
+            if ch == "T":
+                E.append(entity(p, f"tree/{i}/{j}", "Tree", {
+                    "Transform": {"position": iso_screen(*centre)},
+                    "Sprite": {"texture": tex["tree"], "size": [128, 192], "pivot": [0.5, 176 / 192],
+                               "layer": iso_layer(i, j)}}, "things"))
+            elif ch == "R":
+                E.append(entity(p, f"rock/{i}/{j}", "Rock", {
+                    "Transform": {"position": iso_screen(*centre)},
+                    "Sprite": {"texture": tex["rock"], "size": [96, 72], "pivot": [0.5, 60 / 72],
+                               "layer": iso_layer(i, j)}}, "things"))
+            elif ch in "cC":
+                crystals += 1
+                h = ISLE_HEIGHT.get(ch, 0)
+                layer = iso_layer(i, j, h > 0)
+                E.append(entity(p, f"crystal/{crystals}", f"Crystal {crystals}", {
+                    "Transform": {"position": iso_screen(*centre, h)},
+                    "Sprite": {"texture": tex["shadow"], "size": [36, 14], "layer": layer - 1},
+                    "Tags": ["crystal"],
+                    "Scripts": [{"script": S["crystal"], "properties": {"cell": [i, j], "sound": "Chime"}}]},
+                                "things"))
+                E.append(entity(p, f"crystal/{crystals}/gem", "Gem", {
+                    "Transform": {"position": [0, -10]},
+                    "Sprite": {"texture": tex["crystal"], "size": [48, 80], "pivot": [0.5, 72 / 80],
+                               "layer": layer}}, f"crystal/{crystals}"))
+            elif ch == "S":
+                start = centre
+            elif ch == "O":
+                portal_cell = (i, j)
+                E.append(entity(p, "portal", "Portal", {
+                    "Transform": {"position": iso_screen(*centre)},
+                    "Sprite": {"texture": tex["portal"], "size": [128, 176], "pivot": [0.5, 156 / 176],
+                               "layer": iso_layer(i, j), "visible": False}}, "things"))
+    E.append(entity(p, "rules", "Isle Rules", {"Scripts": [{"script": S["isle_rules"], "properties": {
+        "portal": "Portal", "portalCell": list(portal_cell), "counter": "Crystals", "music": "Theme"}}]}))
+    # Top centre: the engine's objective line and, on phones, the Chat
+    # button take the top left corner, the pause button the top right.
+    E.append(entity(p, "hud/crystals", "Crystals", {"Transform": {"position": [0, 14]}, "Text": {
+        "text": "CRYSTALS", "font": font, "anchor": "top", "align": "center", "color": "#e6fdff", "shadow": "#10324a",
+        "screen": True}}))
+    hint_at = iso_screen(*start)
+    E.append(entity(p, "hint", "Hint", {"Transform": {"position": [hint_at[0], hint_at[1] - 110]},
+                                        "Text": {"text": "Find the six crystals", "font": font, "anchor": "bottom",
+                                                 "align": "center", "color": "#ffffff", "shadow": "#10324a",
+                                                 "layer": 100000}}))
+    E.append(entity(p, "hero", "Hero", {
+        "Transform": {"position": iso_screen(*start)},
+        "Sprite": {"texture": tex["hero"], "source": [0, 0, 64, 96], "size": [64, 96], "pivot": [0.5, 0.94],
+                   "layer": iso_layer(int(start[0]), int(start[1]))},
+        "Player": {},
+        "Scripts": [{"script": S["iso_walker"], "properties": {"start": list(start)}}]}))
+    E.append(entity(p, "hero/shadow", "Shadow", {
+        "Transform": {"position": [0, 0]},
+        "Sprite": {"texture": tex["shadow"], "size": [44, 18], "layer": iso_layer(int(start[0]), int(start[1])) - 1}},
+                    "hero"))
+    # The module script lives in Shared (with the services, after the other entities).
+    shared = "50585345-5256-4943-4500-000000000003"
+    E.append({"id": shared, "name": "Shared", "components": {"Service": {"kind": "shared"}}})
+    E.append({"id": p.id("entity/iso-module"), "name": "Iso", "parent": shared,
+              "components": {"ModuleScript": {"script": iso_id}}})
+    scene = p.scene("isle", "Isle of Lights", {"backgroundColor": "#3a9fc4"}, E)
+    p.finish({
+        "format": "px.project", "formatVersion": 2, "id": p.id("project"), "name": "Test: Isometric",
+        "description": "A test game: an isometric island (diamond cells, a raised plateau with stairs, trees to walk "
+                       "behind, a bridge, six crystals and a portal), in smooth art at 960 x 540. Depth and height "
+                       "are done by its scripts; what it cannot do yet is listed in docs/test-games.md.",
+        "engineVersion": "0.35.0", "startScene": scene,
+        "settings": {"gameType": "topdown", "tickRate": 60,
+                     "display": {"virtualResolution": [960, 540], "scaling": "letterbox", "windowScale": 1,
+                                 "fit": "expand", "orientation": "landscape"},
+                     "scripting": {"apiVersion": 1}},
+        "input": {"actions": {"move_left": ["Left", "A"], "move_right": ["Right", "D"], "move_up": ["Up", "W"],
+                              "move_down": ["Down", "S"], "jump": ["Space", "Z"]}},
+    })
+    return crystals
+
 
 def main():
     gems = make_hd_platformer()
     make_shooter()
-    print(f"HD platformer: {gems} gems")
+    make_physics_puzzle()
+    crystals = make_isometric()
+    print(f"HD platformer: {gems} gems; isometric: {crystals} crystals")
 
 
 if __name__ == "__main__":
