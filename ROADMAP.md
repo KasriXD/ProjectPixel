@@ -2022,7 +2022,11 @@ SDL's Vulkan and OpenGL ES renderers now differ by 1 step in 76 pixels
 (before the copies: thousands of pixels, up to 151 steps); every game
 logged the right Look. Linux GCC failed once in the launcher check (the
 game from px-server on the network downloaded but did not play; it played
-in three local runs) and iOS got no runner; both were re-run.
+in three local runs) and iOS got no runner; Linux GCC passed when re-run,
+iOS got no runner again. CI run 48117830003 on main (which made the
+release v0.38.0) passed all 15 jobs at once, the simulated iPhone's
+picture check included (every game played to the end with the fallback
+and the right Look). Not yet tried on a real phone or a high-DPI monitor.
 
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
 

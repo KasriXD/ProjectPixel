@@ -363,6 +363,9 @@ changing; never claim a result that was not tested** (say "untested" or
     looks like a GPU crash (classic until an update or a setting change).
   - The website's phone check flaked once (M36 branch run: "iPhone 14 Pro
     upright: #login did not open"); passed on the next run. Watch it.
+  - The launcher check (Linux GCC) flaked once (M38 branch run: "the
+    network game did not play": the game from px-server downloaded but
+    did not play 240 ticks); passed when re-run and locally. Watch it.
   - The two-finger **pinch** to resize touch controls was never driven with
     real input (Xvfb and `adb shell input` have one pointer).
   - Once, a full ASan run reported `unit_tests` failed (output lost); two
