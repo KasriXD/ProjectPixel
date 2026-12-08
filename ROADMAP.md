@@ -1911,26 +1911,43 @@ shape chose the GPU renderer by itself and its menu showed RENDERER: AUTO
 (GPU); a start file left behind (a pretend crash) made the next start use
 the classic renderer and say why (the menu showed AUTO (CLASSIC)),
 changing the RENDERER setting removed the file, and the next start used
-the GPU renderer again and removed its own start file once it ran; Studio's Test > Compare on the platformer showed "The same, every
+the GPU renderer again and removed its own start file once it ran;
+Studio's Test > Compare on the platformer showed "The same, every
 pixel" with both pictures (screenshot in the guide). In CI: branch run
 48042868088 showed the emulated Android phone choosing the GPU renderer
 by itself (SwiftShader's Vulkan) and passing every emulator and network
 check with it (background, airplane mode, turning upright, the test
 games), and found three problems: the picture check compared against
 SDL's classic Vulkan renderer, whose read-back on a sideways phone is
-turned (83% of pixels "differed"; now OpenGL ES is the reference), the
+turned (83% of pixels "differed"; OpenGL ES became the reference), the
 iOS simulator cannot run SDL's GPU interface (now checked as the
 fallback), and the slow-phone job hung when the app was stopped while on
 the screen (the checks now stop it from the background, with a time limit
 on every phone command). Branch run 48049502877: all passed but the
 Android picture check, where both pixel examples were identical on the
-phone and the HD platformer differed by one colour step in 169 of 189,440
-pixels (two graphics interfaces filtering smooth art; the allowance
-between them is now 1% of the pixels, one step); the slow phone measured
-the GPU renderer (frame work 0.33 ms for 95% of frames, 131 MiB, 30 frames
-a second with the battery saver, 1 frame a second drawn behind the menu);
+phone (GPU renderer against OpenGL ES) and the HD platformer differed by
+one colour step in 169 of 189,440 pixels; the slow phone measured the GPU
+renderer (frame work 0.33 ms for 95% of frames, 131 MiB, 30 frames a
+second with the battery saver, 1 frame a second drawn behind the menu);
 the iOS simulator chose the classic renderer by itself, saying why, and
-played both examples and the four test games to the end. CI_RESULTS
+played both examples and the four test games to the end. Branch run
+48054199048 compared all six: the smooth test games differed from OpenGL
+ES in 0.6% to 1% of the pixels, some by up to 151 steps (shrunk art
+filtered by two interfaces). Locally SDL's own Vulkan and OpenGL ES
+renderers differ too, while the GPU renderer equals SDL's Vulkan renderer
+exactly; so the check now holds the phone upright and compares against
+SDL's Vulkan renderer on the phone. Branch run 48057674344 (upright):
+pixel games identical to OpenGL ES, SDL's Vulkan renderer 1 step off in 46
+pixels (the touch controls' soft edges on SwiftShader), the smooth games
+within 2 steps in at most 34 pixels of SDL's Vulkan renderer and 51 to
+2,782 pixels from OpenGL ES; the allowance against SDL's Vulkan renderer
+on the phone is now 2 steps in 0.5% of the pixels. Branch run 48061388857
+passed all 15 jobs: on the phone the GPU renderer was 1 step from SDL's
+Vulkan renderer in 46 pixels and identical to OpenGL ES in both pixel
+games, within 2 steps in at most 34 pixels of SDL's Vulkan renderer in the
+smooth games (the physics puzzle identical); the slow phone on the GPU
+renderer took 0.70 ms of frame work for 95% of frames and 143 MiB; the iOS
+simulator's fallback check passed.
 Not yet tried on a real phone or iPhone.
 
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
