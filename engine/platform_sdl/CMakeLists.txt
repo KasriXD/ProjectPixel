@@ -4,6 +4,7 @@ px_add_module(platform_sdl
     SOURCES
         src/SdlAudio.cpp
         src/SdlKeys.cpp
+        src/GpuRenderer2D.cpp
         src/SdlPlatform.cpp
         src/SdlRenderer2D.cpp
     DEPS
@@ -18,4 +19,51 @@ if(IOS)
     target_sources(px_platform_sdl PRIVATE src/IosHaptics.mm)
     set_source_files_properties(src/IosHaptics.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc;-Wno-pedantic")
     target_link_libraries(px_platform_sdl PRIVATE "-framework UIKit" "-framework CoreHaptics")
+endif()
+
+# The GPU renderer's shaders for Direct3D 12 (docs/gpu-renderer.md): the HLSL
+# that tools/build_shaders.py wrote, compiled to DXBC by the Windows SDK's fxc
+# (no tool outside Windows makes it). Without fxc (MinGW builds), Windows
+# draws through Vulkan where a graphics driver offers it.
+if(WIN32 AND MSVC)
+    set(_px_pf86 "ProgramFiles(x86)") # the variable's name has brackets in it
+    set(_px_kits "$ENV{${_px_pf86}}/Windows Kits/10/bin")
+    file(GLOB _px_fxc_dirs LIST_DIRECTORIES true "${_px_kits}/10.*")
+    list(SORT _px_fxc_dirs ORDER DESCENDING)
+    set(_px_fxc_hints "$ENV{WindowsSdkVerBinPath}x64")
+    if(CMAKE_VS_WINDOWS_TARGET_PLATFORM_VERSION)
+        list(APPEND _px_fxc_hints "${_px_kits}/${CMAKE_VS_WINDOWS_TARGET_PLATFORM_VERSION}/x64")
+    endif()
+    foreach(_dir IN LISTS _px_fxc_dirs)
+        list(APPEND _px_fxc_hints "${_dir}/x64")
+    endforeach()
+    find_program(PX_FXC fxc HINTS ${_px_fxc_hints} "${_px_kits}/x64")
+    if(PX_FXC)
+        set(_px_dxbc_dir "${CMAKE_CURRENT_BINARY_DIR}/dxbc")
+        file(MAKE_DIRECTORY "${_px_dxbc_dir}")
+        set(_px_dxbc_headers)
+        foreach(_stage vert frag)
+            if(_stage STREQUAL "vert")
+                set(_profile vs_5_1)
+                set(_name kSpriteVertDxbc)
+            else()
+                set(_profile ps_5_1)
+                set(_name kSpriteFragDxbc)
+            endif()
+            set(_out "${_px_dxbc_dir}/sprite_${_stage}_dxbc.h")
+            set(_src "${CMAKE_CURRENT_SOURCE_DIR}/src/shaders/sprite.${_stage}.hlsl")
+            add_custom_command(OUTPUT "${_out}"
+                COMMAND "${PX_FXC}" /nologo /T ${_profile} /E main /O3 /Vn ${_name} /Fh "${_out}" "${_src}"
+                DEPENDS "${_src}"
+                COMMENT "fxc: sprite.${_stage}.hlsl for Direct3D 12"
+                VERBATIM)
+            list(APPEND _px_dxbc_headers "${_out}")
+        endforeach()
+        target_sources(px_platform_sdl PRIVATE ${_px_dxbc_headers})
+        target_include_directories(px_platform_sdl PRIVATE "${_px_dxbc_dir}")
+        target_compile_definitions(px_platform_sdl PRIVATE PX_GPU_DXBC=1)
+        message(STATUS "GPU renderer: Direct3D 12 shaders with ${PX_FXC}")
+    else()
+        message(STATUS "GPU renderer: no fxc found, so no Direct3D 12 shaders (Vulkan only on Windows)")
+    endif()
 endif()

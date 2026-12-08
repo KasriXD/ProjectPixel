@@ -80,6 +80,8 @@ StudioSettings StudioSettings::load(const std::filesystem::path& file) {
             s.touchTests = value == "1";
         } else if (key == "theme") {
             s.theme = value;
+        } else if (key == "renderer") {
+            if (value == "auto" || value == "gpu" || value == "classic") s.renderer = value;
         } else if (key == "compactRibbon") {
             s.compactRibbon = value == "1";
         } else if (key == "showHelp") {
@@ -124,6 +126,7 @@ bool StudioSettings::save(const std::filesystem::path& file) const {
     out << "phonesJoinTests=" << (phonesJoinTests ? 1 : 0) << '\n';
     out << "touchTests=" << (touchTests ? 1 : 0) << '\n';
     out << "theme=" << theme << '\n';
+    out << "renderer=" << renderer << '\n';
     out << "compactRibbon=" << (compactRibbon ? 1 : 0) << '\n';
     out << "showHelp=" << (showHelp ? 1 : 0) << '\n';
     out << "showExplorer=" << (showExplorer ? 1 : 0) << '\n';

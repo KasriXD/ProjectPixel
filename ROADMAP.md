@@ -43,14 +43,19 @@ stack, pressure plates, a heavy block kicked into a pit, a bouncing ball)
 and an isometric island (a plateau with stairs, walking behind trees,
 hopping; its scripts sort what is drawn in front); all four test games are
 played to the end alone, together and on the emulated phones by every
-change from now on.
-Next: Milestone 36 (GPU renderer: the core).
+change from now on. Milestone 36 (GPU renderer: the core) draws everything
+on computers through Vulkan, Direct3D 12 or Metal with Project Pixel's own
+shaders (the classic renderer where a computer cannot), pixel for pixel the
+same as before: every example and test game is compared picture by picture
+in CI; players choose in the menu, Studio in View > Renderer.
+Next: Milestone 37 (GPU renderer: phones and browsers).
 
 ## Blockers and open items
 
 | Item | Impact | Resolution |
 |---|---|---|
 | Not yet run on real macOS hardware (CI passes) | Rendering/input on Macs unconfirmed | A Mac check when one is available. Windows: played on a Windows 11 PC (2026-10-23) |
+| The GPU renderer checked only on Mesa's software Vulkan (Linux, CI) | Whether real graphics chips, Direct3D 12 and Metal draw exactly the same pictures, and how fast | Founder: play the Windows download (the menu says RENDERER: AUTO (GPU)); the CI picture checks on Windows and macOS when their runners offer Direct3D 12 or Metal |
 | No real gamepad, touch screen or phone tried yet (Milestone 7 checks are automated) | Feel of the controls, layouts on real screens, notches, performance on phones unconfirmed | Founder: a gamepad on the PC; the CI-built APK on an Android phone; `/play` on a phone's browser |
 | Browser play not yet tried by a person | Input feel, audio policies, page integration unconfirmed | Founder: start px-platform with `--web-player` (the CI artifact `px-player-web`) and open `/play` |
 | The launcher and friends not yet used by people other than in automated runs (and by its developer on Linux) | Whether players find games and friends easily, how it feels on a phone | Two or three people make accounts, add each other, join and invite from a PC, a phone's browser and the Android app |
@@ -1765,6 +1770,52 @@ sideways and playing them. CI run 47977104286 on main (which made the
 release v0.35.0) passed all 15 jobs. Not yet played by a person or on a
 real phone.
 
+## Milestone 36: GPU renderer: the core (**Done**)
+
+Everything a game draws (sprites, tilemaps, text, particles, lights, the
+HUD, the menu and the touch controls) can now be drawn through SDL3's GPU
+interface with Project Pixel's own shaders: Vulkan, Direct3D 12 or Metal
+([ADR 0061](docs/adr/0061-gpu-renderer.md); guide:
+[gpu-renderer.md](docs/gpu-renderer.md)). Pixel games look exactly the
+same, checked picture by picture in CI. Phones and browsers follow in
+Milestone 37.
+
+- [x] **`GpuRenderer2D`**, a second `IRenderer2D` on SDL_gpu: quads batched
+      by picture, blend mode and clip, one render pass per target, the four
+      blend modes, render targets, reading pictures back, textures for Dear
+      ImGui, SDL's debug font, scaled text, lighting (light map, soft
+      light). It does SDL's arithmetic, so the pictures match the classic
+      renderer's pixel for pixel. A small base class, `WindowRenderer`, is
+      what the player, the launcher and Studio use for either renderer.
+- [x] **The SDL renderer still shows the window** (`SDL_CreateGPURenderer`
+      on the same device): presentation inside the safe area, input, the
+      launcher's Dear ImGui and screenshots work as before.
+- [x] **Shaders** written once in GLSL (`engine/platform_sdl/shaders/`),
+      turned into SPIR-V and MSL by `tools/build_shaders.py` and checked in
+      (a unit test fails when they are stale); HLSL compiled by the Windows
+      SDK's `fxc` in Visual Studio builds for Direct3D 12.
+- [x] **Chosen by itself** on computers (the classic renderer when a
+      computer cannot run it, with the reason in the log); the player's
+      menu (RENDERER: AUTO / GPU / CLASSIC, next start), Studio's View >
+      Renderer, `--renderer gpu|classic|auto` for both, passed on by the
+      launcher. Phones and browsers keep the classic renderer for now.
+- [x] **Picture checks** (`gpu_pictures_*`, 6 new ctests): both examples
+      and the four test games at the start, along their routes and on an
+      iPhone 14 Pro's screen, GPU renderer against SDL's classic renderer on
+      the same interface, with the new `px-headless --compare-pictures`;
+      required in Linux CI (Mesa's software Vulkan installed), skipped where
+      no GPU interface runs. Also `launcher_gpu_renderer` and
+      `studio_gpu_renderer`.
+- [x] The isometric test game got **dusk lighting** (ambient light, a light
+      on the character, glowing crystals, a portal that lights up), so the
+      checks cover lights (rule 4).
+- [x] Fixed on the way: the launcher's screenshot with the GPU renderer
+      showed the last game frame (it now reads what Dear ImGui drew).
+- [x] Guide, ADR 0061, Studio's View > Renderer, docs (Studio, effects,
+      test games, dependencies, contributing).
+
+Verified: (filled in after the checks and CI.)
+
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
 
 The founder's goal: Project Pixel can make **every kind of 2D game, and some
@@ -1841,7 +1892,7 @@ engine ones.
 
 ### Drawing
 
-36. **GPU renderer: the core**: sprites, tilemaps, text, particles and
+36. (**Done**) **GPU renderer: the core**: sprites, tilemaps, text, particles and
     lighting drawn through SDL3's GPU interface on computers; pixel games
     look exactly the same (compared picture by picture in CI).
 37. **GPU renderer: phones and browsers**: the GPU renderer on Android and

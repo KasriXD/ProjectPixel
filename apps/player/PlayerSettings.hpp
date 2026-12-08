@@ -14,11 +14,14 @@ enum class ControlSize { Small, Medium, Large };
 enum class TextSize { Normal, Large, Largest }; // the player's text and menus (docs/input-devices.md#text-size)
 // Auto: on when the device runs on its battery with 20% or less left (docs/performance.md#battery-saver).
 enum class BatterySaver { Auto, On, Off };
+// Which renderer draws games (docs/gpu-renderer.md); used at the next start.
+enum class RendererSetting { Auto, Gpu, Classic };
 
 struct PlayerSettings {
     bool vsync = true;
     int frameLimit = 0; // frames per second; 0: no limit (vsync still applies)
     BatterySaver batterySaver = BatterySaver::Auto; // at most 30 frames a second while it is on
+    RendererSetting renderer = RendererSetting::Auto;
     Scaling scaling = Scaling::GameDefault;
     bool showFps = false;
     TouchMode touch = TouchMode::Auto;

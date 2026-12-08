@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <climits>
+#include <cstdlib>
 #include <cstring>
 
 #include <stb_image.h>
@@ -63,6 +64,34 @@ Result<std::vector<std::uint8_t>> encodePng(const Image& image) {
         return makeError(ErrorCode::InvalidData, "the PNG could not be written");
     }
     return png;
+}
+
+PictureDifference comparePictures(const Image& a, const Image& b, Image* where) {
+    PictureDifference d;
+    const auto count = static_cast<std::size_t>(std::max(a.width, 0)) * static_cast<std::size_t>(std::max(a.height, 0));
+    if (a.width != b.width || a.height != b.height || a.pixels.size() != count * 4 || b.pixels.size() != count * 4) {
+        d.sameSize = false;
+        return d;
+    }
+    d.pixels = static_cast<std::int64_t>(count);
+    if (where != nullptr) {
+        where->width = a.width;
+        where->height = a.height;
+        where->pixels.assign(count * 4, 255);
+    }
+    for (std::size_t i = 0; i < count; ++i) {
+        const std::uint8_t* p = &a.pixels[i * 4];
+        const std::uint8_t* q = &b.pixels[i * 4];
+        int most = 0;
+        for (int c = 0; c < 3; ++c) most = std::max(most, std::abs(static_cast<int>(p[c]) - static_cast<int>(q[c])));
+        if (most > 0) ++d.differing;
+        d.largest = std::max(d.largest, most);
+        if (where != nullptr) {
+            std::uint8_t* out = &where->pixels[i * 4];
+            for (int c = 0; c < 3; ++c) out[c] = static_cast<std::uint8_t>(most > 0 ? (c == 0 ? 255 : 0) : 160 + p[c] * 95 / 255);
+        }
+    }
+    return d;
 }
 
 } // namespace px::assets

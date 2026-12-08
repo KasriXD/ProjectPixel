@@ -3,6 +3,7 @@
 #include "px/core/Keys.hpp"
 #include "px/core/Math.hpp"
 #include "px/core/Result.hpp"
+#include "px/platform_sdl/GpuRenderer2D.hpp"
 #include "px/platform_sdl/SdlRenderer2D.hpp"
 
 #include <filesystem>
@@ -10,6 +11,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <utility>
 #include <vector>
 
@@ -18,6 +20,7 @@ struct SDL_Window;
 struct SDL_Renderer;
 struct SDL_Gamepad;
 struct SDL_Haptic;
+struct SDL_GPUDevice;
 
 namespace px::platform {
 
@@ -25,6 +28,13 @@ enum class Presentation {
     IntegerScale, // whole-number scaling with borders: crisp pixel art
     Letterbox,    // fractional scaling preserving aspect ratio
 };
+
+// Which renderer draws the game (docs/gpu-renderer.md). Automatic: the GPU
+// renderer on computers where it can run, else the classic one (phones and
+// browsers keep the classic one until the GPU renderer is tried there).
+enum class RendererChoice { Automatic, Gpu, Classic };
+[[nodiscard]] const char* rendererChoiceName(RendererChoice choice); // "auto", "gpu", "classic"
+[[nodiscard]] std::optional<RendererChoice> rendererChoiceFromName(std::string_view name);
 
 // How a phone or tablet is held while the game runs.
 enum class Orientation { Landscape, Portrait, Any };
@@ -52,6 +62,7 @@ struct WindowSettings {
     // screen counts as a phone's or tablet's.
     float pointsPerInch = 0.0f;
     bool handheld = false;
+    RendererChoice renderer = RendererChoice::Automatic;
 };
 
 // Owns the SDL window and renderer and tracks keyboard state.
@@ -193,12 +204,23 @@ public:
 
     [[nodiscard]] SDL_Window* sdlWindow() const { return m_window; }
     [[nodiscard]] SDL_Renderer* sdlRenderer() const { return m_renderer; }
+    // The classic renderer on the window's SDL renderer: the launcher's
+    // pictures for Dear ImGui, whichever renderer draws the game.
     [[nodiscard]] SdlRenderer2D& sdlRenderer2D() { return *m_renderer2d; }
 
-    [[nodiscard]] render::IRenderer2D& renderer() { return *m_renderer2d; }
+    // What draws the game: the GPU renderer, or the classic one.
+    [[nodiscard]] render::IRenderer2D& renderer() { return *m_active; }
+    [[nodiscard]] WindowRenderer& windowRenderer() { return *m_active; }
+    // The GPU renderer when it draws the game, else null.
+    [[nodiscard]] GpuRenderer2D* gpuRenderer() { return m_gpu.get(); }
+    // Why the GPU renderer is not drawing (empty when it is, or was not asked for).
+    [[nodiscard]] const std::string& gpuUnavailable() const { return m_gpuWhy; }
 
     // Saves the current frame (call after drawing, before endFrame()) as PNG.
     [[nodiscard]] Status saveScreenshot(const std::filesystem::path& path);
+    // The same for what Dear ImGui drew straight on the SDL renderer (the
+    // launcher): with the GPU renderer that is not in the game's frame.
+    [[nodiscard]] Status saveWindowScreenshot(const std::filesystem::path& path);
 
     [[nodiscard]] double secondsSinceStart() const;
     [[nodiscard]] std::string description() const; // video driver and renderer, for logs
@@ -209,6 +231,10 @@ private:
     SDL_Window* m_window = nullptr;
     SDL_Renderer* m_renderer = nullptr;
     std::unique_ptr<SdlRenderer2D> m_renderer2d;
+    SDL_GPUDevice* m_gpuDevice = nullptr;
+    std::unique_ptr<GpuRenderer2D> m_gpu;
+    WindowRenderer* m_active = nullptr;
+    std::string m_gpuWhy;
     void updatePad();
 
     KeyStates m_down{};
@@ -246,6 +272,7 @@ private:
     Rect m_lastSafe;
     Vec2i m_lastOutput;
     void applyPresentation();
+    void startGpu(bool asked);
 };
 
 } // namespace px::platform

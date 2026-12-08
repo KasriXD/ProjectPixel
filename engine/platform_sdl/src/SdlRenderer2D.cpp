@@ -7,8 +7,9 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
-#include <vector>
+#include <format>
 #include <string>
+#include <vector>
 
 namespace px::platform {
 
@@ -71,13 +72,21 @@ bool SdlRenderer2D::setRenderTarget(render::TextureHandle target) {
     return SDL_SetRenderTarget(m_renderer, texture);
 }
 
-std::vector<std::uint8_t> SdlRenderer2D::readPixelsPng() const {
-    std::vector<std::uint8_t> out;
+SDL_Surface* SdlRenderer2D::readPixels() {
     SDL_Surface* surface = SDL_RenderReadPixels(m_renderer, nullptr);
-    if (surface == nullptr) {
-        log::warn("Could not read back the picture: {}", SDL_GetError());
-        return out;
-    }
+    if (surface == nullptr) log::warn("Could not read back the picture: {}", SDL_GetError());
+    return surface;
+}
+
+std::string SdlRenderer2D::name() const {
+    const char* backend = SDL_GetRendererName(m_renderer);
+    return std::format("classic ({})", backend != nullptr ? backend : "?");
+}
+
+std::vector<std::uint8_t> WindowRenderer::readPixelsPng() {
+    std::vector<std::uint8_t> out;
+    SDL_Surface* surface = readPixels();
+    if (surface == nullptr) return out;
     SDL_IOStream* io = SDL_IOFromDynamicMem();
     if (io != nullptr && SDL_SavePNG_IO(surface, io, false)) {
         const Sint64 size = SDL_TellIO(io);

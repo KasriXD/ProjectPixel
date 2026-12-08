@@ -81,3 +81,30 @@ TEST_CASE("Example project textures decode") {
         CHECK(image->height > 0);
     }
 }
+
+TEST_CASE("comparePictures counts differing pixels and the largest difference, ignoring see-through-ness") {
+    px::assets::Image a;
+    a.width = 3;
+    a.height = 2;
+    a.pixels.assign(3 * 2 * 4, 100);
+    px::assets::Image b = a;
+    auto d = px::assets::comparePictures(a, b);
+    CHECK(d.same());
+    CHECK(d.pixels == 6);
+    b.pixels[3] = 7;         // alpha of the first pixel: not compared
+    b.pixels[4 * 4 + 1] = 98; // green of the fifth pixel, off by 2
+    b.pixels[5 * 4 + 2] = 110; // blue of the sixth, off by 10
+    px::assets::Image where;
+    d = px::assets::comparePictures(a, b, &where);
+    CHECK_FALSE(d.same());
+    CHECK(d.differing == 2);
+    CHECK(d.largest == 10);
+    REQUIRE(where.pixels.size() == a.pixels.size());
+    CHECK(where.pixels[4 * 4 + 0] == 255); // red where they differ
+    CHECK(where.pixels[4 * 4 + 1] == 0);
+    CHECK(where.pixels[0 * 4 + 1] != 0);   // faded elsewhere
+    px::assets::Image small = a;
+    small.width = 2;
+    small.pixels.resize(2 * 2 * 4);
+    CHECK_FALSE(px::assets::comparePictures(a, small).sameSize);
+}

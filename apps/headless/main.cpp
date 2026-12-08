@@ -80,6 +80,9 @@ struct Options {
     std::string checkOutput;  // --output FILE: the checked package, images re-encoded
     std::string playerOutput; // --player-output FILE: the players' download (no server scripts)
     std::string checkThumbnail; // --check-thumbnail FILE: make a 320x180 PNG of a picture (platform)
+    std::vector<std::string> comparePictures; // --compare-pictures A B: the renderers' picture checks
+    int maxDifference = 0;                    // --max-difference N: allowed per colour (0: exactly the same)
+    std::int64_t maxDiffering = -1;           // --max-differing N: pixels allowed to differ at all (-1: any)
     bool sandbox = false;       // --sandbox: checks run locked down once the files are open
     std::string thumbnail;      // --thumbnail FILE: with --publish, the game's picture
     int traceEvery = 0; // print the player state every N ticks (0 = off)
@@ -146,6 +149,8 @@ void printUsage() {
                  "       px-headless --check-package FILE.pxpkg [--output FILE] [--player-output FILE] [--ticks N]\n"
                  "       px-headless --check-thumbnail PICTURE --output FILE.png   (the platform's thumbnail check)\n"
                  "                                            (the platform's upload check; prints a report)\n"
+                 "       px-headless --compare-pictures A.png B.png [--max-difference N] [--max-differing PIXELS]\n"
+                 "                   [--output WHERE.png]     (the same picture? docs/gpu-renderer.md#picture-checks)\n"
                  "       px-headless <project-dir or FILE.pxpkg> ...   (packages run like project folders)\n"
                  "       px-headless <project-dir> --platform URL --user NAME --password TEXT [--register]\n"
                  "                   --publish [--game ID | --title TEXT] [--notes TEXT] [--thumbnail PICTURE]\n"
@@ -291,6 +296,17 @@ std::optional<Options> parseArgs(int argc, char** argv) {
             if (!take(o.playerOutput)) return std::nullopt;
         } else if (arg == "--check-thumbnail") {
             if (!take(o.checkThumbnail)) return std::nullopt;
+        } else if (arg == "--compare-pictures") {
+            std::string a;
+            std::string b;
+            if (!take(a) || !take(b)) return std::nullopt;
+            o.comparePictures = {a, b};
+        } else if (arg == "--max-difference") {
+            if (!parseInt(needValue(), o.maxDifference) || o.maxDifference > 255) return std::nullopt;
+        } else if (arg == "--max-differing") {
+            int pixels = 0;
+            if (!parseInt(needValue(), pixels)) return std::nullopt;
+            o.maxDiffering = pixels;
         } else if (arg == "--audio-out") {
             if (!take(o.audioOut)) return std::nullopt;
         } else if (arg == "--expect-sound") {
@@ -321,7 +337,7 @@ std::optional<Options> parseArgs(int argc, char** argv) {
         }
     }
     if (o.projectDir.empty() && !o.printApiReference && !o.printComponentReference && o.compileGraph.empty() &&
-        o.checkPackage.empty() && o.checkThumbnail.empty() && o.bakeFont.empty() &&
+        o.checkPackage.empty() && o.checkThumbnail.empty() && o.bakeFont.empty() && o.comparePictures.empty() &&
         !(o.play && !o.platformUrl.empty())) {
         return std::nullopt;
     }
@@ -346,6 +362,51 @@ bool enterCheckSandbox(const Options& o) {
 bool writeAll(std::FILE* out, std::span<const std::uint8_t> bytes) {
     const bool ok = std::fwrite(bytes.data(), 1, bytes.size(), out) == bytes.size();
     return std::fclose(out) == 0 && ok;
+}
+
+// Whether two pictures are the same (the GPU renderer's picture checks,
+// docs/gpu-renderer.md#picture-checks); with --output, where they differ.
+int comparePicturesCommand(const Options& o) {
+    assets::Image pictures[2];
+    for (int i = 0; i < 2; ++i) {
+        const std::string& file = o.comparePictures[static_cast<std::size_t>(i)];
+        auto bytes = readLocalFile(file);
+        if (!bytes) {
+            std::fprintf(stderr, "%s\n", bytes.error().message.c_str());
+            return 1;
+        }
+        auto image = assets::decodeImage(bytes.value(), file);
+        if (!image) {
+            std::fprintf(stderr, "%s\n", image.error().message.c_str());
+            return 1;
+        }
+        pictures[i] = std::move(image.value());
+    }
+    assets::Image where;
+    const assets::PictureDifference d =
+        assets::comparePictures(pictures[0], pictures[1], o.checkOutput.empty() ? nullptr : &where);
+    if (!d.sameSize) {
+        std::printf("The pictures differ in size: %dx%d and %dx%d\n", pictures[0].width, pictures[0].height,
+                    pictures[1].width, pictures[1].height);
+        return 1;
+    }
+    if (d.same()) {
+        std::printf("The pictures are the same (%dx%d, every pixel)\n", pictures[0].width, pictures[0].height);
+    } else {
+        std::printf("The pictures differ: %lld of %lld pixels, by up to %d of 255 in a colour\n",
+                    static_cast<long long>(d.differing), static_cast<long long>(d.pixels), d.largest);
+        if (!o.checkOutput.empty()) {
+            auto png = assets::encodePng(where);
+            std::FILE* out = png ? std::fopen(o.checkOutput.c_str(), "wb") : nullptr;
+            if (out == nullptr || !writeAll(out, png.value())) {
+                std::fprintf(stderr, "cannot write %s\n", o.checkOutput.c_str());
+            } else {
+                std::printf("Where they differ (red): %s\n", o.checkOutput.c_str());
+            }
+        }
+    }
+    if (d.largest > o.maxDifference) return 1;
+    return o.maxDiffering < 0 || d.differing <= o.maxDiffering ? 0 : 1;
 }
 
 // The platform's thumbnail check: the picture becomes a 320x180 PNG in --output.
@@ -793,6 +854,7 @@ int main(int argc, char** argv) {
     if (!options->bakeFont.empty()) return bakeFontCommand(*options);
     if (!options->checkPackage.empty()) return checkPackageCommand(*options);
     if (!options->checkThumbnail.empty()) return checkThumbnailCommand(*options);
+    if (!options->comparePictures.empty()) return comparePicturesCommand(*options);
     if (!options->platformUrl.empty()) {
 #if defined(PX_HAVE_PLATFORM)
         if (options->publish) return publishCommand(*options);

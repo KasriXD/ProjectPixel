@@ -13,6 +13,7 @@
 #include "px/editor/Prefabs.hpp"
 #include "px/editor/Templates.hpp"
 #include "px/core/Version.hpp"
+#include "px/platform_sdl/GpuRenderer2D.hpp"
 #include "px/platform_sdl/SdlKeys.hpp"
 #include "px/project/SceneFormat.hpp"
 #include "px/scene/ComponentInfo.hpp"
@@ -90,13 +91,15 @@ std::filesystem::path findDocsFolder() {
 } // namespace
 
 const char* studioUsage() {
-    return "usage: px-studio [project-dir] [--reset-layout] [--verbose]\n"
+    return "usage: px-studio [project-dir] [--reset-layout] [--verbose] [--renderer auto|gpu|classic]\n"
            "                 [--smoke-test [--screenshot FILE.png]]\n"
            "                 [--smoke-test --projects-folder DIR [--welcome-screenshot FILE.png]]\n"
            "                 [--smoke-test --script-screenshot FILE.png] [--smoke-test --explorer-screenshot FILE.png]\n"
            "\n"
            "  project-dir     open this project (folder containing project.json)\n"
            "  --reset-layout  restore the default window layout\n"
+           "  --renderer R    gpu, classic or auto (the GPU renderer where it runs); instead of\n"
+           "                  View > Renderer (docs/gpu-renderer.md)\n"
            "  --smoke-test    automated UI run used by the test suite: opens the project,\n"
            "                  edits, undoes, plays for two seconds and exits; nothing is saved\n"
            "  --screenshot F  with --smoke-test: save a PNG of the window at the end\n"
@@ -151,6 +154,13 @@ std::optional<StudioOptions> parseStudioArgs(int argc, char** argv, std::string&
             }
         } else if (arg == "--reset-layout") {
             o.resetLayout = true;
+        } else if (arg == "--renderer") {
+            if (i + 1 >= argc || (std::string_view(argv[i + 1]) != "auto" && std::string_view(argv[i + 1]) != "gpu" &&
+                                  std::string_view(argv[i + 1]) != "classic")) {
+                error = "--renderer needs auto, gpu or classic";
+                return std::nullopt;
+            }
+            o.renderer = argv[++i];
         } else if (arg == "--verbose") {
             o.verbose = true;
         } else if (arg == "--help" || arg == "-h") {
@@ -220,7 +230,7 @@ Result<std::unique_ptr<StudioApp>> StudioApp::create(StudioOptions options) {
     if (app->initWindowAndUi() != Status::Continue) {
         return makeError(ErrorCode::Unsupported, "Could not start Studio: {}", SDL_GetError());
     }
-    log::info("{} Studio {} ({})", version::productName, version::string, SDL_GetRendererName(app->m_sdlRenderer));
+    log::info("{} Studio {} ({})", version::productName, version::string, app->m_renderer2d->name());
     if (!app->m_options.projectDir.empty()) {
         app->openProjectNow(app->m_options.projectDir);
         if (!app->m_project) {
@@ -274,10 +284,9 @@ StudioApp::Status StudioApp::initWindowAndUi() {
     m_window = SDL_CreateWindow(std::format("{} Studio", version::productName).c_str(), std::max(width, 800),
                                 std::max(height, 500), SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY);
     if (m_window == nullptr) return Status::Failure;
-    m_sdlRenderer = SDL_CreateRenderer(m_window, nullptr);
+    startRenderer();
     if (m_sdlRenderer == nullptr) return Status::Failure;
     SDL_SetRenderVSync(m_sdlRenderer, m_options.smokeTest ? 0 : 1);
-    m_renderer2d = std::make_unique<platform::SdlRenderer2D>(m_sdlRenderer);
     if (!m_icons.load(*m_renderer2d)) log::warn("Studio's icons are missing; buttons show names only");
     m_accountAvatars = std::make_unique<render::AvatarTextures>(*m_renderer2d, 2);
     m_mixer = std::make_unique<audio::Mixer>();
@@ -360,8 +369,47 @@ StudioApp::~StudioApp() {
         ImGui::DestroyContext();
     }
     if (m_sdlRenderer != nullptr) SDL_DestroyRenderer(m_sdlRenderer);
+    if (m_gpuDevice != nullptr) SDL_DestroyGPUDevice(m_gpuDevice); // after the SDL renderer that uses it
     if (m_window != nullptr) SDL_DestroyWindow(m_window);
     SDL_QuitSubSystem(SDL_INIT_VIDEO);
+}
+
+// The GPU renderer where it runs and was not turned off (docs/gpu-renderer.md),
+// on SDL's GPU interface with Dear ImGui's SDL renderer on the same device;
+// else the classic renderer.
+void StudioApp::startRenderer() {
+    const std::string choice = m_options.renderer.empty() ? m_settings.renderer : m_options.renderer;
+    if (choice != "classic") {
+        m_gpuDevice = platform::GpuRenderer2D::createDevice(m_gpuWhy);
+        if (m_gpuDevice != nullptr) {
+            m_sdlRenderer = SDL_CreateGPURenderer(m_gpuDevice, m_window);
+            if (m_sdlRenderer == nullptr) {
+                m_gpuWhy = std::format("the window cannot show it ({})", SDL_GetError());
+            } else if (auto gpu = platform::GpuRenderer2D::create(m_gpuDevice, m_sdlRenderer, true, m_gpuWhy)) {
+                m_renderer2d = std::move(gpu);
+            } else {
+                SDL_DestroyRenderer(m_sdlRenderer);
+                m_sdlRenderer = nullptr;
+            }
+            if (m_renderer2d == nullptr) {
+                SDL_DestroyGPUDevice(m_gpuDevice);
+                m_gpuDevice = nullptr;
+            }
+        }
+    }
+    if (m_renderer2d == nullptr) {
+        m_sdlRenderer = SDL_CreateRenderer(m_window, nullptr);
+        if (m_sdlRenderer == nullptr) {
+            log::error("Studio cannot draw its window: {}", SDL_GetError());
+            return;
+        }
+        m_renderer2d = std::make_unique<platform::SdlRenderer2D>(m_sdlRenderer);
+    }
+    if (m_gpuWhy.empty()) {
+        log::info("Renderer: {}", m_renderer2d->name());
+    } else {
+        log::info("Renderer: {}; the GPU renderer cannot run here: {}", m_renderer2d->name(), m_gpuWhy);
+    }
 }
 
 // --- Project and scene -----------------------------------------------------------------------------
@@ -1550,6 +1598,26 @@ void StudioApp::drawMenuBar() {
                 m_layoutBuilt = false;
             }
             ui::tooltip("Put every panel back where the chosen layout has it");
+            ImGui::EndMenu();
+        }
+        if (ImGui::BeginMenu("Renderer")) {
+            const auto choose = [this](const char* name, const char* label, const char* help) {
+                if (ImGui::MenuItem(label, nullptr, m_settings.renderer == name)) {
+                    m_settings.renderer = name;
+                    saveSettings();
+                    notify("The renderer changes after restarting Studio");
+                }
+                ui::tooltip(help);
+            };
+            choose("auto", "Automatic", "The GPU renderer where this computer runs it, else the classic one");
+            choose("gpu", "GPU", "Vulkan, Direct3D 12 or Metal with Project Pixel's own shaders");
+            choose("classic", "Classic", "SDL's 2D renderer, as before");
+            ImGui::Separator();
+            // (No tooltip on "Renderer" itself: it would cover these choices.)
+            ImGui::TextDisabled("Now: %s", m_renderer2d->name().c_str());
+            ui::tooltip(m_gpuWhy.empty()
+                            ? std::string("How scenes and games are drawn; both look the same. Applies when Studio starts.")
+                            : std::format("The GPU renderer cannot run here: {}", m_gpuWhy));
             ImGui::EndMenu();
         }
         if (ImGui::BeginMenu("UI Scale")) {

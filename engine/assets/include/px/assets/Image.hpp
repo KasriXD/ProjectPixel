@@ -30,4 +30,18 @@ struct ImageLimits {
 // Writes an image as PNG.
 [[nodiscard]] Result<std::vector<std::uint8_t>> encodePng(const Image& image);
 
+// How two pictures differ (the renderers' picture checks, docs/gpu-renderer.md):
+// the pixels whose colour differs (see-through-ness is not compared: screens
+// have none) and the largest difference in one colour, 0 to 255.
+struct PictureDifference {
+    bool sameSize = true;
+    std::int64_t pixels = 0;    // in each picture (0 when the sizes differ)
+    std::int64_t differing = 0;
+    int largest = 0;
+    [[nodiscard]] bool same() const { return sameSize && differing == 0; }
+};
+// `where`, when given, becomes a picture of the differences: the first
+// picture faded, with every differing pixel in red.
+[[nodiscard]] PictureDifference comparePictures(const Image& a, const Image& b, Image* where = nullptr);
+
 } // namespace px::assets

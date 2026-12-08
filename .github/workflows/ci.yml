@@ -70,7 +70,10 @@ jobs:
             libx11-dev libxext-dev libxcursor-dev libxi-dev libxrandr-dev libxfixes-dev \
             libxss-dev libxtst-dev libxkbcommon-dev libwayland-dev wayland-protocols \
             libegl1-mesa-dev libgl1-mesa-dev libgles2-mesa-dev libdrm-dev libgbm-dev \
-            libasound2-dev libpulse-dev libdbus-1-dev libudev-dev
+            libasound2-dev libpulse-dev libdbus-1-dev libudev-dev \
+            mesa-vulkan-drivers
+          # mesa-vulkan-drivers: Mesa's software Vulkan (lavapipe), so the GPU
+          # renderer's picture checks run here (docs/gpu-renderer.md#picture-checks).
 
       - name: Install Ninja (macOS)
         if: runner.os == 'macOS'
@@ -89,6 +92,10 @@ jobs:
 
       - name: Test
         shell: bash
+        env:
+          # On Linux the GPU renderer's checks must run (software Vulkan above),
+          # not be skipped; elsewhere they run where the runner has a GPU interface.
+          PX_GPU_TESTS: ${{ runner.os == 'Linux' && 'required' || '' }}
         run: ctest --preset ${{ matrix.test }} 2>&1 | tee test.log
 
       # The launcher against a real platform: logging in, every page, playing
@@ -170,6 +177,9 @@ jobs:
             build/${{ matrix.configure }}/tests/player_smoke.png
             build/${{ matrix.configure }}/tests/launcher_smoke.png
             build/${{ matrix.configure }}/tests/studio_smoke.png
+            build/${{ matrix.configure }}/tests/studio_gpu.png
+            build/${{ matrix.configure }}/tests/launcher_gpu.png
+            build/${{ matrix.configure }}/tests/gpu_pictures/
           if-no-files-found: ignore
 
   # The ready-to-run Windows download (docs/start-here.md): built with

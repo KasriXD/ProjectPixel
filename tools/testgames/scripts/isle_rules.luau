@@ -45,6 +45,7 @@ function IsleRules:openPortal()
         for _, part in { portal, table.unpack(portal:getChildren()) } do
             part.visible = true
         end
+        portal:set("Light", "enabled", true) -- it glows in the dusk
         portal.scale = Vec2(0.2, 0.2)
         Tween.to(portal, { scale = Vec2(1, 1) }, 0.6, { easing = "outBack" })
         Sound.playAt("Portal", portal.position, 1)

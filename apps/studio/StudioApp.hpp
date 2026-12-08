@@ -25,6 +25,8 @@
 #include "px/render/Text.hpp"
 #include "px/editor/SceneDocument.hpp"
 #include "px/platform_sdl/SdlRenderer2D.hpp"
+#include "px/platform_sdl/GpuRenderer2D.hpp"
+#include "px/platform_sdl/WindowRenderer.hpp"
 #include "px/render/TextureCache.hpp"
 #include "px/runtime/Input.hpp"
 
@@ -70,6 +72,8 @@ struct StudioOptions {
     std::filesystem::path explorerScreenshotPath; // --explorer-screenshot: the game tree in the Explorer
     bool resetLayout = false;
     bool verbose = false;
+    // --renderer auto|gpu|classic: instead of the setting (docs/gpu-renderer.md).
+    std::string renderer;
     // --new-project DIR --template ID [--name NAME]: make a project from a template and
     // exit, without a window (docs/templates.md).
     std::filesystem::path newProjectDir;
@@ -115,7 +119,9 @@ public:
     // The scene shown and inspected: the running game's copy while playing.
     [[nodiscard]] scene::Scene* activeScene();
     [[nodiscard]] editor::LogBuffer& log() { return m_log; }
-    [[nodiscard]] platform::SdlRenderer2D& renderer() { return *m_renderer2d; }
+    [[nodiscard]] platform::WindowRenderer& renderer() { return *m_renderer2d; }
+    // Why the GPU renderer is not drawing (empty when it is, or was not asked for).
+    [[nodiscard]] const std::string& gpuUnavailable() const { return m_gpuWhy; }
     [[nodiscard]] render::TextureCache* textures() { return m_textures.get(); }
     [[nodiscard]] render::FontCache* fonts() { return m_fonts.get(); }
     [[nodiscard]] render::AvatarTextures* avatars() { return m_avatars.get(); }
@@ -299,11 +305,14 @@ private:
     void openProjectNow(const std::filesystem::path& folder);
     void closeProjectNow();
     void openSceneNow(assets::AssetId scene);
+    void startRenderer();
 
     StudioOptions m_options;
     SDL_Window* m_window = nullptr;
     SDL_Renderer* m_sdlRenderer = nullptr;
-    std::unique_ptr<platform::SdlRenderer2D> m_renderer2d;
+    SDL_GPUDevice* m_gpuDevice = nullptr; // the GPU renderer's, when it draws
+    std::unique_ptr<platform::WindowRenderer> m_renderer2d;
+    std::string m_gpuWhy;
     bool m_imguiReady = false;
     ImFont* m_monoFont = nullptr;
     ImFont* m_boldFont = nullptr;

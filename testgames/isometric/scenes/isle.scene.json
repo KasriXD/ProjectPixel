@@ -2939,6 +2939,14 @@
           "flipX": false,
           "flipY": false,
           "visible": true
+        },
+        "Light": {
+          "color": "#a8f4ff",
+          "radius": 150,
+          "intensity": 1.2,
+          "offset": [0, -30],
+          "flicker": 0,
+          "enabled": true
         }
       }
     },
@@ -3043,6 +3051,14 @@
           "flipX": false,
           "flipY": false,
           "visible": true
+        },
+        "Light": {
+          "color": "#a8f4ff",
+          "radius": 150,
+          "intensity": 1.2,
+          "offset": [0, -30],
+          "flicker": 0,
+          "enabled": true
         }
       }
     },
@@ -3124,6 +3140,14 @@
           "flipX": false,
           "flipY": false,
           "visible": true
+        },
+        "Light": {
+          "color": "#a8f4ff",
+          "radius": 150,
+          "intensity": 1.2,
+          "offset": [0, -30],
+          "flicker": 0,
+          "enabled": true
         }
       }
     },
@@ -3182,6 +3206,14 @@
           "flipX": false,
           "flipY": false,
           "visible": true
+        },
+        "Light": {
+          "color": "#a8f4ff",
+          "radius": 150,
+          "intensity": 1.2,
+          "offset": [0, -30],
+          "flicker": 0,
+          "enabled": true
         }
       }
     },
@@ -3205,6 +3237,14 @@
           "flipX": false,
           "flipY": false,
           "visible": false
+        },
+        "Light": {
+          "color": "#e0c0ff",
+          "radius": 240,
+          "intensity": 1.5,
+          "offset": [0, -70],
+          "flicker": 0,
+          "enabled": false
         }
       }
     },
@@ -3286,6 +3326,14 @@
           "flipX": false,
           "flipY": false,
           "visible": true
+        },
+        "Light": {
+          "color": "#a8f4ff",
+          "radius": 150,
+          "intensity": 1.2,
+          "offset": [0, -30],
+          "flicker": 0,
+          "enabled": true
         }
       }
     },
@@ -3390,6 +3438,14 @@
           "flipX": false,
           "flipY": false,
           "visible": true
+        },
+        "Light": {
+          "color": "#a8f4ff",
+          "radius": 150,
+          "intensity": 1.2,
+          "offset": [0, -30],
+          "flicker": 0,
+          "enabled": true
         }
       }
     },
@@ -3494,7 +3550,15 @@
               "start": [2.5, 7.5]
             }
           }
-        ]
+        ],
+        "Light": {
+          "color": "#fff0d4",
+          "radius": 280,
+          "intensity": 1,
+          "offset": [0, -40],
+          "flicker": 0,
+          "enabled": true
+        }
       }
     },
     {
@@ -3533,6 +3597,10 @@
       "id": "50585345-5256-4943-4500-000000000002",
       "name": "Atmosphere",
       "components": {
+        "Lighting": {
+          "ambient": "#8c84b4",
+          "enabled": true
+        },
         "Service": {
           "kind": "atmosphere"
         }

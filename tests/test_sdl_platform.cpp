@@ -270,3 +270,42 @@ int main(int argc, char** argv) {
     context.applyCommandLine(argc, argv);
     return context.run();
 }
+
+TEST_CASE("SDL platform: the renderer setting's names; asking for the GPU renderer where it cannot run") {
+    using px::platform::RendererChoice;
+    for (const RendererChoice c : {RendererChoice::Automatic, RendererChoice::Gpu, RendererChoice::Classic}) {
+        CHECK(px::platform::rendererChoiceFromName(px::platform::rendererChoiceName(c)) == c);
+    }
+    CHECK(px::platform::rendererChoiceFromName("automatic") == RendererChoice::Automatic);
+    CHECK_FALSE(px::platform::rendererChoiceFromName("opengl"));
+
+    // SDL's dummy video driver has no Vulkan: asked for the GPU renderer, the
+    // window still opens, drawn by the classic renderer, and says why.
+    WindowSettings settings;
+    settings.title = "test";
+    settings.virtualResolution = {320, 180};
+    settings.vsync = false;
+    settings.renderer = RendererChoice::Gpu;
+    auto platform = SdlPlatform::create(settings);
+    REQUIRE(platform.ok());
+    auto& window = platform.value()->windowRenderer();
+    if (window.gpu()) {
+        // A GPU device was found after all: it draws off the screen (no swap chain on "dummy").
+        CHECK(platform.value()->gpuRenderer() != nullptr);
+    } else {
+        CHECK(window.name().starts_with("classic"));
+        CHECK_FALSE(platform.value()->gpuUnavailable().empty());
+    }
+    window.beginFrame(Color{10, 20, 30, 255});
+    window.fillRect({0, 0, 8, 8}, Color{255, 0, 0, 255});
+    SDL_Surface* shot = window.readPixels();
+    REQUIRE(shot != nullptr);
+    SDL_Surface* rgba = SDL_ConvertSurface(shot, SDL_PIXELFORMAT_RGBA32);
+    SDL_DestroySurface(shot);
+    REQUIRE(rgba != nullptr);
+    const auto* pixel = static_cast<const Uint8*>(rgba->pixels);
+    CHECK(pixel[0] == 255);
+    CHECK(pixel[1] == 0);
+    SDL_DestroySurface(rgba);
+    window.endFrame();
+}

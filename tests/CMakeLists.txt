@@ -32,7 +32,8 @@ add_executable(px_tests
     test_websocket.cpp
     test_audio.cpp
     test_avatar.cpp
-    test_engine_power.cpp)
+    test_engine_power.cpp
+    test_gpu_shaders.cpp)
 
 target_link_libraries(px_tests PRIVATE
     px_doctest
@@ -46,6 +47,8 @@ target_compile_definitions(px_tests PRIVATE
     PX_LIBRARY_DIR="${CMAKE_SOURCE_DIR}/library"
     PX_TEMPLATES_DIR="${CMAKE_SOURCE_DIR}/templates")
 px_target_defaults(px_tests)
+# The GPU renderer's compiled shaders (test_gpu_shaders.cpp reads them as text).
+target_include_directories(px_tests PRIVATE "${CMAKE_SOURCE_DIR}/engine/platform_sdl/src")
 if(PX_ENABLE_PLATFORM)
     target_sources(px_tests PRIVATE test_accounts.cpp test_operations.cpp test_platform.cpp test_social.cpp
         test_website.cpp test_store.cpp)
@@ -156,6 +159,26 @@ if(PX_BUILD_CLIENT AND NOT EMSCRIPTEN)
     endforeach()
 endif()
 
+# The GPU renderer draws exactly what the classic renderer draws
+# (docs/gpu-renderer.md#picture-checks): both examples and the four test
+# games at their start, along their routes and on a phone's screen. Skipped
+# where no Vulkan, Direct3D 12 or Metal runs; CI on Linux has Mesa's
+# software Vulkan and sets PX_GPU_TESTS=required.
+if(PX_BUILD_CLIENT AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
+    foreach(game "${PX_EXAMPLES_DIR}/platformer;0" "${PX_EXAMPLES_DIR}/topdown;0" "${PX_TESTGAMES_DIR}/hd-platformer;1"
+                 "${PX_TESTGAMES_DIR}/shooter;1" "${PX_TESTGAMES_DIR}/physics-puzzle;1" "${PX_TESTGAMES_DIR}/isometric;1")
+        list(GET game 0 folder)
+        list(GET game 1 smooth)
+        get_filename_component(name "${folder}" NAME)
+        add_test(NAME gpu_pictures_${name}
+            COMMAND "${CMAKE_COMMAND}" -DPLAYER=$<TARGET_FILE:px_player> -DHEADLESS=$<TARGET_FILE:px_headless>
+                    "-DPROJECT=${folder}" -DNAME=${name} -DSMOOTH=${smooth}
+                    "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/gpu_pictures" -P "${CMAKE_CURRENT_SOURCE_DIR}/gpu_pictures.cmake")
+        set_tests_properties(gpu_pictures_${name} PROPERTIES
+            SKIP_REGULAR_EXPRESSION "GPU pictures skipped" TIMEOUT 600)
+    endforeach()
+endif()
+
 # The SDL platform's devices (docs/input-devices.md): SDL's virtual gamepads
 # (sticks, buttons, rumble), fingers with ids and the screen's density.
 if(PX_BUILD_CLIENT AND NOT EMSCRIPTEN)
@@ -177,6 +200,15 @@ if(PX_LAUNCHER_ENABLED)
     set_tests_properties(launcher_smoke_headless_display PROPERTIES
         ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_RENDER_DRIVER=software;SDL_FRAMEBUFFER_ACCELERATION=0;SDL_AUDIO_DRIVER=dummy;PX_PLATFORM_DIR=${CMAKE_CURRENT_BINARY_DIR}/launcher_smoke_data"
         PASS_REGULAR_EXPRESSION "Launcher finished 60 frames")
+    # The launcher and a game in it with the GPU renderer (docs/gpu-renderer.md):
+    # Dear ImGui and the game share the window. Skipped without Vulkan.
+    add_test(NAME launcher_gpu_renderer
+        COMMAND px_player --launcher --open local:0 --frames 60 --renderer gpu
+                --screenshot "${CMAKE_CURRENT_BINARY_DIR}/launcher_gpu.png")
+    set_tests_properties(launcher_gpu_renderer PROPERTIES
+        ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy;PX_PLATFORM_DIR=${CMAKE_CURRENT_BINARY_DIR}/launcher_gpu_data"
+        PASS_REGULAR_EXPRESSION "Renderer: GPU.*Launcher finished 60 frames"
+        SKIP_REGULAR_EXPRESSION "the GPU renderer cannot run here")
     # The launcher on phones (docs/launcher.md#on-a-phone): its first page on
     # an iPhone SE upright and an iPhone 14 Pro sideways (notch and home bar),
     # checked: buttons a finger can tap, nothing cut off or under the notch.
@@ -202,6 +234,17 @@ if(PX_STUDIO_ENABLED)
                 --picture "${CMAKE_CURRENT_BINARY_DIR}/studio_picture.png")
     set_tests_properties(studio_smoke_headless_display PROPERTIES
         ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_RENDER_DRIVER=software;SDL_FRAMEBUFFER_ACCELERATION=0;SDL_AUDIO_DRIVER=dummy"
+        TIMEOUT 300)
+    # The same with the GPU renderer drawing scenes and games (docs/gpu-renderer.md);
+    # skipped without Vulkan.
+    add_test(NAME studio_gpu_renderer
+        COMMAND px_studio "${PX_EXAMPLES_DIR}/platformer" --smoke-test --renderer gpu
+                --screenshot "${CMAKE_CURRENT_BINARY_DIR}/studio_gpu.png"
+                --picture "${CMAKE_CURRENT_BINARY_DIR}/studio_gpu_picture.png")
+    set_tests_properties(studio_gpu_renderer PROPERTIES
+        ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy"
+        PASS_REGULAR_EXPRESSION "Renderer: GPU.*Smoke test passed"
+        SKIP_REGULAR_EXPRESSION "the GPU renderer cannot run here"
         TIMEOUT 300)
     # A new creator's first minutes: the welcome screen, "Start the Tutorial",
     # a hero, ground, coins and rules from the Toolbox, playing until the

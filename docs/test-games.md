@@ -98,6 +98,11 @@ island does it with scripts, which is also a way to make one today:
   screen: it stops at water, trees and rocks, climbs one height step at a
   time, picks the picture facing the way it walks, and keeps its shadow on
   the ground when it hops.
+- **Dusk** (since 0.36.0): the Atmosphere's Lighting makes the island a
+  little dark (ambient `#8c84b4`); the character carries a warm light, each
+  crystal glows, and the portal lights up when it opens (`isle_rules`
+  turns its Light on). The lights are part of the
+  [GPU renderer's picture checks](gpu-renderer.md#picture-checks).
 
 ## What they cannot do yet
 

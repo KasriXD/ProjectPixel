@@ -76,6 +76,7 @@ struct PlayerOptions {
     bool testTools = false;                // --test-tools (Studio's multiplayer test): F4 away, F6 lose the connection
     bool performance = false;              // --performance: a performance line every 5 s (docs/performance.md)
     int batteryLevel = -1;                 // --battery-level N: as if on the battery with N% left (tests)
+    std::optional<platform::RendererChoice> renderer; // --renderer auto|gpu|classic (else the setting)
     std::string packagePath;               // --package FILE: play a game package (the browser page uses it)
     std::string token;                     // --token TEXT: connect token for --connect (from a ticket)
     std::string serverKey;                 // --server-key KEY: the identity the server must prove (from a ticket)
@@ -92,6 +93,9 @@ struct PlayerOptions {
 // Whether these options start the launcher rather than a game: nothing to
 // play was given (no project, package, server, platform game or --frames).
 [[nodiscard]] bool wantsLauncher(const PlayerOptions& options);
+
+// The renderer asked for: --renderer, else the player's setting (docs/gpu-renderer.md).
+[[nodiscard]] platform::RendererChoice rendererFor(const PlayerOptions& options, const PlayerSettings& settings);
 
 // --window-size, --safe-area and --device (a phone's screen on a computer)
 // applied to a window held this way; logs the device shown.
@@ -220,12 +224,13 @@ private:
     void menuMove(int delta);
     void menuChange(int delta); // left/right or activate (0)
     enum class MenuItem {
-        Resume, Volume, Music, Effects, Vsync, FrameLimit, BatterySaver, Scaling, TextSize, ShowFps, Touch, Stick, ControlSize,
-        Vibration, EditLayout, Invite, Quit
+        Resume, Volume, Music, Effects, Vsync, FrameLimit, BatterySaver, Scaling, TextSize, ShowFps, Renderer, Touch, Stick,
+        ControlSize, Vibration, EditLayout, Invite, Quit
     };
     [[nodiscard]] int menuShownRows() const; // rows that fit on the screen (the menu scrolls)
     [[nodiscard]] int firstMenuRow() const;
     [[nodiscard]] std::vector<MenuItem> menuItems() const;
+    [[nodiscard]] std::string rendererMenuText() const;
     [[nodiscard]] int menuRows() const;   // rows shown now (the menu or the friends to invite)
     [[nodiscard]] int firstInvite() const; // the first friend shown (the list scrolls)
     // Invitations (docs/social.md#invitations): platform games with a login.

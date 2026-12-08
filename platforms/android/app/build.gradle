@@ -24,8 +24,8 @@ android {
         applicationId 'dev.px.player'
         minSdk 24
         targetSdk 35
-        versionCode 3500
-        versionName '0.35.0'
+        versionCode 3600
+        versionName '0.36.0'
         externalNativeBuild {
             cmake {
                 arguments '-DANDROID_STL=c++_static',

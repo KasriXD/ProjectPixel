@@ -82,6 +82,7 @@ python3 tools/generate_example_project.py   # examples/platformer (art + level)
 python3 tools/generate_library.py           # library/ (copies the platformer art and scripts)
 python3 tools/generate_topdown_example.py   # examples/topdown (uses library/)
 python3 tools/generate_test_games.py        # testgames/ (uses library/; docs/test-games.md)
+python3 tools/build_shaders.py              # the GPU renderer's shaders (docs/gpu-renderer.md)
 ```
 
 Run them in that order and commit the output. The test games' recorded
@@ -177,6 +178,13 @@ single header in `third_party/` and record it in `third_party/VERSIONS.md`.
   tests and playthrough under Node.js, and plays the browser build in
   headless Chromium.
 
+- `gpu_pictures_<game>` plays both examples and the four test games with the
+  GPU renderer and with the classic one on the same graphics interface and
+  compares the pictures (docs/gpu-renderer.md#picture-checks); skipped
+  without Vulkan, Direct3D 12 or Metal (on Linux: `apt install
+  mesa-vulkan-drivers`), required in Linux CI. `launcher_gpu_renderer` and
+  `studio_gpu_renderer` run the launcher and Studio's smoke test on it. If
+  you change how either renderer draws, change the other too.
 - `studio_tutorial_headless_display` starts at Studio's welcome screen and
   goes through the whole tutorial (docs/start-here.md) with the real UI.
 - The *Windows download* CI job builds with `Build.cmd`, packs the download

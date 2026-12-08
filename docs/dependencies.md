@@ -187,9 +187,22 @@ mechanism: [ADR 0002](adr/0002-dependency-management.md)).
 - **Alternatives:** libsodium (larger, separate build), OpenSSL (large, hard
   to ship on every platform).
 
+### Tools used only to make the shaders
+
+Not needed to build: their output is in the repository
+([gpu-renderer.md](gpu-renderer.md#how-it-works-for-engine-developers)).
+`tools/build_shaders.py` runs glslang's `glslangValidator` (BSD-3-Clause and
+others; checked with 15.1.0, Ubuntu's `glslang-tools`) to make SPIR-V, and
+SPIRV-Cross (Apache-2.0; checked with Ubuntu 24.04's `spirv-cross`
+2021.01.15) to make MSL for Metal and HLSL for Direct3D. Visual Studio builds
+compile the HLSL with `fxc` from the Windows SDK, which comes with Visual
+Studio; MinGW builds skip it (no Direct3D 12 shaders, Vulkan only).
+
 ### Tools used only by tests and deployment
 
-Not part of any program: Playwright with headless Chromium (browser tests,
+Not part of any program: Mesa's software Vulkan driver, lavapipe
+(`mesa-vulkan-drivers`, CI on Linux: the GPU renderer's picture checks),
+Playwright with headless Chromium (browser tests,
 `tools/browser`), aiosmtpd (a real SMTP server for the accounts test),
 certbot (the Compose file's certificates; its own image), Ubuntu 24.04 (the
 container image's base).

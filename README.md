@@ -25,7 +25,7 @@ the programs, play a game, make your first game and play together.
   double-click `Start website` in the download ([guide](docs/website.md)).
 - **Linux and macOS:** [Building](#building) below.
 
-## Current status (version 0.35.0)
+## Current status (version 0.36.0)
 
 Milestones 0 (engineering foundation), 1 (engine prototype), 2 (Luau
 scripting), 3 (Studio foundation), 4 (multiplayer prototype), 5 (visual
@@ -90,7 +90,9 @@ every page checked on eight phone and tablet screens in CI) and 34 (test games: 
 and a top-down shooter with turning sprites, played to the end in the tests and on emulated phones, with what
 they cannot do yet written down for later milestones) and 35 (test games 2: a physics puzzle with crates,
 pressure plates and a heavy block, and an isometric island with height and depth, both played to the end
-alone, together and on emulated phones) are complete. See
+alone, together and on emulated phones) and 36 (the GPU renderer: everything drawn through Vulkan, Direct3D 12
+or Metal with our own shaders on computers, pixel for pixel the same as before, compared picture by picture
+in CI) are complete. See
 [ROADMAP.md](ROADMAP.md) for detail.
 
 | Area | Status |
@@ -101,6 +103,7 @@ alone, together and on emulated phones) are complete. See
 | Fast on cheap phones: frames like the last one are not drawn again, smooth frame pacing, a battery saver (30 frames a second), `px-player --performance`, budgets for downloads and picture memory (Studio's Project Settings, `px-headless --budgets`, CI) | Implemented; tried on Linux and in CI on an emulated low-end Android phone. **No real cheap phone tried yet** ([guide](docs/performance.md)) |
 | The website on phones: every page and dialog fits a phone screen, buttons and links at least 44 points, 16-point fields (no zoom on iPhone), clear of the notch and home bar, the right keyboard keys (Next, Go, Search, Send), the field kept above the keyboard | Implemented; every page checked in CI in Chromium pretending to be four phones (iPhone 14 Pro upright and sideways, iPhone SE, Android, a 320-point phone). **No real phone tried yet** ([guide](docs/website.md#on-a-phone)) |
 | 2D rendering: sprites, tilemaps, layers, camera, pixel-perfect scaling, debug text | Implemented, verified by screenshots |
+| The GPU renderer: everything drawn through Vulkan, Direct3D 12 or Metal with our own shaders on computers (the classic renderer when a computer cannot), chosen by itself or in the player's menu and Studio's View menu | Implemented; every example and test game compared picture by picture with the classic renderer in CI (exactly the same; Mesa's software Vulkan on Linux), the launcher and Studio's smoke test on it. **Not yet tried on a real graphics chip, Direct3D 12 or Metal** ([guide](docs/gpu-renderer.md)) |
 | Test games: an HD platformer (smooth art at 1280 x 720, a smooth font), a top-down shooter (sprites turning to any angle, waves, multiplayer), a physics puzzle (crates to push and stack, pressure plates, a heavy block kicked by a piston, a bouncing ball) and an isometric island (diamond cells, a plateau with stairs, walking behind trees, hopping), generated like the examples | Implemented; played to the end in the tests, in a simulated network and on the emulated Android phone and simulated iPhone in CI. **Not yet played by a person** ([guide](docs/test-games.md)) |
 | Sound: effects and music from scripts (`Sound.play`, `entity:playSound`, `Sound.playMusic`, ...) and sound sources, heard from where they happen, mixed by the engine (32 voices, music and effects volumes), sent to each player in multiplayer; WAV, Ogg Vorbis and QOA, stored as QOA by the platform; volume settings in the player; listening in Studio | Implemented; the examples' playthroughs are mixed and checked in CI, the real player plays through SDL's disk driver, unit tests cover decoders (fuzzed), mixer, scripts and network. **Not yet heard by a person on a speaker** ([guide](docs/audio.md)) |
 | Text: a Text component in the world or on the screen (the HUD, only to its player in multiplayer), UTF-8 with wrapping, alignment, shadows and boxes; a built-in pixel font (Latin, Greek, Cyrillic) and fonts made in Studio from TrueType/OpenType files | Implemented; verified by screenshots of both examples, layout and fonts unit tested ([guide](docs/text.md)) |

@@ -33,6 +33,9 @@ struct StudioSettings {
     bool showOutput = true;
     bool fieldDescriptions = false; // Properties shows each field's explanation under it
     float uiScale = 1.0f; // multiplied with the monitor's scale
+    // How Studio draws scenes and games (docs/gpu-renderer.md): "auto" (the
+    // GPU renderer where it runs), "gpu" or "classic". Applies at the next start.
+    std::string renderer = "auto";
     // Panel arrangement: "standard" (Explorer and Properties on the right)
     // or "classic" (Explorer on the left, Properties on the right).
     std::string layout = "standard";

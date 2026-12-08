@@ -22,6 +22,10 @@
 
 #include <SDL3/SDL.h>
 
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
+
 #include <algorithm>
 #include <cctype>
 #include <charconv>
@@ -35,6 +39,15 @@
 namespace px::player {
 
 namespace {
+
+// Phones and browsers keep the classic renderer for now (Milestone 37), so
+// their menu has no renderer row.
+constexpr bool kRendererChoice =
+#if defined(__ANDROID__) || defined(__EMSCRIPTEN__) || (defined(__APPLE__) && TARGET_OS_IOS)
+    false;
+#else
+    true;
+#endif
 
 // How the game's picture fills the window when the player keeps the game's choice.
 // In a browser the page sets the game's box, so the picture fills it (whole-number
@@ -112,6 +125,8 @@ const char* playerUsage() {
            "  --performance       log the frame rate, frames drawn and skipped, frame times and memory\n"
            "                      every 5 s (docs/performance.md)\n"
            "  --battery-level N   act as if on the battery with N% left (tests the battery saver)\n"
+           "  --renderer WHICH    gpu, classic or auto (the default: the GPU renderer on computers where\n"
+           "                      it runs, else the classic one; docs/gpu-renderer.md)\n"
            "  --launcher          open the launcher (the default when no game is given): log in to a\n"
            "                      platform (--platform URL [--user NAME --password TEXT]), browse, play\n"
            "  --invite NAME       with --play: invite this friend once in the game (also from the menu)\n"
@@ -318,6 +333,13 @@ std::optional<PlayerOptions> parsePlayerArgs(int argc, char** argv, std::string&
                 error = "--battery-level needs a number from 0 to 100";
                 return std::nullopt;
             }
+        } else if (arg == "--renderer") {
+            const char* v = value();
+            o.renderer = v != nullptr ? platform::rendererChoiceFromName(v) : std::nullopt;
+            if (!o.renderer) {
+                error = "--renderer needs gpu, classic or auto";
+                return std::nullopt;
+            }
         } else if (arg == "--package" || arg == "--token" || arg == "--server-key") {
             const char* v = value();
             if (v == nullptr) {
@@ -464,6 +486,13 @@ void applyScreenOptions(platform::WindowSettings& window, const PlayerOptions& o
               device->kind == render::ScreenKind::Computer ? "" : sideways ? ", held sideways" : ", held upright");
 }
 
+platform::RendererChoice rendererFor(const PlayerOptions& options, const PlayerSettings& settings) {
+    if (options.renderer) return *options.renderer;
+    return settings.renderer == RendererSetting::Gpu       ? platform::RendererChoice::Gpu
+           : settings.renderer == RendererSetting::Classic ? platform::RendererChoice::Classic
+                                                           : platform::RendererChoice::Automatic;
+}
+
 bool wantsLauncher(const PlayerOptions& o) {
     if (o.launcher) return true;
 #if defined(PX_HAVE_LAUNCHER)
@@ -549,6 +578,7 @@ Result<std::unique_ptr<PlayerApp>> PlayerApp::create(PlayerOptions options, std:
     if (app->m_options.touch) app->m_settings.touch = TouchMode::On;
     window.vsync = !app->m_deterministic && app->m_settings.vsync;
     window.mouseAsTouch = app->m_options.touch;
+    window.renderer = rendererFor(app->m_options, app->m_settings);
     if (app->m_settings.scaling != Scaling::GameDefault) {
         window.presentation = app->m_settings.scaling == Scaling::PixelPerfect ? platform::Presentation::IntegerScale
                                                                                : platform::Presentation::Letterbox;
@@ -1720,6 +1750,22 @@ const char* batterySaverName(BatterySaver s) { return s == BatterySaver::On ? "O
 const char* textSizeName(TextSize s) { return s == TextSize::Large ? "LARGE" : s == TextSize::Largest ? "LARGEST" : "NORMAL"; }
 } // namespace
 
+// The renderer's menu row: the setting, what draws now, and that a change
+// waits for the next start.
+std::string PlayerApp::rendererMenuText() const {
+    const char* setting = m_settings.renderer == RendererSetting::Gpu       ? "GPU"
+                          : m_settings.renderer == RendererSetting::Classic ? "CLASSIC"
+                                                                            : "AUTO";
+    const bool gpuNow = m_platform->gpuRenderer() != nullptr;
+    const bool same = m_settings.renderer == RendererSetting::Auto
+                          ? m_options.renderer.value_or(platform::RendererChoice::Automatic) ==
+                                platform::RendererChoice::Automatic
+                          : (m_settings.renderer == RendererSetting::Gpu) == gpuNow;
+    if (!same) return std::format("RENDERER: {} (NEXT START)", setting);
+    if (m_settings.renderer == RendererSetting::Auto) return std::format("RENDERER: AUTO ({})", gpuNow ? "GPU" : "CLASSIC");
+    return std::format("RENDERER: {}", setting);
+}
+
 render::ScaledRenderer& PlayerApp::ui() {
     // The window (and its renderer) can be handed over to the launcher and back.
     if (!m_ui || &m_ui->target() != &gfx()) m_ui = std::make_unique<render::ScaledRenderer>(gfx(), m_uiScale.factor);
@@ -1828,8 +1874,12 @@ bool PlayerApp::touchVisible() const {
 std::vector<PlayerApp::MenuItem> PlayerApp::menuItems() const {
     std::vector<MenuItem> items{MenuItem::Resume,  MenuItem::Volume,  MenuItem::Music,
                                 MenuItem::Effects, MenuItem::Vsync,   MenuItem::FrameLimit, MenuItem::BatterySaver,
-                                MenuItem::Scaling, MenuItem::TextSize, MenuItem::ShowFps, MenuItem::Touch,
-                                MenuItem::Stick,   MenuItem::ControlSize, MenuItem::Vibration};
+                                MenuItem::Scaling, MenuItem::TextSize, MenuItem::ShowFps};
+    // Phones and browsers keep the classic renderer for now (Milestone 37).
+    if (kRendererChoice) items.push_back(MenuItem::Renderer);
+    for (const MenuItem item : {MenuItem::Touch, MenuItem::Stick, MenuItem::ControlSize, MenuItem::Vibration}) {
+        items.push_back(item);
+    }
     if (canEditLayout()) items.push_back(MenuItem::EditLayout);
     if (canInvite()) items.push_back(MenuItem::Invite);
     items.push_back(MenuItem::Quit);
@@ -1917,6 +1967,10 @@ void PlayerApp::menuChange(int delta) {
             m_settings.textSize = static_cast<TextSize>((static_cast<int>(m_settings.textSize) + step + 3) % 3);
             break;
         case MenuItem::ShowFps: m_settings.showFps = !m_settings.showFps; break;
+        case MenuItem::Renderer:
+            // Used from the next start (the window keeps the renderer it was made with).
+            m_settings.renderer = static_cast<RendererSetting>((static_cast<int>(m_settings.renderer) + step + 3) % 3);
+            break;
         case MenuItem::Touch:
             m_settings.touch = static_cast<TouchMode>((static_cast<int>(m_settings.touch) + step + 3) % 3);
             m_savedTouch = m_settings.touch;
@@ -2211,6 +2265,7 @@ void PlayerApp::drawMenu() {
             case MenuItem::Scaling: items.push_back(std::format("SCALING: {}", scalingName(m_settings.scaling))); break;
             case MenuItem::TextSize: items.push_back(std::format("TEXT SIZE: {}", textSizeName(m_settings.textSize))); break;
             case MenuItem::ShowFps: items.push_back(std::format("SHOW FPS: {}", m_settings.showFps ? "ON" : "OFF")); break;
+            case MenuItem::Renderer: items.push_back(rendererMenuText()); break;
             case MenuItem::Touch: items.push_back(std::format("TOUCH CONTROLS: {}", touchName(m_settings.touch))); break;
             case MenuItem::Stick: items.push_back(std::format("JOYSTICK: {}", stickName(m_settings.stick))); break;
             case MenuItem::ControlSize:

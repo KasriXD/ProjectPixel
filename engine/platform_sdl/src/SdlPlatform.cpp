@@ -28,6 +28,36 @@ extern "C" void px_ios_update_orientation(void* uiWindow, int orientation); // I
 
 namespace px::platform {
 
+const char* rendererChoiceName(RendererChoice choice) {
+    switch (choice) {
+        case RendererChoice::Gpu:
+            return "gpu";
+        case RendererChoice::Classic:
+            return "classic";
+        case RendererChoice::Automatic:
+            break;
+    }
+    return "auto";
+}
+
+std::optional<RendererChoice> rendererChoiceFromName(std::string_view name) {
+    if (name == "auto" || name == "automatic") return RendererChoice::Automatic;
+    if (name == "gpu") return RendererChoice::Gpu;
+    if (name == "classic") return RendererChoice::Classic;
+    return std::nullopt;
+}
+
+namespace {
+// Computers try the GPU renderer by themselves; phones and browsers wait for
+// it to be tried there (Milestone 37).
+constexpr bool kGpuByDefault =
+#if defined(SDL_PLATFORM_ANDROID) || defined(SDL_PLATFORM_IOS) || defined(SDL_PLATFORM_EMSCRIPTEN)
+    false;
+#else
+    true;
+#endif
+} // namespace
+
 Result<std::unique_ptr<SdlPlatform>> SdlPlatform::create(const WindowSettings& settings) {
     SDL_SetAppMetadata(version::productName, version::string, "dev.px.player");
     // Android's back button reaches the game (it opens the menu) instead of
@@ -58,15 +88,34 @@ Result<std::unique_ptr<SdlPlatform>> SdlPlatform::create(const WindowSettings& s
 #else
     const SDL_WindowFlags flags = SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY;
 #endif
-    if (!SDL_CreateWindowAndRenderer(settings.title.c_str(), width, height, flags, &platform->m_window,
-                                     &platform->m_renderer)) {
-        return makeError(ErrorCode::Unsupported, "Could not create a window and renderer: {}", SDL_GetError());
+    const bool wantGpu = settings.renderer == RendererChoice::Gpu ||
+                         (settings.renderer == RendererChoice::Automatic && kGpuByDefault);
+    if (!wantGpu) {
+        if (!SDL_CreateWindowAndRenderer(settings.title.c_str(), width, height, flags, &platform->m_window,
+                                         &platform->m_renderer)) {
+            return makeError(ErrorCode::Unsupported, "Could not create a window and renderer: {}", SDL_GetError());
+        }
+    } else {
+        platform->m_window = SDL_CreateWindow(settings.title.c_str(), width, height, flags);
+        if (platform->m_window == nullptr) {
+            return makeError(ErrorCode::Unsupported, "Could not create a window: {}", SDL_GetError());
+        }
+        platform->startGpu(settings.renderer == RendererChoice::Gpu);
+        if (platform->m_renderer == nullptr) {
+            // The classic renderer, where the GPU renderer cannot run.
+            platform->m_renderer = SDL_CreateRenderer(platform->m_window, nullptr);
+            if (platform->m_renderer == nullptr) {
+                return makeError(ErrorCode::Unsupported, "Could not create a renderer: {}", SDL_GetError());
+            }
+        }
     }
     if (settings.position) SDL_SetWindowPosition(platform->m_window, settings.position->x, settings.position->y);
     if (!SDL_SetRenderVSync(platform->m_renderer, settings.vsync ? 1 : 0)) {
         log::debug("VSync setting not supported by this renderer: {}", SDL_GetError());
     }
     platform->m_renderer2d = std::make_unique<SdlRenderer2D>(platform->m_renderer);
+    platform->m_active = platform->m_gpu ? static_cast<WindowRenderer*>(platform->m_gpu.get())
+                                         : static_cast<WindowRenderer*>(platform->m_renderer2d.get());
     // The game draws at its own resolution, scaled into the window's safe area.
     platform->m_base = settings.virtualResolution;
     platform->m_virtual = settings.virtualResolution;
@@ -78,7 +127,43 @@ Result<std::unique_ptr<SdlPlatform>> SdlPlatform::create(const WindowSettings& s
     platform->m_presenting = true;
     platform->applyPresentation();
     log::info("Window {}x{} ({})", width, height, platform->description());
+    if (platform->m_gpuWhy.empty()) {
+        log::info("Renderer: {}", platform->m_active->name());
+    } else {
+        log::info("Renderer: {}; the GPU renderer cannot run here: {}", platform->m_active->name(), platform->m_gpuWhy);
+    }
     return platform;
+}
+
+void SdlPlatform::startGpu(bool asked) {
+    m_gpuDevice = GpuRenderer2D::createDevice(m_gpuWhy);
+    if (m_gpuDevice == nullptr) return;
+    // SDL's renderer on the same GPU device shows the frames, takes input
+    // coordinates and draws the launcher, as with the classic renderer.
+    m_renderer = SDL_CreateGPURenderer(m_gpuDevice, m_window);
+    bool present = m_renderer != nullptr;
+    if (!present) {
+        m_gpuWhy = std::format("the window cannot show it ({})", SDL_GetError());
+        // A test without a real window (SDL's dummy or offscreen video) that
+        // asked for the GPU renderer still draws with it, off the screen.
+        const char* video = SDL_GetCurrentVideoDriver();
+        const bool noRealWindow =
+            video != nullptr && (std::string_view(video) == "dummy" || std::string_view(video) == "offscreen");
+        if (asked && noRealWindow) m_renderer = SDL_CreateRenderer(m_window, nullptr);
+    }
+    if (m_renderer != nullptr) {
+        std::string why;
+        m_gpu = GpuRenderer2D::create(m_gpuDevice, m_renderer, present, why);
+        if (m_gpu) {
+            if (present) m_gpuWhy.clear();
+            return;
+        }
+        m_gpuWhy = why;
+        SDL_DestroyRenderer(m_renderer);
+        m_renderer = nullptr;
+    }
+    SDL_DestroyGPUDevice(m_gpuDevice);
+    m_gpuDevice = nullptr;
 }
 
 SdlPlatform::~SdlPlatform() {
@@ -86,8 +171,10 @@ SdlPlatform::~SdlPlatform() {
     if (m_hapticTried && SDL_WasInit(SDL_INIT_HAPTIC) != 0) SDL_QuitSubSystem(SDL_INIT_HAPTIC);
     for (SDL_Gamepad* pad : m_pads) SDL_CloseGamepad(pad);
     if (SDL_WasInit(SDL_INIT_GAMEPAD) != 0) SDL_QuitSubSystem(SDL_INIT_GAMEPAD);
-    m_renderer2d.reset(); // textures must be destroyed before the renderer
+    m_gpu.reset();        // textures must be destroyed before the renderer
+    m_renderer2d.reset();
     if (m_renderer != nullptr) SDL_DestroyRenderer(m_renderer);
+    if (m_gpuDevice != nullptr) SDL_DestroyGPUDevice(m_gpuDevice); // after SDL's renderer, which uses it
     if (m_window != nullptr) SDL_DestroyWindow(m_window);
     SDL_QuitSubSystem(SDL_INIT_VIDEO);
 }
@@ -563,8 +650,9 @@ void SdlPlatform::clearInput() {
     m_taps.clear();
 }
 
-Status SdlPlatform::saveScreenshot(const std::filesystem::path& path) {
-    SDL_Surface* surface = SDL_RenderReadPixels(m_renderer, nullptr);
+namespace {
+
+Status savePng(SDL_Surface* surface, const std::filesystem::path& path) {
     if (surface == nullptr) {
         return makeError(ErrorCode::Unsupported, "Could not read back the frame: {}", SDL_GetError());
     }
@@ -576,12 +664,22 @@ Status SdlPlatform::saveScreenshot(const std::filesystem::path& path) {
     return {};
 }
 
+} // namespace
+
+Status SdlPlatform::saveWindowScreenshot(const std::filesystem::path& path) {
+    return savePng(SDL_RenderReadPixels(m_renderer, nullptr), path);
+}
+
+Status SdlPlatform::saveScreenshot(const std::filesystem::path& path) {
+    return savePng(m_active->readPixels(), path);
+}
+
 double SdlPlatform::secondsSinceStart() const { return static_cast<double>(SDL_GetTicksNS()) * 1.0e-9; }
 
 std::string SdlPlatform::description() const {
     const char* driver = SDL_GetCurrentVideoDriver();
-    const char* renderer = m_renderer ? SDL_GetRendererName(m_renderer) : nullptr;
-    return std::format("video driver '{}', renderer '{}'", driver ? driver : "?", renderer ? renderer : "?");
+    const std::string renderer = m_active != nullptr ? m_active->name() : std::string("?");
+    return std::format("video driver '{}', renderer '{}'", driver ? driver : "?", renderer);
 }
 
 void SdlPlatform::startTyping() {

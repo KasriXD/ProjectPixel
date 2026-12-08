@@ -1,8 +1,9 @@
 #pragma once
 
-#include "px/render/Renderer2D.hpp"
+#include "px/platform_sdl/WindowRenderer.hpp"
 
 #include <cstdint>
+#include <string>
 #include <vector>
 
 struct SDL_Renderer;
@@ -10,9 +11,11 @@ struct SDL_Texture;
 
 namespace px::platform {
 
-// IRenderer2D on top of SDL_Renderer. SDL picks the GPU backend
-// (Direct3D, Metal, OpenGL, Vulkan, or software) and batches draws.
-class SdlRenderer2D final : public render::IRenderer2D {
+// The classic renderer (docs/gpu-renderer.md): IRenderer2D on top of
+// SDL_Renderer. SDL picks the backend (Direct3D, Metal, OpenGL, Vulkan, its
+// GPU interface, or software) and batches draws. The fallback where the GPU
+// renderer cannot run, and the reference it is compared with.
+class SdlRenderer2D final : public WindowRenderer {
 public:
     explicit SdlRenderer2D(SDL_Renderer* renderer); // does not take ownership
     ~SdlRenderer2D() override;
@@ -36,18 +39,13 @@ public:
     void endLights() override;
     [[nodiscard]] bool canLight() const override { return !m_lightingBroken; }
 
-    [[nodiscard]] SDL_Renderer* sdlRenderer() const { return m_renderer; }
-
-    // Render targets (used by Studio's viewport). createRenderTarget returns a
-    // texture that can be drawn into after setRenderTarget(handle) and then
-    // drawn like any texture; setRenderTarget(kNoTexture) draws to the window
-    // again. kNoTexture on failure.
-    [[nodiscard]] render::TextureHandle createRenderTarget(Vec2i size);
-    bool setRenderTarget(render::TextureHandle target);
-    // The pixels of the current render target (or window) as a PNG; empty on failure.
-    [[nodiscard]] std::vector<std::uint8_t> readPixelsPng() const;
-    // The SDL texture behind a handle (for UI libraries), or nullptr.
-    [[nodiscard]] SDL_Texture* sdlTexture(render::TextureHandle texture) const { return lookup(texture); }
+    [[nodiscard]] SDL_Renderer* sdlRenderer() const override { return m_renderer; }
+    [[nodiscard]] render::TextureHandle createRenderTarget(Vec2i size) override;
+    bool setRenderTarget(render::TextureHandle target) override;
+    [[nodiscard]] SDL_Surface* readPixels() override;
+    [[nodiscard]] SDL_Texture* sdlTexture(render::TextureHandle texture) override { return lookup(texture); }
+    [[nodiscard]] std::string name() const override;
+    [[nodiscard]] bool gpu() const override { return false; }
 
 private:
     [[nodiscard]] SDL_Texture* lookup(render::TextureHandle texture) const;

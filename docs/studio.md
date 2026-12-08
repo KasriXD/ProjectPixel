@@ -122,6 +122,14 @@ With nothing selected it shows the first steps.
 each property's explanation under its name in Properties, and each
 component's under its title: handy while learning, off by default.
 
+### Renderer
+
+*View > Renderer* chooses how Studio draws scenes and games: **Automatic**
+(the GPU renderer where this computer runs it, else the classic one),
+**GPU** or **Classic**. Both draw exactly the same pictures; the change
+applies the next time Studio starts, and the menu says which renderer is
+drawing now. See [gpu-renderer.md](gpu-renderer.md).
+
 ### Themes
 
 *View > Theme* chooses Studio's colours: **Pixel** (the default: deep blue

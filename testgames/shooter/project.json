@@ -4,7 +4,7 @@
   "id": "6dde2d7d-8e3c-5085-af1d-e8dec0870da9",
   "name": "Test: Rotating Shooter",
   "description": "A test game: a top-down shooter with rotating sprites (a tank whose body and turret turn, drones that turn as they fly, spinning blades, bullets turned the way they fly), in smooth art at 960 x 540. What it cannot do yet is listed in docs/test-games.md.",
-  "engineVersion": "0.35.0",
+  "engineVersion": "0.36.0",
   "startScene": "fcd1316f-c01a-57a2-948c-5922d07b3940",
   "settings": {
     "gameType": "topdown",

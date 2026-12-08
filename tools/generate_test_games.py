@@ -398,7 +398,7 @@ def make_hd_platformer():
         "description": "A test game: a smooth, high-resolution platformer (1280 x 720, soft-edged art, a smooth "
                        "font, slopes, one-way planks, a turning saw). It checks the engine with something unlike "
                        "pixel art; what it cannot do yet is listed in docs/test-games.md.",
-        "engineVersion": "0.35.0", "startScene": scene,
+        "engineVersion": "0.36.0", "startScene": scene,
         "settings": {"gameType": "platformer", "tickRate": 60,
                      "display": {"virtualResolution": [1280, 720], "scaling": "letterbox", "windowScale": 1,
                                  "fit": "expand", "orientation": "landscape"},
@@ -527,7 +527,7 @@ def make_shooter():
         "description": "A test game: a top-down shooter with rotating sprites (a tank whose body and turret turn, "
                        "drones that turn as they fly, spinning blades, bullets turned the way they fly), in smooth "
                        "art at 960 x 540. What it cannot do yet is listed in docs/test-games.md.",
-        "engineVersion": "0.35.0", "startScene": scene,
+        "engineVersion": "0.36.0", "startScene": scene,
         "settings": {"gameType": "topdown", "tickRate": 60,
                      "display": {"virtualResolution": [960, 540], "scaling": "letterbox", "windowScale": 1,
                                  "fit": "expand", "orientation": "landscape"},
@@ -758,7 +758,7 @@ def make_physics_puzzle():
         "description": "A test game: a physics puzzle (crates to push and stack, pressure plates that open gates, "
                        "a heavy steel block kicked into an acid pit, a bouncing ball), in smooth art at 960 x 540. "
                        "What it cannot do yet is listed in docs/test-games.md.",
-        "engineVersion": "0.35.0", "startScene": scene,
+        "engineVersion": "0.36.0", "startScene": scene,
         "settings": {"gameType": "platformer", "tickRate": 60,
                      "display": {"virtualResolution": [960, 540], "scaling": "letterbox", "windowScale": 1,
                                  "fit": "expand", "orientation": "landscape"},
@@ -889,7 +889,10 @@ def make_isometric():
                 E.append(entity(p, f"crystal/{crystals}/gem", "Gem", {
                     "Transform": {"position": [0, -10]},
                     "Sprite": {"texture": tex["crystal"], "size": [48, 80], "pivot": [0.5, 72 / 80],
-                               "layer": layer}}, f"crystal/{crystals}"))
+                               "layer": layer},
+                    # Each crystal glows in the dusk (the GPU renderer's lighting, Milestone 36).
+                    "Light": {"color": "#a8f4ff", "radius": 150, "intensity": 1.2, "offset": [0, -30]}},
+                                f"crystal/{crystals}"))
             elif ch == "S":
                 start = centre
             elif ch == "O":
@@ -897,7 +900,9 @@ def make_isometric():
                 E.append(entity(p, "portal", "Portal", {
                     "Transform": {"position": iso_screen(*centre)},
                     "Sprite": {"texture": tex["portal"], "size": [128, 176], "pivot": [0.5, 156 / 176],
-                               "layer": iso_layer(i, j), "visible": False}}, "things"))
+                               "layer": iso_layer(i, j), "visible": False},
+                    "Light": {"enabled": False, "color": "#e0c0ff", "radius": 240, "intensity": 1.5,
+                              "offset": [0, -70]}}, "things"))
     E.append(entity(p, "rules", "Isle Rules", {"Scripts": [{"script": S["isle_rules"], "properties": {
         "portal": "Portal", "portalCell": list(portal_cell), "counter": "Crystals", "music": "Theme"}}]}))
     # Top centre: the engine's objective line and, on phones, the Chat
@@ -915,12 +920,17 @@ def make_isometric():
         "Sprite": {"texture": tex["hero"], "source": [0, 0, 64, 96], "size": [64, 96], "pivot": [0.5, 0.94],
                    "layer": iso_layer(int(start[0]), int(start[1]))},
         "Player": {},
+        "Light": {"color": "#fff0d4", "radius": 280, "intensity": 1.0, "offset": [0, -40]},
         "Scripts": [{"script": S["iso_walker"], "properties": {"start": list(start)}}]}))
     E.append(entity(p, "hero/shadow", "Shadow", {
         "Transform": {"position": [0, 0]},
         "Sprite": {"texture": tex["shadow"], "size": [44, 18], "layer": iso_layer(int(start[0]), int(start[1])) - 1}},
                     "hero"))
     # The module script lives in Shared (with the services, after the other entities).
+    # Dusk on the island (docs/effects.md#lighting): the Atmosphere darkens the
+    # world, the hero's lantern, the crystals and the open portal light it.
+    E.append({"id": "50585345-5256-4943-4500-000000000002", "name": "Atmosphere",
+              "components": {"Service": {"kind": "atmosphere"}, "Lighting": {"ambient": "#8c84b4"}}})
     shared = "50585345-5256-4943-4500-000000000003"
     E.append({"id": shared, "name": "Shared", "components": {"Service": {"kind": "shared"}}})
     E.append({"id": p.id("entity/iso-module"), "name": "Iso", "parent": shared,
@@ -931,7 +941,7 @@ def make_isometric():
         "description": "A test game: an isometric island (diamond cells, a raised plateau with stairs, trees to walk "
                        "behind, a bridge, six crystals and a portal), in smooth art at 960 x 540. Depth and height "
                        "are done by its scripts; what it cannot do yet is listed in docs/test-games.md.",
-        "engineVersion": "0.35.0", "startScene": scene,
+        "engineVersion": "0.36.0", "startScene": scene,
         "settings": {"gameType": "topdown", "tickRate": 60,
                      "display": {"virtualResolution": [960, 540], "scaling": "letterbox", "windowScale": 1,
                                  "fit": "expand", "orientation": "landscape"},

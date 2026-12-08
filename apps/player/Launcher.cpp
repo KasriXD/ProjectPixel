@@ -140,6 +140,14 @@ platform::WindowSettings launcherWindow(const PlayerOptions& base, bool test) {
     // A phone on a computer (--device, held upright unless --held sideways),
     // or any window shape (--window-size, --safe-area).
     applyScreenOptions(w, base, base.held == "sideways", "the launcher");
+    // The renderer: --renderer, else the player's setting. Every game started
+    // from here uses this window, and so the same renderer.
+    PlayerSettings settings;
+    if (char* prefs = test ? nullptr : SDL_GetPrefPath("ProjectPixel", "player")) {
+        settings = PlayerSettings::load(std::filesystem::path(prefs) / "settings.txt");
+        SDL_free(prefs);
+    }
+    w.renderer = rendererFor(base, settings);
     return w;
 }
 
@@ -921,6 +929,7 @@ PlayerOptions Launcher::gameOptions(const std::string& title) {
     o.touch = m_base.touch;
     o.performance = m_base.performance;   // the phone test (tools/android/perf_check.sh)
     o.batteryLevel = m_base.batteryLevel;
+    o.renderer = m_base.renderer;
     o.inputScriptPath = m_base.inputScriptPath;
     // The same screen as the launcher's (a phone on a computer); the game holds it its own way.
     o.device = m_base.device;
@@ -1200,7 +1209,7 @@ Launcher::Status Launcher::iterate() {
         if (m_frame >= m_base.frames) {
             Status status = Status::Quit;
             if (!m_base.screenshotPath.empty()) {
-                if (auto saved = m_window->saveScreenshot(m_base.screenshotPath); !saved) {
+                if (auto saved = m_window->saveWindowScreenshot(m_base.screenshotPath); !saved) {
                     log::error("{}", saved.error().message);
                     status = Status::Failed;
                 } else {

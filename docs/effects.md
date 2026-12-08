@@ -82,8 +82,11 @@ lantern.
 
 Lights make the world darker, never brighter than its own colours. Lighting
 needs a renderer that can draw into a picture (render targets); where that is
-missing the scene is simply not darkened. It was checked on Linux; the browser
-and phone builds use the same code but have not been looked at yet.
+missing the scene is simply not darkened. Lighting looks the same with the
+[GPU renderer](gpu-renderer.md) and the classic one: the isometric test game
+at dusk is compared picture by picture in every test run. It was checked on
+Linux; the browser and phone builds use the same code but have not been
+looked at yet.
 
 ## Limitations
 
