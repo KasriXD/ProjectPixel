@@ -1838,8 +1838,9 @@ fxc) all 18 identical; the launcher and Studio ran on the GPU renderer on
 all three. The first branch run failed on macOS (the launcher and Studio
 GPU tests used SDL's offscreen video driver, which needs EGL there; they now
 use real windows on Windows and macOS) and once on the website's phone
-check ("#login did not open", unrelated; it passed in the next run). Not
-yet tried on a real graphics chip or by a person.
+check ("#login did not open", unrelated; it passed in the next run). CI run
+48003383726 on main (which made the release v0.36.0) passed all 15 jobs.
+Not yet tried on a real graphics chip or by a person.
 
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
 
