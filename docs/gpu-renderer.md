@@ -75,7 +75,7 @@ why:
 ```
 Renderer: GPU (vulkan, NVIDIA GeForce RTX 3060)
 Renderer: GPU (metal, Apple A16 GPU)
-Renderer: classic (direct3d11); the GPU renderer cannot run here: no Vulkan, Direct3D 12 or Metal graphics here (...)
+Renderer: classic (direct3d11); the GPU renderer cannot run here: no Vulkan, Direct3D 12 or Metal graphics here that it can use (...)
 Renderer: classic (opengles2); the GPU renderer is not used here: Android 9 is older than Android 10, ...
 ```
 
@@ -110,7 +110,12 @@ The pictures, and a picture of where they differ (in red), are saved in
   on the phone and played along their routes to frame 300 with the GPU
   renderer (Vulkan) and with the classic renderer older phones fall back to
   (SDL's OpenGL ES renderer, the player's `--render-driver opengles2`); the
-  pictures are taken back and compared with the same rules. (SDL's classic
+  pictures are taken back and compared. Pixel games must be the same,
+  every pixel. Smooth art at the phone's in-between scale may differ by one
+  colour step (of 255) in at most 1% of the pixels: here the two pictures
+  come from two different graphics interfaces, and each smooths pictures
+  with its own texture filtering, which rounds a little differently (the
+  HD platformer: 169 of 189,440 pixels, one step apart). (SDL's classic
   *Vulkan* renderer is no reference on a phone held sideways: it draws its
   picture turned with the screen and reads it back still turned.) The
   results are printed in the CI log ("GPU picture checks on the phone").

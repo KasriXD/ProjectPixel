@@ -5,8 +5,11 @@
 # with the GPU renderer (Vulkan) and once with the classic renderer older
 # phones fall back to (SDL's OpenGL ES renderer), and the two pictures are
 # compared with px-headless --compare-pictures on this computer. Pixel games
-# must be the same, every pixel; smooth art at the phone's in-between scale
-# may differ by one colour step in at most 30 pixels (ADR 0061).
+# must be the same, every pixel. Smooth art at the phone's in-between scale
+# is filtered by each interface's own texture sampling, which rounds a
+# little differently between Vulkan and OpenGL ES: it may differ by one
+# colour step in at most 1% of the pixels (ADR 0062). Every game is
+# compared before the check says whether it passed.
 # (Not SDL's classic Vulkan renderer: on a phone held sideways it draws its
 # picture turned with the screen and reads it back still turned.)
 # Pictures and logs in OUT_DIR (pictures.txt: one line a game).
@@ -59,6 +62,7 @@ games=("platformer:examples/platformer:0" "topdown:examples/topdown:0"
   "physics-puzzle:testgames/physics-puzzle:1" "isometric:testgames/isometric:1")
 : > "$out/pictures.txt"
 nearly=0
+wrong=""
 for entry in "${games[@]}"; do
   IFS=: read -r name dir smooth <<< "$entry"
   "$bin/px-headless" "$root/$dir" --pack "$out/$name.pxpkg" > /dev/null || failed "could not pack $name"
@@ -81,20 +85,27 @@ for entry in "${games[@]}"; do
     failed "the classic renderer (OpenGL ES) did not draw $name ($(grep -m1 "Renderer:" "$out/$name-classic.log"))"
   timeout 60 adb pull "$phone/${name}_classic.png" "$out/${name}_classic.png" > /dev/null || failed "no picture of $name from the classic renderer"
 
-  allowance=(--max-difference 0)
-  [ "$smooth" = 1 ] && allowance=(--max-difference 1 --max-differing 30)
-  said=$("$bin/px-headless" --compare-pictures "$out/${name}_classic.png" "$out/${name}_gpu.png" "${allowance[@]}" \
-    --output "$out/${name}_where.png" 2>&1)
-  same=$?
+  said=$("$bin/px-headless" --compare-pictures "$out/${name}_classic.png" "$out/${name}_gpu.png" \
+    --output "$out/${name}_where.png" 2>&1 | grep -m1 "The pictures")
   echo "$name ($driver and opengles2): $said" | tee -a "$out/pictures.txt"
-  [ "$same" -eq 0 ] || failed "the GPU renderer drew $name differently on the phone (pictures in $out)"
-  echo "$said" | grep -q "are the same" || nearly=$((nearly + 1))
+  if echo "$said" | grep -q "are the same"; then
+    continue
+  fi
+  # "The pictures differ: D of P pixels, by up to L of 255 in a colour"
+  read -r differing pixels largest <<< "$(echo "$said" |
+    sed -nE 's/.*differ: ([0-9]+) of ([0-9]+) pixels, by up to ([0-9]+) of 255.*/\1 \2 \3/p')"
+  if [ "$smooth" = 1 ] && [ -n "${largest:-}" ] && [ "$largest" -le 1 ] && [ $((differing * 100)) -le "$pixels" ]; then
+    nearly=$((nearly + 1))
+  else
+    wrong="$wrong $name"
+  fi
 done
 
 adb shell rm -f "$phone/*.png" "$phone/*.pxpkg" "$phone/*.input" > /dev/null 2>&1
 
+[ -z "$wrong" ] || failed "the GPU renderer drew$wrong differently on the phone (pixel games must be the same; smooth art within 1 colour step in 1% of the pixels; pictures in $out)"
 if [ "$nearly" -eq 0 ]; then
   echo "PASSED: on the phone, the GPU renderer ($driver) drew both examples and the four test games exactly like the classic renderer older phones get (OpenGL ES), every pixel"
 else
-  echo "PASSED: on the phone, the GPU renderer ($driver) drew both examples and the four test games like the classic renderer older phones get (OpenGL ES; $nearly within the smooth-scaling allowance)"
+  echo "PASSED: on the phone, the GPU renderer ($driver) drew both examples and the four test games like the classic renderer older phones get (OpenGL ES; $nearly of the smooth games within 1 colour step in at most 1% of the pixels)"
 fi

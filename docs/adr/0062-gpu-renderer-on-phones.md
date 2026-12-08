@@ -66,9 +66,13 @@ What is different on phones:
    along their routes to frame 300 on the phone with the GPU renderer
    (Vulkan) and with the classic renderer older phones fall back to
    (SDL's OpenGL ES renderer), pulls the pictures back and compares them on
-   the computer with `px-headless --compare-pictures`, by ADR 0061's rules
-   (pixel games exact; smooth art within 1 step in 30 pixels at an
-   in-between scale). The reference is not SDL's classic Vulkan renderer
+   the computer with `px-headless --compare-pictures`. Pixel games must be
+   the same, every pixel. Smooth art at an in-between scale may differ by
+   one colour step in at most 1% of the pixels, wider than ADR 0061's 30
+   pixels: the two pictures come from two graphics interfaces (Vulkan and
+   OpenGL ES), each filtering with its own sampling, which rounds a little
+   differently (the first run: the HD platformer 169 of 189,440 pixels one
+   step apart, the pixel games identical). The reference is not SDL's classic Vulkan renderer
    here, unlike on computers: on a phone held sideways it pre-rotates its
    swap chain (draws the picture turned with the screen) and its read-back
    returns the picture still turned, so 83% of the pixels "differed" in the

@@ -6,7 +6,7 @@ the code and CI fit together, and what was learned the hard way. **Read it
 all before doing anything.** Then read the parts of `ROADMAP.md`,
 `ARCHITECTURE.md`, `CONTRIBUTING.md` and `docs/` that the task touches.
 
-Last updated: 2026-12-08, after Milestone 36 (v0.36.0). **Next: Milestone 37.**
+Last updated: 2026-12-08, after Milestone 37 (v0.37.0). **Next: Milestone 38.**
 Update this file whenever a rule, a habit or the state changes (at least
 the "Where we are" section after every milestone).
 
@@ -109,18 +109,43 @@ changing; never claim a result that was not tested** (say "untested" or
 
 ## 5. Where we are (update after every milestone)
 
-- **Version 0.36.0.** Milestones 0-36 are done. Next: **Milestone 37,
-  "GPU renderer: phones and browsers"** (the GPU renderer on Android and
-  iPhone; the classic renderer kept as the fallback for old phones and
-  browsers, chosen by itself; picture comparisons on emulated phones).
+- **Version 0.37.0.** Milestones 0-37 are done. Next: **Milestone 38,
+  "High-resolution mode"** (a smooth high-resolution mode beside the
+  pixel-perfect one; smooth scaling, filtering and mipmaps; sharp on
+  high-DPI screens; plus the "From the test games (M34)" notes under it).
   The four test games are permanent checks, also on phones (rule 4).
-  Phones/browsers are off today via `kGpuByDefault` in `SdlPlatform.cpp`
-  and `kRendererChoice` in `PlayerApp.cpp` (the menu row).
 - **The real-iPhone test app (TestFlight) waits for launch**: it needs a
   paid Apple Developer account, and he has an iPhone 14 Pro and no Mac
   (his decision, 2026-12-06). The Android test app is the CI artifact
   `android-apk`.
 - Recent milestones, so you know what exists:
+  - **37 GPU renderer: phones and browsers** (ADR 0062,
+    docs/gpu-renderer.md#on-phones): Automatic = GPU on Android (Vulkan)
+    and iOS (Metal) too. Classic by itself: browsers and Android API < 29
+    (`automaticKeepsClassic`, log "... the GPU renderer is not used here:
+    ..."), where it cannot start ("... cannot run here: ..."), and where
+    it once stopped the app: `gpu-start.txt` (app version) in the player's
+    settings folder, written before startGpu, removed after 30
+    `frameShown()` calls or in the destructor; found for this version =>
+    classic, also for a chosen GPU (`gpuStoppedTheApp`); `--renderer`
+    skips it; the menu setting change deletes it. The device asks for no
+    3D features (clip distance, depth clamp, anisotropy, indirect first
+    instance; pipelines `enable_depth_clip`). Nothing drawn in the
+    background (player `m_inBackground`, launcher skips iterate). Menu
+    RENDERER row on phones ("GPU (CAN'T RUN)"). `--render-driver NAME`
+    (player; the launcher passes it). Android app whitelist: `--renderer`,
+    `--render-driver`, and in test runs `--package/--input-script/
+    --screenshot` by bare file name in `getExternalFilesDir`.
+    `tools/android/picture_check.sh` (emulator job): 6 games to frame 300,
+    GPU (Vulkan) vs **classic OpenGL ES** (SDL's classic Vulkan renderer
+    pre-rotates its swap chain on a sideways phone and reads back a turned
+    picture: never use it as the phone reference). **The iOS simulator
+    cannot run SDL_GPU** (Metal family 2 < 3): `tools/ios/picture_check.sh`
+    checks the fallback there. Studio: Test > Compare / Play > Compare
+    Renderers... (`apps/studio/RendererCompare.cpp`: runs px-player twice,
+    checks pictures and log lines, not exit codes; in the smoke test).
+    Android checks wrap every adb call in `timeout` (a frozen emulator
+    hung the low-end job for 25 minutes once).
   - **36 GPU renderer: the core** (ADR 0061, docs/gpu-renderer.md):
     `GpuRenderer2D` (engine/platform_sdl) is a second `IRenderer2D` on
     SDL_gpu; both renderers are `WindowRenderer`s (render targets,
@@ -287,21 +312,23 @@ changing; never claim a result that was not tested** (say "untested" or
     side (top-down example uses it); `settings.display.orientation` per
     game (Android `setRequestedOrientation` via JNI, iOS hint +
     `requestGeometryUpdate`); `px-player --window-size WxH --safe-area L,T,R,B`.
-- **Pointers for Milestone 37:** read ADR 0061 and docs/gpu-renderer.md;
-  turn on `kGpuByDefault`/`kRendererChoice` for Android/iOS (Vulkan on
-  Android, Metal on iOS; SDL's GPU renderer needs a swap chain), keep the
-  classic renderer as the automatic fallback, and compare pictures on the
-  Android emulator and iOS simulator (their checks read log lines: log
-  the renderer line; `PlayerActivity.getArguments()` and
-  `Launcher::gameOptions()` must pass `--renderer`). Browsers: SDL_gpu has
-  no WebGL backend, so the browser keeps the classic renderer (say so).
+- **Pointers for Milestone 38:** read ADRs 0061/0062 and
+  docs/gpu-renderer.md: every drawing change must keep both renderers
+  equal (the `gpu_pictures_*` ctests, Studio's Compare, the Android
+  picture check). Texture filtering is per texture today (`TextureCache`,
+  the HD platformer uses linear); mipmaps need both renderers (SDL's
+  classic renderer has no mipmaps: decide and note it in an ADR).
 - **Known open issues** (keep honest about them):
   - Nothing has been tried on a **real phone**, gamepad or Mac yet (see the
     "Blockers and open items" table at the top of ROADMAP.md).
   - The GPU renderer is proven equal on lavapipe (Linux CI) and on the
     macOS (Metal) and Windows (Direct3D 12) CI runners, never on a real
     graphics chip; its speed is unmeasured. Studio keeps an unused
-    window-sized frame texture with it.
+    window-sized frame texture with it. On phones it is proven only on the
+    Android emulator (SwiftShader Vulkan); it has never run on an iPhone,
+    real or simulated. The Android 10 line and the start file are guesses
+    for real old phones; a player closing the app in its first half second
+    looks like a GPU crash (classic until an update or a setting change).
   - The website's phone check flaked once (M36 branch run: "iPhone 14 Pro
     upright: #login did not open"); passed on the next run. Watch it.
   - The two-finger **pinch** to resize touch controls was never driven with
@@ -342,7 +369,7 @@ changing; never claim a result that was not tested** (say "untested" or
    line for anything a phone check must see.
 5. **ADR**: a new `docs/adr/00NN-name.md` (copy the style of the last one:
    Context, Decision, Consequences) and a line in `docs/adr/README.md`.
-   The last one is **0061**.
+   The last one is **0062**.
 6. **Version**: the minor version is the milestone number (Milestone 30 =
    `0.30.0`). Change it in:
    - `CMakeLists.txt` (`project(... VERSION x.y.z)`),
@@ -379,7 +406,9 @@ All of these, every time:
    do"; it is slow and **gets OOM-killed if built with more jobs or while
    other heavy work runs**), then
    `cd build/asan && SDL_AUDIO_DRIVER=dummy ctest -j2` (the dummy audio
-   driver avoids ALSA leak noise).
+   driver avoids ALSA leak noise). **Run it without `DISPLAY` set**: with
+   it, libdbus autolaunches through X11 and LeakSanitizer fails every SDL
+   test on a 1 KiB leak in `SDL_DBus_Init`.
 3. **Windows build with MinGW** (compile only: **Wine is broken in this
    container**, don't try to run the .exe):
    `cmake -S . -B build/mingw -G Ninja -DCMAKE_BUILD_TYPE=Release -DCMAKE_TOOLCHAIN_FILE=cmake/toolchains/mingw-w64-x86_64.cmake`

@@ -137,7 +137,9 @@ SDL_GPUDevice* GpuRenderer2D::createDevice(std::string& why) {
     SDL_SetBooleanProperty(props, SDL_PROP_GPU_DEVICE_CREATE_DEBUGMODE_BOOLEAN, debug != nullptr && debug[0] == '1');
     SDL_GPUDevice* device = SDL_CreateGPUDeviceWithProperties(props);
     SDL_DestroyProperties(props);
-    if (device == nullptr) why = std::format("no Vulkan, Direct3D 12 or Metal graphics here ({})", SDL_GetError());
+    if (device == nullptr) {
+        why = std::format("no Vulkan, Direct3D 12 or Metal graphics here that it can use ({})", SDL_GetError());
+    }
     return device;
 }
 
