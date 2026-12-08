@@ -159,6 +159,20 @@ jobs:
           fi
 
       # Which tests ran and passed, readable through the GitHub API.
+      # Which graphics interface the GPU renderer's picture checks used here
+      # and what they found (docs/gpu-renderer.md#picture-checks).
+      - name: GPU picture checks
+        if: always() && matrix.configure != 'headless'
+        shell: bash
+        run: |
+          shopt -s nullglob
+          files=(build/${{ matrix.configure }}/tests/gpu_pictures/*.txt)
+          if [ ${#files[@]} -gt 0 ]; then
+            cat "${files[@]}"
+            body=$(cat "${files[@]}" | sed -e 's/%/%25/g' -e 's/\r//g' | awk '{printf "%s%%0A", $0}')
+            echo "::notice title=GPU pictures::${body}"
+          fi
+
       - name: Report test results
         if: success()
         shell: bash

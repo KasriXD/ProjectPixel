@@ -21,6 +21,9 @@
 
 set(route "${PROJECT}/tests/full_run.input")
 file(MAKE_DIRECTORY "${OUT}")
+# What was found, one line a picture, for CI's log (tests that pass show no output).
+set(summary "${OUT}/${NAME}.txt")
+file(WRITE "${summary}" "")
 
 # Linux: SDL's "offscreen" video driver, no window on the screen, with a real
 # Vulkan swap chain (Mesa's lavapipe in CI). Windows and macOS: real windows.
@@ -36,6 +39,7 @@ macro(skip why)
         message(FATAL_ERROR "GPU pictures of ${NAME}: ${why} (PX_GPU_TESTS=required)")
     endif()
     message("GPU pictures skipped for ${NAME}: ${why}")
+    file(APPEND "${summary}" "${NAME}: skipped: ${why}\n")
     return()
 endmacro()
 
@@ -108,6 +112,7 @@ foreach(shot ${shots})
     execute_process(COMMAND "${HEADLESS}" ${compare_args} RESULT_VARIABLE same OUTPUT_VARIABLE said ERROR_VARIABLE said)
     string(STRIP "${said}" said)
     message("${NAME} ${shot_name} (${driver}): ${said}")
+    file(APPEND "${summary}" "${NAME} ${shot_name} (${driver}): ${said}\n")
     if(NOT same EQUAL 0)
         list(APPEND failed "${shot_name}")
     elseif(NOT said MATCHES "are the same")

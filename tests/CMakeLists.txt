@@ -201,12 +201,20 @@ if(PX_LAUNCHER_ENABLED)
         ENVIRONMENT "SDL_VIDEO_DRIVER=dummy;SDL_RENDER_DRIVER=software;SDL_FRAMEBUFFER_ACCELERATION=0;SDL_AUDIO_DRIVER=dummy;PX_PLATFORM_DIR=${CMAKE_CURRENT_BINARY_DIR}/launcher_smoke_data"
         PASS_REGULAR_EXPRESSION "Launcher finished 60 frames")
     # The launcher and a game in it with the GPU renderer (docs/gpu-renderer.md):
-    # Dear ImGui and the game share the window. Skipped without Vulkan.
+    # Dear ImGui and the game share the window. Skipped without Vulkan,
+    # Direct3D 12 or Metal. On Linux SDL's "offscreen" video driver (a real
+    # Vulkan swap chain without a screen); on Windows and macOS real windows
+    # (offscreen needs EGL there).
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        set(PX_GPU_WINDOW_ENV "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy")
+    else()
+        set(PX_GPU_WINDOW_ENV "SDL_AUDIO_DRIVER=dummy")
+    endif()
     add_test(NAME launcher_gpu_renderer
         COMMAND px_player --launcher --open local:0 --frames 60 --renderer gpu
                 --screenshot "${CMAKE_CURRENT_BINARY_DIR}/launcher_gpu.png")
     set_tests_properties(launcher_gpu_renderer PROPERTIES
-        ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy;PX_PLATFORM_DIR=${CMAKE_CURRENT_BINARY_DIR}/launcher_gpu_data"
+        ENVIRONMENT "${PX_GPU_WINDOW_ENV};PX_PLATFORM_DIR=${CMAKE_CURRENT_BINARY_DIR}/launcher_gpu_data"
         PASS_REGULAR_EXPRESSION "Renderer: GPU.*Launcher finished 60 frames"
         SKIP_REGULAR_EXPRESSION "the GPU renderer cannot run here")
     # The launcher on phones (docs/launcher.md#on-a-phone): its first page on
@@ -241,8 +249,13 @@ if(PX_STUDIO_ENABLED)
         COMMAND px_studio "${PX_EXAMPLES_DIR}/platformer" --smoke-test --renderer gpu
                 --screenshot "${CMAKE_CURRENT_BINARY_DIR}/studio_gpu.png"
                 --picture "${CMAKE_CURRENT_BINARY_DIR}/studio_gpu_picture.png")
+    if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
+        set(PX_STUDIO_GPU_ENV "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy")
+    else()
+        set(PX_STUDIO_GPU_ENV "SDL_AUDIO_DRIVER=dummy") # real windows (offscreen needs EGL)
+    endif()
     set_tests_properties(studio_gpu_renderer PROPERTIES
-        ENVIRONMENT "SDL_VIDEO_DRIVER=offscreen;SDL_AUDIO_DRIVER=dummy"
+        ENVIRONMENT "${PX_STUDIO_GPU_ENV}"
         PASS_REGULAR_EXPRESSION "Renderer: GPU.*Smoke test passed"
         SKIP_REGULAR_EXPRESSION "the GPU renderer cannot run here"
         TIMEOUT 300)
