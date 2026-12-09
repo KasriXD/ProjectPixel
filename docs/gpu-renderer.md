@@ -144,7 +144,11 @@ The pictures, and a picture of where they differ (in red), are saved in
     step in the soft edges of the touch controls (46 pixels), and the GPU
     renderer matches one of them; a real drawing mistake is many steps off;
   - the GPU renderer against OpenGL ES: pixel games must be the same, every
-    pixel. Smooth art is only reported: two graphics interfaces smooth
+    pixel, except where colours are multiplied (the layers scene's tinted
+    layer and the edge of its light): there each interface rounds its own
+    way (SDL's own Vulkan renderer is a step off from OpenGL ES there too,
+    in 67 pixels on the emulator), so it may be one colour step apart.
+    Smooth art is only reported: two graphics interfaces smooth
     pictures with their own texture filtering, and on the emulator SDL's
     own Vulkan and OpenGL ES renderers differ from each other there too
     (by up to about 1% of the pixels, some by a lot, where art is shrunk to

@@ -107,12 +107,17 @@ upright
 # a renderer may pick either one (SDL's own Vulkan renderer on this phone
 # picked the other one in 1 pixel, where ours and OpenGL ES agreed), so up to
 # 8 such pixels may differ against SDL's renderer on the same interface, and
-# against OpenGL ES it is only reported.
+# against OpenGL ES it is only reported; 4 pixel art with colours multiplied
+# (a layer's tint, lights over darkness: docs/layers.md): each graphics
+# interface rounds the multiplication its own way, so against OpenGL ES it
+# may be one colour step apart (in any number of pixels; on this phone 67 of
+# the layers scene's pixels, where SDL's own Vulkan renderer differs from
+# OpenGL ES as ours does). A real drawing mistake is many steps off.
 games=("platformer:examples/platformer:0" "topdown:examples/topdown:0"
   "hd-platformer:testgames/hd-platformer:1" "shooter:testgames/shooter:1"
   "physics-puzzle:testgames/physics-puzzle:1" "isometric:testgames/isometric:1"
   "turning-pixels:tests/data/turning-pixels:2" "camera-views:tests/data/camera-views:3"
-  "layers:tests/data/layers:0")
+  "layers:tests/data/layers:4")
 : > "$out/pictures.txt"
 nearly=0
 wrong=""
@@ -170,7 +175,12 @@ for entry in "${games[@]}"; do
   # And like the classic renderer older phones get?
   said=$(compare "${name}_opengles2" "${name}_gpu")
   echo "$name, GPU renderer and SDL's opengles2 renderer: $said" | tee -a "$out/pictures.txt"
-  if [ "$smooth" != 0 ]; then
+  if [ "$smooth" = 4 ]; then
+    within "$said" 1 1000 || wrong="$wrong $name(opengles2)"
+    said=$(compare "${name}_opengles2" "${name}_$driver")
+    echo "$name, SDL's $driver and opengles2 renderers: $said (colours multiplied: at most 1 step from OpenGL ES)" |
+      tee -a "$out/pictures.txt"
+  elif [ "$smooth" != 0 ]; then
     said=$(compare "${name}_opengles2" "${name}_$driver")
     echo "$name, SDL's $driver and opengles2 renderers: $said (smooth art or movement: reported, not judged)" |
       tee -a "$out/pictures.txt"
@@ -183,7 +193,7 @@ timeout 30 adb shell rm -f "$phone/*.png" "$phone/*.pxpkg" "$phone/*.input" > /d
 
 [ -z "$wrong" ] || failed "the GPU renderer drew$wrong differently on the phone (pictures in $out)"
 if [ "$nearly" -eq 0 ]; then
-  echo "PASSED: on the phone, the GPU renderer ($driver) drew both examples, the four test games, the turning pixel-art scene (smooth movement), the camera scene and the layers scene exactly like SDL's $driver renderer, every pixel, and the pixel games exactly like the classic renderer older phones get (OpenGL ES)"
+  echo "PASSED: on the phone, the GPU renderer ($driver) drew both examples, the four test games, the turning pixel-art scene (smooth movement), the camera scene and the layers scene exactly like SDL's $driver renderer, every pixel, and the pixel games exactly like the classic renderer older phones get (OpenGL ES; the layers scene's tint and light within 1 colour step)"
 else
-  echo "PASSED: on the phone, the GPU renderer ($driver) drew both examples, the four test games, the turning pixel-art scene (smooth movement), the camera scene and the layers scene like SDL's $driver renderer ($nearly within 2 colour steps in at most 0.5% of the pixels), and the pixel games exactly like the classic renderer older phones get (OpenGL ES)"
+  echo "PASSED: on the phone, the GPU renderer ($driver) drew both examples, the four test games, the turning pixel-art scene (smooth movement), the camera scene and the layers scene like SDL's $driver renderer ($nearly within 2 colour steps in at most 0.5% of the pixels), and the pixel games exactly like the classic renderer older phones get (OpenGL ES; the layers scene's tint and light within 1 colour step)"
 fi
