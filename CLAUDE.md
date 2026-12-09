@@ -170,7 +170,15 @@ changing; never claim a result that was not tested** (say "untested" or
     `tests/data/materials` (`make_materials` in generate_test_games.py)
     = `gpu_pictures_materials` (ctest now **44**), 10th game of both phone
     picture checks (Android category 4). Test games also got the
-    library's coin/hazard scripts with vibration.
+    library's coin/hazard scripts with vibration. **Lesson**: a picture
+    check scene must draw pixel art at whole multiples of its pictures
+    and turn it only by quarter turns: on the Android emulator a 16-px
+    picture at 40 px and one turned to 225 degrees put screen pixels on
+    picture-pixel edges, and SDL's own Vulkan and OpenGL ES renderers
+    (and ours) picked differently (~100 pixels, up to 191 steps).
+    `px-headless --compare-pictures` now prints "Where (16-pixel
+    squares ...)" and the Android check logs it (CI artifacts cannot be
+    downloaded from here: their storage host is not allowed).
   - **42 (W) Communities: posts 2.0** (ADR 0067, docs/website.md
     #replies-pictures-and-reactions, #pictures-in-posts, #mentions):
     database version 10 (`migrateTo10`: `posts.reply_to`,

@@ -1304,20 +1304,27 @@ def make_layers():
 def make_materials():
     """Shaders, settings and blend modes (docs/shaders.md): pixel-art sprites
     drawn through each of the test shaders, settings changed by a script
-    every few ticks, a shader that uses the time, an outline that turns and
-    one that is mirrored and grown, a multiply shadow and an add glow over
-    tiles. The GPU renderer runs the shaders on the graphics chip, the
+    every few ticks, a shader that uses the time, an outline turned by quarter
+    turns and one that is mirrored and grown, a multiply shadow and an add
+    glow over tiles. The GPU renderer runs the shaders on the graphics chip, the
     classic renderer on the processor: the pictures must be the same."""
     p = Project("materials", out=ROOT / "tests" / "data")
     arrow = p.texture("arrow", "Arrow", turning_pixels_picture(), filter="nearest")
     tiles = p.texture("tiles", "Tiles", camera_views_tiles(), filter="nearest")
-    spin = p.script("spin.luau", "Spin", OWN_SCRIPTS)
+    quarter_turn = p.script("quarter_turn.luau", "Quarter Turn", OWN_SCRIPTS)
     pulse = p.script("pulse.luau", "Pulse", OWN_SCRIPTS)
     shaders = {key: p.shader(f"{key}.shader", name) for key, name in (
         ("flash", "Flash"), ("outline", "Outline"), ("grey", "Grey"), ("swap", "Colour Swap"),
         ("dissolve", "Dissolve"), ("shimmer", "Shimmer"), ("scanlines", "Scan Lines"))}
 
-    def sprite(key, name, at, shader=None, params=None, size=24, scripts=(), **extra):
+    # Every sprite is a whole multiple of its 16-pixel picture (32: twice), and
+    # the turning one turns by quarter turns: where a screen pixel's middle
+    # falls on the edge between two picture pixels, or nearly, renderers may
+    # pick either one (SDL's own Vulkan and OpenGL ES renderers did, on the
+    # Android emulator, for a picture drawn at 2.5 times and one turned to 225
+    # degrees; docs/cameras.md#limits). Smooth turning is the turning-pixels
+    # scene's check.
+    def sprite(key, name, at, shader=None, params=None, size=32, scripts=(), **extra):
         s = {"texture": arrow, "size": [size, size], "layer": 1}
         if shader:
             s["shader"] = shaders[shader]
@@ -1354,16 +1361,15 @@ def make_materials():
                scripts=[(pulse, {"param": "amount", "seconds": 1.5})]),
         sprite("pulse-dissolve", "Coming and Going", [90, 90], "dissolve", ["grain=3"],
                scripts=[(pulse, {"param": "amount", "seconds": 3})]),
-        sprite("turning-outline", "Turning Outline", [150, 90], "outline", ["edge=#00ffff"], size=32,
-               scripts=[(spin, {"speed": 45})]),
+        sprite("turning-outline", "Turning Outline", [150, 90], "outline", ["edge=#00ffff"],
+               scripts=[(quarter_turn, {"seconds": 0.7})]),
         sprite("grown-outline", "Grown Outline", [215, 95], "outline", ["edge=#ff80ff"], size=16, scale=[2, 2],
                pivot=[0.5, 1], flipX=True),
         sprite("tinted-grey", "Tinted Grey", [275, 90], "grey", ["amount=0.75"], tint="#a0c0ffff"),
         # Bottom row: blend modes over the tiles.
-        sprite("shadow", "Shadow", [60, 150], size=40, blend="multiply", tint="#202040c0"),
-        sprite("glow", "Glow", [140, 150], size=40, blend="add", tint="#ff8020ff"),
-        sprite("shadow-outline", "Shadow Outline", [220, 150], "outline", ["edge=#000000"], size=32,
-               blend="multiply"),
+        sprite("shadow", "Shadow", [60, 150], blend="multiply", tint="#202040c0"),
+        sprite("glow", "Glow", [140, 150], blend="add", tint="#ff8020ff"),
+        sprite("shadow-outline", "Shadow Outline", [220, 150], "outline", ["edge=#000000"], blend="multiply"),
         entity(p, "label", "Label", {"Transform": {"position": [4, 4]},
                                      "Text": {"text": "materials", "screen": True, "color": "#ffffff"}}),
     ]

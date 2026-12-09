@@ -46,10 +46,10 @@
       "filter": "nearest"
     },
     {
-      "id": "32956a2e-b58d-5014-b802-390200fda490",
+      "id": "b8ff4f94-34ff-5c04-9723-0334d7682681",
       "type": "script",
-      "name": "Spin",
-      "path": "scripts/spin.luau"
+      "name": "Quarter Turn",
+      "path": "scripts/quarter_turn.luau"
     },
     {
       "id": "1f2ebe12-0b47-5997-9b62-c8544824c0de",

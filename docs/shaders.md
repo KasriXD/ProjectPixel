@@ -257,8 +257,9 @@ the log names the shader and the line.
   when hit (`drone.luau`).
 - **The HD platformer test game:** the gems shimmer (a smooth picture).
 - **`tests/data/materials`:** every library shader, scripts moving a
-  param (`pulse.luau`) and turning a sprite with an outline
-  (`spin.luau`), a grown outline, and multiply and add blend modes. It is one of the picture
+  param (`pulse.luau`) and turning a sprite with an outline by quarter
+  turns (`quarter_turn.luau`), a grown and mirrored outline, and multiply
+  and add blend modes. It is one of the picture
   checks (`gpu_pictures_materials`, and both phone picture checks): the
   GPU renderer and the classic renderer must draw it the same.
 
