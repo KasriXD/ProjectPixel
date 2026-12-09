@@ -383,6 +383,38 @@ void InspectorPanel::drawService(StudioApp& app, Scene& scene, Entity entity, Se
             ImGui::EndDisabled();
             break;
         }
+        case ServiceKind::ScreenEffects: {
+            const auto children = scene.children(entity);
+            std::size_t effects = 0;
+            for (const Entity child : children)
+                effects += scene::effectOf(scene, child).empty() ? 0 : 1;
+            if (effects == 0) {
+                note("No effects: the game is drawn as it is. Add one to make bright things glow, change the "
+                     "colours, blur, bend the picture, or look like an old TV. Several are worked out in order, "
+                     "top first.");
+            } else {
+                note("Worked out on the whole picture in this order, top first (drag them to change it). Each "
+                     "one's settings are in its Properties; Cover Screen puts the player's screen items under it "
+                     "too. The Scene view shows them with View > Effects.");
+                int n = 0;
+                for (const Entity child : children) {
+                    const std::string_view effect = scene::effectOf(scene, child);
+                    if (effect.empty()) continue;
+                    const auto& named = scene.get<EntityInfo>(child);
+                    const bool on = scene::effectEnabled(scene, child);
+                    ImGui::BulletText("%d  %s (%.*s)%s", ++n, named.name.c_str(), static_cast<int>(effect.size()),
+                                      effect.data(), on ? "" : "  - off");
+                }
+            }
+            ImGui::BeginDisabled(app.playing());
+            if (ImGui::Button("Add Effect")) ImGui::OpenPopup("addEffect");
+            if (ImGui::BeginPopup("addEffect")) {
+                HierarchyPanel::drawEffectItems(app);
+                ImGui::EndPopup();
+            }
+            ImGui::EndDisabled();
+            break;
+        }
         case ServiceKind::Teams: {
             const auto list = scene::teams(scene);
             if (list.empty()) {
@@ -409,14 +441,17 @@ void InspectorPanel::drawService(StudioApp& app, Scene& scene, Entity entity, Se
     }
     ImGui::Spacing();
     const bool clientGuide = isClientService(kind) || kind == ServiceKind::Teams;
-    const char* guide = kind == ServiceKind::Chat     ? "chat"
-                        : kind == ServiceKind::Layers ? "layers"
-                        : clientGuide                 ? "client-scripts"
-                                                      : "game-structure";
+    const char* guide = kind == ServiceKind::Chat            ? "chat"
+                        : kind == ServiceKind::Layers        ? "layers"
+                        : kind == ServiceKind::ScreenEffects ? "screen-effects"
+                        : clientGuide                        ? "client-scripts"
+                                                             : "game-structure";
     if (ImGui::SmallButton("Open the guide")) app.openGuide(guide);
     ui::tooltip(kind == ServiceKind::Chat ? "Chat in games, its settings and safety, explained (docs/chat.md)"
                 : kind == ServiceKind::Layers
                     ? "Layers, parallax and what is drawn in front, explained (docs/layers.md)"
+                : kind == ServiceKind::ScreenEffects
+                    ? "Glow, colour grading, blur, distortion and old screens, explained (docs/screen-effects.md)"
                 : clientGuide ? "Client scripts, the player's screen and teams, explained (docs/client-scripts.md)"
                               : "The services, module scripts and require, explained (docs/game-structure.md)");
 }
@@ -672,7 +707,11 @@ void InspectorPanel::drawComponent(StudioApp& app, Scene& scene, Entity entity, 
             if (f.isRuntime() && !playing) continue;
             ImGui::PushID(f.name.data());
             if (info.name == "Sprite" && f.name == "shaderParams") {
-                drawShaderParams(app, f, *static_cast<Sprite*>(data));
+                auto& sprite = *static_cast<Sprite*>(data);
+                drawShaderParams(app, f, sprite.shader, sprite.shaderParams, "Sprite");
+            } else if (info.name == "ScreenShader" && f.name == "shaderParams") {
+                auto& effect = *static_cast<ScreenShader*>(data);
+                drawShaderParams(app, f, effect.shader, effect.shaderParams, "Effect");
             } else {
                 drawField(app, scene, info, f, data, f.isRuntime());
             }
@@ -860,9 +899,15 @@ bool InspectorPanel::drawField(StudioApp& app, Scene& scene, const ComponentInfo
                 ImGui::EndCombo();
             }
             // A sprite's shader settings belong to its shader: another one starts without them.
-            const bool shaderField = info.name == "Sprite" && f.name == "shader";
+            const bool shaderField = (info.name == "Sprite" || info.name == "ScreenShader") && f.name == "shader";
+            const auto clearParams = [&] {
+                if (info.name == "Sprite")
+                    static_cast<Sprite*>(data)->shaderParams.clear();
+                else
+                    static_cast<ScreenShader*>(data)->shaderParams.clear();
+            };
             changed = m_edit.commit(picked, undoLabel, [&] {
-                if (shaderField && f.ref<assets::AssetId>(data) != v) static_cast<Sprite*>(data)->shaderParams.clear();
+                if (shaderField && f.ref<assets::AssetId>(data) != v) clearParams();
                 f.ref<assets::AssetId>(data) = v;
                 if (info.name == "Animator" && !readOnly) previewAnimator(app, scene, m_entity);
             });
@@ -873,9 +918,7 @@ bool InspectorPanel::drawField(StudioApp& app, Scene& scene, const ComponentInfo
                     const auto* d = project != nullptr ? project->asset(dropped) : nullptr;
                     if (d != nullptr && d->type == f.assetType) {
                         changed = m_edit.commit(true, undoLabel, [&] {
-                            if (shaderField && f.ref<assets::AssetId>(data) != dropped) {
-                                static_cast<Sprite*>(data)->shaderParams.clear();
-                            }
+                            if (shaderField && f.ref<assets::AssetId>(data) != dropped) clearParams();
                             f.ref<assets::AssetId>(data) = dropped;
                         });
                     } else {
@@ -992,7 +1035,8 @@ bool InspectorPanel::drawField(StudioApp& app, Scene& scene, const ComponentInfo
 
 // The sprite's shader settings, a row per param of its shader (docs/shaders.md#params):
 // sliders, colour pickers or numbers; right-click one to go back to the shader's value.
-void InspectorPanel::drawShaderParams(StudioApp& app, const FieldInfo& f, Sprite& sprite) {
+void InspectorPanel::drawShaderParams(StudioApp& app, const FieldInfo& f, assets::AssetId shader,
+                                      std::vector<std::string>& params, const char* what) {
     const auto showProblem = [&](const char* text) {
         fieldLabel("Shader Params", f.description);
         ImGui::TableSetColumnIndex(1);
@@ -1000,37 +1044,40 @@ void InspectorPanel::drawShaderParams(StudioApp& app, const FieldInfo& f, Sprite
         ImGui::TextColored(ui::kDimColor, "%s", text);
         ImGui::PopTextWrapPos();
     };
-    if (sprite.shader.isNil()) {
-        if (sprite.shaderParams.empty()) return;
-        showProblem("Settings for a shader, but the sprite has none.");
+    if (shader.isNil()) {
+        if (params.empty()) return;
+        showProblem(what == std::string_view("Sprite") ? "Settings for a shader, but the sprite has none."
+                                                       : "Settings for a shader, but the effect has none.");
         if (ImGui::SmallButton("Remove them")) {
-            m_edit.commit(true, "Edit Sprite Shader Params", [&] { sprite.shaderParams.clear(); });
+            m_edit.commit(true, std::format("Edit {} Shader Params", what), [&] { params.clear(); });
         }
         return;
     }
-    const auto program = app.textures() != nullptr ? app.textures()->shader(sprite.shader) : nullptr;
+    const auto program = app.textures() != nullptr ? app.textures()->shader(shader) : nullptr;
     if (program == nullptr) {
-        showProblem("The shader has a problem, so the sprite is drawn without it. Edit Shader shows where.");
+        showProblem(what == std::string_view("Sprite")
+                        ? "The shader has a problem, so the sprite is drawn without it. Edit Shader shows where."
+                        : "The shader has a problem, so the effect is skipped. Edit Shader shows where.");
         return;
     }
     for (const shading::Param& param : program->params) {
-        const bool set = shading::findSetting(sprite.shaderParams, param.name).has_value();
+        const bool set = shading::findSetting(params, param.name).has_value();
         std::string about = std::format("A param of the shader (line {}).", param.line);
         if (param.ranged) about += std::format(" From {:g} to {:g}.", param.from, param.to);
-        about += set ? " Right-click to go back to the shader's value." : " This sprite uses the shader's value.";
+        about += set ? " Right-click to go back to the shader's value." : " This uses the shader's value.";
         fieldLabel(param.name, about, set);
         ImGui::TableSetColumnIndex(1);
         ImGui::PushID(param.name.c_str());
-        auto values = shaderParamValue(param, sprite.shaderParams);
+        auto values = shaderParamValue(param, params);
         const bool edited = shaderParamWidget(param, values);
-        m_edit.commit(edited, std::format("Edit Sprite {}", param.name), [&] {
-            shading::setSetting(sprite.shaderParams, param.name,
+        m_edit.commit(edited, std::format("Edit {} {}", what, param.name), [&] {
+            shading::setSetting(params, param.name,
                                 std::span<const float>(values.data(), static_cast<std::size_t>(param.width)));
         });
         if (set && ImGui::BeginPopupContextItem("reset")) {
             if (ImGui::MenuItem("Back to the Shader's Value")) {
-                m_edit.commit(true, std::format("Reset Sprite {}", param.name), [&] {
-                    std::erase_if(sprite.shaderParams, [&](const std::string& s) {
+                m_edit.commit(true, std::format("Reset {} {}", what, param.name), [&] {
+                    std::erase_if(params, [&](const std::string& s) {
                         const auto split = shading::splitSetting(s);
                         return split && split->name == param.name;
                     });
@@ -1042,16 +1089,15 @@ void InspectorPanel::drawShaderParams(StudioApp& app, const FieldInfo& f, Sprite
         ImGui::PopID();
     }
     // Settings that name no param of the shader (it was changed since).
-    for (std::size_t i = 0; i < sprite.shaderParams.size(); ++i) {
-        const auto split = shading::splitSetting(sprite.shaderParams[i]);
+    for (std::size_t i = 0; i < params.size(); ++i) {
+        const auto split = shading::splitSetting(params[i]);
         if (split && program->findParam(split->name) != nullptr) continue;
         fieldLabel("(not used)", "A setting for a param the shader does not have (any more).");
         ImGui::TableSetColumnIndex(1);
         ImGui::PushID(static_cast<int>(i));
-        if (ImGui::SmallButton(std::format("{}  x", sprite.shaderParams[i]).c_str())) {
-            m_edit.commit(true, "Edit Sprite Shader Params", [&] {
-                sprite.shaderParams.erase(sprite.shaderParams.begin() + static_cast<std::ptrdiff_t>(i));
-            });
+        if (ImGui::SmallButton(std::format("{}  x", params[i]).c_str())) {
+            m_edit.commit(true, std::format("Edit {} Shader Params", what),
+                          [&] { params.erase(params.begin() + static_cast<std::ptrdiff_t>(i)); });
             m_edit.close();
             ImGui::PopID();
             break;

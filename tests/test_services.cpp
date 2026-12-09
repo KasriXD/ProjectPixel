@@ -107,9 +107,10 @@ TEST_CASE("Services: every scene gets them, in order, after the World's entities
     const Entity group = scene.createEntity("Group");
     scene.createEntity("Child", group);
     CHECK(ensureServices(scene));
-    CHECK(topNames(scene) == std::vector<std::string>{"Hero", "Group", "World", "Atmosphere", "Layers", "Loads First",
-                                                      "Shared", "Server Scripts", "Server Vault", "Player Screen",
-                                                      "Player Setup", "Audio", "Teams", "Chat"});
+    CHECK(topNames(scene) == std::vector<std::string>{"Hero", "Group", "World", "Atmosphere", "Layers",
+                                                      "Screen Effects", "Loads First", "Shared", "Server Scripts",
+                                                      "Server Vault", "Player Screen", "Player Setup", "Audio", "Teams",
+                                                      "Chat"});
     CHECK_FALSE(ensureServices(scene)); // nothing more to do
     CHECK(placeProblems(scene).empty());
     // The same ids in every scene; what each is.
@@ -127,8 +128,9 @@ TEST_CASE("Services: every scene gets them, in order, after the World's entities
     CHECK(ensureServices(scene));
     CHECK(scene.parent(stray).isNull());
     CHECK(topNames(scene) == std::vector<std::string>{"Hero", "Group", "Stray", "Late", "World", "Atmosphere", "Layers",
-                                                      "Loads First", "Shared", "Server Scripts", "Server Vault",
-                                                      "Player Screen", "Player Setup", "Audio", "Teams", "Chat"});
+                                                      "Screen Effects", "Loads First", "Shared", "Server Scripts",
+                                                      "Server Vault", "Player Screen", "Player Setup", "Audio", "Teams",
+                                                      "Chat"});
 }
 
 TEST_CASE("Services: what each may hold, and the rules a scene file must keep") {
@@ -211,8 +213,9 @@ TEST_CASE("Services: old scene files get them; files keep the rules; prefabs and
     auto old = project::parseScene(version3, "old.scene.json");
     REQUIRE_MESSAGE(old.ok(), (old.ok() ? "" : old.error().message));
     CHECK(topNames(old.value()) == std::vector<std::string>{"Hero", "Rules", "World", "Atmosphere", "Layers",
-                                                            "Loads First", "Shared", "Server Scripts", "Server Vault",
-                                                            "Player Screen", "Player Setup", "Audio", "Teams", "Chat"});
+                                                            "Screen Effects", "Loads First", "Shared", "Server Scripts",
+                                                            "Server Vault", "Player Screen", "Player Setup", "Audio",
+                                                            "Teams", "Chat"});
     const std::string saved = project::serializeScene(old.value());
     CHECK(contains(saved, "\"formatVersion\": 5"));
     auto again = project::parseScene(saved, "saved.scene.json");

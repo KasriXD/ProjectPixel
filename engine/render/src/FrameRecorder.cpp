@@ -44,6 +44,7 @@ public:
         const float x = f();
         return {x, f()};
     }
+    void skip(std::size_t n) { m_at += n; }
     std::string_view text() {
         const std::uint32_t n = u();
         const std::string_view s(reinterpret_cast<const char*>(m_bytes.data() + m_at), n);
@@ -97,6 +98,7 @@ void FrameRecorder::destroyTexture(TextureHandle texture) {
 void FrameRecorder::beginFrame(Color clearColor) {
     m_current.clear();
     m_bakes.clear();
+    m_chains.clear();
     op(Op::Begin);
     put(clearColor);
 }
@@ -192,9 +194,27 @@ void FrameRecorder::bakeMaterial(const MaterialBake& bake) {
     m_bakes.push_back(bake);
 }
 
+bool FrameRecorder::beginEffects(Color clear) {
+    if (!m_target.canDrawEffects()) return false;
+    op(Op::Effects);
+    put(clear);
+    return true;
+}
+
+void FrameRecorder::endEffects(const EffectChain& chain) {
+    op(Op::EndEffects);
+    put(static_cast<std::uint32_t>(m_chains.size()));
+    std::vector<std::uint8_t> key;
+    appendEffectKey(chain, key);
+    put(static_cast<std::uint32_t>(key.size()));
+    m_current.insert(m_current.end(), key.begin(), key.end());
+    m_chains.push_back(chain);
+}
+
 void FrameRecorder::replay() {
     Reader in(m_current);
     bool lighting = false; // the real renderer took the light map
+    std::vector<bool> effects; // whether each open beginEffects worked on the real renderer
     while (!in.done()) {
         switch (static_cast<Op>(in.byte())) {
             case Op::Begin: m_target.beginFrame(in.color()); break;
@@ -267,6 +287,15 @@ void FrameRecorder::replay() {
                     (void)in.u();
                 (void)in.byte();
                 if (index < m_bakes.size()) m_target.bakeMaterial(m_bakes[index]);
+                break;
+            }
+            case Op::Effects: effects.push_back(m_target.beginEffects(in.color())); break;
+            case Op::EndEffects: {
+                const std::uint32_t index = in.u();
+                in.skip(in.u()); // the key
+                const bool began = !effects.empty() && effects.back();
+                if (!effects.empty()) effects.pop_back();
+                if (began && index < m_chains.size()) m_target.endEffects(m_chains[index]);
                 break;
             }
         }

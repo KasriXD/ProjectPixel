@@ -1227,6 +1227,25 @@ ICONS = {
         "................",
         "................",
     ],
+    # A screen with a glowing star: Screen Effects.
+    "effects": [
+        "................",
+        ".kkkkkkkkkkkkkk.",
+        ".kPPPPPPPPPPPPk.",
+        ".kPPPPPyPPPPPPk.",
+        ".kPPPPPyPPPPPPk.",
+        ".kPPPPyyyPPPPPk.",
+        ".kPyyyyWyyyyPPk.",
+        ".kPPPyyyyyPPPPk.",
+        ".kPPPPyyyPPPPPk.",
+        ".kPPPyyPyyPPPPk.",
+        ".kPPPyPPPyPPPPk.",
+        ".kPPPPPPPPPPPPk.",
+        ".kkkkkkkkkkkkkk.",
+        "......kkkk......",
+        "....kkkkkkkk....",
+        "................",
+    ],
 }
 
 

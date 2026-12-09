@@ -56,6 +56,12 @@ public:
     [[nodiscard]] bool bakesOnGpu() const override { return m_target.bakesOnGpu(); }
     // Recorded in order with the drawing; compared by what it would make.
     void bakeMaterial(const MaterialBake& bake) override;
+    // Recorded in order with the drawing; compared by the effects' settings
+    // (and the time, for effects that move).
+    bool beginEffects(Color clear) override;
+    void endEffects(const EffectChain& chain) override;
+    [[nodiscard]] bool canDrawEffects() const override { return m_target.canDrawEffects(); }
+    [[nodiscard]] bool effectsOnGpu() const override { return m_target.effectsOnGpu(); }
 
 private:
     enum class Op : std::uint8_t {
@@ -71,7 +77,9 @@ private:
         EndLights,
         Clip,
         NoClip,
-        Bake
+        Bake,
+        Effects,
+        EndEffects
     };
     void op(Op o) { m_current.push_back(static_cast<std::uint8_t>(o)); }
     void put(float v);
@@ -88,6 +96,7 @@ private:
     std::vector<std::uint8_t> m_current;
     std::vector<std::uint8_t> m_last;
     std::vector<MaterialBake> m_bakes; // this frame's, by their number in the recording
+    std::vector<EffectChain> m_chains; // this frame's screen effects, by their number
     bool m_shown = false;
 };
 

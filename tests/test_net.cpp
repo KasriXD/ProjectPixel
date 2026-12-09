@@ -76,6 +76,28 @@ Scene replicationScene() {
     layer.tint = {200, 210, 255, 255};
     layer.sortByY = true;
     scene.set(clouds, layer);
+    // Screen effects replicate too (protocol 15).
+    const Entity night = scene.createEntity("Night");
+    ColorGrade grade;
+    grade.saturation = 0.4f;
+    grade.warmth = -0.5f;
+    grade.lookup = assets::AssetId{Guid(9, 9)};
+    grade.enabled = false;
+    scene.set(night, grade);
+    const Entity heat = scene.createEntity("Heat");
+    Distortion bend;
+    bend.kind = "heat";
+    bend.centre = {0.25f, 0.75f};
+    scene.set(heat, bend);
+    const Entity custom = scene.createEntity("Custom");
+    ScreenShader shader;
+    shader.shader = assets::AssetId{Guid(8, 8)};
+    shader.shaderParams = {"amount=0.25"};
+    shader.coversScreen = true;
+    scene.set(custom, shader);
+    scene.set(scene.createEntity("Glow"), Glow{});
+    scene.set(scene.createEntity("Blur"), Blur{});
+    scene.set(scene.createEntity("Old Screen"), RetroScreen{});
     return scene;
 }
 
@@ -404,6 +426,20 @@ TEST_CASE("Net: world deltas reproduce the current state from any baseline") {
     writeWorldDelta(bad, changed, captureWorld(scene, ids, 3));
     ByteReader badReader(bad.data());
     CHECK_FALSE(readWorldDelta(badReader, changed));
+    scene.get<Sprite>(body).shaderParams = {"flash=1"};
+
+    // So is a distortion of a kind there is none of, or a screen shader's broken setting.
+    scene.get<Distortion>(scene.findByName("Heat")).kind = "swirl";
+    ByteWriter badKind;
+    writeWorldDelta(badKind, changed, captureWorld(scene, ids, 3));
+    ByteReader badKindReader(badKind.data());
+    CHECK_FALSE(readWorldDelta(badKindReader, changed));
+    scene.get<Distortion>(scene.findByName("Heat")).kind = "heat";
+    scene.get<ScreenShader>(scene.findByName("Custom")).shaderParams = {"amount"};
+    ByteWriter badShader;
+    writeWorldDelta(badShader, changed, captureWorld(scene, ids, 3));
+    ByteReader badShaderReader(badShader.data());
+    CHECK_FALSE(readWorldDelta(badShaderReader, changed));
 }
 
 TEST_CASE("Net: a client's scene replica follows the world states") {
@@ -425,6 +461,9 @@ TEST_CASE("Net: a client's scene replica follows the world states") {
     s.set(hat, Transform{{0, -8}});
     s.get<Text>(s.findByName("Label")).text = "Score: 1";
     s.get<AudioSource>(s.findByName("Label")).playing = false;
+    // A server script turns a screen effect on and changes another.
+    s.get<ColorGrade>(s.findByName("Night")).enabled = true;
+    s.get<Distortion>(s.findByName("Heat")).amount = 5.0f;
     const WorldState state = roundTrip(initial, captureWorld(s, ids, 2));
 
     SceneReplica replica(client);
@@ -440,6 +479,12 @@ TEST_CASE("Net: a client's scene replica follows the world states") {
     CHECK(client.get<Text>(client.findByName("Label")).text == "Score: 1");
     CHECK(client.get<Text>(client.findByName("Label")).anchor == "top");
     CHECK_FALSE(client.get<AudioSource>(client.findByName("Label")).playing);
+    CHECK(client.get<ColorGrade>(client.findByName("Night")).enabled);
+    CHECK(client.get<ColorGrade>(client.findByName("Night")).saturation == 0.4f);
+    CHECK(client.get<Distortion>(client.findByName("Heat")).amount == 5.0f);
+    CHECK(client.get<Distortion>(client.findByName("Heat")).kind == "heat");
+    CHECK(client.get<ScreenShader>(client.findByName("Custom")).shaderParams ==
+          std::vector<std::string>{"amount=0.25"});
     // Client-only components are left alone.
     CHECK(client.tryGet<Camera>(client.findByName("Camera")) != nullptr);
     CHECK(client.tryGet<SpriteAnimation>(client.findByName("Coin")) != nullptr);

@@ -45,6 +45,8 @@ PlayerSettings PlayerSettings::load(const std::filesystem::path& file) {
             s.vibration = value != "off";
         } else if (key == "screenShake") {
             s.screenShake = value == "off" ? ScreenShake::Off : value == "less" ? ScreenShake::Less : ScreenShake::On;
+        } else if (key == "screenEffects") {
+            s.screenEffects = value != "off";
         } else if (key == "touch") {
             s.touch = value == "on" ? TouchMode::On : value == "off" ? TouchMode::Off : TouchMode::Auto;
         }
@@ -100,6 +102,7 @@ bool PlayerSettings::save(const std::filesystem::path& file) const {
             : screenShake == ScreenShake::Less ? "less"
                                                : "on")
         << "\n"
+        << "screenEffects=" << (screenEffects ? "on" : "off") << "\n"
         << "volume=" << volume << "\n"
         << "musicVolume=" << musicVolume << "\n"
         << "effectsVolume=" << effectsVolume << "\n";

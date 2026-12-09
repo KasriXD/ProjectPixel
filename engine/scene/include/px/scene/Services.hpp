@@ -23,6 +23,9 @@
 //  Atmosphere     the background colour and the darkness (a Lighting component)
 //  Layers         the drawing layers: a name and settings (parallax, repeating,
 //                 hiding, ...) for layer numbers (docs/layers.md)
+//  Screen Effects effects on the whole picture of the game: glow, colour
+//                 grading, blur, distortion, a retro screen, shaders
+//                 (docs/screen-effects.md), in order
 //  Loads First    the loading screen and the client scripts that run first, on
 //                 each player's computer, while the game loads
 //  Shared         objects and module scripts for the server and the players'
@@ -49,6 +52,7 @@ enum class ServiceKind : std::uint8_t {
     World,
     Atmosphere,
     Layers,
+    ScreenEffects,
     LoadsFirst,
     Shared,
     ServerScripts,
@@ -59,7 +63,7 @@ enum class ServiceKind : std::uint8_t {
     Teams,
     Chat
 };
-inline constexpr std::size_t kServiceCount = 12;
+inline constexpr std::size_t kServiceCount = 13;
 
 struct ServiceInfo {
     ServiceKind kind;
@@ -142,7 +146,9 @@ private:
 // scripts, module scripts and folders; Player Screen and Loads First screen
 // items (texts, panels, bars, buttons), scripts, module scripts and folders;
 // Teams only teams (an entity with a Team and nothing else), Layers only
-// layers (an entity with a Layer and nothing else); the others nothing. `why` explains a refusal.
+// layers (an entity with a Layer and nothing else), Screen Effects only
+// effects (an entity with one effect component and nothing else); the
+// others nothing. `why` explains a refusal.
 [[nodiscard]] bool canHold(const Scene& scene, ServiceKind service, Entity entity, std::string* why = nullptr);
 
 // A rule of the game tree that the scene breaks.
@@ -156,7 +162,7 @@ struct PlaceProblem {
 // it does not take (canHold), module scripts without a name, two module
 // scripts with the same name, a module script entity with other components,
 // a Team outside Teams, teams without a name or with the same name, a Layer
-// outside Layers.
+// outside Layers, an effect outside Screen Effects.
 [[nodiscard]] std::vector<PlaceProblem> placeProblems(const Scene& scene);
 
 // The scene's module scripts: name -> script, in hierarchy order. Fails when
@@ -177,5 +183,14 @@ struct TeamInfo {
 // The auto-assign team with the fewest players (`counts` by team, same order as
 // `teams`); the first one wins a tie. Empty when there is no auto-assign team.
 [[nodiscard]] std::string pickTeam(const std::vector<TeamInfo>& teams, const std::vector<int>& counts);
+
+// The screen effect components (docs/screen-effects.md): Glow, ColorGrade,
+// Blur, Distortion, RetroScreen, ScreenShader.
+[[nodiscard]] std::span<const std::string_view> effectComponents();
+// The effect component `entity` has (empty when none).
+[[nodiscard]] std::string_view effectOf(const Scene& scene, Entity entity);
+// Whether that effect is on (its `enabled`), and whether it covers the screen items too.
+[[nodiscard]] bool effectEnabled(const Scene& scene, Entity entity);
+[[nodiscard]] bool effectCoversScreen(const Scene& scene, Entity entity);
 
 } // namespace px::scene

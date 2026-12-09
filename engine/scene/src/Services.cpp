@@ -18,6 +18,10 @@ constexpr std::array<ServiceInfo, kServiceCount> kServices = {{
      serviceId(2)},
     {ServiceKind::Layers, "layers", "Layers",
      "The drawing layers: names and settings for layer numbers (parallax, repeating, hiding, sorting).", serviceId(12)},
+    {ServiceKind::ScreenEffects, "screenEffects", "Screen Effects",
+     "Effects on the whole picture of the game, in order: glow, colour grading, blur, distortion, an old screen, "
+     "shaders.",
+     serviceId(13)},
     {ServiceKind::LoadsFirst, "loadsFirst", "Loads First",
      "The loading screen, and client scripts that run first on each player's computer while the game loads.",
      serviceId(9)},
@@ -52,6 +56,8 @@ bool onlyComponents(const Scene& scene, Entity e, std::initializer_list<std::str
 }
 
 constexpr std::initializer_list<std::string_view> kScriptItems = {"Scripts", "ModuleScript"};
+constexpr std::array<std::string_view, 6> kEffects = {"Glow",       "ColorGrade",  "Blur",
+                                                      "Distortion", "RetroScreen", "ScreenShader"};
 constexpr std::initializer_list<std::string_view> kScreenItems = {"Transform", "Text",    "Panel",       "Bar",
                                                                   "Button",    "Tags",    "Scripts",     "ModuleScript"};
 
@@ -180,6 +186,23 @@ bool takes(const Scene& scene, ServiceKind service, Entity e, std::string* why) 
             return refuse(std::format("Layers holds layers (an item with a Layer and nothing else): '{}' {}",
                                       nameOf(scene, e),
                                       other.empty() ? std::string("has no Layer") : std::format("has a {}", other)));
+        case ServiceKind::ScreenEffects: {
+            int effects = 0;
+            forEachComponent(scene, e, [&](const ComponentInfo& c, const void*) {
+                if (std::find(kEffects.begin(), kEffects.end(), c.name) != kEffects.end()) {
+                    ++effects;
+                } else if (other.empty()) {
+                    other = std::string(c.name);
+                }
+            });
+            if (effects == 1 && other.empty()) return true;
+            return refuse(std::format("Screen Effects holds effects (an item with one effect: Glow, ColorGrade, "
+                                      "Blur, Distortion, RetroScreen or ScreenShader): '{}' {}",
+                                      nameOf(scene, e),
+                                      !other.empty() ? std::format("has a {}", other)
+                                      : effects == 0 ? std::string("has no effect")
+                                                     : std::string("has more than one")));
+        }
         case ServiceKind::Teams:
             if (scene.tryGet<Team>(e) != nullptr && onlyComponents(scene, e, {"Team"}, &other)) return true;
             return refuse(std::format("Teams holds teams (an item with a Team and nothing else): '{}' {}",
@@ -250,6 +273,20 @@ bool canHold(const Scene& scene, ServiceKind service, Entity entity, std::string
             }
         }
     }
+    if (service == ServiceKind::ScreenEffects && scene.hasChildren(entity)) {
+        if (why != nullptr) *why = "an effect holds nothing";
+        return false;
+    }
+    if (service != ServiceKind::ScreenEffects) {
+        for (const Entity e : scene.subtree(entity)) {
+            if (!effectOf(scene, e).empty()) {
+                if (why != nullptr) {
+                    *why = std::format("'{}' is a screen effect: effects go in Screen Effects", nameOf(scene, e));
+                }
+                return false;
+            }
+        }
+    }
     return true;
 }
 
@@ -295,6 +332,10 @@ std::vector<PlaceProblem> placeProblems(const Scene& scene) {
                         out.push_back({child, std::format("a layer holds nothing: '{}' is inside a layer",
                                                           nameOf(scene, child))});
                     }
+                    if (*kind == ServiceKind::ScreenEffects && scene.parent(child) != e) {
+                        out.push_back({child, std::format("an effect holds nothing: '{}' is inside an effect",
+                                                          nameOf(scene, child))});
+                    }
                 }
             }
         }
@@ -316,6 +357,15 @@ std::vector<PlaceProblem> placeProblems(const Scene& scene) {
             const Entity parent = scene.parent(e);
             if (parent.isNull() || serviceKindOf(scene, parent) != ServiceKind::Layers) {
                 out.push_back({e, std::format("'{}' has a Layer: layers go in Layers", nameOf(scene, e))});
+            }
+        }
+        if (const std::string_view effect = effectOf(scene, e); !effect.empty()) {
+            Entity top = e;
+            for (Entity p = scene.parent(top); !p.isNull(); p = scene.parent(p))
+                top = p;
+            if (serviceKindOf(scene, top) != ServiceKind::ScreenEffects) {
+                out.push_back(
+                    {e, std::format("'{}' has a {}: screen effects go in Screen Effects", nameOf(scene, e), effect)});
             }
         }
         if (scene.tryGet<ModuleScript>(e) != nullptr) {
@@ -387,6 +437,39 @@ std::string pickTeam(const std::vector<TeamInfo>& teams, const std::vector<int>&
         }
     }
     return best;
+}
+
+std::span<const std::string_view> effectComponents() { return kEffects; }
+
+std::string_view effectOf(const Scene& scene, Entity entity) {
+    if (scene.tryGet<Glow>(entity) != nullptr) return kEffects[0];
+    if (scene.tryGet<ColorGrade>(entity) != nullptr) return kEffects[1];
+    if (scene.tryGet<Blur>(entity) != nullptr) return kEffects[2];
+    if (scene.tryGet<Distortion>(entity) != nullptr) return kEffects[3];
+    if (scene.tryGet<RetroScreen>(entity) != nullptr) return kEffects[4];
+    if (scene.tryGet<ScreenShader>(entity) != nullptr) return kEffects[5];
+    return {};
+}
+
+namespace {
+template <class F>
+bool effectFlag(const Scene& scene, Entity entity, F&& flag) {
+    if (const auto* e = scene.tryGet<Glow>(entity)) return flag(*e);
+    if (const auto* e = scene.tryGet<ColorGrade>(entity)) return flag(*e);
+    if (const auto* e = scene.tryGet<Blur>(entity)) return flag(*e);
+    if (const auto* e = scene.tryGet<Distortion>(entity)) return flag(*e);
+    if (const auto* e = scene.tryGet<RetroScreen>(entity)) return flag(*e);
+    if (const auto* e = scene.tryGet<ScreenShader>(entity)) return flag(*e);
+    return false;
+}
+} // namespace
+
+bool effectEnabled(const Scene& scene, Entity entity) {
+    return effectFlag(scene, entity, [](const auto& e) { return e.enabled; });
+}
+
+bool effectCoversScreen(const Scene& scene, Entity entity) {
+    return effectFlag(scene, entity, [](const auto& e) { return e.coversScreen; });
 }
 
 } // namespace px::scene

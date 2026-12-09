@@ -34,6 +34,10 @@ struct PlayerSettings {
     // Games' camera shakes (docs/cameras.md#shake): as they are, half as
     // strong, or none (some players feel sick from it).
     ScreenShake screenShake = ScreenShake::On;
+    // Games' screen effects (glow, blur, colours, old screens:
+    // docs/screen-effects.md); off draws games plain (some players find
+    // blur or wobble hard to look at, and slow phones run faster).
+    bool screenEffects = true;
     // Sound, in percent (steps of 10).
     int volume = 80;
     int musicVolume = 100;

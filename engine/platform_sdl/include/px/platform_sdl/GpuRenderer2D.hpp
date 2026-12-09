@@ -72,6 +72,12 @@ public:
         return m_materialPipeline != nullptr && m_halvePipeline != nullptr;
     }
     void bakeMaterial(const render::MaterialBake& bake) override;
+    // Screen effects (docs/screen-effects.md): worked out on the graphics chip
+    // with effects.frag.glsl (and the shader machine for creators' shaders).
+    bool beginEffects(Color clear) override;
+    void endEffects(const render::EffectChain& chain) override;
+    [[nodiscard]] bool canDrawEffects() const override { return m_effectsPipeline != nullptr && !m_lighting; }
+    [[nodiscard]] bool effectsOnGpu() const override { return m_effectsPipeline != nullptr; }
 
     [[nodiscard]] SDL_Renderer* sdlRenderer() const override { return m_renderer; }
     [[nodiscard]] render::TextureHandle createRenderTarget(Vec2i size) override;
@@ -151,7 +157,8 @@ private:
         Vec2i size{};
         std::optional<Color> clear; // cleared first (else what is there is kept)
         std::vector<Draw> draws;
-        int bake = -1; // a shader's picture made instead (an index into m_bakes)
+        int bake = -1;   // a shader's picture made instead (an index into m_bakes)
+        int effect = -1; // a pass of a screen effect instead (an index into m_effectRuns)
     };
     // The material shader's uniforms: material.frag.glsl's two blocks, the
     // steps (4 KiB, the most SDL's GPU interface gives a block) and the rest.
@@ -177,7 +184,41 @@ private:
         std::vector<Vec2i> levelSizes;
     };
 
+    // A pass of a screen effect (effects.frag.glsl) over the whole of `output`.
+    struct EffectUniforms {
+        std::int32_t info[4]; // the pass's mode
+        float params[4 * render::kEffectParamVectors];
+    };
+    struct EffectRun {
+        SDL_GPUTexture* output = nullptr;
+        Vec2i size{};
+        SDL_GPUTexture* input = nullptr;
+        SDL_GPUTexture* second = nullptr;
+        SDL_GPUTexture* lookup = nullptr;
+        std::uint32_t firstQuad = 0;
+        EffectUniforms uniforms{};
+    };
+    // Where drawing went before a beginEffects, and the picture it goes to instead.
+    struct EffectCapture {
+        Target previous;
+        SDL_GPUTexture* texture = nullptr;
+        Vec2i size{};
+    };
+    // Pictures for effects, kept from frame to frame (sizes rarely change).
+    struct PooledTexture {
+        SDL_GPUTexture* gpu = nullptr;
+        Vec2i size{};
+        bool busy = false; // used by drawing not yet sent
+        int idle = 0;      // frames since it was last used
+    };
+
     [[nodiscard]] const Texture* lookup(render::TextureHandle texture) const;
+    [[nodiscard]] std::unique_ptr<MaterialUniforms>
+    materialUniforms(const shading::Program& program, const shading::BakeSettings& settings, Vec2i sourceSize) const;
+    [[nodiscard]] SDL_GPUTexture* effectTexture(Vec2i size);
+    void runEffect(SDL_GPUCommandBuffer* commands, const EffectRun& run);
+    // A quad over a picture of `size` pixels, its picture coordinates its own pixels; its number.
+    std::uint32_t wholeQuad(Vec2i size);
     [[nodiscard]] render::TextureHandle store(const Texture& texture);
     [[nodiscard]] SDL_GPUTexture* makeTexture(Vec2i size, bool target, const char* label);
     bool upload(SDL_GPUTexture* texture, Vec2i size, const std::uint8_t* rgba);
@@ -213,6 +254,12 @@ private:
     // shaders run on the processor, as in the classic renderer).
     SDL_GPUGraphicsPipeline* m_materialPipeline = nullptr;
     SDL_GPUGraphicsPipeline* m_halvePipeline = nullptr; // smaller copies of shaders' pictures
+    // Screen effects: null where the pipeline could not be made (then none are worked out).
+    SDL_GPUShader* m_effectsShader = nullptr;
+    SDL_GPUGraphicsPipeline* m_effectsPipeline = nullptr;
+    std::vector<EffectRun> m_effectRuns;
+    std::vector<EffectCapture> m_effectStack;
+    std::vector<PooledTexture> m_effectPool;
     // Shaders' pictures to make before this frame's drawing (none of the
     // drawing so far used their textures), and every bake's data.
     std::vector<int> m_bakesFirst;

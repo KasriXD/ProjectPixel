@@ -448,6 +448,35 @@
       }
     },
     {
+      "id": "50585345-5256-4943-4500-00000000000d",
+      "name": "Screen Effects",
+      "components": {
+        "Service": {
+          "kind": "screenEffects"
+        }
+      }
+    },
+    {
+      "id": "4c2afd69-f679-5397-8a2c-9d384d9f8ac8",
+      "name": "Arcade Monitor",
+      "parent": "50585345-5256-4943-4500-00000000000d",
+      "components": {
+        "RetroScreen": {
+          "scanlines": 0.25,
+          "lineSize": 1,
+          "curve": 0.08,
+          "vignette": 0.25,
+          "fringe": 0.3,
+          "grille": 0.3,
+          "noise": 0.02,
+          "flicker": 0,
+          "colors": 0,
+          "coversScreen": true,
+          "enabled": true
+        }
+      }
+    },
+    {
       "id": "50585345-5256-4943-4500-000000000009",
       "name": "Loads First",
       "components": {

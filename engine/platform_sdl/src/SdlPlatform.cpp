@@ -8,6 +8,7 @@
 #include <SDL3/SDL.h>
 
 #include "px/render/Presentation.hpp"
+#include "px/render/ScreenEffects.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -205,6 +206,12 @@ Result<std::unique_ptr<SdlPlatform>> SdlPlatform::create(const WindowSettings& s
     log::info("Shaders: {}", platform->m_active->bakesOnGpu()
                                  ? "worked out on the graphics chip"
                                  : "worked out on the processor (the classic renderer draws their pictures)");
+    // And screen effects (docs/screen-effects.md#where-effects-run); the phone checks read this too.
+    if (platform->m_active->effectsOnGpu()) {
+        log::info("Screen effects: worked out on the graphics chip");
+    } else {
+        log::info("Screen effects: worked out on the processor, on at most {} pixels", render::processorEffectPixels());
+    }
     return platform;
 }
 

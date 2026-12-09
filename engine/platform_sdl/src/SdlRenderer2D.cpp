@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
+#include <cstring>
 #include <format>
 #include <string>
 #include <vector>
@@ -27,6 +28,10 @@ SdlRenderer2D::~SdlRenderer2D() {
     if (m_lightMap != nullptr) SDL_DestroyTexture(m_lightMap);
     if (m_lightTexture != nullptr) SDL_DestroyTexture(m_lightTexture);
     if (m_glyphs != nullptr) SDL_DestroyTexture(m_glyphs);
+    for (const EffectTextures& t : m_effectTextures) {
+        if (t.target != nullptr) SDL_DestroyTexture(t.target);
+        if (t.result != nullptr) SDL_DestroyTexture(t.result);
+    }
 }
 
 SDL_Texture* SdlRenderer2D::makeTexture(const assets::Image& image, bool nearest) {
@@ -193,6 +198,11 @@ Vec2i SdlRenderer2D::textureSize(render::TextureHandle texture) const {
 }
 
 void SdlRenderer2D::beginFrame(Color c) {
+    if (!m_effectStack.empty()) {
+        // Effects begun and never ended (a bug elsewhere) do not carry over.
+        SDL_SetRenderTarget(m_renderer, m_effectStack.front().previous);
+        m_effectStack.clear();
+    }
     // In a window that shows the game at its own size, the borders around the game are
     // black and only the game's area gets its background colour.
     // (SdlPlatform::applyPresentation sets the viewport to the game's area.)
@@ -427,6 +437,128 @@ void SdlRenderer2D::endLights() {
     const SDL_FRect src{0, 0, m_lightSize.x, m_lightSize.y};
     const SDL_FRect dst{0, 0, m_lightSize.x, m_lightSize.y};
     SDL_RenderTexture(m_renderer, m_lightMap, &src, &dst);
+}
+
+bool SdlRenderer2D::beginEffects(Color clear) {
+    if (!canDrawEffects() || m_effectStack.size() >= 4) return false;
+    // The drawing area as the GPU renderer works it out (its windowTarget).
+    int ow = 0;
+    int oh = 0;
+    if (!SDL_GetCurrentRenderOutputSize(m_renderer, &ow, &oh) || ow <= 0 || oh <= 0) return false;
+    float sx = 1.0f;
+    float sy = 1.0f;
+    SDL_GetRenderScale(m_renderer, &sx, &sy);
+    SDL_Rect viewport{0, 0, static_cast<int>(std::lround(static_cast<float>(ow) / sx)),
+                      static_cast<int>(std::lround(static_cast<float>(oh) / sy))};
+    Vec2i pixels{ow, oh};
+    if (SDL_RenderViewportSet(m_renderer) && SDL_GetRenderViewport(m_renderer, &viewport)) {
+        pixels = {static_cast<int>(std::ceil(static_cast<float>(viewport.w) * sx)),
+                  static_cast<int>(std::ceil(static_cast<float>(viewport.h) * sy))};
+    }
+    if (pixels.x <= 0 || pixels.y <= 0 || viewport.w <= 0 || viewport.h <= 0) return false;
+    EffectCapture capture;
+    capture.previous = SDL_GetRenderTarget(m_renderer);
+    capture.view = {static_cast<float>(viewport.w), static_cast<float>(viewport.h)};
+    capture.scale = {sx, sy};
+    capture.size = render::processorEffectSize(pixels, capture.view, render::processorEffectPixels());
+    capture.full = capture.size == pixels;
+    const std::size_t depth = m_effectStack.size();
+    if (m_effectTextures.size() <= depth) m_effectTextures.resize(depth + 1);
+    EffectTextures& textures = m_effectTextures[depth];
+    if (textures.target == nullptr || textures.size != capture.size) {
+        if (textures.target != nullptr) SDL_DestroyTexture(textures.target);
+        if (textures.result != nullptr) SDL_DestroyTexture(textures.result);
+        textures.size = capture.size;
+        textures.target = SDL_CreateTexture(m_renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET,
+                                            capture.size.x, capture.size.y);
+        textures.result = SDL_CreateTexture(m_renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STREAMING,
+                                            capture.size.x, capture.size.y);
+        if (textures.target == nullptr || textures.result == nullptr) {
+            log::warn("Screen effects are off: no picture for them ({})", SDL_GetError());
+            m_effectsBroken = true;
+            return false;
+        }
+        SDL_SetTextureBlendMode(textures.target, SDL_BLENDMODE_NONE);
+        SDL_SetTextureBlendMode(textures.result, SDL_BLENDMODE_NONE);
+    }
+    SDL_Rect clip{};
+    const bool clipped = SDL_RenderClipEnabled(m_renderer) && SDL_GetRenderClipRect(m_renderer, &clip);
+    if (!SDL_SetRenderTarget(m_renderer, textures.target)) {
+        log::warn("Screen effects are off: cannot draw into their picture ({})", SDL_GetError());
+        m_effectsBroken = true;
+        return false;
+    }
+    // The same drawing units: at the screen's own scale when the picture is
+    // the screen pixel for pixel (then both renderers draw the same pixels).
+    if (capture.full) {
+        SDL_SetRenderScale(m_renderer, sx, sy);
+    } else {
+        SDL_SetRenderScale(m_renderer, static_cast<float>(capture.size.x) / capture.view.x,
+                           static_cast<float>(capture.size.y) / capture.view.y);
+    }
+    SDL_SetRenderViewport(m_renderer, nullptr);
+    SDL_SetRenderClipRect(m_renderer, clipped ? &clip : nullptr);
+    SDL_SetRenderDrawColor(m_renderer, clear.r, clear.g, clear.b, clear.a);
+    SDL_RenderClear(m_renderer);
+    m_effectStack.push_back(capture);
+    return true;
+}
+
+void SdlRenderer2D::endEffects(const render::EffectChain& chain) {
+    if (m_effectStack.empty()) return;
+    const EffectCapture capture = m_effectStack.back();
+    m_effectStack.pop_back();
+    EffectTextures& textures = m_effectTextures[m_effectStack.size()];
+    SDL_Surface* read = SDL_RenderReadPixels(m_renderer, nullptr);
+    SDL_Surface* rgba = read != nullptr && read->format != SDL_PIXELFORMAT_RGBA32
+                            ? SDL_ConvertSurface(read, SDL_PIXELFORMAT_RGBA32)
+                            : read;
+    SDL_Texture* shown = textures.target; // drawn as it is when it cannot be worked out
+    if (rgba != nullptr && rgba->w == capture.size.x && rgba->h == capture.size.y) {
+        assets::Image image;
+        image.width = rgba->w;
+        image.height = rgba->h;
+        image.pixels.resize(static_cast<std::size_t>(rgba->w) * static_cast<std::size_t>(rgba->h) * 4);
+        for (int y = 0; y < rgba->h; ++y) {
+            std::memcpy(image.pixels.data() + static_cast<std::size_t>(y) * static_cast<std::size_t>(rgba->w) * 4,
+                        static_cast<const std::uint8_t*>(rgba->pixels) + static_cast<std::size_t>(y) * rgba->pitch,
+                        static_cast<std::size_t>(rgba->w) * 4);
+        }
+        const float perUnit = capture.full ? capture.scale.x : static_cast<float>(capture.size.x) / capture.view.x;
+        const render::EffectPlan plan = render::planEffects(chain, capture.size, perUnit);
+        const bool shaders = render::processorShaderSteps(plan) <= render::kProcessorEffectSteps;
+        if (!shaders && !m_warnedEffectSteps) {
+            log::warn("Screen effects: the shaders in them would take too long on the processor, so they are "
+                      "skipped here (docs/screen-effects.md#where-effects-run)");
+            m_warnedEffectSteps = true;
+        }
+        render::runEffectsOnProcessor(plan, image, shaders);
+        if (SDL_UpdateTexture(textures.result, nullptr, image.pixels.data(), image.width * 4)) shown = textures.result;
+    } else {
+        log::warn("Screen effects are off: the picture could not be read back ({})", SDL_GetError());
+        m_effectsBroken = true;
+    }
+    if (rgba != nullptr && rgba != read) SDL_DestroySurface(rgba);
+    if (read != nullptr) SDL_DestroySurface(read);
+    SDL_SetRenderTarget(m_renderer, capture.previous);
+    // Pixel for pixel; a smaller picture scaled up smoothly (pixel art: sharp).
+    const auto across = static_cast<int>(std::lround(capture.view.x));
+    const auto down = static_cast<int>(std::lround(capture.view.y));
+    const bool whole =
+        across > 0 && down > 0 && capture.size.x % across == 0 && capture.size.y == down * (capture.size.x / across);
+    SDL_SetTextureScaleMode(shown, capture.full ? SDL_SCALEMODE_NEAREST
+                                   : whole      ? SDL_SCALEMODE_PIXELART
+                                                : SDL_SCALEMODE_LINEAR);
+    SDL_SetTextureColorMod(shown, 255, 255, 255);
+    SDL_SetTextureAlphaMod(shown, 255);
+    // Pixel for pixel: the picture is the area's whole pixels, which at a scale
+    // between whole numbers is a little more than the view (a 320-unit view at
+    // 2.0667 is 662 pixels, not 661.33): drawn into the view it would be
+    // squeezed and lose a column.
+    const SDL_FRect dst = capture.full ? SDL_FRect{0.0f, 0.0f, static_cast<float>(capture.size.x) / capture.scale.x,
+                                                   static_cast<float>(capture.size.y) / capture.scale.y}
+                                       : SDL_FRect{0.0f, 0.0f, capture.view.x, capture.view.y};
+    SDL_RenderTexture(m_renderer, shown, nullptr, &dst);
 }
 
 } // namespace px::platform

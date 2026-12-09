@@ -9,9 +9,12 @@ px_add_module(shading
         px::core)
 # The machine must do each multiply and add as its own rounded step, as the
 # GPU renderer's material shader does (its arithmetic is "precise"), so both
-# renderers work out the same colours.
+# renderers work out the same colours. Screen shaders run it over the whole
+# screen each frame, so it is optimised in Debug builds too (the picture
+# checks run Debug builds); GCC's -O2 then wrongly warns of null pointers.
 if(NOT MSVC)
-    set_source_files_properties(src/Machine.cpp PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
+    set_source_files_properties(src/Machine.cpp PROPERTIES COMPILE_OPTIONS
+                                "-ffp-contract=off;-O2;-Wno-null-dereference")
 else()
     set_source_files_properties(src/Machine.cpp PROPERTIES COMPILE_OPTIONS "/fp:precise")
 endif()

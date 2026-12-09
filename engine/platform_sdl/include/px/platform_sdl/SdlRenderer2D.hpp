@@ -41,6 +41,14 @@ public:
     void setClip(std::optional<Rect> area) override;
     [[nodiscard]] render::TextureHandle createMaterialTexture(Vec2i size, assets::TextureFilter filter) override;
     void updateTexture(render::TextureHandle texture, const assets::Image& image) override;
+    // Screen effects (docs/screen-effects.md): the picture is read back and
+    // worked out on the processor (EffectsMachine.cpp), at most
+    // render::processorEffectPixels() pixels (larger screens: smaller, then
+    // scaled up), then drawn back.
+    bool beginEffects(Color clear) override;
+    void endEffects(const render::EffectChain& chain) override;
+    [[nodiscard]] bool canDrawEffects() const override { return !m_effectsBroken && !m_lighting; }
+    [[nodiscard]] bool effectsOnGpu() const override { return false; }
 
     [[nodiscard]] SDL_Renderer* sdlRenderer() const override { return m_renderer; }
     [[nodiscard]] render::TextureHandle createRenderTarget(Vec2i size) override;
@@ -76,6 +84,24 @@ private:
     [[nodiscard]] bool makeGlyphAtlas();
     SDL_Texture* m_glyphs = nullptr;
     bool m_glyphsBroken = false;
+    // Screen effects: the pictures drawing goes to, one per nesting depth,
+    // and the textures their results are sent back in.
+    struct EffectCapture {
+        SDL_Texture* previous = nullptr; // where drawing went before
+        Vec2i size{};                    // the picture effects are worked out on
+        Vec2 view{};                     // the drawing area's size in drawing units
+        Vec2 scale{1.0f, 1.0f};          // screen pixels a drawing unit, before
+        bool full = true;                // the picture is the screen pixel for pixel
+    };
+    struct EffectTextures {
+        SDL_Texture* target = nullptr;
+        SDL_Texture* result = nullptr;
+        Vec2i size{};
+    };
+    std::vector<EffectCapture> m_effectStack;
+    std::vector<EffectTextures> m_effectTextures; // by depth
+    bool m_effectsBroken = false;
+    bool m_warnedEffectSteps = false;
 };
 
 } // namespace px::platform

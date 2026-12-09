@@ -1,0 +1,80 @@
+{
+  "format": "px.project",
+  "formatVersion": 2,
+  "id": "67c24e88-794f-5ed0-9986-b930e46d1077",
+  "name": "Test: Effects",
+  "description": "A pixel-art scene through glow, a look-up picture, a ripple, a shader, a blur turned on and off by a script and an old screen over everything: the screen effects' picture checks (docs/screen-effects.md).",
+  "engineVersion": "0.44.0",
+  "startScene": "bc424f4c-f74c-53ae-afb4-521180a20664",
+  "settings": {
+    "gameType": "topdown",
+    "tickRate": 60,
+    "display": {
+      "virtualResolution": [320, 180],
+      "scaling": "letterbox",
+      "windowScale": 3
+    },
+    "scripting": {
+      "apiVersion": 1
+    }
+  },
+  "input": {
+    "actions": {
+      "move_left": [
+        "Left",
+        "A"
+      ],
+      "move_right": [
+        "Right",
+        "D"
+      ]
+    }
+  },
+  "assets": [
+    {
+      "id": "5da3fb45-3913-5c36-9397-74ce82e7f465",
+      "type": "texture",
+      "name": "Arrow",
+      "path": "assets/arrow.png",
+      "filter": "nearest"
+    },
+    {
+      "id": "89a8df5a-f1cc-5bec-83fc-ada610837c42",
+      "type": "texture",
+      "name": "Tiles",
+      "path": "assets/tiles.png",
+      "filter": "nearest"
+    },
+    {
+      "id": "3de511c6-8583-56ee-8ee1-b5c14355c2e1",
+      "type": "texture",
+      "name": "Night Table",
+      "path": "assets/night.png",
+      "filter": "nearest"
+    },
+    {
+      "id": "d30ecde3-c357-5fe0-91a5-4f959aee862d",
+      "type": "shader",
+      "name": "Grey",
+      "path": "shaders/grey.shader"
+    },
+    {
+      "id": "23f5372f-9404-57c0-90ab-3fafece75dc8",
+      "type": "script",
+      "name": "Quarter Turn",
+      "path": "scripts/quarter_turn.luau"
+    },
+    {
+      "id": "74937a7d-f23f-55c0-8e7f-ebcc9325d588",
+      "type": "script",
+      "name": "Effect Switch",
+      "path": "scripts/effect_switch.luau"
+    },
+    {
+      "id": "bc424f4c-f74c-53ae-afb4-521180a20664",
+      "type": "scene",
+      "name": "Effects",
+      "path": "scenes/main.scene.json"
+    }
+  ]
+}

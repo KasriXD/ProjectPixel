@@ -10,6 +10,11 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <vector>
+
+#if !defined(__EMSCRIPTEN__)
+#include <thread>
+#endif
 
 namespace px::shading {
 
@@ -244,58 +249,81 @@ void bake(const Program& program, const Picture& picture, const BakeSettings& se
     const float sizeY = static_cast<float>(frame.h);
     const float texelX = 1.0f / sizeX;
     const float texelY = 1.0f / sizeY;
-    float regs[kRegisters][4]{};
-    float a[4], b[4], c[4], result[4];
-    for (int oy = 0; oy < height; ++oy) {
-        for (int ox = 0; ox < width; ++ox) {
-            const float px = static_cast<float>(ox - m) + 0.5f;
-            const float py = static_cast<float>(oy - m) + 0.5f;
-            const float u = px * texelX;
-            const float v = py * texelY;
-            regs[1][0] = u;
-            regs[1][1] = v;
-            regs[1][2] = px;
-            regs[1][3] = py;
-            regs[2][0] = sizeX;
-            regs[2][1] = sizeY;
-            regs[2][2] = texelX;
-            regs[2][3] = texelY;
-            regs[3][0] = settings.time;
-            regs[3][1] = regs[3][2] = regs[3][3] = 0.0f;
-            for (int r = kFirstFreeRegister; r < kRegisters; ++r)
-                regs[r][0] = regs[r][1] = regs[r][2] = regs[r][3] = 0.0f;
-            sampler.sample(u, v, regs[0]);
-            for (const Instruction& step : program.code) {
-                const auto op = static_cast<Op>(step[0] & 0xffu);
-                const std::uint32_t dst = (step[0] >> 8) & 0xffu;
-                const std::uint32_t mask = (step[0] >> 16) & 0xfu;
-                read(step[1], regs, program, settings.params.data(), a);
-                if (op == Op::Sample) {
-                    sampler.sample(a[0], a[1], result);
-                } else {
-                    read(step[2], regs, program, settings.params.data(), b);
-                    read(step[3], regs, program, settings.params.data(), c);
-                    applyOp(op, a, b, c, result);
+    // Rows first to end (each pixel is worked out on its own, so rows can be
+    // shared between the processor's cores: the result is the same).
+    const auto rows = [&](int first, int end) {
+        float regs[kRegisters][4]{};
+        float a[4], b[4], c[4], result[4];
+        for (int oy = first; oy < end; ++oy) {
+            for (int ox = 0; ox < width; ++ox) {
+                const float px = static_cast<float>(ox - m) + 0.5f;
+                const float py = static_cast<float>(oy - m) + 0.5f;
+                const float u = px * texelX;
+                const float v = py * texelY;
+                regs[1][0] = u;
+                regs[1][1] = v;
+                regs[1][2] = px;
+                regs[1][3] = py;
+                regs[2][0] = sizeX;
+                regs[2][1] = sizeY;
+                regs[2][2] = texelX;
+                regs[2][3] = texelY;
+                regs[3][0] = settings.time;
+                regs[3][1] = regs[3][2] = regs[3][3] = 0.0f;
+                for (int r = kFirstFreeRegister; r < kRegisters; ++r)
+                    regs[r][0] = regs[r][1] = regs[r][2] = regs[r][3] = 0.0f;
+                sampler.sample(u, v, regs[0]);
+                for (const Instruction& step : program.code) {
+                    const auto op = static_cast<Op>(step[0] & 0xffu);
+                    const std::uint32_t dst = (step[0] >> 8) & 0xffu;
+                    const std::uint32_t mask = (step[0] >> 16) & 0xfu;
+                    read(step[1], regs, program, settings.params.data(), a);
+                    if (op == Op::Sample) {
+                        sampler.sample(a[0], a[1], result);
+                    } else {
+                        read(step[2], regs, program, settings.params.data(), b);
+                        read(step[3], regs, program, settings.params.data(), c);
+                        applyOp(op, a, b, c, result);
+                    }
+                    if (dst >= kRegisters) continue;
+                    for (int i = 0; i < 4; ++i) {
+                        if ((mask & (1u << i)) != 0) regs[dst][i] = keep(result[i]);
+                    }
                 }
-                if (dst >= kRegisters) continue;
-                for (int i = 0; i < 4; ++i) {
-                    if ((mask & (1u << i)) != 0) regs[dst][i] = keep(result[i]);
+                float color[4];
+                for (int i = 0; i < 4; ++i)
+                    color[i] = std::clamp(regs[0][i], 0.0f, 1.0f);
+                if (settings.premultiply) {
+                    for (int i = 0; i < 3; ++i)
+                        color[i] = color[i] * color[3];
                 }
+                std::uint8_t* p =
+                    out.data() +
+                    (static_cast<std::size_t>(oy) * static_cast<std::size_t>(width) + static_cast<std::size_t>(ox)) * 4;
+                for (int i = 0; i < 4; ++i)
+                    p[i] = static_cast<std::uint8_t>(std::floor(color[i] * 255.0f + 0.5f));
             }
-            float color[4];
-            for (int i = 0; i < 4; ++i)
-                color[i] = std::clamp(regs[0][i], 0.0f, 1.0f);
-            if (settings.premultiply) {
-                for (int i = 0; i < 3; ++i)
-                    color[i] = color[i] * color[3];
-            }
-            std::uint8_t* p =
-                out.data() +
-                (static_cast<std::size_t>(oy) * static_cast<std::size_t>(width) + static_cast<std::size_t>(ox)) * 4;
-            for (int i = 0; i < 4; ++i)
-                p[i] = static_cast<std::uint8_t>(std::floor(color[i] * 255.0f + 0.5f));
         }
+    };
+#if !defined(__EMSCRIPTEN__)
+    // Large pictures (a whole screen, for screen shaders: docs/screen-effects.md)
+    // on up to 8 cores.
+    const unsigned cores = std::max(1u, std::min(8u, std::thread::hardware_concurrency()));
+    const std::uint64_t work = static_cast<std::uint64_t>(width) * static_cast<std::uint64_t>(height) *
+                               std::max<std::uint64_t>(1, program.code.size());
+    if (cores > 1 && work >= (1u << 20) && height >= static_cast<int>(cores)) {
+        std::vector<std::thread> threads;
+        const int step = (height + static_cast<int>(cores) - 1) / static_cast<int>(cores);
+        for (int first = step; first < height; first += step) {
+            threads.emplace_back([&rows, first, step, height] { rows(first, std::min(height, first + step)); });
+        }
+        rows(0, std::min(height, step));
+        for (std::thread& th : threads)
+            th.join();
+        return;
     }
+#endif
+    rows(0, height);
 }
 
 } // namespace px::shading

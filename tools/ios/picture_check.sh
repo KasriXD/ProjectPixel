@@ -59,7 +59,7 @@ games=("platformer:examples/platformer:0" "topdown:examples/topdown:0"
   "hd-platformer:testgames/hd-platformer:1" "shooter:testgames/shooter:1"
   "physics-puzzle:testgames/physics-puzzle:1" "isometric:testgames/isometric:1"
   "turning-pixels:tests/data/turning-pixels:2" "camera-views:tests/data/camera-views:3"
-  "layers:tests/data/layers:0" "materials:tests/data/materials:0")
+  "layers:tests/data/layers:0" "materials:tests/data/materials:0" "effects:tests/data/effects:0")
 : > "$out/pictures.txt"
 nearly=0
 for entry in "${games[@]}"; do
@@ -92,7 +92,10 @@ for entry in "${games[@]}"; do
   echo "$cameras" | grep -q "^Cameras: the world at $zoom" ||
     failed "$name did not show the world at ${zoom}x on the phone (${cameras:-no Cameras line})"
   if echo "$line" | grep -q "^Renderer: classic (metal); the GPU renderer cannot run here: .*hardware requirements for SDL_GPU Metal"; then
-    # The simulator: the fallback, chosen by itself (above); the game played to the end with it.
+    # The simulator: the fallback, chosen by itself (above); the game played to the end with it,
+    # screen effects worked out on the processor (docs/screen-effects.md#where-effects-run).
+    grep -q "Screen effects: worked out on the processor" "$out/$name-gpu.log" ||
+      failed "the classic renderer did not work screen effects out on the processor for $name"
     echo "$name: the simulator cannot run the GPU renderer; the classic renderer (Metal) drew it instead" |
       tee -a "$out/pictures.txt"
     simulator=1
@@ -101,6 +104,8 @@ for entry in "${games[@]}"; do
   driver=$(echo "$line" | sed -nE 's/^Renderer: GPU \(([a-z0-9]+).*/\1/p')
   [ -n "$driver" ] || failed "the GPU renderer did not draw $name on the iPhone ($line)"
   [ -f "$phone/${name}_gpu.png" ] || failed "no picture of $name from the GPU renderer"
+  grep -q "Screen effects: worked out on the graphics chip" "$out/$name-gpu.log" ||
+    failed "the GPU renderer did not work screen effects out on the graphics chip for $name"
 
   # SDL's classic renderer on the same interface.
   play "$name (classic)" "$out/$name-classic.log" "${common[@]}" --renderer classic --render-driver "$driver" \
@@ -125,9 +130,9 @@ done
 rm -rf "$phone"
 
 if [ "${simulator:-0}" = 1 ]; then
-  echo "PASSED: the simulated iPhone cannot run the GPU renderer (its graphics are Apple GPU family 2; SDL's GPU interface needs family 3, which every iPhone since the 6s has): the app chose the classic renderer (Metal) by itself, said why, and played both examples, the four test games, the turning pixel-art scene (smooth movement), the camera scene, the layers scene and the shaders scene to the end; no pictures to compare here"
+  echo "PASSED: the simulated iPhone cannot run the GPU renderer (its graphics are Apple GPU family 2; SDL's GPU interface needs family 3, which every iPhone since the 6s has): the app chose the classic renderer (Metal) by itself, said why, and played both examples, the four test games, the turning pixel-art scene (smooth movement), the camera scene, the layers scene, the shaders scene and the screen effects scene to the end; no pictures to compare here"
 elif [ "$nearly" -eq 0 ]; then
-  echo "PASSED: on the iPhone, the GPU renderer ($driver) drew both examples, the four test games, the turning pixel-art scene (smooth movement), the camera scene, the layers scene and the shaders scene exactly like SDL's classic renderer on $driver, every pixel"
+  echo "PASSED: on the iPhone, the GPU renderer ($driver) drew both examples, the four test games, the turning pixel-art scene (smooth movement), the camera scene, the layers scene, the shaders scene and the screen effects scene exactly like SDL's classic renderer on $driver, every pixel"
 else
-  echo "PASSED: on the iPhone, the GPU renderer ($driver) drew both examples, the four test games, the turning pixel-art scene (smooth movement), the camera scene, the layers scene and the shaders scene like SDL's classic renderer on $driver ($nearly within the smooth-scaling allowance)"
+  echo "PASSED: on the iPhone, the GPU renderer ($driver) drew both examples, the four test games, the turning pixel-art scene (smooth movement), the camera scene, the layers scene, the shaders scene and the screen effects scene like SDL's classic renderer on $driver ($nearly within the smooth-scaling allowance)"
 fi

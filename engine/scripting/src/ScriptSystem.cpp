@@ -98,9 +98,11 @@ bool ScriptSystem::canSee(Entity entity) const {
 bool ScriptSystem::canChange(Entity entity) const {
     if (m_options.realm == Realm::Authority) return canSee(entity);
     if (scene::isService(m_scene, entity)) return false;
-    // Their own items, and the layers: how this device's picture looks (docs/layers.md#scripts).
+    // Their own items, the layers and the screen effects: how this device's
+    // picture looks (docs/layers.md#scripts, docs/screen-effects.md#from-a-script).
     const scene::ServiceKind kind = scene::serviceOf(m_scene, entity);
-    return scene::isClientService(kind) || kind == scene::ServiceKind::Layers;
+    return scene::isClientService(kind) || kind == scene::ServiceKind::Layers ||
+           kind == scene::ServiceKind::ScreenEffects;
 }
 
 bool ScriptSystem::runs(Entity entity) const {

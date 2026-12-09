@@ -13,6 +13,7 @@
 #include "px/render/Camera2D.hpp"
 #include "px/render/Particles.hpp"
 #include "px/render/Renderer2D.hpp"
+#include "px/render/SceneRenderer.hpp"
 #include "px/scene/ComponentInfo.hpp"
 #include "px/scripting/Graph.hpp"
 #include "px/shading/Shader.hpp"
@@ -71,6 +72,11 @@ private:
     void drawCreateItems(StudioApp& app, scene::Entity parent, scene::ServiceKind where);
     void drawDialogs(StudioApp& app);
 
+public:
+    // The screen effects that can be added (Screen Effects' Create menu, Properties' buttons).
+    static void drawEffectItems(StudioApp& app);
+
+private:
     std::string m_filter;
     Guid m_renaming;
     std::string m_renameText;
@@ -97,7 +103,9 @@ private:
     bool drawField(StudioApp& app, scene::Scene& scene, const scene::ComponentInfo& info, const scene::FieldInfo& field,
                    void* component, bool readOnly);
     void drawTilemapTools(StudioApp& app, scene::Scene& scene, scene::Entity entity);
-    void drawShaderParams(StudioApp& app, const scene::FieldInfo& f, scene::Sprite& sprite);
+    // A Sprite's or ScreenShader's settings for its shader's params ("Sprite" or "Effect" in undo names).
+    void drawShaderParams(StudioApp& app, const scene::FieldInfo& f, assets::AssetId shader,
+                          std::vector<std::string>& params, const char* what);
     void drawScripts(StudioApp& app, scene::Scene& scene, scene::Entity entity);
     void drawAddComponent(StudioApp& app, scene::Entity entity);
     void previewAnimator(StudioApp& app, scene::Scene& scene, scene::Entity entity);
@@ -133,6 +141,8 @@ public:
         float worldZoom = 1.0f; // the game's world zoom for that kind of screen (docs/cameras.md#phones)
     };
     [[nodiscard]] const PreviewInfo& preview() const { return m_preview; }
+    // What the scene view drew last (screen effects worked out, sprites, ...).
+    [[nodiscard]] const render::SceneRenderStats& sceneStats() const { return m_sceneStats; }
 
 private:
     void drawToolbar(StudioApp& app);
@@ -159,6 +169,7 @@ private:
     int m_device = 0;        // 0: the game window; else 1 + an index into render::deviceScreens()
     bool m_upright = false;  // a game held either way: previewed upright
     PreviewInfo m_preview;
+    render::SceneRenderStats m_sceneStats;
     void drawDeviceChoice(StudioApp& app);
     render::TextureHandle m_sceneTarget = render::kNoTexture;
     Vec2i m_sceneTargetSize{};

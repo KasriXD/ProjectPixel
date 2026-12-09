@@ -1,5 +1,8 @@
 # Effects: particles and lighting
 
+(Effects on the whole picture, such as glow, colour grading, blur and an old
+screen, are [screen effects](screen-effects.md).)
+
 Two components make a game look alive: **ParticleEmitter** for smoke, sparks,
 dust, rain and magic, and **Lighting** with **Light** for dark places lit by
 torches and lamps. Both are only drawn: they never change how the game plays,

@@ -240,6 +240,7 @@ private:
         Scaling,
         TextSize,
         ScreenShake,
+        ScreenEffects,
         ShowFps,
         Renderer,
         Touch,

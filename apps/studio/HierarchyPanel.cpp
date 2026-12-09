@@ -83,6 +83,30 @@ void HierarchyPanel::askScriptName(Entity parent, bool module, const Scene& scen
                                                              : "Script";
 }
 
+// The screen effects that can be added (docs/screen-effects.md); each goes last in Screen Effects.
+void HierarchyPanel::drawEffectItems(StudioApp& app) {
+    struct Item {
+        editor::EntityPreset preset;
+        const char* tip;
+    };
+    static constexpr Item kItems[] = {
+        {editor::EntityPreset::Glow, "Bright parts shine softly onto what is around them."},
+        {editor::EntityPreset::ColorGrade,
+         "Changes the colours: brightness, contrast, saturation, hue, warmth, a tint, or a look-up picture."},
+        {editor::EntityPreset::Blur, "Makes the picture soft, as if out of focus."},
+        {editor::EntityPreset::Distortion, "Bends the picture: waves, ripples, heat shimmer or a lens."},
+        {editor::EntityPreset::RetroScreen,
+         "An old TV or monitor: scan lines, a curved glass, dark corners, colour fringes, grain, few colours."},
+        {editor::EntityPreset::ScreenShader, "Your own effect, written as a shader (docs/shaders.md)."},
+    };
+    for (const Item& item : kItems) {
+        if (ImGui::MenuItem(std::string(editor::presetName(item.preset)).c_str())) {
+            createUnder(app, item.preset, kNullEntity);
+        }
+        ui::tooltip(item.tip);
+    }
+}
+
 // What can be made inside `parent` (an entity in, or the root of, the service `where`).
 void HierarchyPanel::drawCreateItems(StudioApp& app, Entity parent, ServiceKind where) {
     const Scene& scene = *app.activeScene();
@@ -95,6 +119,10 @@ void HierarchyPanel::drawCreateItems(StudioApp& app, Entity parent, ServiceKind 
         if (ImGui::MenuItem("Layer")) createUnder(app, editor::EntityPreset::Layer, parent);
         ui::tooltip("A name and settings for a layer number: parallax, repeating, drifting, hiding, tint, "
                     "sorting by height. Pick its number and settings in Properties.");
+        return;
+    }
+    if (where == ServiceKind::ScreenEffects) {
+        drawEffectItems(app);
         return;
     }
     if (where == ServiceKind::ServerScripts) {
@@ -145,6 +173,7 @@ void HierarchyPanel::drawServiceMenu(StudioApp& app, Entity service, ServiceKind
         case ServiceKind::PlayerSetup:
         case ServiceKind::Teams:
         case ServiceKind::Layers:
+        case ServiceKind::ScreenEffects:
             if (ImGui::BeginMenu("Create", editable)) {
                 drawCreateItems(app, kind == ServiceKind::World ? kNullEntity : service, kind);
                 ImGui::EndMenu();
@@ -180,13 +209,26 @@ void HierarchyPanel::drawOrderMenus(StudioApp& app, Entity entity) {
     const auto* text = scene.tryGet<Text>(entity);
     const auto* panel = scene.tryGet<Panel>(entity);
     const auto* bar = scene.tryGet<Bar>(entity);
+    using Move = editor::SceneDocument::OrderMove;
+    if (!scene::effectOf(scene, entity).empty()) {
+        // Screen effects run in the Explorer's order (docs/screen-effects.md#several-at-once).
+        if (ImGui::BeginMenu("Order", editable)) {
+            if (ImGui::MenuItem("Run First", "Ctrl+Shift+[")) doc->moveInDrawOrder(entity, Move::ToBack);
+            if (ImGui::MenuItem("Run Earlier", "Ctrl+[")) doc->moveInDrawOrder(entity, Move::Backward);
+            if (ImGui::MenuItem("Run Later", "Ctrl+]")) doc->moveInDrawOrder(entity, Move::Forward);
+            if (ImGui::MenuItem("Run Last", "Ctrl+Shift+]")) doc->moveInDrawOrder(entity, Move::ToFront);
+            ImGui::EndMenu();
+        }
+        ui::tooltip("Screen effects run top to bottom, each on the picture the one before made "
+                    "(docs/screen-effects.md#several-at-once).");
+        return;
+    }
     std::optional<int> layer = drawLayerOf(scene, entity);
     if (!layer && button != nullptr) layer = button->layer;
     if (!layer && text != nullptr) layer = text->layer;
     if (!layer && panel != nullptr) layer = panel->layer;
     if (!layer && bar != nullptr) layer = bar->layer;
     if (!layer) return; // draws nothing
-    using Move = editor::SceneDocument::OrderMove;
     if (ImGui::BeginMenu("Order", editable)) {
         if (ImGui::MenuItem("Bring to Front", "Ctrl+Shift+]")) doc->moveInDrawOrder(entity, Move::ToFront);
         if (ImGui::MenuItem("Bring Forward", "Ctrl+]")) doc->moveInDrawOrder(entity, Move::Forward);
@@ -569,6 +611,8 @@ void HierarchyPanel::draw(StudioApp& app) {
                         app.attachLibraryScript(item.asset, e);
                     } else if (item.kind == ui::LibraryPayload::Kind::Shader) {
                         app.applyLibraryShader(item.asset, e);
+                    } else if (item.kind == ui::LibraryPayload::Kind::Effect) {
+                        app.addEffectLook(static_cast<std::size_t>(item.object));
                     } else {
                         app.notify("Drop objects and images into the Scene view; behaviours and shaders go onto "
                                    "entities",

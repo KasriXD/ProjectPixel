@@ -4,6 +4,7 @@
 #include "px/assets/Image.hpp"
 #include "px/core/Color.hpp"
 #include "px/core/Math.hpp"
+#include "px/render/ScreenEffects.hpp"
 #include "px/shading/Shader.hpp"
 
 #include <cstdint>
@@ -108,6 +109,20 @@ public:
     // Whether bakeMaterial runs on the graphics chip (and needs no `image`).
     [[nodiscard]] virtual bool bakesOnGpu() const { return false; }
     virtual void bakeMaterial(const MaterialBake& bake);
+
+    // Screen effects (docs/screen-effects.md): after beginEffects(clear),
+    // drawing goes to a picture of the whole game area (filled with `clear`)
+    // instead; endEffects(chain) works the effects out on it and draws the
+    // result where the drawing would have gone. They can nest (effects on the
+    // world inside effects that also cover the screen items). Renderers that
+    // cannot answer false and draw as usual.
+    virtual bool beginEffects(Color /*clear*/) { return false; }
+    virtual void endEffects(const EffectChain& /*chain*/) {}
+    // Whether beginEffects would work now, and whether the effects are worked
+    // out on the graphics chip (else on the processor, smaller on large
+    // screens: processorEffectSize).
+    [[nodiscard]] virtual bool canDrawEffects() const { return false; }
+    [[nodiscard]] virtual bool effectsOnGpu() const { return false; }
 
     static constexpr float kDebugGlyphSize = 8.0f;
 };

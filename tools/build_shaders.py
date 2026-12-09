@@ -41,6 +41,7 @@ SHADERS = [
     ("pixelart.frag.glsl", "PixelArtFrag"),
     ("material.frag.glsl", "MaterialFrag"),
     ("halve.frag.glsl", "HalveFrag"),
+    ("effects.frag.glsl", "EffectsFrag"),
 ]
 
 

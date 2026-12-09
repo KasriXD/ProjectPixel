@@ -5,7 +5,7 @@ Status key: **Done** (implemented and verified), **Partial**, **Planned**.
 
 ## Current focus
 
-Milestones 0-42 are done. Milestone 29 (every screen shape) draws every
+Milestones 0-44 are done. Milestone 29 (every screen shape) draws every
 game **inside the screen's safe area** (away from notches, rounded corners
 and home bars), lets a game **show more of the world** on screens shaped
 unlike it (`"fit": "expand"`: a 320 x 180 game is 400 x 180 on a 20:9
@@ -89,8 +89,12 @@ how a sprite looks (outlines, flashes, shimmers, colour swaps,
 dissolving), with settings per sprite and from scripts, blend modes (add
 for glows, multiply for shadows) and a shader editor with a live preview
 in Studio; the same picture on every graphics chip, the classic renderer
-and the browser.
-Next: Milestone 44 (Screen effects).
+and the browser. Milestone 44 (screen effects) changes the whole picture:
+glow, colour grading (with look-up pictures), blur, distortion (waves,
+ripples, heat, a lens), an old screen, and creators' own shaders, several
+at once in order, changed from scripts, with twelve ready-made looks in
+Studio's Toolbox and a preview while editing; players can turn them off.
+Next: Milestone 45 (Lighting: soft light and shadows).
 
 ## Blockers and open items
 
@@ -2475,6 +2479,74 @@ after re-running two (the container image's package download failed, and
 on macOS the older `net_reconnect_localhost` test flaked: the server
 noticed the bot's silence too late; both passed when re-run).
 
+## Milestone 44: Screen effects (**Done**)
+
+Effects on the whole picture of the game, several at once, the same on the
+graphics chip and on the processor, previewed in Studio
+([ADR 0069](docs/adr/0069-screen-effects.md); guide:
+[screen-effects.md](docs/screen-effects.md)). Scenes gain an empty Screen
+Effects service; games without effects draw the same pictures as before.
+
+- [x] **The Screen Effects service** (the 13th): each item holds one
+      effect, run in the Explorer's order, each on what the one before
+      made (up to 16); `enabled`; `coversScreen` (over the score and other
+      screen items too, or under them, the default but for the old
+      screen). Sizes in game pixels.
+- [x] **Six effects**: **Glow** (threshold, strength, radius, tint),
+      **ColorGrade** (brightness, contrast, saturation, hue, warmth, tint,
+      a **look-up picture** N*N x N, amount), **Blur** (radius),
+      **Distortion** (wave, ripple, heat, lens; amount, size, speed,
+      centre), **RetroScreen** (scan lines, curved glass, dark corners,
+      colour fringes, a grille, grain, flicker, fewer colours) and
+      **Screen Shader** (a creator's shader from Milestone 43, reading the
+      screen).
+- [x] **Both renderers, the same picture**: one plan of passes over
+      pictures; the GPU renderer runs them with one shader of our own
+      (`effects.frag.glsl`), the classic renderer and browsers with the
+      same arithmetic on the processor (`EffectsMachine.cpp`, at most half
+      a million pixels on phones and in browsers, 4 million on computers;
+      pixel games worked out at whole multiples so they stay sharp; Screen
+      Shaders within 24 million steps a frame). Log line "Screen effects:
+      worked out on the graphics chip" / "... on the processor, on at most
+      N pixels". The frame recorder draws a still frame once, a moving
+      effect every frame. The shader machine is now faster on the
+      processor (built optimised, large pictures on several cores), and
+      the material shader reads bytes exactly as the processor does.
+- [x] **Players**: menu row SCREEN EFFECTS ON/OFF (`screenEffects=`).
+- [x] **Scripts and multiplayer**: `ScreenEffects.get(name)`,
+      `ScreenEffects.getAll()`, `set` and `Tween` on their fields; client
+      scripts may change them for their own player; protocol 15
+      replicates them.
+- [x] **Studio**: the scene view shows the effects while editing
+      (toolbar **Effects**, View > Screen Effects, the ribbon; sizes follow
+      the zoom); Explorer Create menu and the service's Inspector (the
+      effects in order, Add Effect); **twelve ready-made looks** in the
+      Toolbox (Glow, Sunset, Night, Black and White, Faded Memory, Under
+      Water, Heat Haze, Shock Wave, Out of Focus, Old TV, Arcade Monitor,
+      Handheld; click or drag, one undo step each); an effect's **Order**
+      menu (Run First, Earlier, Later, Last; Ctrl+[ and ]). Smoke test: a
+      Glow and Old TV added, the scene view drawing 2 effects (both
+      renderers).
+- [x] **Example and test games**: the top-down example has a warm
+      "Garden Light" grade and a "Gem Ripple" shock wave its new
+      `gem_ripple.luau` sets off when a gem is collected; the HD
+      platformer glows (sun, clouds, gems), the shooter has an arcade
+      monitor, the isometric game a dusk grade; `tests/data/effects` (six
+      at once: a glow, a look-up picture, a ripple, a screen shader, a
+      blur a script turns on and off, an old screen) is a picture check
+      (`gpu_pictures_effects`, ctest now **45**) and the 11th scene of
+      both phone picture checks.
+- [x] Tests: `test_screen_effects.cpp` (the service and its order,
+      nesting, the plan, every pass on the processor, look-up pictures,
+      the frame recorder, saving, scripts, Studio's looks and Order, the
+      guide's sepia shader), the services test; the GPU shader's pass
+      numbers are checked against the plan's.
+- [x] Guide with a screenshot, ADR 0069, the project format, game
+      structure, Studio's guide, player settings, the component and
+      scripting references.
+
+Verified: (to be filled in).
+
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
 
 The founder's goal: Project Pixel can make **every kind of 2D game, and some
@@ -2586,7 +2658,7 @@ engine ones.
     reactions, mentions.
 43. (**Done**) **Shaders**: a small shader language that works on every GPU, materials
     per sprite, blend modes, editing shaders in Studio.
-44. **Screen effects**: glow, colour grading, blur, distortion, retro screen,
+44. (**Done**) **Screen effects**: glow, colour grading, blur, distortion, retro screen,
     several at once, previewed in Studio.
 45. **Lighting: soft light and shadows**: soft lights, shadow-casting
     objects, shadows.

@@ -3617,6 +3617,33 @@
       }
     },
     {
+      "id": "50585345-5256-4943-4500-00000000000d",
+      "name": "Screen Effects",
+      "components": {
+        "Service": {
+          "kind": "screenEffects"
+        }
+      }
+    },
+    {
+      "id": "34faab6c-ac0c-5b67-8299-896ff5ea3fd5",
+      "name": "Dusk",
+      "parent": "50585345-5256-4943-4500-00000000000d",
+      "components": {
+        "ColorGrade": {
+          "brightness": 0,
+          "contrast": 1.05,
+          "saturation": 1.1,
+          "hue": 0,
+          "warmth": 0.25,
+          "tint": "#ffffff",
+          "amount": 1,
+          "coversScreen": false,
+          "enabled": true
+        }
+      }
+    },
+    {
       "id": "50585345-5256-4943-4500-000000000009",
       "name": "Loads First",
       "components": {

@@ -19,6 +19,7 @@ driven with the mouse and keyboard) and in CI on Windows and macOS.
 | **World** | The level: everything you place in the Scene view. | Drawn and simulated; its scripts run. |
 | **Atmosphere** | Settings: the background colour and the darkness (lights show where it is dark). | The level is drawn with them. |
 | **Layers** | Drawing layers: a name and settings for a layer number (parallax, drifting, repeating, tint, hiding, sorting by height). | The level's layers are drawn with them ([layers.md](layers.md)). |
+| **Screen Effects** | Effects on the whole picture: glow, colour grading, blur, distortion, an old screen, your own shaders. | They run in order over the drawn picture, each on what the one before made ([screen-effects.md](screen-effects.md)). |
 | **Loads First** | The loading screen (texts, panels, bars), and client scripts. | Each player's computer runs its scripts first and shows it until the game has loaded ([client-scripts.md](client-scripts.md#the-loading-screen)). |
 | **Shared** | Objects and module scripts for the server and the players' computers. | Not in the level: a script puts a copy in with `World.spawn("Name")`. Its module scripts can be required by every script. |
 | **Server Scripts** | Scripts, module scripts and folders. | Its scripts run on the server when the game starts (playing alone: on your computer). Never sent to players. |
@@ -31,8 +32,8 @@ driven with the mouse and keyboard) and in CI on Windows and macOS.
 
 Services cannot be deleted, renamed, moved or copied, and each holds only what
 it should: Studio refuses a sprite in Server Scripts (*put objects in Server
-Vault*) or on the Player Screen, anything but teams in Teams or layers in
-Layers, and anything at
+Vault*) or on the Player Screen, anything but teams in Teams, layers in
+Layers or effects in Screen Effects, and anything at
 all in Atmosphere, Audio and Chat, which keep settings: click one in the
 Explorer to change them in Properties.
 

@@ -621,6 +621,12 @@ void Ribbon::drawView(StudioApp& app) {
                       {}, true, s.showParallax)) {
             s.showParallax = !s.showParallax;
         }
+        if (bigButton(app, "effects", "Effects",
+                      "Show the screen effects (glow, colours, blur, distortion, old screen) while editing, as the "
+                      "game does (docs/screen-effects.md)",
+                      {}, true, s.showEffects)) {
+            s.showEffects = !s.showEffects;
+        }
         if (bigButton(app, "layers", "Layers", "The layers the scene draws on: show, hide, lock and name them", {},
                       true, app.showLayers)) {
             app.showLayers = !app.showLayers;

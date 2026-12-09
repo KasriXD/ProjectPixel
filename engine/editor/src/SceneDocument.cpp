@@ -36,6 +36,12 @@ std::string defaultName(EntityPreset preset) {
         case EntityPreset::Button: return "Button";
         case EntityPreset::Team: return "Team";
         case EntityPreset::Layer: return "Layer";
+        case EntityPreset::Glow: return "Glow";
+        case EntityPreset::ColorGrade: return "Colour Grade";
+        case EntityPreset::Blur: return "Blur";
+        case EntityPreset::Distortion: return "Distortion";
+        case EntityPreset::RetroScreen: return "Old Screen";
+        case EntityPreset::ScreenShader: return "Screen Shader";
     }
     return "Entity";
 }
@@ -110,8 +116,26 @@ std::string_view presetName(EntityPreset preset) {
         case EntityPreset::Button: return "Button";
         case EntityPreset::Team: return "Team";
         case EntityPreset::Layer: return "Layer";
+        case EntityPreset::Glow: return "Glow";
+        case EntityPreset::ColorGrade: return "Colour Grade";
+        case EntityPreset::Blur: return "Blur";
+        case EntityPreset::Distortion: return "Distortion";
+        case EntityPreset::RetroScreen: return "Old Screen";
+        case EntityPreset::ScreenShader: return "Screen Shader";
     }
     return "Entity";
+}
+
+bool isEffectPreset(EntityPreset preset) {
+    switch (preset) {
+    case EntityPreset::Glow:
+    case EntityPreset::ColorGrade:
+    case EntityPreset::Blur:
+    case EntityPreset::Distortion:
+    case EntityPreset::RetroScreen:
+    case EntityPreset::ScreenShader: return true;
+    default: return false;
+    }
 }
 
 void SceneDocument::followIfCameraIdle(Entity player) {
@@ -352,13 +376,19 @@ Entity SceneDocument::createEntity(EntityPreset preset, std::string name, Entity
             }
         }
     }
+    if (isEffectPreset(preset)) {
+        // Effects live in Screen Effects (in its order: a new one is worked out last).
+        parent = scene::findService(m_scene, scene::ServiceKind::ScreenEffects);
+        if (parent.isNull()) return kNullEntity;
+    }
     parent = worldAsTop(m_scene, parent);
     const Entity e = m_scene.createEntity(uniqueName(name.empty() ? defaultName(preset) : name), parent);
     if (e.isNull()) return e;
     // Screen items in Player Screen or Loads First go near the top-left corner of the screen.
     const scene::ServiceKind where = serviceUnder(m_scene, parent);
     const bool onScreen = where == scene::ServiceKind::PlayerScreen || where == scene::ServiceKind::LoadsFirst;
-    if (preset != EntityPreset::Group && preset != EntityPreset::Team && preset != EntityPreset::Layer) {
+    if (preset != EntityPreset::Group && preset != EntityPreset::Team && preset != EntityPreset::Layer &&
+        !isEffectPreset(preset)) {
         Transform t;
         t.position = onScreen ? Vec2{8.0f, 8.0f} : position;
         m_scene.set(e, t);
@@ -475,6 +505,17 @@ Entity SceneDocument::createEntity(EntityPreset preset, std::string name, Entity
             m_scene.set(e, layer);
             break;
         }
+        case EntityPreset::Glow: m_scene.set(e, Glow{}); break;
+        case EntityPreset::ColorGrade: m_scene.set(e, ColorGrade{}); break;
+        case EntityPreset::Blur: m_scene.set(e, Blur{}); break;
+        case EntityPreset::Distortion: m_scene.set(e, Distortion{}); break;
+        case EntityPreset::RetroScreen: m_scene.set(e, RetroScreen{}); break;
+        case EntityPreset::ScreenShader: {
+            ScreenShader shader;
+            shader.shader = texture;
+            m_scene.set(e, shader);
+            break;
+        }
     }
     // A service that cannot hold it (a sprite asked for in Server Scripts): it goes into the World.
     if (!parent.isNull() && !scene::canHold(m_scene, serviceUnder(m_scene, parent), e)) {
@@ -490,7 +531,7 @@ Entity SceneDocument::createScriptItem(assets::AssetId script, std::string name,
     const auto where = serviceUnder(m_scene, parent);
     if (where == scene::ServiceKind::Atmosphere || where == scene::ServiceKind::Audio ||
         where == scene::ServiceKind::Teams || where == scene::ServiceKind::Layers ||
-        where == scene::ServiceKind::Chat) {
+        where == scene::ServiceKind::ScreenEffects || where == scene::ServiceKind::Chat) {
         return kNullEntity;
     }
     AutoEdit edit(*this, module ? "Create Module Script" : "Create Script");

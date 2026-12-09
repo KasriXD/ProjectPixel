@@ -6,7 +6,7 @@ the code and CI fit together, and what was learned the hard way. **Read it
 all before doing anything.** Then read the parts of `ROADMAP.md`,
 `ARCHITECTURE.md`, `CONTRIBUTING.md` and `docs/` that the task touches.
 
-Last updated: 2026-12-09, after Milestone 43 (v0.43.0). **Next: Milestone 44.**
+Last updated: 2026-12-09, after Milestone 44 (v0.44.0). **Next: Milestone 45.**
 Update this file whenever a rule, a habit or the state changes (at least
 the "Where we are" section after every milestone).
 
@@ -109,16 +109,63 @@ changing; never claim a result that was not tested** (say "untested" or
 
 ## 5. Where we are (update after every milestone)
 
-- **Version 0.43.0.** Milestones 0-43 are done. Next: **Milestone 44,
-  "Screen effects"** (glow, colour grading, blur, distortion, retro
-  screen, several at once, previewed in Studio: read its line in
-  ROADMAP.md and any notes under it). The four test games are permanent
-  checks, also on phones (rule 4).
+- **Version 0.44.0.** Milestones 0-44 are done. Next: **Milestone 45,
+  "Lighting: soft light and shadows"** (soft lights, shadow-casting
+  objects, shadows; and the M41 note under it: layers the darkness does
+  not cover. Read its line in ROADMAP.md and the notes under it). The
+  four test games are permanent checks, also on phones (rule 4).
 - **The real-iPhone test app (TestFlight) waits for launch**: it needs a
   paid Apple Developer account, and he has an iPhone 14 Pro and no Mac
   (his decision, 2026-12-06). The Android test app is the CI artifact
   `android-apk`.
 - Recent milestones, so you know what exists:
+  - **44 Screen effects** (ADR 0069, docs/screen-effects.md): 13th
+    service **Screen Effects** (`serviceId(13)`, kind `screenEffects`,
+    after Layers); each item holds exactly one of `Glow`, `ColorGrade`
+    (with `lookup` N*N x N, `TextureCache::colorLookup`), `Blur`,
+    `Distortion` (wave/ripple/heat/lens), `RetroScreen`, `ScreenShader`
+    (M43 program, margin ignored); fields always written; `enabled`,
+    `coversScreen` (RetroScreen default on). `scene::effectOf/
+    effectEnabled/effectCoversScreen/effectComponents`, placeProblems.
+    `render::effectChain(scene, textures, coverScreen, time, gamePixel)`;
+    `renderScene` nests the screen chain around the world chain.
+    `IRenderer2D::beginEffects(clear)` (may refuse) / `endEffects(chain)`,
+    `canDrawEffects`, `effectsOnGpu`; FrameRecorder records them
+    (`appendEffectKey`, `EffectChain::moves` = redraw every frame);
+    ScaledRenderer passes. `planEffects(chain, size, pixelsPerUnit)` ->
+    passes (Down/BlurX/BlurY/Up/GlowAdd/Grade/Distort/Retro/Shader =
+    1..9, checked against effects.frag.glsl's "case N: // Name"), byte
+    pictures between passes; GPU `effects.frag.glsl`; processor
+    `EffectsMachine.cpp` (`runEffectsOnProcessor`; `-ffp-contract=off
+    -O2`, also Machine.cpp, which now bakes big pictures on up to 8
+    threads); `effectSin` polynomial; `processorEffectPixels()` 1<<19
+    phones/browsers, 1<<22 computers, `processorEffectSize` (whole
+    multiples), `kProcessorEffectSteps` 24M. Classic renderer: capture
+    target, read back, processor, streaming texture drawn pixel for pixel
+    (a full capture at size/scale). **material.frag.glsl reads bytes
+    through an exact table** (`kByteBits`): a GPU's unorm->float differed
+    from b/255 in the last digit. Glow table: max channel above
+    threshold, scaled `k = 255/(255-t)`: a light background above the
+    threshold glows fully (HD platformer uses 0.97 > its sky's 246).
+    Log "Screen effects: worked out on the graphics chip" / "... on the
+    processor, on at most N pixels" (both phone picture checks read it).
+    Player menu SCREEN EFFECTS ON/OFF (`screenEffects=`), `drawing.effects`.
+    Scripts `ScreenEffects.get/getAll` + set/Tween; client scripts may
+    change them; **protocol 15**. Studio: `showEffects` (toolbar Effects,
+    View > Screen Effects, ribbon View), `effectScale` = camera zoom,
+    `m_sceneStats`; Explorer Create and Inspector "Add Effect"
+    (`HierarchyPanel::drawEffectItems`); Toolbox section from
+    `editor::effectLooks()` (12 looks, `addEffectLook`, one undo step;
+    `Kind::Effect` payload, `object` = index); effect Order menu (Run
+    First/Earlier/Later/Last via `moveInDrawOrder`); Toolbox sections
+    unfold while searching; smoke test cases 9-10. Example: top-down
+    "Garden Light" grade + "Gem Ripple" Distortion set off by
+    `gem_ripple.luau` (Events "coin_collected", Tween amount to 0).
+    Test games: HD platformer Glow (0.97/0.8/8), shooter Arcade Monitor,
+    isometric Dusk; `tests/data/effects` (`make_effects`, `night_table`,
+    `effect_switch.luau`) = `gpu_pictures_effects` (ctest now **45**;
+    ~3 min alone, ~6 min under -j4), 11th scene of both phone picture
+    checks. `tests/test_screen_effects.cpp`.
   - **43 Shaders** (ADR 0068, docs/shaders.md): `engine/shading`
     (`px::shading`, deps core only): `compile()` -> `CompileResult`
     (`Program{code, constants, params, margin, usesTime, hash}`; error
@@ -538,14 +585,14 @@ changing; never claim a result that was not tested** (say "untested" or
     side (top-down example uses it); `settings.display.orientation` per
     game (Android `setRequestedOrientation` via JNI, iOS hint +
     `requestGeometryUpdate`); `px-player --window-size WxH --safe-area L,T,R,B`.
-- **Pointers for Milestone 44 (Screen effects):** read docs/shaders.md,
-  ADR 0068 and docs/gpu-renderer.md first. Screen effects work on the
-  whole drawn frame (not one sprite's picture), so baking per picture
-  does not fit: decide how the classic renderer and browsers show them
-  (the processor is too slow for a full-screen blur every frame on a
-  phone) and document it. Reuse the shader language and its safety
-  limits if creators write their own effects. Both renderers must keep
-  drawing the same pictures where effects are not used.
+- **Pointers for Milestone 45 (Lighting: soft light and shadows):** read
+  docs/effects.md (Lighting, Light: the light map through
+  `IRenderer2D::beginLights`), docs/layers.md (the darkness covers every
+  layer today: the M41 note asks for layers it does not cover),
+  docs/screen-effects.md and ADR 0069 (how both renderers make the same
+  picture: one plan, the same arithmetic on the GPU and the processor)
+  first. Both renderers must keep drawing the same pictures where the new
+  lighting is not used; pixel games stay first-class.
 - **Known open issues** (keep honest about them):
   - Nothing has been tried on a **real phone**, gamepad or Mac yet (see the
     "Blockers and open items" table at the top of ROADMAP.md).
@@ -608,6 +655,14 @@ changing; never claim a result that was not tested** (say "untested" or
     speed on real phones is unmeasured; shaders with `time` and params
     changed smoothly every tick re-bake every frame; only sprites take
     shaders (not tilemaps, texts, particles); `time` is a 32-bit float.
+  - Screen effects are proven equal in both renderers on lavapipe and
+    (once CI shows it) the macOS and Windows runners and the Android
+    emulator only; their speed on real phones is unmeasured; on the
+    classic renderer each drawn frame with effects reads the screen back
+    and works on the processor (moving effects redraw every frame); they
+    cover the whole picture (not one layer or camera); the effects
+    picture check is the slowest test (~3 min alone; the ASan job runs it
+    too: TIMEOUT 600).
   - Smooth movement is untried on a real phone or a 120 Hz screen;
     pictures are drawn up to one tick behind; pixel-art sampling can mix
     in a pixel of the next frame at a sprite sheet frame's edge when
@@ -637,7 +692,7 @@ changing; never claim a result that was not tested** (say "untested" or
    line for anything a phone check must see.
 5. **ADR**: a new `docs/adr/00NN-name.md` (copy the style of the last one:
    Context, Decision, Consequences) and a line in `docs/adr/README.md`.
-   The last one is **0068**.
+   The last one is **0069**.
 6. **Version**: the minor version is the milestone number (Milestone 30 =
    `0.30.0`). Change it in:
    - `CMakeLists.txt` (`project(... VERSION x.y.z)`),
@@ -667,7 +722,7 @@ changing; never claim a result that was not tested** (say "untested" or
 
 All of these, every time:
 
-1. **All tests**: `cd build/dev && ctest -j4` (44 tests; `unit_tests` is
+1. **All tests**: `cd build/dev && ctest -j4` (45 tests; `unit_tests` is
    `build/dev/tests/px_tests`, run a subset with `-tc="Name*"`).
 2. **ASan+UBSan**: `cmake --preset asan` once, then
    `timeout 590 cmake --build build/asan -j2` (repeat until "no work to

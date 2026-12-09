@@ -94,6 +94,15 @@ Drawing layers (docs/layers.md): the Layer items in the Layers service, by name 
 | `Layers.get(layer: string | number): Entity?` | function, pure | all | The layer with this name or number (its Layer item in the Layers service; the first one), or nil. Change how it looks with entity:set, e.g. `Layers.get("Clouds"):set("Layer", "scroll", Vec2(-20, 0))`, or tween "Layer.tint" to fade it. Client scripts may change layers too, for this device only. |
 | `Layers.getAll(): {Entity}` | function, pure | all | Every layer (the Layer items in the Layers service), in the order of the tree. |
 
+## ScreenEffects
+
+Screen effects (docs/screen-effects.md): the glow, colour grading, blur, distortion, old screen and shader effects in the Screen Effects service, by name. An effect's settings are its component's fields: `ScreenEffects.get("Night"):set("ColorGrade", "enabled", true)`.
+
+| Member | Kind | Available in | Description |
+|---|---|---|---|
+| `ScreenEffects.get(name: string): Entity?` | function, pure | all | The screen effect with this name in the Screen Effects service (the first one), or nil. Turn it on or off or change it with entity:set, e.g. `ScreenEffects.get("Blur"):set("Blur", "enabled", true)`, or tween "ColorGrade.saturation". Client scripts may change effects too, for this device only. |
+| `ScreenEffects.getAll(): {Entity}` | function, pure | all | Every screen effect in the Screen Effects service, in the order they are worked out. |
+
 ## Players
 
 The people playing. Each has a character: a copy of the scene's Player entity in multiplayer, the scene's Player entity when playing alone.

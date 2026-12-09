@@ -66,3 +66,4 @@ screen
 setup
 team
 layers
+effects

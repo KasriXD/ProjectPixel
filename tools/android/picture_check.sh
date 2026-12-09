@@ -118,12 +118,14 @@ upright
 # OpenGL ES as ours does). A real drawing mistake is many steps off. The
 # materials scene (docs/shaders.md) is judged the same way: its shaders run on
 # the graphics chip for our renderer and on the processor for SDL's, and its
-# multiply and add blend modes multiply colours.
+# multiply and add blend modes multiply colours. The effects scene
+# (docs/screen-effects.md) too: our renderer works its effects out on the
+# graphics chip, SDL's renderers on the processor.
 games=("platformer:examples/platformer:0" "topdown:examples/topdown:0"
   "hd-platformer:testgames/hd-platformer:1" "shooter:testgames/shooter:1"
   "physics-puzzle:testgames/physics-puzzle:1" "isometric:testgames/isometric:1"
   "turning-pixels:tests/data/turning-pixels:2" "camera-views:tests/data/camera-views:3"
-  "layers:tests/data/layers:4" "materials:tests/data/materials:4")
+  "layers:tests/data/layers:4" "materials:tests/data/materials:4" "effects:tests/data/effects:4")
 : > "$out/pictures.txt"
 nearly=0
 wrong=""
@@ -160,6 +162,9 @@ for entry in "${games[@]}"; do
   # Shaders (docs/shaders.md): on the graphics chip with the GPU renderer.
   grep -q "Shaders: worked out on the graphics chip" "$out/$name-gpu.log" ||
     failed "the GPU renderer did not work shaders out on the graphics chip for $name"
+  # Screen effects (docs/screen-effects.md#where-effects-run): there too.
+  grep -q "Screen effects: worked out on the graphics chip" "$out/$name-gpu.log" ||
+    failed "the GPU renderer did not work screen effects out on the graphics chip for $name"
   driver=$(echo "$line" | sed -nE 's/^Renderer: GPU \(([a-z0-9]+).*/\1/p')
   [ -n "$driver" ] || failed "the GPU renderer did not draw $name on the phone ($line)"
   read -r sw sh <<< "$(echo "$screen" | sed -nE 's/^Screen ([0-9]+)x([0-9]+).*/\1 \2/p')"
@@ -172,6 +177,8 @@ for entry in "${games[@]}"; do
       --screenshot "${name}_$classic.png"
     grep -q "Renderer: classic ($classic)" "$out/$name-$classic.log" ||
       failed "SDL's classic renderer on $classic did not draw $name ($(grep -m1 "Renderer:" "$out/$name-$classic.log"))"
+    grep -q "Screen effects: worked out on the processor" "$out/$name-$classic.log" ||
+      failed "the classic renderer did not work screen effects out on the processor for $name"
     timeout 60 adb pull "$phone/${name}_$classic.png" "$out/${name}_$classic.png" > /dev/null ||
       failed "no picture of $name from SDL's $classic renderer"
   done
@@ -202,7 +209,7 @@ timeout 30 adb shell rm -f "$phone/*.png" "$phone/*.pxpkg" "$phone/*.input" > /d
 
 [ -z "$wrong" ] || failed "the GPU renderer drew$wrong differently on the phone (pictures in $out)"
 if [ "$nearly" -eq 0 ]; then
-  echo "PASSED: on the phone, the GPU renderer ($driver) drew both examples, the four test games, the turning pixel-art scene (smooth movement), the camera scene, the layers scene and the shaders scene exactly like SDL's $driver renderer, every pixel, and the pixel games exactly like the classic renderer older phones get (OpenGL ES; the layers scene's tint and light and the shaders scene's blend modes within 1 colour step)"
+  echo "PASSED: on the phone, the GPU renderer ($driver) drew both examples, the four test games, the turning pixel-art scene (smooth movement), the camera scene, the layers scene, the shaders scene and the screen effects scene exactly like SDL's $driver renderer, every pixel, and the pixel games exactly like the classic renderer older phones get (OpenGL ES; the layers scene's tint and light, the shaders scene's blend modes and the effects within 1 colour step)"
 else
-  echo "PASSED: on the phone, the GPU renderer ($driver) drew both examples, the four test games, the turning pixel-art scene (smooth movement), the camera scene, the layers scene and the shaders scene like SDL's $driver renderer ($nearly within 2 colour steps in at most 0.5% of the pixels), and the pixel games exactly like the classic renderer older phones get (OpenGL ES; the layers scene's tint and light and the shaders scene's blend modes within 1 colour step)"
+  echo "PASSED: on the phone, the GPU renderer ($driver) drew both examples, the four test games, the turning pixel-art scene (smooth movement), the camera scene, the layers scene, the shaders scene and the screen effects scene like SDL's $driver renderer ($nearly within 2 colour steps in at most 0.5% of the pixels), and the pixel games exactly like the classic renderer older phones get (OpenGL ES; the layers scene's tint and light, the shaders scene's blend modes and the effects within 1 colour step)"
 fi

@@ -35,8 +35,8 @@ inline constexpr const char* kLibraryPayload = "PX_LIBRARY"; // LibraryPayload
 
 // Something dragged from the Toolbox.
 struct LibraryPayload {
-    enum class Kind : int { Object, Image, Behaviour, Shader } kind = Kind::Object;
-    int object = -1;         // Object: index in the library
+    enum class Kind : int { Object, Image, Behaviour, Shader, Effect } kind = Kind::Object;
+    int object = -1;         // Object: index in the library; Effect: index in editor::effectLooks()
     assets::AssetId asset;   // Image, Behaviour, Shader
 };
 

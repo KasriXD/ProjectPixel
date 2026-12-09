@@ -55,6 +55,11 @@ public:
     }
     [[nodiscard]] bool bakesOnGpu() const override { return m_target.bakesOnGpu(); }
     void bakeMaterial(const MaterialBake& bake) override { m_target.bakeMaterial(bake); }
+    // Effects' game pixels are `factor` of the target's drawing units.
+    bool beginEffects(Color clear) override { return m_target.beginEffects(clear); }
+    void endEffects(const EffectChain& chain) override;
+    [[nodiscard]] bool canDrawEffects() const override { return m_target.canDrawEffects(); }
+    [[nodiscard]] bool effectsOnGpu() const override { return m_target.effectsOnGpu(); }
 
 private:
     IRenderer2D& m_target;

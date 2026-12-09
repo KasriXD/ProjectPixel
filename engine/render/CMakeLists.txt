@@ -17,8 +17,10 @@ px_add_module(render
         src/Presentation.cpp
         src/Renderer2D.cpp
         src/DeviceScreens.cpp
+        src/EffectsMachine.cpp
         src/FrameRecorder.cpp
         src/ScaledRenderer.cpp
+        src/ScreenEffects.cpp
         src/Text.cpp
         src/TextureCache.cpp
         "${CMAKE_CURRENT_BINARY_DIR}/BuiltInFontFiles.generated.cpp"
@@ -30,3 +32,15 @@ px_add_module(render
         px::scene
         px::project)
 target_include_directories(px_render PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+# Screen effects on the processor must do each multiply and add as its own
+# rounded step, as the GPU renderer's effects shader does ("precise"), so both
+# renderers work out the same colours (docs/screen-effects.md). They work on
+# every pixel of the screen each frame, so they are optimised in Debug builds
+# too (the picture checks run Debug builds; at -O0 one frame took half a
+# second); GCC's -O2 then wrongly warns of null pointers inside std::vector.
+if(NOT MSVC)
+    set_source_files_properties(src/EffectsMachine.cpp PROPERTIES COMPILE_OPTIONS
+                                "-ffp-contract=off;-O2;-Wno-null-dereference")
+else()
+    set_source_files_properties(src/EffectsMachine.cpp PROPERTIES COMPILE_OPTIONS "/fp:precise")
+endif()

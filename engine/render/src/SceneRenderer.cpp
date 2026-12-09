@@ -242,6 +242,10 @@ public:
     }
     [[nodiscard]] bool bakesOnGpu() const override { return m_target.bakesOnGpu(); }
     void bakeMaterial(const MaterialBake& bake) override { m_target.bakeMaterial(bake); }
+    bool beginEffects(Color clear) override { return m_target.beginEffects(clear); }
+    void endEffects(const EffectChain& chain) override { m_target.endEffects(chain); }
+    [[nodiscard]] bool canDrawEffects() const override { return m_target.canDrawEffects(); }
+    [[nodiscard]] bool effectsOnGpu() const override { return m_target.effectsOnGpu(); }
 
 private:
     // Rounded to the nearest step; white keeps a colour exactly.
@@ -640,6 +644,84 @@ void drawLighting(const Scene& scene, const Camera2D& camera, IRenderer2D& rende
     renderer.endLights();
 }
 
+EffectChain effectChain(const Scene& scene, TextureCache& textures, bool coverScreen, double time, float gamePixel) {
+    EffectChain chain;
+    chain.time = static_cast<float>(time);
+    chain.gamePixel = gamePixel;
+    const Entity service = findService(scene, ServiceKind::ScreenEffects);
+    if (service.isNull()) return chain;
+    for (const Entity e : scene.children(service)) {
+        if (!effectEnabled(scene, e) || effectCoversScreen(scene, e) != coverScreen) continue;
+        ScreenEffect effect;
+        if (const auto* glow = scene.tryGet<Glow>(e)) {
+            effect.kind = EffectKind::Glow;
+            effect.threshold = glow->threshold;
+            effect.strength = glow->strength;
+            effect.radius = glow->radius;
+            effect.tint = glow->tint;
+        } else if (const auto* grade = scene.tryGet<ColorGrade>(e)) {
+            effect.kind = EffectKind::ColorGrade;
+            effect.brightness = grade->brightness;
+            effect.contrast = grade->contrast;
+            effect.saturation = grade->saturation;
+            effect.hue = grade->hue;
+            effect.warmth = grade->warmth;
+            effect.tint = grade->tint;
+            effect.amount = grade->amount;
+            if (!grade->lookup.isNil()) {
+                const TextureCache::LookupPicture table = textures.colorLookup(grade->lookup);
+                if (table.size >= 2) {
+                    effect.lookup = table.texture;
+                    effect.lookupImage = table.image;
+                    effect.lookupSize = table.size;
+                }
+            }
+        } else if (const auto* blur = scene.tryGet<Blur>(e)) {
+            effect.kind = EffectKind::Blur;
+            effect.radius = blur->radius;
+        } else if (const auto* bend = scene.tryGet<Distortion>(e)) {
+            effect.kind = EffectKind::Distortion;
+            effect.distortion = bend->kind == "ripple" ? DistortionKind::Ripple
+                                : bend->kind == "heat" ? DistortionKind::Heat
+                                : bend->kind == "lens" ? DistortionKind::Lens
+                                                       : DistortionKind::Wave;
+            effect.amount = bend->amount;
+            effect.size = bend->size;
+            effect.speed = bend->speed;
+            effect.centre = bend->centre;
+        } else if (const auto* retro = scene.tryGet<RetroScreen>(e)) {
+            effect.kind = EffectKind::Retro;
+            effect.scanlines = retro->scanlines;
+            effect.lineSize = retro->lineSize;
+            effect.curve = retro->curve;
+            effect.vignette = retro->vignette;
+            effect.fringe = retro->fringe;
+            effect.grille = retro->grille;
+            effect.noise = retro->noise;
+            effect.flicker = retro->flicker;
+            effect.colors = retro->colors;
+        } else if (const auto* shader = scene.tryGet<ScreenShader>(e)) {
+            if (shader->shader.isNil()) continue;
+            auto program = textures.shader(shader->shader);
+            if (program == nullptr) continue; // a problem, logged once
+            if (program->margin != 0) {
+                // A margin means nothing on the whole screen.
+                auto copy = std::make_shared<shading::Program>(*program);
+                copy->margin = 0;
+                program = std::move(copy);
+            }
+            effect.kind = EffectKind::Shader;
+            effect.params = shading::paramValues(*program, shader->shaderParams);
+            effect.program = std::move(program);
+        } else {
+            continue;
+        }
+        chain.effects.push_back(std::move(effect));
+        if (static_cast<int>(chain.effects.size()) >= kMaxEffectsInChain) break;
+    }
+    return chain;
+}
+
 SceneRenderStats renderScene(const Scene& scene, const Camera2D& camera, IRenderer2D& renderer,
                              TextureCache& textures, const SceneRenderOptions& options) {
     return renderScene(scene, std::span<const Camera2D>(&camera, 1), camera.offset + camera.viewport, renderer,
@@ -726,6 +808,18 @@ SceneRenderStats renderScene(const Scene& scene, std::span<const Camera2D> camer
     const std::vector<LayerGroup> overlayGroups = groupByLayer(scene, overlay, looks, options);
 
     SceneRenderStats stats;
+    // Screen effects (docs/screen-effects.md): the world is drawn into a
+    // picture of its own and worked out with the world's effects; those that
+    // cover the screen take the screen items too, after them.
+    EffectChain worldEffects;
+    EffectChain screenEffects;
+    if (options.effects && renderer.canDrawEffects()) {
+        worldEffects = effectChain(scene, textures, false, options.time, options.effectScale);
+        screenEffects = effectChain(scene, textures, true, options.time, options.effectScale);
+    }
+    const Color background = scene.settings().backgroundColor;
+    const bool outerEffects = !screenEffects.effects.empty() && renderer.beginEffects(background);
+    const bool innerEffects = !worldEffects.effects.empty() && renderer.beginEffects(background);
     const auto drawOp = [&](const DrawOp& op, const Camera2D& camera, IRenderer2D& target) {
         const DrawItem& item = *op.item;
         if (item.tilemap != nullptr) {
@@ -782,6 +876,10 @@ SceneRenderStats renderScene(const Scene& scene, std::span<const Camera2D> camer
         }
         if (!whole) renderer.setClip(std::nullopt);
     }
+    if (innerEffects) {
+        renderer.endEffects(worldEffects);
+        stats.effects += static_cast<int>(worldEffects.effects.size());
+    }
     // The screen, once, over all of it.
     Camera2D screenCamera = cameras.empty() ? Camera2D{} : cameras.front();
     screenCamera.offset = {};
@@ -793,6 +891,10 @@ SceneRenderStats renderScene(const Scene& scene, std::span<const Camera2D> camer
         } else {
             drawUi(scene, item, screenCamera, renderer, textures, options, stats);
         }
+    }
+    if (outerEffects) {
+        renderer.endEffects(screenEffects);
+        stats.effects += static_cast<int>(screenEffects.effects.size());
     }
     return stats;
 }

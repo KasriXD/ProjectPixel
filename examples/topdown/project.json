@@ -4,7 +4,7 @@
   "id": "8d84fb05-499b-53f3-84b6-f87e60b72457",
   "name": "Example Top-down",
   "description": "Explore a little garden from above: collect the gems, find the gold key to open the gate and reach the stairs, and watch out for spike traps and the beetle. It is an example that comes with Project Pixel: open it in Studio to see how it is made.",
-  "engineVersion": "0.43.0",
+  "engineVersion": "0.44.0",
   "startScene": "b9f8e06c-3d0c-5b71-ba7e-438fe1ef1ccc",
   "settings": {
     "gameType": "topdown",
@@ -153,6 +153,12 @@
       "type": "script",
       "name": "Level Rules",
       "path": "scripts/level_rules.luau"
+    },
+    {
+      "id": "bf2ddcf0-22c1-5e11-b168-cdd12020ae8f",
+      "type": "script",
+      "name": "Gem Ripple",
+      "path": "scripts/gem_ripple.luau"
     },
     {
       "id": "edb40871-ac38-570a-96f5-ffb6058e25e6",

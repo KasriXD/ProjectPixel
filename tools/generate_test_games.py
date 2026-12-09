@@ -170,6 +170,8 @@ class Project:
 
 # The Layers service's fixed id (scene::serviceId), for scenes that name their layers.
 LAYERS_SERVICE = "50585345-5256-4943-4500-00000000000c"
+# The Screen Effects service's fixed id, for scenes with screen effects (docs/screen-effects.md).
+EFFECTS_SERVICE = "50585345-5256-4943-4500-00000000000d"
 
 
 def entity(p, key, name, components, parent=None):
@@ -441,13 +443,18 @@ def make_hd_platformer():
             ("clouds", "Clouds", {"number": -20, "parallax": [0.5, 0.8], "anchor": [640, 360], "scroll": [-14, 0],
                                   "repeat": [2100, 0]})):
         E.append({"id": p.id("layer/" + key), "name": name, "parent": LAYERS_SERVICE, "components": {"Layer": layer}})
+    # Screen effects (docs/screen-effects.md): the brightest things (gems, the sun, the clouds) glow softly. The
+    # threshold sits above the peach sky's brightest channel (246 of 255), so the sky itself does not glow.
+    E.append({"id": EFFECTS_SERVICE, "name": "Screen Effects", "components": {"Service": {"kind": "screenEffects"}}})
+    E.append({"id": p.id("effect/glow"), "name": "Gem Glow", "parent": EFFECTS_SERVICE,
+              "components": {"Glow": {"threshold": 0.97, "strength": 0.8, "radius": 8}}})
     scene = p.scene("heights", "Sunset Heights", {"backgroundColor": "#f6c7a0", "killPlaneY": height * T + 120}, E)
     p.finish({
         "format": "px.project", "formatVersion": 2, "id": p.id("project"), "name": "Test: HD Platformer",
         "description": "A test game: a smooth, high-resolution platformer (1280 x 720, the smooth look with 2x "
                        "soft-edged art, a smooth font, slopes, one-way planks, a turning saw). It checks the engine with something unlike "
                        "pixel art; what it cannot do yet is listed in docs/test-games.md.",
-        "engineVersion": "0.43.0", "startScene": scene,
+        "engineVersion": "0.44.0", "startScene": scene,
         "settings": {"gameType": "platformer", "tickRate": 60,
                      "display": {"virtualResolution": [1280, 720], "scaling": "letterbox", "windowScale": 1,
                                  "fit": "expand", "orientation": "landscape", "look": "smooth",
@@ -582,6 +589,11 @@ def make_shooter():
     E.append(entity(p, "tank/health", "Health", {"Transform": {"position": [0, 82]}, "Text": {
         "text": "HEALTH |||||", "font": font, "anchor": "top", "align": "center", "color": "#a8f0b0", "shadow": "#10131c",
         "screen": True}}, "tank"))
+    # Screen effects (docs/screen-effects.md): an arcade cabinet's screen over everything, the HUD too.
+    E.append({"id": EFFECTS_SERVICE, "name": "Screen Effects", "components": {"Service": {"kind": "screenEffects"}}})
+    E.append({"id": p.id("effect/arcade"), "name": "Arcade Monitor", "parent": EFFECTS_SERVICE,
+              "components": {"RetroScreen": {"scanlines": 0.25, "curve": 0.08, "vignette": 0.25, "fringe": 0.3,
+                                             "grille": 0.3, "noise": 0.02}}})
     scene = p.scene("arena", "Arena", {"backgroundColor": "#1c2030"}, E)
     p.finish({
         "format": "px.project", "formatVersion": 2, "id": p.id("project"), "name": "Test: Rotating Shooter",
@@ -589,7 +601,7 @@ def make_shooter():
                        "drones that turn as they fly, spinning blades, bullets turned the way they fly), in smooth "
                        "art at 960 x 540, with smooth movement (positions, turns and sizes between pixels and between "
                        "ticks). What it cannot do yet is listed in docs/test-games.md.",
-        "engineVersion": "0.43.0", "startScene": scene,
+        "engineVersion": "0.44.0", "startScene": scene,
         "settings": {"gameType": "topdown", "tickRate": 60,
                      "display": {"virtualResolution": [960, 540], "scaling": "letterbox", "windowScale": 1,
                                  "fit": "expand", "orientation": "landscape", "movement": "smooth"},
@@ -820,7 +832,7 @@ def make_physics_puzzle():
         "description": "A test game: a physics puzzle (crates to push and stack, pressure plates that open gates, "
                        "a heavy steel block kicked into an acid pit, a bouncing ball), in smooth art at 960 x 540. "
                        "What it cannot do yet is listed in docs/test-games.md.",
-        "engineVersion": "0.43.0", "startScene": scene,
+        "engineVersion": "0.44.0", "startScene": scene,
         "settings": {"gameType": "platformer", "tickRate": 60,
                      "display": {"virtualResolution": [960, 540], "scaling": "letterbox", "windowScale": 1,
                                  "fit": "expand", "orientation": "landscape"},
@@ -1006,13 +1018,17 @@ def make_isometric():
     E.append({"id": shared, "name": "Shared", "components": {"Service": {"kind": "shared"}}})
     E.append({"id": p.id("entity/iso-module"), "name": "Iso", "parent": shared,
               "components": {"ModuleScript": {"script": iso_id}}})
+    # Screen effects (docs/screen-effects.md): dusk's colours, a little warmer and stronger.
+    E.append({"id": EFFECTS_SERVICE, "name": "Screen Effects", "components": {"Service": {"kind": "screenEffects"}}})
+    E.append({"id": p.id("effect/dusk"), "name": "Dusk", "parent": EFFECTS_SERVICE,
+              "components": {"ColorGrade": {"warmth": 0.25, "saturation": 1.1, "contrast": 1.05}}})
     scene = p.scene("isle", "Isle of Lights", {"backgroundColor": "#3a9fc4"}, E)
     p.finish({
         "format": "px.project", "formatVersion": 2, "id": p.id("project"), "name": "Test: Isometric",
         "description": "A test game: an isometric island (diamond cells, a raised plateau with stairs, trees to walk "
                        "behind, a bridge, six crystals and a portal), in smooth art at 960 x 540. Depth and height "
                        "are done by its scripts; what it cannot do yet is listed in docs/test-games.md.",
-        "engineVersion": "0.43.0", "startScene": scene,
+        "engineVersion": "0.44.0", "startScene": scene,
         "settings": {"gameType": "topdown", "tickRate": 60,
                      "display": {"virtualResolution": [960, 540], "scaling": "letterbox", "windowScale": 1,
                                  "fit": "expand", "orientation": "landscape"},
@@ -1097,7 +1113,7 @@ def make_turning_pixels():
         "format": "px.project", "formatVersion": 2, "id": p.id("project"), "name": "Test: Turning Pixels",
         "description": "Pixel-art sprites turned, grown by odd amounts and sliding between pixels, with smooth "
                        "movement: the picture checks of the pixel-art shader (docs/smooth-movement.md#pixel-art).",
-        "engineVersion": "0.43.0", "startScene": scene,
+        "engineVersion": "0.44.0", "startScene": scene,
         "settings": {"gameType": "topdown", "tickRate": 60,
                      "display": {"virtualResolution": [320, 180], "scaling": "letterbox", "windowScale": 3,
                                  "movement": "smooth"},
@@ -1203,7 +1219,7 @@ def make_camera_views():
         "format": "px.project", "formatVersion": 2, "id": p.id("project"), "name": "Test: Camera Views",
         "description": "A turned, zoomed, shaking camera that follows with look-ahead, and a minimap camera in "
                        "a corner, with lights: the cameras' picture checks (docs/cameras.md).",
-        "engineVersion": "0.43.0", "startScene": scene,
+        "engineVersion": "0.44.0", "startScene": scene,
         "settings": {"gameType": "topdown", "tickRate": 60,
                      "display": {"virtualResolution": [320, 180], "scaling": "letterbox", "windowScale": 3},
                      "scripting": {"apiVersion": 1}},
@@ -1289,7 +1305,7 @@ def make_layers():
         "description": "Parallax layers (far mountains, drifting clouds, a near bush), a ground layer sorted by "
                        "height and a hidden layer, seen through a camera following a wandering runner: the "
                        "layers' picture checks (docs/layers.md).",
-        "engineVersion": "0.43.0", "startScene": scene,
+        "engineVersion": "0.44.0", "startScene": scene,
         "settings": {"gameType": "topdown", "tickRate": 60,
                      "display": {"virtualResolution": [320, 180], "scaling": "letterbox", "windowScale": 3},
                      "scripting": {"apiVersion": 1}},
@@ -1379,7 +1395,7 @@ def make_materials():
         "description": "Pixel-art sprites through shaders (flash, outline, grey, colour swap, dissolve, shimmer, "
                        "scan lines), settings changed by scripts, a turning outline and multiply and add blend "
                        "modes: the shaders' picture checks (docs/shaders.md).",
-        "engineVersion": "0.43.0", "startScene": scene,
+        "engineVersion": "0.44.0", "startScene": scene,
         "settings": {"gameType": "topdown", "tickRate": 60,
                      "display": {"virtualResolution": [320, 180], "scaling": "letterbox", "windowScale": 3},
                      "scripting": {"apiVersion": 1}},
@@ -1389,7 +1405,97 @@ def make_materials():
                                     "900 -\n")
 
 
+# --- Effects (the screen effects' picture checks) --------------------------------------------------------------
+
+
+def night_table(n=8):
+    """A look-up picture (docs/screen-effects.md#look-up-pictures): n*n x n
+    pixels, blue picking the square, red across it and green down it; this one
+    makes a cool night (less red, a little more blue)."""
+    from PIL import Image
+    image = Image.new("RGBA", (n * n, n), (0, 0, 0, 255))
+    for b in range(n):
+        for g in range(n):
+            for r in range(n):
+                k = 255 / (n - 1)
+                colour = (round(r * k * 0.6), round(g * k * 0.8), min(255, round(b * k * 0.9 + 40)), 255)
+                image.putpixel((b * n + r, g), colour)
+    return image
+
+
+def make_effects():
+    """Screen effects (docs/screen-effects.md): a pixel-art scene seen through
+    every kind of effect at once: bright things glow, the colours go through a
+    look-up picture, a ripple spreads from a point, a creator's shader takes
+    some colour away, a blur that a script turns on and off, and an old screen
+    over everything, the screen's text included. The GPU renderer works the
+    effects out on the graphics chip, the classic renderer on the processor:
+    the pictures must be the same."""
+    p = Project("effects", out=ROOT / "tests" / "data")
+    arrow = p.texture("arrow", "Arrow", turning_pixels_picture(), filter="nearest")
+    tiles = p.texture("tiles", "Tiles", camera_views_tiles(), filter="nearest")
+    table = p.texture("night", "Night Table", night_table(), filter="nearest")
+    grey = p.shader("grey.shader", "Grey")
+    quarter_turn = p.script("quarter_turn.luau", "Quarter Turn", OWN_SCRIPTS)
+    switch = p.script("effect_switch.luau", "Effect Switch", OWN_SCRIPTS)
+
+    # Pixel art at whole multiples, turned only by quarter turns, no tints or
+    # lights: the picture under the effects is the same in every renderer, so
+    # the effects get the same picture to work on (docs/shaders.md#limits).
+    def sprite(key, name, at, size=32, scripts=()):
+        components = {"Transform": {"position": at}, "Sprite": {"texture": arrow, "size": [size, size], "layer": 1}}
+        if scripts:
+            components["Scripts"] = [{"script": sc, "properties": props} for sc, props in scripts]
+        return entity(p, key, name, components)
+
+    rows = [[(x * 3 + y) % 4 if (x + y) % 5 else 2 for x in range(20)] for y in range(12)]
+    E = [
+        entity(p, "camera", "Main Camera", {"Transform": {"position": [160, 90]}, "Camera": {"zoom": 1}}),
+        entity(p, "floor", "Floor", {"Transform": {"position": [0, 0]}, "Tilemap": {
+            "tileset": tiles, "tileSize": [16, 16], "tilesetColumns": 4, "solid": False, "layer": 0,
+            "rows": lib.tile_rows(rows)}}),
+        sprite("left", "Left Arrow", [48, 48]),
+        sprite("turning", "Turning Arrow", [160, 90], scripts=[(quarter_turn, {"seconds": 0.8})]),
+        sprite("right", "Right Arrow", [272, 132], size=48),
+        sprite("small", "Small Arrow", [80, 140], size=16),
+        entity(p, "switch", "Effect Switch", {"Transform": {"position": [0, 0]},
+                                               "Scripts": [{"script": switch, "properties": {"seconds": 2}}]}),
+        entity(p, "label", "Label", {"Transform": {"position": [4, 4]},
+                                     "Text": {"text": "effects", "screen": True, "color": "#ffffff"}}),
+        {"id": EFFECTS_SERVICE, "name": "Screen Effects", "components": {"Service": {"kind": "screenEffects"}}},
+    ]
+    # In the order they are worked out: the world's effects, then the one over the screen.
+    for key, name, components in (
+            ("glow", "Bright Glow", {"Glow": {"threshold": 0.7, "strength": 1.2, "radius": 4}}),
+            ("night", "Night", {"ColorGrade": {"lookup": table, "amount": 0.6, "saturation": 1.2,
+                                               "warmth": 0.2}}),
+            ("ripple", "Shock Wave", {"Distortion": {"kind": "ripple", "amount": 2, "size": 24, "speed": 0.5,
+                                                     "centre": [0.3, 0.6]}}),
+            ("grey", "Grey Wash", {"ScreenShader": {"shader": grey, "shaderParams": ["amount=0.3"]}}),
+            ("blur", "Soft Focus", {"Blur": {"radius": 1.5, "enabled": False}}),
+            ("old", "Old Screen", {"RetroScreen": {"scanlines": 0.3, "curve": 0.1, "vignette": 0.3,
+                                                   "fringe": 0.5, "noise": 0.04, "flicker": 0.1}})):
+        E.append({"id": p.id("effect/" + key), "name": name, "parent": EFFECTS_SERVICE, "components": components})
+    scene = p.scene("main", "Effects", {"backgroundColor": "#283040"}, E)
+    p.finish({
+        "format": "px.project", "formatVersion": 2, "id": p.id("project"), "name": "Test: Effects",
+        "description": "A pixel-art scene through glow, a look-up picture, a ripple, a shader, a blur turned on "
+                       "and off by a script and an old screen over everything: the screen effects' picture "
+                       "checks (docs/screen-effects.md).",
+        "engineVersion": "0.44.0", "startScene": scene,
+        "settings": {"gameType": "topdown", "tickRate": 60,
+                     "display": {"virtualResolution": [320, 180], "scaling": "letterbox", "windowScale": 3},
+                     "scripting": {"apiVersion": 1}},
+        "input": {"actions": {"move_left": ["Left", "A"], "move_right": ["Right", "D"]}},
+    })
+    p.write("tests/full_run.input", "# Effects: nothing pressed; the blur is turned on and off by a script.\n"
+                                    "900 -\n")
+
+
 def main():
+    if sys.argv[1:] == ["effects"]:  # only the newest scene (the others are already made)
+        make_effects()
+        return
     gems = make_hd_platformer()
     make_shooter()
     make_physics_puzzle()
@@ -1398,6 +1504,7 @@ def main():
     make_camera_views()
     make_layers()
     make_materials()
+    make_effects()
     print(f"HD platformer: {gems} gems; isometric: {crystals} crystals")
 
 

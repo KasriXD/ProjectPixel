@@ -35,7 +35,16 @@ enum class EntityPreset {
     Button,        // Transform + Button (on the screen)
     Team,          // a Team, always in the Teams service, named after a free colour
     Layer,         // a Layer, always in the Layers service, for a number no layer has yet
+    // Screen effects (docs/screen-effects.md), always in the Screen Effects service, last in order.
+    Glow,
+    ColorGrade,
+    Blur,
+    Distortion,
+    RetroScreen,
+    ScreenShader,
 };
+// Whether a preset is a screen effect.
+[[nodiscard]] bool isEffectPreset(EntityPreset preset);
 [[nodiscard]] std::string_view presetName(EntityPreset preset);
 
 enum class SelectMode { Replace, Add, Toggle };

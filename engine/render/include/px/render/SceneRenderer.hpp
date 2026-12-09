@@ -27,6 +27,7 @@ struct SceneRenderStats {
     int lights = 0;        // lights drawn (0 when the scene is not dark)
     bool lit = false;      // a Lighting component darkened the scene
     int shaded = 0;        // sprites drawn through a shader (docs/shaders.md)
+    int effects = 0;       // screen effects worked out (docs/screen-effects.md)
 };
 
 struct SceneRenderOptions {
@@ -63,7 +64,20 @@ struct SceneRenderOptions {
     // player's own screen (Player Screen), or the loading screen (Loads First)
     // while the game loads (docs/client-scripts.md).
     scene::ScreenItems screenItems = scene::ScreenItems::PlayerScreen;
+    // Screen effects (the Screen Effects service, docs/screen-effects.md): off
+    // in Studio's editing view unless its Effects preview is on, and when the
+    // player turned them off. `effectScale` is drawing units per game pixel
+    // (the effects' sizes are in game pixels): Studio's editing view, its zoom.
+    bool effects = true;
+    float effectScale = 1.0f;
 };
+
+// The scene's screen effects that are on, in order: those on the world, or
+// (`coverScreen`) those that cover the screen items too, worked out after
+// them. Look-up pictures and shaders come from `textures`; a shader with a
+// problem is left out (it was logged).
+[[nodiscard]] EffectChain effectChain(const scene::Scene& scene, TextureCache& textures, bool coverScreen,
+                                      double time = 0.0, float gamePixel = 1.0f);
 
 // The view of a Camera component on a screen of `screen` game pixels: in its
 // area (whole game pixels), at its position plus `shake` times its shake
@@ -87,7 +101,8 @@ struct SceneRenderOptions {
 // repeating, tint, hidden; docs/layers.md), culling anything outside the
 // view; then the darkness and lights of a Lighting component; then panels and
 // bars in the world (never darkened); then the screen (texts, panels, bars,
-// buttons) by layer.
+// buttons) by layer. Screen effects are worked out on the world (and, for
+// those that cover it, on the screen too) when the renderer can.
 SceneRenderStats renderScene(const scene::Scene& scene, const Camera2D& camera, IRenderer2D& renderer,
                              TextureCache& textures, const SceneRenderOptions& options = {});
 // The same through several cameras (camerasForScene): each draws the world,

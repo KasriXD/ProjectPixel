@@ -279,6 +279,8 @@ public:
     void insertLibraryImage(const assets::AssetId& image, std::optional<Vec2> at = std::nullopt);
     void attachLibraryScript(const assets::AssetId& script, scene::Entity entity);
     void applyLibraryShader(const assets::AssetId& shader, scene::Entity entity);
+    // A ready-made screen effect look (editor::effectLooks()) added to the Screen Effects service.
+    void addEffectLook(std::size_t index);
     // The library's player object for the project's game type (-1 if none).
     [[nodiscard]] int libraryPlayerObject() const;
 

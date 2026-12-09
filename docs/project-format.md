@@ -185,7 +185,7 @@ it. Engines before 0.43.0 refuse projects with shader assets.
 }
 ```
 
-(The other services, Atmosphere, Layers, Loads First, Server Scripts, Server Vault,
+(The other services, Atmosphere, Layers, Screen Effects, Loads First, Server Scripts, Server Vault,
 Player Screen, Player Setup, Audio, Teams and Chat, are written the same
 way; the example is shortened.)
 
@@ -198,14 +198,14 @@ way; the example is shortened.)
 | `settings.musicVolume` | no | its volume, 0 to 1 (default 1; written with `music`) |
 | `entities` | yes | at most 100 000 entities, see below |
 
-**Services** ([game-structure.md](game-structure.md)). Every scene has twelve
+**Services** ([game-structure.md](game-structure.md)). Every scene has thirteen
 top-level entities with a `Service` component, written after the other
 top-level entities, in this order and with these fixed ids: World (`…-000000000001`),
-Atmosphere (2), Layers (12), Loads First (9), Shared (3), Server Scripts (4), Server Vault
+Atmosphere (2), Layers (12), Screen Effects (13), Loads First (9), Shared (3), Server Scripts (4), Server Vault
 (5), Player Screen (10), Player Setup (11), Audio (6), Teams (7) and Chat
 (8), each `50585345-5256-4943-4500-0000000000NN` (the number in hexadecimal:
-9 is `09`, 10 is `0a`, 11 is `0b`, 12 is `0c`). Their `kind`s are `world`, `atmosphere`,
-`layers`, `loadsFirst`, `shared`, `serverScripts`, `serverVault`, `playerScreen`,
+9 is `09`, 10 is `0a`, 11 is `0b`, 12 is `0c`, 13 is `0d`). Their `kind`s are `world`, `atmosphere`,
+`layers`, `screenEffects`, `loadsFirst`, `shared`, `serverScripts`, `serverVault`, `playerScreen`,
 `playerSetup`, `audio`, `teams` and `chat`. The loader adds missing ones and
 puts them in order, and refuses a scene that breaks the tree's rules:
 
@@ -232,6 +232,21 @@ puts them in order, and refuses a scene that breaks the tree's rules:
     "id": "…", "name": "Far Hills",
     "parent": "50585345-5256-4943-4500-00000000000c",
     "components": { "Layer": { "number": -30, "parallax": [0.3, 1], "anchor": [640, 360], "repeat": [1024, 0] } }
+  }
+  ```
+- Screen Effects holds only effects: children with exactly one of `Glow`,
+  `ColorGrade`, `Blur`, `Distortion`, `RetroScreen` or `ScreenShader` and
+  nothing else, with no children of their own; those components anywhere
+  else are refused. They run in this order, each on what the one before
+  made; all their fields are written ([screen-effects.md](screen-effects.md)):
+
+  ```json
+  {
+    "id": "…", "name": "Night",
+    "parent": "50585345-5256-4943-4500-00000000000d",
+    "components": { "ColorGrade": { "brightness": -0.15, "contrast": 1, "saturation": 0.6, "hue": 0,
+                                    "warmth": -0.5, "tint": "#b0c0ff", "amount": 1,
+                                    "coversScreen": false, "enabled": true } }
   }
   ```
 - a `ModuleScript` entity has no other component and a name, unique among the

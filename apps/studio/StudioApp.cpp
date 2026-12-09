@@ -10,6 +10,7 @@
 #include "px/avatar/Avatar.hpp"
 #include "px/core/Log.hpp"
 #include "px/core/Version.hpp"
+#include "px/editor/EffectLooks.hpp"
 #include "px/editor/Picking.hpp"
 #include "px/editor/Prefabs.hpp"
 #include "px/editor/Templates.hpp"
@@ -1170,6 +1171,17 @@ void StudioApp::applyLibraryShader(const assets::AssetId& shader, scene::Entity 
                        entry != nullptr ? entry->name : "new"));
 }
 
+void StudioApp::addEffectLook(std::size_t index) {
+    if (!m_document || m_play) return;
+    const scene::Entity effect = editor::addEffectLook(*m_document, index);
+    if (effect.isNull()) return;
+    revealInExplorer(effect);
+    // Seen at once while editing (docs/screen-effects.md#in-studio).
+    m_settings.showEffects = true;
+    notify(
+        std::format("Added the {} screen effect; its settings are in Properties", editor::effectLooks()[index].name));
+}
+
 void StudioApp::placePrefab(const assets::AssetId& prefab, std::optional<Vec2> at, scene::Entity parent) {
     if (!m_project || !m_document || m_play) return;
     Vec2 position = at ? placeOnGrid(*at) : newEntityPosition();
@@ -1657,6 +1669,8 @@ void StudioApp::drawMenuBar() {
         ImGui::MenuItem("Lighting", nullptr, &m_settings.showLighting);
         ImGui::MenuItem("Parallax Preview", nullptr, &m_settings.showParallax);
         ui::tooltip("Show each layer moved by its parallax as the view moves, as the game does (docs/layers.md)");
+        ImGui::MenuItem("Screen Effects", nullptr, &m_settings.showEffects);
+        ui::tooltip("Show the screen effects while editing, as the game does (docs/screen-effects.md)");
         ImGui::MenuItem("Snap To Grid", nullptr, &m_settings.snapToGrid);
         if (ImGui::MenuItem("Frame Selection", "F", false, haveDoc)) m_viewport->frameSelection(*this);
         ImGui::SeparatorText("Panels");
@@ -2707,9 +2721,35 @@ void StudioApp::runSmokeTest() {
             m_document->endEdit();
             openShader(m_smokeShader);
             if (!m_shaderEditor->isOpen()) return fail("the shader editor did not open");
+            // Screen effects (docs/screen-effects.md#in-studio), undone below: a glow from the
+            // Explorer's Screen Effects menu and the Toolbox's Old TV, previewed in the scene view.
+            const scene::Entity glow = createEntity(editor::EntityPreset::Glow, scene::kNullEntity);
+            const auto looks = editor::effectLooks();
+            const auto oldTv =
+                std::find_if(looks.begin(), looks.end(), [](const auto& l) { return l.name == "Old TV"; });
+            if (oldTv == looks.end()) return fail("the Toolbox has no Old TV look");
+            addEffectLook(static_cast<std::size_t>(oldTv - looks.begin()));
+            const scene::Entity tv = m_document->scene().findByName("Old TV");
+            for (const scene::Entity effect : {glow, tv}) {
+                if (effect.isNull() ||
+                    scene::serviceOf(m_document->scene(), effect) != scene::ServiceKind::ScreenEffects) {
+                    return fail("a screen effect was not made in the Screen Effects service");
+                }
+            }
+            if (m_document->scene().get<scene::RetroScreen>(tv).flicker != 0.05f) {
+                return fail("the Old TV look did not get its settings");
+            }
+            m_settings.showEffects = true;
             break;
         }
         case 10: {
+            // The scene view worked the two screen effects out.
+            if (m_viewport->sceneStats().effects != 2) {
+                return fail(std::format("the scene view worked out {} screen effects, not 2",
+                                        m_viewport->sceneStats().effects));
+            }
+            log::info("Smoke test: the scene view showed {} screen effects ({})", m_viewport->sceneStats().effects,
+                      m_renderer2d->effectsOnGpu() ? "on the graphics chip" : "on the processor");
             // The shader editor drew its preview: the outline adds pixels around the picture.
             const auto& compiled = m_shaderEditor->compiled();
             if (!compiled.ok() || compiled.program->findParam("edge") == nullptr) {

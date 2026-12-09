@@ -1087,6 +1087,49 @@
       }
     },
     {
+      "id": "50585345-5256-4943-4500-00000000000d",
+      "name": "Screen Effects",
+      "components": {
+        "Service": {
+          "kind": "screenEffects"
+        }
+      }
+    },
+    {
+      "id": "e0f5506b-32a7-5df0-82f7-b1807fc01288",
+      "name": "Garden Light",
+      "parent": "50585345-5256-4943-4500-00000000000d",
+      "components": {
+        "ColorGrade": {
+          "brightness": 0,
+          "contrast": 1.04,
+          "saturation": 1.1,
+          "hue": 0,
+          "warmth": 0.15,
+          "tint": "#ffffff",
+          "amount": 1,
+          "coversScreen": false,
+          "enabled": true
+        }
+      }
+    },
+    {
+      "id": "ffb93e66-619c-5c3a-9b41-17e67401f867",
+      "name": "Gem Ripple",
+      "parent": "50585345-5256-4943-4500-00000000000d",
+      "components": {
+        "Distortion": {
+          "kind": "ripple",
+          "amount": 0,
+          "size": 20,
+          "speed": 1.5,
+          "centre": [0.5, 0.5],
+          "coversScreen": false,
+          "enabled": true
+        }
+      }
+    },
+    {
       "id": "50585345-5256-4943-4500-000000000009",
       "name": "Loads First",
       "components": {
@@ -1135,6 +1178,19 @@
             "properties": {
               "board": "fastest"
             }
+          }
+        ]
+      }
+    },
+    {
+      "id": "7fb60773-57de-528a-b23c-2e113b20f2dd",
+      "name": "Ripple On Gems",
+      "parent": "50585345-5256-4943-4500-000000000004",
+      "components": {
+        "Scripts": [
+          {
+            "script": "bf2ddcf0-22c1-5e11-b168-cdd12020ae8f",
+            "properties": {}
           }
         ]
       }

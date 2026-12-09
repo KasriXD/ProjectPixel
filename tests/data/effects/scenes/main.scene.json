@@ -1,0 +1,413 @@
+{
+  "format": "px.scene",
+  "formatVersion": 5,
+  "name": "Effects",
+  "settings": {
+    "backgroundColor": "#283040"
+  },
+  "entities": [
+    {
+      "id": "ee69c676-cd24-51f8-805b-5cd65a271e29",
+      "name": "Main Camera",
+      "components": {
+        "Transform": {
+          "position": [160, 90],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Camera": {
+          "zoom": 1,
+          "clampToBounds": true
+        }
+      }
+    },
+    {
+      "id": "47d85b42-6afa-5294-ae69-ba6107aab1d4",
+      "name": "Floor",
+      "components": {
+        "Transform": {
+          "position": [0, 0],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Tilemap": {
+          "tileset": "89a8df5a-f1cc-5bec-83fc-ada610837c42",
+          "tileSize": [16, 16],
+          "tilesetColumns": 4,
+          "solid": false,
+          "layer": 0,
+          "tint": "#ffffff",
+          "rows": [
+            "2 3 2 1 0 2 2 1 0 3 2 1 0 3 2 2 0 3 2 1",
+            "1 0 3 2 2 0 3 2 1 2 3 2 1 0 2 2 1 0 3 2",
+            "2 1 0 2 2 1 0 3 2 1 0 3 2 2 0 3 2 1 2 3",
+            "3 2 2 0 3 2 1 2 3 2 1 0 2 2 1 0 3 2 1 0",
+            "0 2 2 1 0 3 2 1 0 3 2 2 0 3 2 1 2 3 2 1",
+            "2 0 3 2 1 2 3 2 1 0 2 2 1 0 3 2 1 0 3 2",
+            "2 1 0 3 2 1 0 3 2 2 0 3 2 1 2 3 2 1 0 2",
+            "3 2 1 2 3 2 1 0 2 2 1 0 3 2 1 0 3 2 2 0",
+            "0 3 2 1 0 3 2 2 0 3 2 1 2 3 2 1 0 2 2 1",
+            "1 2 3 2 1 0 2 2 1 0 3 2 1 0 3 2 2 0 3 2",
+            "2 1 0 3 2 2 0 3 2 1 2 3 2 1 0 2 2 1 0 3",
+            "3 2 1 0 2 2 1 0 3 2 1 0 3 2 2 0 3 2 1 2"
+          ]
+        }
+      }
+    },
+    {
+      "id": "3b0bfa7f-f8df-5f08-b2c8-33c28d0804f3",
+      "name": "Left Arrow",
+      "components": {
+        "Transform": {
+          "position": [48, 48],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "5da3fb45-3913-5c36-9397-74ce82e7f465",
+          "source": [0, 0, 0, 0],
+          "size": [32, 32],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 1,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        }
+      }
+    },
+    {
+      "id": "b9b0860e-3231-566f-abef-f2349d2c6993",
+      "name": "Turning Arrow",
+      "components": {
+        "Transform": {
+          "position": [160, 90],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "5da3fb45-3913-5c36-9397-74ce82e7f465",
+          "source": [0, 0, 0, 0],
+          "size": [32, 32],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 1,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "Scripts": [
+          {
+            "script": "23f5372f-9404-57c0-90ab-3fafece75dc8",
+            "properties": {
+              "seconds": 0.8
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "415c020c-72c3-5eac-a88b-fef8cb2918a8",
+      "name": "Right Arrow",
+      "components": {
+        "Transform": {
+          "position": [272, 132],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "5da3fb45-3913-5c36-9397-74ce82e7f465",
+          "source": [0, 0, 0, 0],
+          "size": [48, 48],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 1,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        }
+      }
+    },
+    {
+      "id": "9cdd35b6-1f17-5294-9355-30d9d642b644",
+      "name": "Small Arrow",
+      "components": {
+        "Transform": {
+          "position": [80, 140],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "5da3fb45-3913-5c36-9397-74ce82e7f465",
+          "source": [0, 0, 0, 0],
+          "size": [16, 16],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 1,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        }
+      }
+    },
+    {
+      "id": "a7648911-213c-5bbc-9974-96cf9219a253",
+      "name": "Effect Switch",
+      "components": {
+        "Transform": {
+          "position": [0, 0],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Scripts": [
+          {
+            "script": "74937a7d-f23f-55c0-8e7f-ebcc9325d588",
+            "properties": {
+              "seconds": 2
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "f67e5dbf-7b43-54b5-8897-ae4c4f785f06",
+      "name": "Label",
+      "components": {
+        "Transform": {
+          "position": [4, 4],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Text": {
+          "text": "effects",
+          "scale": 1,
+          "color": "#ffffff",
+          "anchor": "top-left",
+          "align": "left",
+          "wrapWidth": 0,
+          "lineSpacing": 0,
+          "shadow": "#00000000",
+          "background": "#00000000",
+          "padding": 2,
+          "layer": 100,
+          "screen": true,
+          "visible": true
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000001",
+      "name": "World",
+      "components": {
+        "Service": {
+          "kind": "world"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000002",
+      "name": "Atmosphere",
+      "components": {
+        "Service": {
+          "kind": "atmosphere"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-00000000000c",
+      "name": "Layers",
+      "components": {
+        "Service": {
+          "kind": "layers"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-00000000000d",
+      "name": "Screen Effects",
+      "components": {
+        "Service": {
+          "kind": "screenEffects"
+        }
+      }
+    },
+    {
+      "id": "a3f98d0b-f11a-540e-89e8-62289ebd37b0",
+      "name": "Bright Glow",
+      "parent": "50585345-5256-4943-4500-00000000000d",
+      "components": {
+        "Glow": {
+          "threshold": 0.7,
+          "strength": 1.2,
+          "radius": 4,
+          "tint": "#ffffff",
+          "coversScreen": false,
+          "enabled": true
+        }
+      }
+    },
+    {
+      "id": "15d4c45b-1c3c-52bb-8fe0-476272162e6d",
+      "name": "Night",
+      "parent": "50585345-5256-4943-4500-00000000000d",
+      "components": {
+        "ColorGrade": {
+          "brightness": 0,
+          "contrast": 1,
+          "saturation": 1.2,
+          "hue": 0,
+          "warmth": 0.2,
+          "tint": "#ffffff",
+          "lookup": "3de511c6-8583-56ee-8ee1-b5c14355c2e1",
+          "amount": 0.6,
+          "coversScreen": false,
+          "enabled": true
+        }
+      }
+    },
+    {
+      "id": "211c96d9-047e-5fcc-9db7-650b8d2e608b",
+      "name": "Shock Wave",
+      "parent": "50585345-5256-4943-4500-00000000000d",
+      "components": {
+        "Distortion": {
+          "kind": "ripple",
+          "amount": 2,
+          "size": 24,
+          "speed": 0.5,
+          "centre": [0.3, 0.6],
+          "coversScreen": false,
+          "enabled": true
+        }
+      }
+    },
+    {
+      "id": "316daaad-7407-5d49-98da-d5bb6959d7a6",
+      "name": "Grey Wash",
+      "parent": "50585345-5256-4943-4500-00000000000d",
+      "components": {
+        "ScreenShader": {
+          "shader": "d30ecde3-c357-5fe0-91a5-4f959aee862d",
+          "shaderParams": [
+            "amount=0.3"
+          ],
+          "coversScreen": false,
+          "enabled": true
+        }
+      }
+    },
+    {
+      "id": "2cf9b2d7-aa40-553c-8657-e9ab1d25a200",
+      "name": "Soft Focus",
+      "parent": "50585345-5256-4943-4500-00000000000d",
+      "components": {
+        "Blur": {
+          "radius": 1.5,
+          "coversScreen": false,
+          "enabled": false
+        }
+      }
+    },
+    {
+      "id": "9f1579ae-924e-52dc-845c-f68e10d4a073",
+      "name": "Old Screen",
+      "parent": "50585345-5256-4943-4500-00000000000d",
+      "components": {
+        "RetroScreen": {
+          "scanlines": 0.3,
+          "lineSize": 1,
+          "curve": 0.1,
+          "vignette": 0.3,
+          "fringe": 0.5,
+          "grille": 0,
+          "noise": 0.04,
+          "flicker": 0.1,
+          "colors": 0,
+          "coversScreen": true,
+          "enabled": true
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000009",
+      "name": "Loads First",
+      "components": {
+        "Service": {
+          "kind": "loadsFirst"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000003",
+      "name": "Shared",
+      "components": {
+        "Service": {
+          "kind": "shared"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000004",
+      "name": "Server Scripts",
+      "components": {
+        "Service": {
+          "kind": "serverScripts"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000005",
+      "name": "Server Vault",
+      "components": {
+        "Service": {
+          "kind": "serverVault"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-00000000000a",
+      "name": "Player Screen",
+      "components": {
+        "Service": {
+          "kind": "playerScreen"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-00000000000b",
+      "name": "Player Setup",
+      "components": {
+        "Service": {
+          "kind": "playerSetup"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000006",
+      "name": "Audio",
+      "components": {
+        "Service": {
+          "kind": "audio"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000007",
+      "name": "Teams",
+      "components": {
+        "Service": {
+          "kind": "teams"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000008",
+      "name": "Chat",
+      "components": {
+        "Service": {
+          "kind": "chat"
+        }
+      }
+    }
+  ]
+}

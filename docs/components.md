@@ -358,6 +358,89 @@ Runtime: `emitted` (Particles asked for by entity:emit so far.)
 | `flicker` | number | 0 | must be between 0 and 1 | 0: steady; up to 1: it flickers like a flame. |
 | `enabled` | boolean | true |  | Whether it shines. |
 
+## Glow
+
+*Effects.* A screen effect, in the Screen Effects service: bright parts of the picture glow (docs/screen-effects.md).
+
+| Field | Type | Default | Allowed values | Description |
+|---|---|---|---|---|
+| `threshold` | number | 0.6000000238418579 | must be between 0 and 0.99 | How bright a colour must be to glow: 0 everything, 0.6 bright things, 0.95 only the brightest. |
+| `strength` | number | 1 | must be between 0 and 8 | How much glow is added (0: none, 1: as bright as the thing glowing). |
+| `radius` | number | 6 | must be between 0 and 64 | How far the glow spreads, in game pixels. |
+| `tint` | colour | #ffffff |  | The glow's colour is multiplied by this (white: the colours of the things glowing). |
+| `coversScreen` | boolean | false |  | Also the game's screen items (texts, panels, bars, buttons). Off: the world only. |
+| `enabled` | boolean | true |  | Whether the effect is on. |
+
+## ColorGrade
+
+*Effects.* A screen effect, in the Screen Effects service: the picture's colours changed as a whole (brightness, contrast, saturation, hue, warmth, a look-up picture).
+
+| Field | Type | Default | Allowed values | Description |
+|---|---|---|---|---|
+| `brightness` | number | 0 | must be between -1 and 1 | Darker (down to -1) or lighter (up to 1). |
+| `contrast` | number | 1 | must be between 0 and 3 | 0 makes everything grey, 1 leaves it, more makes darks darker and lights lighter. |
+| `saturation` | number | 1 | must be between 0 and 3 | 0 black and white, 1 as it is, more: stronger colours. |
+| `hue` | number | 0 | must be between -180 and 180 | Degrees every colour turns round the colour wheel (120: red becomes green). |
+| `warmth` | number | 0 | must be between -1 and 1 | Colder and bluer (down to -1) or warmer and more orange (up to 1). |
+| `tint` | colour | #ffffff |  | Multiplies every colour (white: none). |
+| `lookup` | asset | none | a texture asset | A look-up picture: a colour table made in a paint program, N*N pixels wide and N high (16, 32 or 64); none: no table (docs/screen-effects.md#look-up-pictures). |
+| `amount` | number | 1 | must be between 0 and 1 | How much of the graded picture is used: 0 none, 1 all of it. |
+| `coversScreen` | boolean | false |  | Also the game's screen items (texts, panels, bars, buttons). Off: the world only. |
+| `enabled` | boolean | true |  | Whether the effect is on. |
+
+## Blur
+
+*Effects.* A screen effect, in the Screen Effects service: the picture blurred.
+
+| Field | Type | Default | Allowed values | Description |
+|---|---|---|---|---|
+| `radius` | number | 2 | must be between 0 and 64 | How blurred, in game pixels (0: sharp). |
+| `coversScreen` | boolean | false |  | Also the game's screen items (texts, panels, bars, buttons). Off: the world only. |
+| `enabled` | boolean | true |  | Whether the effect is on. |
+
+## Distortion
+
+*Effects.* A screen effect, in the Screen Effects service: the picture bent by waves, ripples, heat or a lens.
+
+| Field | Type | Default | Allowed values | Description |
+|---|---|---|---|---|
+| `kind` | text | "wave" | `wave`, `ripple`, `heat`, `lens` | "wave": the picture sways sideways in waves (under water); "ripple": rings spread from the centre (a shock wave); "heat": it shimmers; "lens": it bulges at the centre (negative amounts pinch). |
+| `amount` | number | 2 | must be between -64 and 64 | How far the picture moves, in game pixels (lens: how strongly it bulges, -1 to 1). |
+| `size` | number | 32 | must be between 1 and 10000 | Game pixels from one wave or ripple to the next (heat: the size of its bubbles; lens: its radius). |
+| `speed` | number | 1 | must be between -100 and 100 | Waves a second (heat: how fast it shimmers; 0: still). |
+| `centre` | vector | [0.5, 0.5] | must be between -1 and 2 | Ripple and lens: where, as parts of the screen across and down (0.5, 0.5: the middle). |
+| `coversScreen` | boolean | false |  | Also the game's screen items (texts, panels, bars, buttons). Off: the world only. |
+| `enabled` | boolean | true |  | Whether the effect is on. |
+
+## RetroScreen
+
+*Effects.* A screen effect, in the Screen Effects service: an old screen (lines between rows, curved glass, dark corners, colour fringes, grain, fewer colours).
+
+| Field | Type | Default | Allowed values | Description |
+|---|---|---|---|---|
+| `scanlines` | number | 0.3499999940395355 | must be between 0 and 1 | How dark the lines between rows are (0: none). |
+| `lineSize` | number | 1 | must be between 0.25 and 64 | Game pixels from one line to the next. |
+| `curve` | number | 0.15000000596046448 | must be between 0 and 1 | How curved the glass is (0: flat). |
+| `vignette` | number | 0.30000001192092896 | must be between 0 and 1 | How much darker the corners are. |
+| `fringe` | number | 0.5 | must be between 0 and 16 | Game pixels red and blue are pushed apart at the edges of the screen. |
+| `grille` | number | 0 | must be between 0 and 1 | The red, green and blue stripes of an old monitor (0: none). |
+| `noise` | number | 0.03999999910593033 | must be between 0 and 1 | The picture's grain, changing every frame. |
+| `flicker` | number | 0 | must be between 0 and 1 | How much the brightness wavers (gently). |
+| `colors` | integer | 0 | must be between 0 and 64 | Shades of each of red, green and blue (2 to 64; 0: all of them). |
+| `coversScreen` | boolean | true |  | Also the game's screen items (texts, panels, bars, buttons). Off: the world only. |
+| `enabled` | boolean | true |  | Whether the effect is on. |
+
+## ScreenShader
+
+*Effects.* A screen effect, in the Screen Effects service: a shader of your own run over the whole picture (docs/shaders.md).
+
+| Field | Type | Default | Allowed values | Description |
+|---|---|---|---|---|
+| `shader` | asset | none | a shader asset | A shader run over the whole picture: sample(uv) reads the screen (docs/shaders.md). None: nothing happens. |
+| `shaderParams` | list of text | 0 entries | 0 to 16 entries | The shader's params, as name=value; params not listed keep the shader's starting values. |
+| `coversScreen` | boolean | false |  | Also the game's screen items (texts, panels, bars, buttons). Off: the world only. |
+| `enabled` | boolean | true |  | Whether the effect is on. |
+
 ## PrefabInstance
 
 *General.* Marks a copy of a prefab. Studio updates it when the prefab changes; removing it unlinks the copy.
@@ -368,11 +451,11 @@ Runtime: `emitted` (Particles asked for by entity:emit so far.)
 
 ## Service
 
-*General.* Marks one of the scene's services: World, Atmosphere, Layers, Loads First, Shared, Server Scripts, Server Vault, Player Screen, Player Setup, Audio, Teams and Chat (docs/game-structure.md). Studio keeps them; they cannot be added, moved or removed.
+*General.* Marks one of the scene's services: World, Atmosphere, Layers, Screen Effects, Loads First, Shared, Server Scripts, Server Vault, Player Screen, Player Setup, Audio, Teams and Chat (docs/game-structure.md). Studio keeps them; they cannot be added, moved or removed.
 
 | Field | Type | Default | Allowed values | Description |
 |---|---|---|---|---|
-| `kind` | text | required | `world`, `atmosphere`, `layers`, `loadsFirst`, `shared`, `serverScripts`, `serverVault`, `playerScreen`, `playerSetup`, `audio`, `teams`, `chat` | Which service this is. |
+| `kind` | text | required | `world`, `atmosphere`, `layers`, `screenEffects`, `loadsFirst`, `shared`, `serverScripts`, `serverVault`, `playerScreen`, `playerSetup`, `audio`, `teams`, `chat` | Which service this is. |
 
 ## ModuleScript
 

@@ -382,9 +382,9 @@ struct Tables {
             .withFlags(kFieldRuntime),
         field<&Animator::time>("time", "Seconds into the current clip.").withFlags(kFieldRuntime),
     };
-    std::vector<std::string_view> serviceKinds{"world",       "atmosphere",    "layers",      "loadsFirst",
-                                               "shared",      "serverScripts", "serverVault", "playerScreen",
-                                               "playerSetup", "audio",         "teams",       "chat"};
+    std::vector<std::string_view> serviceKinds{"world",  "atmosphere",    "layers",      "screenEffects", "loadsFirst",
+                                               "shared", "serverScripts", "serverVault", "playerScreen",  "playerSetup",
+                                               "audio",  "teams",         "chat"};
     std::vector<FieldInfo> service{
         field<&Service::kind>("kind", "Which service this is.").withChoices(serviceKinds).withFlags(kFieldRequired),
     };
@@ -627,6 +627,130 @@ struct Tables {
         field<&Light::flicker>("flicker", "0: steady; up to 1: it flickers like a flame.").withRange(0.0, 1.0).withStep(0.05f),
         field<&Light::enabled>("enabled", "Whether it shines."),
     };
+    // Screen effects (docs/screen-effects.md).
+    std::vector<std::string_view> distortionKinds{"wave", "ripple", "heat", "lens"};
+    std::vector<FieldInfo> glow{
+        field<&Glow::threshold>("threshold", "How bright a colour must be to glow: 0 everything, 0.6 bright "
+                                             "things, 0.95 only the brightest.")
+            .withRange(0.0, 0.99)
+            .withStep(0.05f),
+        field<&Glow::strength>("strength", "How much glow is added (0: none, 1: as bright as the thing "
+                                           "glowing).")
+            .withRange(0.0, 8.0)
+            .withStep(0.05f),
+        field<&Glow::radius>("radius", "How far the glow spreads, in game pixels.").withRange(0.0, 64.0).withStep(0.5f),
+        field<&Glow::tint>("tint", "The glow's colour is multiplied by this (white: the colours of the things "
+                                   "glowing)."),
+        field<&Glow::coversScreen>("coversScreen", "Also the game's screen items (texts, panels, bars, "
+                                                   "buttons). Off: the world only."),
+        field<&Glow::enabled>("enabled", "Whether the effect is on."),
+    };
+    std::vector<FieldInfo> colorGrade{
+        field<&ColorGrade::brightness>("brightness", "Darker (down to -1) or lighter (up to 1).")
+            .withRange(-1.0, 1.0)
+            .withStep(0.02f),
+        field<&ColorGrade::contrast>("contrast", "0 makes everything grey, 1 leaves it, more makes darks darker "
+                                                 "and lights lighter.")
+            .withRange(0.0, 3.0)
+            .withStep(0.02f),
+        field<&ColorGrade::saturation>("saturation", "0 black and white, 1 as it is, more: stronger colours.")
+            .withRange(0.0, 3.0)
+            .withStep(0.02f),
+        field<&ColorGrade::hue>("hue", "Degrees every colour turns round the colour wheel (120: red becomes "
+                                       "green).")
+            .withRange(-180.0, 180.0)
+            .withStep(1.0f),
+        field<&ColorGrade::warmth>("warmth", "Colder and bluer (down to -1) or warmer and more orange (up to 1).")
+            .withRange(-1.0, 1.0)
+            .withStep(0.02f),
+        field<&ColorGrade::tint>("tint", "Multiplies every colour (white: none)."),
+        field<&ColorGrade::lookup>("lookup", "A look-up picture: a colour table made in a paint program, N*N "
+                                             "pixels wide and N high (16, 32 or 64); none: no table "
+                                             "(docs/screen-effects.md#look-up-pictures).")
+            .ofAsset(assets::AssetType::Texture)
+            .withFlags(kFieldOptional),
+        field<&ColorGrade::amount>("amount", "How much of the graded picture is used: 0 none, 1 all of it.")
+            .withRange(0.0, 1.0)
+            .withStep(0.05f),
+        field<&ColorGrade::coversScreen>("coversScreen", "Also the game's screen items (texts, panels, bars, "
+                                                         "buttons). Off: the world only."),
+        field<&ColorGrade::enabled>("enabled", "Whether the effect is on."),
+    };
+    std::vector<FieldInfo> blur{
+        field<&Blur::radius>("radius", "How blurred, in game pixels (0: sharp).").withRange(0.0, 64.0).withStep(0.5f),
+        field<&Blur::coversScreen>("coversScreen", "Also the game's screen items (texts, panels, bars, "
+                                                   "buttons). Off: the world only."),
+        field<&Blur::enabled>("enabled", "Whether the effect is on."),
+    };
+    std::vector<FieldInfo> distortion{
+        field<&Distortion::kind>("kind", "\"wave\": the picture sways sideways in waves (under water); "
+                                         "\"ripple\": rings spread from the centre (a shock wave); \"heat\": "
+                                         "it shimmers; \"lens\": it bulges at the centre (negative amounts "
+                                         "pinch).")
+            .withChoices(distortionKinds),
+        field<&Distortion::amount>("amount", "How far the picture moves, in game pixels (lens: how strongly it "
+                                             "bulges, -1 to 1).")
+            .withRange(-64.0, 64.0)
+            .withStep(0.1f),
+        field<&Distortion::size>("size", "Game pixels from one wave or ripple to the next (heat: the size of its "
+                                         "bubbles; lens: its radius).")
+            .withRange(1.0, 10000.0)
+            .withStep(1.0f),
+        field<&Distortion::speed>("speed", "Waves a second (heat: how fast it shimmers; 0: still).")
+            .withRange(-100.0, 100.0)
+            .withStep(0.05f),
+        field<&Distortion::centre>("centre", "Ripple and lens: where, as parts of the screen across and down "
+                                             "(0.5, 0.5: the middle).")
+            .withRange(-1.0, 2.0)
+            .withStep(0.01f),
+        field<&Distortion::coversScreen>("coversScreen", "Also the game's screen items (texts, panels, bars, "
+                                                         "buttons). Off: the world only."),
+        field<&Distortion::enabled>("enabled", "Whether the effect is on."),
+    };
+    std::vector<FieldInfo> retroScreen{
+        field<&RetroScreen::scanlines>("scanlines", "How dark the lines between rows are (0: none).")
+            .withRange(0.0, 1.0)
+            .withStep(0.05f),
+        field<&RetroScreen::lineSize>("lineSize", "Game pixels from one line to the next.")
+            .withRange(0.25, 64.0)
+            .withStep(0.25f),
+        field<&RetroScreen::curve>("curve", "How curved the glass is (0: flat).").withRange(0.0, 1.0).withStep(0.05f),
+        field<&RetroScreen::vignette>("vignette", "How much darker the corners are.")
+            .withRange(0.0, 1.0)
+            .withStep(0.05f),
+        field<&RetroScreen::fringe>("fringe", "Game pixels red and blue are pushed apart at the edges of the "
+                                              "screen.")
+            .withRange(0.0, 16.0)
+            .withStep(0.1f),
+        field<&RetroScreen::grille>("grille", "The red, green and blue stripes of an old monitor (0: none).")
+            .withRange(0.0, 1.0)
+            .withStep(0.05f),
+        field<&RetroScreen::noise>("noise", "The picture's grain, changing every frame.")
+            .withRange(0.0, 1.0)
+            .withStep(0.01f),
+        field<&RetroScreen::flicker>("flicker", "How much the brightness wavers (gently).")
+            .withRange(0.0, 1.0)
+            .withStep(0.05f),
+        field<&RetroScreen::colors>("colors", "Shades of each of red, green and blue (2 to 64; 0: all of them).")
+            .withRange(0.0, 64.0),
+        field<&RetroScreen::coversScreen>("coversScreen", "Also the game's screen items (texts, panels, bars, "
+                                                          "buttons). Off: the world only."),
+        field<&RetroScreen::enabled>("enabled", "Whether the effect is on."),
+    };
+    std::vector<FieldInfo> screenShader{
+        field<&ScreenShader::shader>("shader", "A shader run over the whole picture: sample(uv) reads the screen "
+                                               "(docs/shaders.md). None: nothing happens.")
+            .ofAsset(assets::AssetType::Shader)
+            .withFlags(kFieldOptional),
+        field<&ScreenShader::shaderParams>("shaderParams", "The shader's params, as name=value; params not "
+                                                           "listed keep the shader's starting values.")
+            .withCount(0, kMaxShaderParams)
+            .withLength(3, 200)
+            .withItemCheck(&shading::checkSetting),
+        field<&ScreenShader::coversScreen>("coversScreen", "Also the game's screen items (texts, panels, bars, "
+                                                           "buttons). Off: the world only."),
+        field<&ScreenShader::enabled>("enabled", "Whether the effect is on."),
+    };
     std::vector<FieldInfo> scripts{
         wholeField("items", FieldKind::ScriptList, "Luau behaviours, each with its property values. They run in "
                                                    "this order.")
@@ -721,13 +845,36 @@ struct Tables {
                              "A soft round light, seen where a Lighting component makes the "
                              "scene dark: torches, lamps, glowing things.",
                              light),
+            component<Glow>("Glow", "Effects",
+                            "A screen effect, in the Screen Effects service: bright parts of the picture glow "
+                            "(docs/screen-effects.md).",
+                            glow),
+            component<ColorGrade>("ColorGrade", "Effects",
+                                  "A screen effect, in the Screen Effects service: the picture's colours changed "
+                                  "as a whole (brightness, contrast, saturation, hue, warmth, a look-up picture).",
+                                  colorGrade),
+            component<Blur>("Blur", "Effects", "A screen effect, in the Screen Effects service: the picture blurred.",
+                            blur),
+            component<Distortion>("Distortion", "Effects",
+                                  "A screen effect, in the Screen Effects service: the picture bent by waves, "
+                                  "ripples, heat or a lens.",
+                                  distortion),
+            component<RetroScreen>("RetroScreen", "Effects",
+                                   "A screen effect, in the Screen Effects service: an old screen (lines between "
+                                   "rows, curved glass, dark corners, colour fringes, grain, fewer colours).",
+                                   retroScreen),
+            component<ScreenShader>("ScreenShader", "Effects",
+                                    "A screen effect, in the Screen Effects service: a shader of your own run over "
+                                    "the whole picture (docs/shaders.md).",
+                                    screenShader),
             component<PrefabInstance>("PrefabInstance", "General",
                                       "Marks a copy of a prefab. Studio updates it when the prefab changes; "
                                       "removing it unlinks the copy.",
                                       prefabInstance),
             component<Service>(
                 "Service", "General",
-                "Marks one of the scene's services: World, Atmosphere, Layers, Loads First, Shared, Server "
+                "Marks one of the scene's services: World, Atmosphere, Layers, Screen Effects, Loads First, "
+                "Shared, Server "
                 "Scripts, Server Vault, Player Screen, Player Setup, Audio, Teams and Chat "
                 "(docs/game-structure.md). Studio keeps them; they cannot be added, moved or removed.",
                 service),

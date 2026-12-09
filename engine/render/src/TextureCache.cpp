@@ -38,6 +38,7 @@ void TextureCache::clear() {
     m_failedShaders.clear();
     m_pictures.clear();
     m_warned.clear();
+    m_badLookups.clear();
     m_materialBytes = 0;
     if (m_missing != kNoTexture) {
         m_renderer.destroyTexture(m_missing);
@@ -243,6 +244,30 @@ const assets::Image* TextureCache::pictureFor(assets::AssetId id) {
     auto image = assets::decodeImage(bytes.value(), m_files.describe(entry->path));
     if (!image) return nullptr;
     return &m_pictures.emplace(id, std::move(image.value())).first->second;
+}
+
+TextureCache::LookupPicture TextureCache::colorLookup(assets::AssetId id) {
+    LookupPicture out;
+    if (id.isNil() || m_badLookups.contains(id)) return out;
+    const assets::Image* image = pictureFor(id);
+    const TextureHandle texture = image != nullptr ? get(id) : kNoTexture;
+    int n = 0;
+    if (image != nullptr) {
+        for (int size = 2; size <= 64; ++size) {
+            if (image->width == size * size && image->height == size) n = size;
+        }
+    }
+    if (n == 0 || texture == kNoTexture || isMissing(texture)) {
+        const auto* entry = m_assets.find(id);
+        log::warn("Colour grading: the look-up picture {} is not N*N x N pixels (N from 2 to 64), so it is not used",
+                  entry != nullptr ? entry->name : std::string("(missing)"));
+        m_badLookups.insert(id);
+        return out;
+    }
+    out.texture = texture;
+    out.image = image;
+    out.size = n;
+    return out;
 }
 
 Material TextureCache::material(const MaterialRequest& request, IRenderer2D& drawing) {

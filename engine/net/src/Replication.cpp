@@ -109,6 +109,7 @@ void readField(ByteReader& r, const FieldInfo& f, void* component) {
         }
         case FieldKind::String: {
             std::string v = r.string(maxString);
+            if (!f.allows(v)) r.fail(); // one of its choices ("wave", "ripple"...), as files must be
             if (component != nullptr) f.ref<std::string>(component) = std::move(v);
             break;
         }
@@ -238,6 +239,13 @@ std::vector<ReplicatedComponent> buildReplicated() {
         {"Light", {}, false},
         // Layers: how each layer looks (docs/layers.md); drifting is worked out on each device.
         {"Layer", {}, false},
+        // Screen effects (docs/screen-effects.md): what the server's scripts set; moving ones move on each device.
+        {"Glow", {}, false},
+        {"ColorGrade", {}, false},
+        {"Blur", {}, false},
+        {"Distortion", {}, false},
+        {"RetroScreen", {}, false},
+        {"ScreenShader", {}, false},
         // Scripts run only on the server.
     };
     std::vector<ReplicatedComponent> out;

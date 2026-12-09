@@ -2,6 +2,8 @@
 #include "StudioApp.hpp"
 #include "Theme.hpp"
 
+#include "px/editor/EffectLooks.hpp"
+
 #include <imgui.h>
 #include <imgui_stdlib.h>
 
@@ -48,13 +50,17 @@ bool drawTile(StudioApp& app, const Tile& tile, float size, bool enabled) {
     // A click inserts on release, so pressing a tile to drag it does not insert it as well.
     bool released = false;
     const bool shader = tile.payload.kind == ui::LibraryPayload::Kind::Shader;
+    const bool effect = tile.payload.kind == ui::LibraryPayload::Kind::Effect;
     const bool goesOnto = shader || tile.payload.kind == ui::LibraryPayload::Kind::Behaviour;
     if (tile.icon.isNil()) {
         released = ImGui::InvisibleButton("icon", {size, size * 0.8f});
         ImDrawList* dl = ImGui::GetWindowDrawList();
         dl->AddRectFilled({cursor.x + 6, cursor.y + 4}, {cursor.x + size - 6, cursor.y + size * 0.8f - 4},
-                          shader ? IM_COL32(92, 56, 120, 255) : IM_COL32(48, 70, 110, 255), 6.0f);
-        const char* glyph = shader ? "SHADER" : "LUAU";
+                          shader   ? IM_COL32(92, 56, 120, 255)
+                          : effect ? IM_COL32(40, 104, 96, 255)
+                                   : IM_COL32(48, 70, 110, 255),
+                          6.0f);
+        const char* glyph = shader ? "SHADER" : effect ? "EFFECT" : "LUAU";
         const ImVec2 ts = ImGui::CalcTextSize(glyph);
         dl->AddText({cursor.x + (size - ts.x) * 0.5f, cursor.y + (size * 0.8f - ts.y) * 0.5f},
                     IM_COL32(230, 235, 245, 255), glyph);
@@ -86,7 +92,8 @@ bool drawTile(StudioApp& app, const Tile& tile, float size, bool enabled) {
     if (enabled && ImGui::BeginDragDropSource()) {
         ImGui::SetDragDropPayload(ui::kLibraryPayload, &tile.payload, sizeof(tile.payload));
         ImGui::TextUnformatted(tile.name.c_str());
-        ImGui::TextDisabled(shader     ? "Drop on a sprite in the Scene view or Explorer"
+        ImGui::TextDisabled(effect     ? "Drop in the Scene view or Explorer: it covers the whole picture"
+                            : shader   ? "Drop on a sprite in the Scene view or Explorer"
                             : goesOnto ? "Drop on an entity in the Scene view or Explorer"
                                        : "Drop in the Scene view");
         ImGui::EndDragDropSource();
@@ -113,8 +120,10 @@ bool drawTile(StudioApp& app, const Tile& tile, float size, bool enabled) {
     ImGui::EndGroup();
     ui::helpCard("what", tile.name,
                  std::format("{}\n\n{}", tile.description,
-                             shader ? "A shader: click it to give it to the selected sprite, or drag it onto one. "
-                                      "Its settings are then in Properties, under Sprite."
+                             effect   ? "A screen effect: click it to add it to the scene's Screen Effects (it covers "
+                                        "the whole picture). Its settings are then in Properties."
+                             : shader ? "A shader: click it to give it to the selected sprite, or drag it onto one. "
+                                        "Its settings are then in Properties, under Sprite."
                              : goesOnto
                                  ? "A behaviour: click it to add it to the selected entity, or drag it onto one."
                                  : "Click it to add it in the middle of the view, or drag it into the Scene view. "
@@ -146,6 +155,7 @@ void drawTiles(StudioApp& app, const std::vector<Tile>& tiles, bool enabled) {
             case ui::LibraryPayload::Kind::Image: app.insertLibraryImage(p.asset); break;
             case ui::LibraryPayload::Kind::Behaviour: app.attachLibraryScript(p.asset, app.primarySelection()); break;
             case ui::LibraryPayload::Kind::Shader: app.applyLibraryShader(p.asset, app.primarySelection()); break;
+            case ui::LibraryPayload::Kind::Effect: app.addEffectLook(static_cast<std::size_t>(p.object)); break;
         }
     }
 }
@@ -252,17 +262,42 @@ void ToolboxPanel::draw(StudioApp& app) {
         behaviours.clear();
         shaders.clear();
     }
+    // Folded until opened, but open while searching: a match is never hidden in a folded section.
+    const auto unfoldWhileSearching = [&] {
+        if (!m_filter.empty()) ImGui::SetNextItemOpen(true);
+    };
     if (!images.empty()) {
         anything = true;
+        unfoldWhileSearching();
         if (ImGui::CollapsingHeader("Images and Tilesets")) drawTiles(app, images, enabled);
     }
     if (!behaviours.empty()) {
         anything = true;
+        unfoldWhileSearching();
         if (ImGui::CollapsingHeader("Behaviours (scripts)")) drawTiles(app, behaviours, enabled);
     }
     if (!shaders.empty()) {
         anything = true;
+        unfoldWhileSearching();
         if (ImGui::CollapsingHeader("Shaders (how sprites look)")) drawTiles(app, shaders, enabled);
+    }
+    // Ready-made screen effects (docs/screen-effects.md#in-studio): "effect" finds them all.
+    std::vector<Tile> effects;
+    if (m_category.empty()) {
+        const auto looks = editor::effectLooks();
+        for (std::size_t i = 0; i < looks.size(); ++i) {
+            const std::string description = std::string(looks[i].description) + " (a screen effect)";
+            if (!matches(std::string(looks[i].name), description, true)) continue;
+            Tile tile{std::string(looks[i].name), std::string(looks[i].description), {}, {}, {}};
+            tile.payload.kind = ui::LibraryPayload::Kind::Effect;
+            tile.payload.object = static_cast<int>(i);
+            effects.push_back(std::move(tile));
+        }
+    }
+    if (!effects.empty()) {
+        anything = true;
+        unfoldWhileSearching();
+        if (ImGui::CollapsingHeader("Screen Effects (the whole picture)")) drawTiles(app, effects, enabled);
     }
     if (!anything) ImGui::TextDisabled("Nothing matches \"%s\".", m_filter.c_str());
     ImGui::EndChild();

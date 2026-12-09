@@ -4,6 +4,7 @@
 px_add_module(editor
     SOURCES
         src/EditorProject.cpp
+        src/EffectLooks.cpp
         src/Library.cpp
         src/LogBuffer.cpp
         src/Picking.cpp

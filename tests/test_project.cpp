@@ -388,9 +388,11 @@ TEST_CASE("Every component survives a save and load with its descriptor") {
 
     Scene scene;
     const Entity e = scene.createEntity("Everything");
-    // Services, module scripts, teams and layers stand alone (tested in test_services.cpp and test_layers.cpp).
+    // Services, module scripts, teams, layers and screen effects stand alone (tested in test_services.cpp,
+    // test_layers.cpp and test_screen_effects.cpp).
     const auto alone = [](const ComponentInfo& c) {
-        return c.name == "Service" || c.name == "ModuleScript" || c.name == "Team" || c.name == "Layer";
+        return c.name == "Service" || c.name == "ModuleScript" || c.name == "Team" || c.name == "Layer" ||
+               c.category == "Effects";
     };
     for (const ComponentInfo& c : componentTypes()) {
         if (!alone(c)) c.add(scene, e);

@@ -4,7 +4,7 @@
   "id": "b4a732ce-d69e-50f0-9498-ac4ce53f447e",
   "name": "Test: Materials",
   "description": "Pixel-art sprites through shaders (flash, outline, grey, colour swap, dissolve, shimmer, scan lines), settings changed by scripts, a turning outline and multiply and add blend modes: the shaders' picture checks (docs/shaders.md).",
-  "engineVersion": "0.43.0",
+  "engineVersion": "0.44.0",
   "startScene": "187419c4-522c-5b88-9589-19fe5f0bc05a",
   "settings": {
     "gameType": "topdown",

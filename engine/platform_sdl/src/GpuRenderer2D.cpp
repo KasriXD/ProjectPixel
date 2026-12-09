@@ -19,6 +19,7 @@
 // Windows SDK's fxc while building (engine/platform_sdl/CMakeLists.txt).
 namespace px::platform::shaders {
 using BYTE = unsigned char;
+#include "effects_frag_dxbc.h"
 #include "halve_frag_dxbc.h"
 #include "material_frag_dxbc.h"
 #include "pixelart_frag_dxbc.h"
@@ -40,20 +41,22 @@ SDL_GPUShaderFormat ourFormats() {
     return formats;
 }
 
-enum class Shader { Vertex, Sprite, PixelArt, Material, Halve };
+enum class Shader { Vertex, Sprite, PixelArt, Material, Halve, Effects };
 
-template <std::size_t V, std::size_t S, std::size_t P, std::size_t M, std::size_t H>
+template <std::size_t V, std::size_t S, std::size_t P, std::size_t M, std::size_t H, std::size_t E>
 std::pair<const unsigned char*, std::size_t> pick(Shader shader, const unsigned char (&vertex)[V],
                                                   const unsigned char (&sprite)[S], const unsigned char (&pixelArt)[P],
-                                                  const unsigned char (&material)[M], const unsigned char (&halve)[H]) {
+                                                  const unsigned char (&material)[M], const unsigned char (&halve)[H],
+                                                  const unsigned char (&effects)[E]) {
     switch (shader) {
     case Shader::Vertex: return {vertex, V};
     case Shader::Sprite: return {sprite, S};
     case Shader::PixelArt: return {pixelArt, P};
     case Shader::Material: return {material, M};
-    case Shader::Halve: break;
+    case Shader::Halve: return {halve, H};
+    case Shader::Effects: break;
     }
-    return {halve, H};
+    return {effects, E};
 }
 
 SDL_GPUShader* makeShader(SDL_GPUDevice* device, Shader shader) {
@@ -61,22 +64,23 @@ SDL_GPUShader* makeShader(SDL_GPUDevice* device, Shader shader) {
     const bool vertex = shader == Shader::Vertex;
     SDL_GPUShaderCreateInfo info{};
     info.stage = vertex ? SDL_GPU_SHADERSTAGE_VERTEX : SDL_GPU_SHADERSTAGE_FRAGMENT;
-    info.num_samplers = vertex ? 0 : 1;
+    info.num_samplers = vertex ? 0 : shader == Shader::Effects ? 3 : 1;
     // The vertex shader's drawing area; the pixel-art shader's picture size;
-    // the material shader's steps and settings; the halving shader's sizes.
+    // the material shader's steps and settings; the halving shader's sizes;
+    // the screen effects' pass.
     info.num_uniform_buffers = shader == Shader::Sprite ? 0 : shader == Shader::Material ? 2 : 1;
     if ((formats & SDL_GPU_SHADERFORMAT_SPIRV) != 0) {
         info.format = SDL_GPU_SHADERFORMAT_SPIRV;
         std::tie(info.code, info.code_size) =
             pick(shader, shaders::kSpriteVertSpirv, shaders::kSpriteFragSpirv, shaders::kPixelArtFragSpirv,
-                 shaders::kMaterialFragSpirv, shaders::kHalveFragSpirv);
+                 shaders::kMaterialFragSpirv, shaders::kHalveFragSpirv, shaders::kEffectsFragSpirv);
         info.entrypoint = "main";
 #if PX_GPU_DXBC
     } else if ((formats & SDL_GPU_SHADERFORMAT_DXBC) != 0) {
         info.format = SDL_GPU_SHADERFORMAT_DXBC;
         std::tie(info.code, info.code_size) =
             pick(shader, shaders::kSpriteVertDxbc, shaders::kSpriteFragDxbc, shaders::kPixelArtFragDxbc,
-                 shaders::kMaterialFragDxbc, shaders::kHalveFragDxbc);
+                 shaders::kMaterialFragDxbc, shaders::kHalveFragDxbc, shaders::kEffectsFragDxbc);
         info.entrypoint = "main";
 #endif
     } else if ((formats & SDL_GPU_SHADERFORMAT_MSL) != 0) {
@@ -85,7 +89,8 @@ SDL_GPUShader* makeShader(SDL_GPUDevice* device, Shader shader) {
                            : shader == Shader::Sprite   ? shaders::kSpriteFragMsl
                            : shader == Shader::PixelArt ? shaders::kPixelArtFragMsl
                            : shader == Shader::Material ? shaders::kMaterialFragMsl
-                                                        : shaders::kHalveFragMsl;
+                           : shader == Shader::Halve    ? shaders::kHalveFragMsl
+                                                        : shaders::kEffectsFragMsl;
         info.code = reinterpret_cast<const Uint8*>(text);
         info.code_size = std::strlen(text);
         info.entrypoint = "main0"; // spirv-cross names Metal's entry point so
@@ -197,6 +202,7 @@ bool GpuRenderer2D::init(SDL_GPUDevice* device, SDL_Renderer* renderer, bool pre
     m_pixelArtShader = makeShader(device, Shader::PixelArt);
     m_materialShader = makeShader(device, Shader::Material);
     m_halveShader = makeShader(device, Shader::Halve);
+    m_effectsShader = makeShader(device, Shader::Effects);
     if (m_vertexShader == nullptr || m_fragmentShader == nullptr || m_pixelArtShader == nullptr) {
         why = std::format("shaders: {}", SDL_GetError());
         return false;
@@ -255,6 +261,28 @@ bool GpuRenderer2D::init(SDL_GPUDevice* device, SDL_Renderer* renderer, bool pre
             return false;
         }
     }
+    if (m_effectsShader != nullptr) {
+        // Screen effects (effects.frag.glsl): each pass writes its pixels as they are.
+        SDL_GPUColorTargetDescription target{};
+        target.format = kFormat;
+        target.blend_state = blendState(Blend::None);
+        SDL_GPUGraphicsPipelineCreateInfo info{};
+        info.vertex_shader = m_vertexShader;
+        info.fragment_shader = m_effectsShader;
+        info.vertex_input_state.vertex_buffer_descriptions = &buffer;
+        info.vertex_input_state.num_vertex_buffers = 1;
+        info.vertex_input_state.vertex_attributes = attributes;
+        info.vertex_input_state.num_vertex_attributes = 3;
+        info.primitive_type = SDL_GPU_PRIMITIVETYPE_TRIANGLELIST;
+        info.rasterizer_state.fill_mode = SDL_GPU_FILLMODE_FILL;
+        info.rasterizer_state.cull_mode = SDL_GPU_CULLMODE_NONE;
+        info.rasterizer_state.front_face = SDL_GPU_FRONTFACE_COUNTER_CLOCKWISE;
+        info.rasterizer_state.enable_depth_clip = true;
+        info.target_info.color_target_descriptions = &target;
+        info.target_info.num_color_targets = 1;
+        m_effectsPipeline = SDL_CreateGPUGraphicsPipeline(device, &info);
+    }
+    if (m_effectsPipeline == nullptr) log::warn("GPU renderer: no screen effects: {}", SDL_GetError());
     for (const bool nearest : {true, false}) {
         SDL_GPUSamplerCreateInfo info{};
         info.min_filter = nearest ? SDL_GPU_FILTER_NEAREST : SDL_GPU_FILTER_LINEAR;
@@ -305,6 +333,10 @@ GpuRenderer2D::~GpuRenderer2D() {
     if (m_materialShader != nullptr) SDL_ReleaseGPUShader(m_device, m_materialShader);
     if (m_halvePipeline != nullptr) SDL_ReleaseGPUGraphicsPipeline(m_device, m_halvePipeline);
     if (m_halveShader != nullptr) SDL_ReleaseGPUShader(m_device, m_halveShader);
+    if (m_effectsPipeline != nullptr) SDL_ReleaseGPUGraphicsPipeline(m_device, m_effectsPipeline);
+    if (m_effectsShader != nullptr) SDL_ReleaseGPUShader(m_device, m_effectsShader);
+    for (const PooledTexture& p : m_effectPool)
+        SDL_ReleaseGPUTexture(m_device, p.gpu);
     if (m_nearest != nullptr) SDL_ReleaseGPUSampler(m_device, m_nearest);
     if (m_linear != nullptr) SDL_ReleaseGPUSampler(m_device, m_linear);
     if (m_vertexShader != nullptr) SDL_ReleaseGPUShader(m_device, m_vertexShader);
@@ -477,17 +509,9 @@ void GpuRenderer2D::updateTexture(render::TextureHandle texture, const assets::I
     }
 }
 
-void GpuRenderer2D::bakeMaterial(const render::MaterialBake& bake) {
-    if (!bakesOnGpu()) {
-        render::IRenderer2D::bakeMaterial(bake); // on the processor (needs the picture's pixels)
-        return;
-    }
-    const Texture* target = lookup(bake.target);
-    const Texture* source = lookup(bake.source);
-    if (target == nullptr || source == nullptr || !target->material || bake.program == nullptr) return;
-    const shading::Program& program = *bake.program;
-    const shading::BakeSettings& s = bake.settings;
-    if (program.code.size() > 256 || program.constants.size() > 64 || s.frame.w <= 0 || s.frame.h <= 0) return;
+std::unique_ptr<GpuRenderer2D::MaterialUniforms> GpuRenderer2D::materialUniforms(const shading::Program& program,
+                                                                                 const shading::BakeSettings& s,
+                                                                                 Vec2i sourceSize) const {
     auto u = std::make_unique<MaterialUniforms>();
     std::memset(u.get(), 0, sizeof(MaterialUniforms));
     for (std::size_t i = 0; i < program.code.size(); ++i) {
@@ -513,9 +537,24 @@ void GpuRenderer2D::bakeMaterial(const render::MaterialBake& bake) {
     // As the processor works them out (shading::bake): 1 / size in floats.
     u->extent[0] = 1.0f / static_cast<float>(s.frame.w);
     u->extent[1] = 1.0f / static_cast<float>(s.frame.h);
-    u->extent[2] = static_cast<float>(source->size.x);
-    u->extent[3] = static_cast<float>(source->size.y);
+    u->extent[2] = static_cast<float>(sourceSize.x);
+    u->extent[3] = static_cast<float>(sourceSize.y);
 
+    return u;
+}
+
+void GpuRenderer2D::bakeMaterial(const render::MaterialBake& bake) {
+    if (!bakesOnGpu()) {
+        render::IRenderer2D::bakeMaterial(bake); // on the processor (needs the picture's pixels)
+        return;
+    }
+    const Texture* target = lookup(bake.target);
+    const Texture* source = lookup(bake.source);
+    if (target == nullptr || source == nullptr || !target->material || bake.program == nullptr) return;
+    const shading::Program& program = *bake.program;
+    const shading::BakeSettings& s = bake.settings;
+    if (program.code.size() > 256 || program.constants.size() > 64 || s.frame.w <= 0 || s.frame.h <= 0) return;
+    auto u = materialUniforms(program, s, source->size);
     Bake b;
     b.target = target->gpu;
     b.size = target->size;
@@ -768,6 +807,11 @@ void GpuRenderer2D::clear(Color color) {
 }
 
 void GpuRenderer2D::beginFrame(Color c) {
+    // Effects begun and never ended (a bug elsewhere) do not carry over.
+    while (!m_effectStack.empty()) {
+        m_target = m_effectStack.front().previous;
+        m_effectStack.clear();
+    }
     if (m_targetHandle == render::kNoTexture) {
         m_target = windowTarget();
         const PixelRect& clip = m_target.clip;
@@ -1098,6 +1142,151 @@ void GpuRenderer2D::endLights() {
     quad(m_lightMap, Sampling::Linear, Blend::Mod, corners, uvs, colors::white);
 }
 
+std::uint32_t GpuRenderer2D::wholeQuad(Vec2i size) {
+    const auto first = static_cast<std::uint32_t>(m_vertices.size() / 4);
+    const auto w = static_cast<float>(size.x);
+    const auto h = static_cast<float>(size.y);
+    m_vertices.push_back({0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f});
+    m_vertices.push_back({w, 0.0f, w, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f});
+    m_vertices.push_back({w, h, w, h, 1.0f, 1.0f, 1.0f, 1.0f});
+    m_vertices.push_back({0.0f, h, 0.0f, h, 1.0f, 1.0f, 1.0f, 1.0f});
+    return first;
+}
+
+SDL_GPUTexture* GpuRenderer2D::effectTexture(Vec2i size) {
+    for (PooledTexture& p : m_effectPool) {
+        if (!p.busy && p.size == size) {
+            p.busy = true;
+            p.idle = 0;
+            return p.gpu;
+        }
+    }
+    SDL_GPUTexture* texture = makeTexture(size, true, "screen effect");
+    if (texture == nullptr) return nullptr;
+    m_effectPool.push_back({texture, size, true, 0});
+    return texture;
+}
+
+bool GpuRenderer2D::beginEffects(Color clearColor) {
+    if (!canDrawEffects() || m_target.gpu == nullptr || m_effectStack.size() >= 4) return false;
+    // A picture of the game's area, pixel for pixel; drawing goes there with
+    // the same scale, so it lands on the same pixels.
+    const PixelRect area = m_target.area;
+    if (area.w <= 0 || area.h <= 0 || area.w > 16384 || area.h > 16384) return false;
+    const Vec2i size{area.w, area.h};
+    SDL_GPUTexture* texture = effectTexture(size);
+    if (texture == nullptr) return false;
+    m_effectStack.push_back({m_target, texture, size});
+    Target capture;
+    capture.gpu = texture;
+    capture.size = size;
+    capture.scale = m_target.scale;
+    capture.area = {0, 0, size.x, size.y};
+    capture.view = m_target.view;
+    capture.whole = capture.area;
+    // What drawing was kept inside, moved with the area.
+    const SDL_Rect clip{m_target.clip.x - area.x, m_target.clip.y - area.y, m_target.clip.w, m_target.clip.h};
+    const SDL_Rect whole{0, 0, size.x, size.y};
+    SDL_Rect inside{};
+    if (!SDL_GetRectIntersection(&clip, &whole, &inside)) inside = {0, 0, 0, 0};
+    capture.clip = {inside.x, inside.y, inside.w, inside.h};
+    useTarget(capture);
+    clear(clearColor);
+    return true;
+}
+
+void GpuRenderer2D::endEffects(const render::EffectChain& chain) {
+    if (m_effectStack.empty()) return;
+    const EffectCapture capture = m_effectStack.back();
+    m_effectStack.pop_back();
+    const Target& previous = capture.previous;
+    const render::EffectPlan plan = render::planEffects(chain, capture.size, previous.scale.x);
+    std::vector<SDL_GPUTexture*> pictures(plan.pictures.size(), nullptr);
+    pictures[0] = capture.texture;
+    for (const render::EffectPass& step : plan.passes) {
+        SDL_GPUTexture* input = pictures[static_cast<std::size_t>(step.input)];
+        const Vec2i size = plan.pictures[static_cast<std::size_t>(step.output)];
+        const bool shader = step.mode == render::EffectPassMode::Shader;
+        // A shader the GPU cannot run here passes the picture on unchanged.
+        const bool skip = shader && (step.program == nullptr || m_materialPipeline == nullptr ||
+                                     step.program->code.size() > 256 || step.program->constants.size() > 64);
+        SDL_GPUTexture* output = skip ? nullptr : effectTexture(size);
+        if (output == nullptr) {
+            pictures[static_cast<std::size_t>(step.output)] = input;
+            continue;
+        }
+        pictures[static_cast<std::size_t>(step.output)] = output;
+        Pass pass;
+        pass.target = output;
+        pass.size = size;
+        if (shader) {
+            Bake b;
+            b.target = output;
+            b.size = size;
+            b.source = input;
+            b.uniforms =
+                materialUniforms(*step.program, step.settings, plan.pictures[static_cast<std::size_t>(step.input)]);
+            b.firstQuad = wholeQuad(size);
+            pass.bake = static_cast<int>(m_bakes.size());
+            m_bakes.push_back(std::move(b));
+        } else {
+            EffectRun run;
+            run.output = output;
+            run.size = size;
+            run.input = input;
+            run.second = step.second >= 0 ? pictures[static_cast<std::size_t>(step.second)] : input;
+            const Texture* table = step.lookup != render::kNoTexture ? lookup(step.lookup) : nullptr;
+            run.lookup = table != nullptr ? table->gpu : m_white;
+            run.firstQuad = wholeQuad(size);
+            run.uniforms.info[0] = static_cast<std::int32_t>(step.mode);
+            std::memcpy(run.uniforms.params, step.params.data(), sizeof(run.uniforms.params));
+            pass.effect = static_cast<int>(m_effectRuns.size());
+            m_effectRuns.push_back(run);
+        }
+        m_passes.push_back(std::move(pass));
+    }
+    // The result where the drawing would have gone, pixel for pixel, as it is.
+    SDL_GPUTexture* result = pictures[static_cast<std::size_t>(plan.result)];
+    Target pixels = previous;
+    pixels.scale = {1.0f, 1.0f};
+    m_target = pixels;
+    const auto w = static_cast<float>(capture.size.x);
+    const auto h = static_cast<float>(capture.size.y);
+    const std::array<Vec2, 4> corners{Vec2{0.0f, 0.0f}, Vec2{w, 0.0f}, Vec2{w, h}, Vec2{0.0f, h}};
+    const std::array<Vec2, 4> uvs{Vec2{0.0f, 0.0f}, Vec2{1.0f, 0.0f}, Vec2{1.0f, 1.0f}, Vec2{0.0f, 1.0f}};
+    quad(result, Sampling::Nearest, Blend::None, corners, uvs, colors::white, capture.size);
+    m_target = previous;
+}
+
+void GpuRenderer2D::runEffect(SDL_GPUCommandBuffer* commands, const EffectRun& run) {
+    SDL_GPUColorTargetInfo target{};
+    target.texture = run.output;
+    target.load_op = SDL_GPU_LOADOP_DONT_CARE; // every pixel is written
+    target.store_op = SDL_GPU_STOREOP_STORE;
+    SDL_GPURenderPass* render = SDL_BeginGPURenderPass(commands, &target, 1, nullptr);
+    if (render == nullptr) return;
+    const SDL_GPUBufferBinding vertices{m_vertexBuffer, 0};
+    SDL_BindGPUVertexBuffers(render, 0, &vertices, 1);
+    const SDL_GPUBufferBinding indices{m_indexBuffer, 0};
+    SDL_BindGPUIndexBuffer(render, &indices, SDL_GPU_INDEXELEMENTSIZE_32BIT);
+    SDL_BindGPUGraphicsPipeline(render, m_effectsPipeline);
+    const SDL_GPUViewport viewport{0.0f, 0.0f, static_cast<float>(run.size.x), static_cast<float>(run.size.y),
+                                   0.0f, 1.0f};
+    SDL_SetGPUViewport(render, &viewport);
+    const SDL_Rect scissor{0, 0, run.size.x, run.size.y};
+    SDL_SetGPUScissor(render, &scissor);
+    const float transform[4] = {2.0f / static_cast<float>(std::max(1, run.size.x)),
+                                -2.0f / static_cast<float>(std::max(1, run.size.y)), -1.0f, 1.0f};
+    SDL_PushGPUVertexUniformData(commands, 0, transform, sizeof(transform));
+    SDL_PushGPUFragmentUniformData(commands, 0, &run.uniforms, sizeof(EffectUniforms));
+    const SDL_GPUTextureSamplerBinding pictures[3] = {
+        {run.input, m_nearest}, {run.second, m_nearest}, {run.lookup, m_nearest}};
+    SDL_BindGPUFragmentSamplers(render, 0, pictures, 3);
+    SDL_DrawGPUIndexedPrimitives(render, 6, 1, run.firstQuad * 6, 0, 0);
+    ++m_drawCalls;
+    SDL_EndGPURenderPass(render);
+}
+
 void GpuRenderer2D::flush() {
     if (m_passes.empty() && m_bakesFirst.empty()) {
         for (SDL_GPUTexture* t : m_releaseAfterFlush)
@@ -1112,6 +1301,7 @@ void GpuRenderer2D::flush() {
         m_vertices.clear();
         m_bakes.clear();
         m_bakesFirst.clear();
+        m_effectRuns.clear();
         m_drawnMaterials.clear();
         return;
     }
@@ -1145,6 +1335,7 @@ void GpuRenderer2D::flush() {
             m_vertices.clear();
             m_bakes.clear();
             m_bakesFirst.clear();
+            m_effectRuns.clear();
             m_drawnMaterials.clear();
             return;
         }
@@ -1165,6 +1356,7 @@ void GpuRenderer2D::flush() {
             m_vertices.clear();
             m_bakes.clear();
             m_bakesFirst.clear();
+            m_effectRuns.clear();
             m_drawnMaterials.clear();
             return;
         }
@@ -1199,6 +1391,10 @@ void GpuRenderer2D::flush() {
     for (const int index : m_bakesFirst)
         runBake(commands, m_bakes[static_cast<std::size_t>(index)]);
     for (const Pass& pass : m_passes) {
+        if (pass.effect >= 0) {
+            runEffect(commands, m_effectRuns[static_cast<std::size_t>(pass.effect)]);
+            continue;
+        }
         if (pass.bake >= 0) {
             runBake(commands, m_bakes[static_cast<std::size_t>(pass.bake)]);
             continue;
@@ -1268,10 +1464,16 @@ void GpuRenderer2D::flush() {
     m_vertices.clear();
     m_bakes.clear();
     m_bakesFirst.clear();
+    m_effectRuns.clear();
     m_drawnMaterials.clear();
     for (SDL_GPUTexture* t : m_releaseAfterFlush)
         SDL_ReleaseGPUTexture(m_device, t);
     m_releaseAfterFlush.clear();
+    // Effects' pictures can be used again, except where effects are still being drawn.
+    for (PooledTexture& p : m_effectPool) {
+        p.busy = std::any_of(m_effectStack.begin(), m_effectStack.end(),
+                             [&](const EffectCapture& c) { return c.texture == p.gpu; });
+    }
     // Drawing goes on where it was (a pass with no clear keeps what is there).
     if (m_target.gpu != nullptr) useTarget(m_target);
 }
@@ -1337,6 +1539,16 @@ void GpuRenderer2D::endFrame() {
     flush();
     m_lastDrawCalls = m_drawCalls;
     m_drawCalls = 0;
+    // Pictures for effects not used for two seconds or so are let go (the
+    // window changed size, or the effects were turned off).
+    for (PooledTexture& p : m_effectPool) {
+        if (m_effectStack.empty()) p.busy = false;
+        if (!p.busy && ++p.idle > 120) {
+            releaseLater(p.gpu);
+            p.gpu = nullptr;
+        }
+    }
+    std::erase_if(m_effectPool, [](const PooledTexture& p) { return p.gpu == nullptr; });
     if (!m_present || m_frame == nullptr) return;
     if (m_frameWrapper == nullptr) {
         const SDL_PropertiesID props = SDL_CreateProperties();

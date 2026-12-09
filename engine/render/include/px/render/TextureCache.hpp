@@ -8,6 +8,7 @@
 #include <cstdint>
 #include <map>
 #include <memory>
+#include <set>
 #include <span>
 #include <string>
 #include <tuple>
@@ -97,6 +98,16 @@ public:
     // A shader asset compiled (nullptr: it has a problem, logged once). The
     // nil id is the plain shader.
     [[nodiscard]] std::shared_ptr<const shading::Program> shader(assets::AssetId id);
+    // A colour look-up picture for colour grading (docs/screen-effects.md#look-up-pictures):
+    // N*N x N pixels (blue picks the square, red goes across it, green down),
+    // N from 2 to 64. Its texture and pixels; size 0 when it cannot be read
+    // or is not that shape (logged once).
+    struct LookupPicture {
+        TextureHandle texture = kNoTexture;
+        const assets::Image* image = nullptr;
+        int size = 0;
+    };
+    [[nodiscard]] LookupPicture colorLookup(assets::AssetId id);
     // Studio: the shader's text changed, compile it again on next use.
     void forgetShader(assets::AssetId id);
     // Studio's shader editor: use this text for the shader instead of its
@@ -164,6 +175,7 @@ private:
     int m_bakes = 0;
     int m_bakesLastScene = 0;
     std::map<std::pair<assets::AssetId, std::uint64_t>, bool> m_warned; // too-large pictures, logged once
+    std::set<assets::AssetId> m_badLookups; // look-up pictures of the wrong shape, logged once
 };
 
 } // namespace px::render

@@ -6,6 +6,7 @@
 #include "px/crypto/Crypto.hpp"
 #include "px/crypto/Encoding.hpp"
 
+#include "px/render/ScreenEffects.hpp"
 #include "px/shading/Shader.hpp"
 
 #include "shaders/GpuShaders.inc"
@@ -38,8 +39,8 @@ std::string sourceText(const char* name) {
 
 TEST_CASE("The GPU renderer's compiled shaders are up to date with their GLSL sources") {
     px::crypto::Hasher hasher;
-    for (const char* name :
-         {"sprite.vert.glsl", "sprite.frag.glsl", "pixelart.frag.glsl", "material.frag.glsl", "halve.frag.glsl"}) {
+    for (const char* name : {"sprite.vert.glsl", "sprite.frag.glsl", "pixelart.frag.glsl", "material.frag.glsl",
+                             "halve.frag.glsl", "effects.frag.glsl"}) {
         const std::string text = sourceText(name);
         REQUIRE_MESSAGE(!text.empty(), name);
         hasher.update({reinterpret_cast<const std::uint8_t*>(text.data()), text.size()});
@@ -59,6 +60,43 @@ TEST_CASE("The GPU renderer's compiled shaders are up to date with their GLSL so
     CHECK(sizeof(px::platform::shaders::kMaterialFragSpirv) > 20);
     CHECK(sizeof(px::platform::shaders::kHalveFragSpirv) > 20);
     CHECK(std::string(px::platform::shaders::kMaterialFragMsl).find("fragment main0_out main0") != std::string::npos);
+    CHECK(sizeof(px::platform::shaders::kEffectsFragSpirv) > 20);
+    CHECK(std::string(px::platform::shaders::kEffectsFragMsl).find("fragment main0_out main0") != std::string::npos);
+}
+
+TEST_CASE("The GPU's screen effects know every pass of an effect plan, by the same numbers") {
+    // effects.frag.glsl runs the passes render::planEffects makes
+    // (docs/screen-effects.md): each "case N: // Name" there must be pass N.
+    const std::string text = sourceText("effects.frag.glsl");
+    const char* names[] = {"", "Down", "BlurX", "BlurY", "Up", "GlowAdd", "Grade", "Distort", "Retro", "Shader"};
+    static_assert(static_cast<int>(px::render::EffectPassMode::Shader) == 9);
+    static_assert(static_cast<int>(px::render::EffectPassMode::Down) == 1);
+    static_assert(static_cast<int>(px::render::EffectPassMode::BlurX) == 2);
+    static_assert(static_cast<int>(px::render::EffectPassMode::BlurY) == 3);
+    static_assert(static_cast<int>(px::render::EffectPassMode::Up) == 4);
+    static_assert(static_cast<int>(px::render::EffectPassMode::GlowAdd) == 5);
+    static_assert(static_cast<int>(px::render::EffectPassMode::Grade) == 6);
+    static_assert(static_cast<int>(px::render::EffectPassMode::Distort) == 7);
+    static_assert(static_cast<int>(px::render::EffectPassMode::Retro) == 8);
+    int found = 0;
+    for (std::size_t at = text.find("    case "); at != std::string::npos; at = text.find("    case ", at + 1)) {
+        const std::size_t colon = text.find(": // ", at);
+        if (colon == std::string::npos || colon > at + 12) continue;
+        const int number = std::stoi(text.substr(at + 9, colon - at - 9));
+        const std::size_t end = text.find_first_of(" \r\n", colon + 5);
+        const std::string name = text.substr(colon + 5, end - colon - 5);
+        INFO("case ", number, ": ", name);
+        REQUIRE(number >= 1);
+        REQUIRE(number <= 9);
+        CHECK(name == names[number]);
+        ++found;
+        CHECK(number == found);
+    }
+    CHECK(found == 9);
+    // The numbers a pass takes fit the shader's block.
+    CHECK(text.find("vec4 params[" + std::to_string(px::render::kEffectParamVectors) + "]") != std::string::npos);
+    CHECK(text.find("P(" + std::to_string(4 * px::render::kEffectTableStart) + " + l)") != std::string::npos);
+    CHECK(text.find("P(" + std::to_string(4 * px::render::kEffectWeightsStart) + " + i + taps)") != std::string::npos);
 }
 
 TEST_CASE("The GPU's shader machine knows every step of the shader language, by the same numbers") {

@@ -212,6 +212,10 @@ void ViewportPanel::drawToolbar(StudioApp& app) {
         ui::tooltip("Show each layer moved by its parallax as the view moves, as the game does; layers are "
                     "listed in View > Layers (docs/layers.md)");
         ImGui::SameLine();
+        ImGui::Checkbox("Effects", &s.showEffects);
+        ui::tooltip("Show the screen effects (glow, colours, blur, distortion, old screen) while editing, as the "
+                    "game does; they are in the Screen Effects service (docs/screen-effects.md)");
+        ImGui::SameLine();
         ImGui::TextDisabled("%.0f%%", m_camera.zoom / m_dpi * 100.0f);
         ui::tooltip("Zoom (mouse wheel). F frames the selection.");
         ImGui::SameLine();
@@ -287,6 +291,10 @@ void ViewportPanel::drawSceneView(StudioApp& app, ImVec2 size) {
         drawing.layerViews = app.settings().showParallax;
         drawing.layerDrift = app.playing();
         drawing.hiddenLayers = app.hiddenLayers;
+        // Screen effects (docs/screen-effects.md#in-studio): with the Effects preview or while
+        // the game runs; their game pixels are the view's zoom.
+        drawing.effects = app.playing() || app.settings().showEffects;
+        drawing.effectScale = m_camera.zoom;
         if (const auto* project = app.project()) {
             const Vec2i res = project->manifest().settings.display.virtualResolution;
             render::Camera2D game = render::cameraForScene(scene, {static_cast<float>(res.x), static_cast<float>(res.y)});
@@ -316,7 +324,7 @@ void ViewportPanel::drawSceneView(StudioApp& app, ImVec2 size) {
             drawing.screenArea = {topLeft.x, topLeft.y, static_cast<float>(res.x) * drawing.screenScale,
                                   static_cast<float>(res.y) * drawing.screenScale};
         }
-        render::renderScene(scene, m_camera, renderer, *app.textures(), drawing);
+        m_sceneStats = render::renderScene(scene, m_camera, renderer, *app.textures(), drawing);
         renderer.setRenderTarget(render::kNoTexture);
     }
     const ImVec2 origin = ui::snapToPixel(ImGui::GetCursorScreenPos());
@@ -658,6 +666,7 @@ void ViewportPanel::handleDrop(StudioApp& app, ImVec2 origin) {
                 if (app.document() != nullptr)
                     app.applyLibraryShader(item.asset, editor::pick(app.document()->scene(), world));
                 break;
+            case ui::LibraryPayload::Kind::Effect: app.addEffectLook(static_cast<std::size_t>(item.object)); break;
         }
     }
     if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(ui::kAssetPayload)) {

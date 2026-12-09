@@ -38,4 +38,14 @@ void ScaledRenderer::drawDebugTextScaled(Vec2 position, std::string_view text, C
     m_target.drawDebugTextScaled(toGame(position), text, color, scale * m_factor);
 }
 
+void ScaledRenderer::endEffects(const EffectChain& chain) {
+    if (m_factor == 1.0f) {
+        m_target.endEffects(chain);
+        return;
+    }
+    EffectChain scaled = chain;
+    scaled.gamePixel = chain.gamePixel * m_factor;
+    m_target.endEffects(scaled);
+}
+
 } // namespace px::render

@@ -262,6 +262,7 @@ Windows and `~/.local/share/ProjectPixel/player` on Linux):
 | Scaling | game default, pixel perfect, fit screen | pixel perfect keeps every pixel the same size, with borders; fit screen fills more of it |
 | Text size | normal, large, largest | the player's text and menus ([text size](#text-size)) |
 | Screen shake | on, less, off | how much games may shake the view: less is half as far, off never ([cameras](cameras.md#shake)) |
+| Screen effects | on, off | glow, blur, waves and old-screen looks over the whole picture; off: never (some players find blur or wobbling hard to look at; slow phones run faster) ([screen effects](screen-effects.md#for-players)) |
 | Show FPS | on, off | frames drawn per second, top right (about 1 when nothing moves: [why](performance.md#nothing-moves)) |
 | Touch controls | auto, on, off | auto: shown once the screen is touched (and always on phones and tablets), hidden while a gamepad is used |
 | Joystick | floating, fixed, D-pad | how the touch controls move the player |

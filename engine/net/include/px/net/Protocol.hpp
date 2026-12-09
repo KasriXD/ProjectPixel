@@ -28,7 +28,8 @@ inline constexpr std::uint32_t kProtocolMagic = 0x31584E50; // "PNX1" in memory 
 // docs/multiplayer.md#staying-connected) 11: analog movement in inputs, vibration (docs/input-devices.md) 12: cameras
 // replicated: zoom, turn, area, follow settings, shakes (docs/cameras.md) 13: layers replicated (docs/layers.md)
 // 14: sprites' shaders, shader settings and blend modes (docs/shaders.md)
-inline constexpr std::uint16_t kProtocolVersion = 14;
+// 15: screen effects replicated (docs/screen-effects.md)
+inline constexpr std::uint16_t kProtocolVersion = 15;
 inline constexpr std::uint16_t kDefaultPort = 7777;
 
 // Clients only ever send small messages; anything larger is refused.

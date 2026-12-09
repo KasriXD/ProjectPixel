@@ -243,6 +243,15 @@
       }
     },
     {
+      "id": "50585345-5256-4943-4500-00000000000d",
+      "name": "Screen Effects",
+      "components": {
+        "Service": {
+          "kind": "screenEffects"
+        }
+      }
+    },
+    {
       "id": "50585345-5256-4943-4500-000000000009",
       "name": "Loads First",
       "components": {

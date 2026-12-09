@@ -1207,6 +1207,7 @@ void PlayerApp::drawFrame() {
     drawing.screenItems = uiOptions().screenItems;
     drawing.particles = &m_particles;
     drawing.time = m_effectsTime;
+    drawing.effects = m_settings.screenEffects;
     applyScreenItemScale(drawing);
     if (!m_menuOpen && !m_storeAsk) {
         if (const auto fingers = m_platform->touches(); !fingers.empty()) {
@@ -1981,9 +1982,9 @@ float PlayerApp::shakeFactor() const {
 }
 
 std::vector<PlayerApp::MenuItem> PlayerApp::menuItems() const {
-    std::vector<MenuItem> items{MenuItem::Resume,   MenuItem::Volume,      MenuItem::Music,        MenuItem::Effects,
-                                MenuItem::Vsync,    MenuItem::FrameLimit,  MenuItem::BatterySaver, MenuItem::Scaling,
-                                MenuItem::TextSize, MenuItem::ScreenShake, MenuItem::ShowFps};
+    std::vector<MenuItem> items{MenuItem::Resume,   MenuItem::Volume,      MenuItem::Music,         MenuItem::Effects,
+                                MenuItem::Vsync,    MenuItem::FrameLimit,  MenuItem::BatterySaver,  MenuItem::Scaling,
+                                MenuItem::TextSize, MenuItem::ScreenShake, MenuItem::ScreenEffects, MenuItem::ShowFps};
     // Phones and browsers keep the classic renderer for now (Milestone 37).
     if (kRendererChoice) items.push_back(MenuItem::Renderer);
     for (const MenuItem item : {MenuItem::Touch, MenuItem::Stick, MenuItem::ControlSize, MenuItem::Vibration}) {
@@ -2079,6 +2080,7 @@ void PlayerApp::menuChange(int delta) {
             m_settings.screenShake =
                 static_cast<ScreenShake>((static_cast<int>(m_settings.screenShake) + step + 3) % 3);
             break;
+        case MenuItem::ScreenEffects: m_settings.screenEffects = !m_settings.screenEffects; break;
         case MenuItem::ShowFps: m_settings.showFps = !m_settings.showFps; break;
         case MenuItem::Renderer:
             // Used from the next start (the window keeps the renderer it was made with).
@@ -2386,6 +2388,9 @@ void PlayerApp::drawMenu() {
                 items.push_back(std::format("SCREEN SHAKE: {}", m_settings.screenShake == ScreenShake::Off    ? "OFF"
                                                                 : m_settings.screenShake == ScreenShake::Less ? "LESS"
                                                                                                               : "ON"));
+                break;
+            case MenuItem::ScreenEffects:
+                items.push_back(std::format("SCREEN EFFECTS: {}", m_settings.screenEffects ? "ON" : "OFF"));
                 break;
             case MenuItem::ShowFps: items.push_back(std::format("SHOW FPS: {}", m_settings.showFps ? "ON" : "OFF")); break;
             case MenuItem::Renderer: items.push_back(rendererMenuText()); break;

@@ -465,6 +465,84 @@ struct Light {
     bool enabled = true;
 };
 
+// Screen effects (docs/screen-effects.md): items in the Screen Effects
+// service, each with one of the components below, work on the whole picture
+// of the game in the tree's order, each on what the one before made.
+// Sizes are in game pixels. Off `coversScreen`, an effect works on the world
+// only (the game's screen items are drawn after it, sharp); effects that
+// cover the screen items come after all of those that do not.
+
+// Bright parts of the picture glow: their light spreads softly around them.
+struct Glow {
+    float threshold = 0.6f;     // 0 to 1: how bright a colour must be to glow
+    float strength = 1.0f;      // how much glow is added (0: none)
+    float radius = 6.0f;        // how far it spreads, in game pixels
+    Color tint = colors::white; // the glow's colour is multiplied by this
+    bool coversScreen = false;  // also the game's screen items (texts, panels, bars, buttons)
+    bool enabled = true;
+};
+
+// Colour grading: the picture's colours changed as a whole (a warm sunset, a
+// cold night, a washed-out memory, black and white).
+struct ColorGrade {
+    float brightness = 0.0f;    // -1 to 1: darker or lighter
+    float contrast = 1.0f;      // 0 to 3: 0 grey, 1 as it is, more: stronger
+    float saturation = 1.0f;    // 0 to 3: 0 black and white, 1 as it is, more: stronger colours
+    float hue = 0.0f;           // degrees every colour turns round the colour wheel
+    float warmth = 0.0f;        // -1 (colder, bluer) to 1 (warmer, more orange)
+    Color tint = colors::white; // multiplies every colour
+    // A look-up picture (a colour table made in a paint program, N*N x N
+    // pixels); none: no table. docs/screen-effects.md#look-up-pictures.
+    assets::AssetId lookup;
+    float amount = 1.0f; // 0 to 1: how much of the graded picture is used
+    bool coversScreen = false;
+    bool enabled = true;
+};
+
+// The whole picture softly blurred (out of focus, behind a menu, dizzy).
+struct Blur {
+    float radius = 2.0f; // game pixels
+    bool coversScreen = false;
+    bool enabled = true;
+};
+
+// The picture bent: waves (under water), ripples (a shock wave), shimmering
+// heat, or a lens that bulges (negative amounts pinch).
+struct Distortion {
+    std::string kind = "wave"; // "wave", "ripple", "heat" or "lens"
+    float amount = 2.0f;       // game pixels the picture moves (lens: how strongly it bulges)
+    float size = 32.0f;        // game pixels from one wave or ripple to the next (heat: its bubbles; lens: its radius)
+    float speed = 1.0f;        // waves a second (heat: how fast it shimmers)
+    Vec2 centre{0.5f, 0.5f};   // ripple and lens: where, as parts of the screen (0.5, 0.5: the middle)
+    bool coversScreen = false;
+    bool enabled = true;
+};
+
+// An old screen: dark lines between rows, a curved glass, darker corners,
+// colour fringes, a grille, noise, flicker and fewer colours.
+struct RetroScreen {
+    float scanlines = 0.35f; // 0 to 1: how dark the lines between rows are
+    float lineSize = 1.0f;   // game pixels from one line to the next
+    float curve = 0.15f;     // 0 to 1: how curved the glass is
+    float vignette = 0.3f;   // 0 to 1: how much darker the corners are
+    float fringe = 0.5f;     // game pixels red and blue are pushed apart at the edges
+    float grille = 0.0f;     // 0 to 1: the red, green and blue stripes of an old monitor
+    float noise = 0.04f;     // 0 to 1: the picture's grain
+    float flicker = 0.0f;    // 0 to 1: the brightness wavers
+    int colors = 0;          // shades of each of red, green and blue (2 to 64; 0: all)
+    bool coversScreen = true;
+    bool enabled = true;
+};
+
+// A creator's own shader (docs/shaders.md) run over the whole picture:
+// sample(uv) reads the screen.
+struct ScreenShader {
+    assets::AssetId shader;
+    std::vector<std::string> shaderParams; // "name=value", as a Sprite's
+    bool coversScreen = false;
+    bool enabled = true;
+};
+
 // Draws the entity as an avatar (docs/avatars.md): a 24x32 figure from the
 // avatar catalog. In a player's character it wears that player's own avatar;
 // elsewhere (and while editing) `look`. It walks, jumps and falls with the
