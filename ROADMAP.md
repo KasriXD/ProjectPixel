@@ -2289,6 +2289,14 @@ numbers); with Parallax preview on, panning the Scene view 920 units moved
 the gems fully, the hills a little and the sun not visibly; the eye hid
 the clouds; the Explorer's Move to Layer listed "-40 Sky" and "-30 Far
 Hills", Order > Bring to Front moved the Level and Ctrl+Z put it back.
+CI: the first branch run 48194468289 passed 14 of 15 jobs; the Android
+emulator's picture check found the layers scene (a pixel game) one colour
+step off OpenGL ES in 67 pixels, where colours are multiplied (the tinted
+mountains, the light's edge); SDL's own Vulkan renderer differs from
+OpenGL ES in the same 67 pixels, and ours matched SDL's Vulkan renderer
+(2 pixels, 1 step). Scenes with tints and lights are now judged against
+OpenGL ES by at most one colour step. Branch run 48198804610: all 15 jobs
+green. Main run 48203340878: all 15 jobs green; v0.41.0 released.
 
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
 

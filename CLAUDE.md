@@ -6,7 +6,7 @@ the code and CI fit together, and what was learned the hard way. **Read it
 all before doing anything.** Then read the parts of `ROADMAP.md`,
 `ARCHITECTURE.md`, `CONTRIBUTING.md` and `docs/` that the task touches.
 
-Last updated: 2026-12-08, after Milestone 40 (v0.40.0). **Next: Milestone 41.**
+Last updated: 2026-12-09, after Milestone 41 (v0.41.0). **Next: Milestone 42.**
 Update this file whenever a rule, a habit or the state changes (at least
 the "Where we are" section after every milestone).
 
@@ -109,15 +109,47 @@ changing; never claim a result that was not tested** (say "untested" or
 
 ## 5. Where we are (update after every milestone)
 
-- **Version 0.40.0.** Milestones 0-40 are done. Next: **Milestone 41,
-  "Layers and parallax"** (read its line in ROADMAP.md and any "From the
-  test games" notes under it). The four test games are permanent checks,
+- **Version 0.41.0.** Milestones 0-41 are done. Next: **Milestone 42,
+  "(W) Communities: posts 2.0"** (a website milestone: read its line in
+  ROADMAP.md and any notes under it). The four test games are permanent checks,
   also on phones (rule 4).
 - **The real-iPhone test app (TestFlight) waits for launch**: it needs a
   paid Apple Developer account, and he has an iPhone 14 Pro and no Mac
   (his decision, 2026-12-06). The Android test app is the CI artifact
   `android-apk`.
 - Recent milestones, so you know what exists:
+  - **41 Layers and parallax** (ADR 0066, docs/layers.md): a **Layers
+    service** (12th service, `serviceId(12)`, kind `layers`, after
+    Atmosphere) holds **Layer items** (only a `Layer` component; the
+    entity name is the layer name): `number`, `parallax`, `anchor`,
+    `zoomRate`, `scroll`, `repeat`, `visible`, `tint`, `sortByY` (all but
+    number `kFieldWrittenIfChanged`); the first item with a number wins.
+    `engine/scene` `Layers.hpp`: `layerLooks`, `findLayer`, `drawLayerOf`,
+    `layersInUse`, `layerView` (centre = anchor + (C - anchor) * parallax
+    - scroll * time; parallax exactly 1 keeps C; zoom^zoomRate),
+    `toLayer`/`fromLayer`, `layerCopies` (<= 256). `renderScene` groups
+    by layer (`LayerGroup`, `DrawOp` with tilemap rows for sortByY),
+    `TintedRenderer` (skipped for white), per-copy views; lights follow
+    `drawLayerOf`'s layer. `SceneRenderOptions::layerViews` (Studio edit
+    = Parallax preview), `layerDrift` (Studio: playing), `hiddenLayers`
+    (Studio's eye); drift uses `options.time` (the player's effects
+    time). Scripts `Layers.get(name|number)`, `Layers.getAll()`; client
+    scripts may change Layers items (`ScriptSystem` canChange);
+    **protocol 13** (Layer replicates). Studio: `LayersPanel.cpp`
+    (View > Layers, eye/lock/name/"Name it"/things/parallax),
+    `showParallax` setting (toolbar, View menu, ribbon), picking and tile
+    painting through `editor::LayerViews`, Explorer Order (Ctrl+(Shift+)]
+    and [, `SceneDocument::moveInDrawOrder`) and Move to Layer
+    (`setSelectionLayer`, `nameLayer`), Inspector `layer` field shows
+    names; smoke test case 9/10 steps. HD platformer: Sky/Far Hills/
+    Clouds layers (drift graph removed; hills picture tiles);
+    `tests/data/layers` (`gpu_pictures_layers`, ctest now **43**; 9th
+    game of both phone picture checks; Android category 4 = pixel art
+    with colours multiplied: vs OpenGL ES at most 1 step, because SDL's
+    own Vulkan and GLES renderers differ there: 67 px on the emulator).
+    Limits: collisions stay at the
+    placed positions; the darkness covers every layer (noted under M45);
+    repeat copies are not pickable.
   - **40 Cameras 2.0** (ADR 0065, docs/cameras.md): new Camera fields,
     all `kFieldWrittenIfChanged` (a ComponentInfo flag: saved only when
     not the default): `rotation`, `offset`, `deadZone`, `smoothing`,
@@ -403,12 +435,13 @@ changing; never claim a result that was not tested** (say "untested" or
     side (top-down example uses it); `settings.display.orientation` per
     game (Android `setRequestedOrientation` via JNI, iOS hint +
     `requestGeometryUpdate`); `px-player --window-size WxH --safe-area L,T,R,B`.
-- **Pointers for Milestone 41:** read ADRs 0061-0065: every drawing
-  change must keep both renderers equal (`gpu_pictures_*`, Studio's
-  Compare, the phone picture checks). Parallax must work with every
-  camera of M40 (zoom, rotation, several cameras, shake, `worldZoom`)
-  and be blended between ticks (`TickBlend`); pixel games must stay
-  identical. The HD platformer's hills, sun and clouds are the M34 note.
+- **Pointers for Milestone 42:** a website milestone (W): read
+  docs/website.md (#communities), ADR 0057 (website on phones) and the
+  communities code in `services/platform` (server, `web/`) first. Every
+  page change must pass `tools/browser/phone_test.sh build/dev OUT` (4
+  phones) and the website tests; uploads (pictures) must be checked and
+  limited; nothing that costs money (no paid image hosting). The game
+  engine is untouched, so the picture checks should not change.
 - **Known open issues** (keep honest about them):
   - Nothing has been tried on a **real phone**, gamepad or Mac yet (see the
     "Blockers and open items" table at the top of ROADMAP.md).
@@ -451,6 +484,9 @@ changing; never claim a result that was not tested** (say "untested" or
     leaves thin gaps between turned tiles; split screen for two players
     on one device is not there (cameras can follow anyone, but input for
     two local players is Milestone 110's).
+  - Layers are untried on a real phone; collisions, clicks and scripts
+    use placed positions, not where a parallax layer draws things; the
+    darkness covers every layer (a per-layer unlit setting is M45's).
   - Smooth movement is untried on a real phone or a 120 Hz screen;
     pictures are drawn up to one tick behind; pixel-art sampling can mix
     in a pixel of the next frame at a sprite sheet frame's edge when
@@ -480,7 +516,7 @@ changing; never claim a result that was not tested** (say "untested" or
    line for anything a phone check must see.
 5. **ADR**: a new `docs/adr/00NN-name.md` (copy the style of the last one:
    Context, Decision, Consequences) and a line in `docs/adr/README.md`.
-   The last one is **0065**.
+   The last one is **0066**.
 6. **Version**: the minor version is the milestone number (Milestone 30 =
    `0.30.0`). Change it in:
    - `CMakeLists.txt` (`project(... VERSION x.y.z)`),
@@ -510,7 +546,7 @@ changing; never claim a result that was not tested** (say "untested" or
 
 All of these, every time:
 
-1. **All tests**: `cd build/dev && ctest -j4` (42 tests; `unit_tests` is
+1. **All tests**: `cd build/dev && ctest -j4` (43 tests; `unit_tests` is
    `build/dev/tests/px_tests`, run a subset with `-tc="Name*"`).
 2. **ASan+UBSan**: `cmake --preset asan` once, then
    `timeout 590 cmake --build build/asan -j2` (repeat until "no work to
@@ -609,7 +645,7 @@ Read `ARCHITECTURE.md` for the full module table. In short:
 | `engine/runtime` | `GameSession` (implements `IScriptHost`), input (`Input.hpp`: actions, `InputFrame`), movement (`Movement.cpp`), `TouchControls`, client scripts (`ClientScripts`) |
 | `engine/render` | `IRenderer2D`, cameras, text, scene rendering, particles, lighting, `ShapeTextures` (smooth circles), `Presentation` |
 | `engine/platform_sdl` | `SdlPlatform` (window, input, fingers, gamepads, vibration, presentation, orientation), `SdlRenderer2D`, `SdlAudio`, `IosHaptics.mm` |
-| `engine/net` | protocol (`Protocol.hpp`, `kProtocolVersion` = **12**), `GameServer`, `GameClient`, replication, encryption, LAN (`Lan.cpp`), game sharing |
+| `engine/net` | protocol (`Protocol.hpp`, `kProtocolVersion` = **13**), `GameServer`, `GameClient`, replication, encryption, LAN (`Lan.cpp`), game sharing |
 | `engine/online` | the platform client, package checks, stores |
 | `engine/editor` | Studio's model without UI (`EditorProject`, `SceneDocument` with undo, library) |
 | `apps/player` | `PlayerApp.cpp` (the game: input, HUD, menu, touch controls), `PlayerChat.cpp`, `PlayerTouchLayout.cpp`, `PlayerSettings`, `Launcher.cpp` (ImGui launcher sharing the window), `main.cpp` |
