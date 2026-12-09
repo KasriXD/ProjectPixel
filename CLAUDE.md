@@ -143,8 +143,11 @@ changing; never claim a result that was not tested** (say "untested" or
     multiples), `kProcessorEffectSteps` 24M. Classic renderer: capture
     target, read back, processor, streaming texture drawn pixel for pixel
     (a full capture at size/scale). **material.frag.glsl reads bytes
-    through an exact table** (`kByteBits`): a GPU's unorm->float differed
-    from b/255 in the last digit. Glow table: max channel above
+    through an exact table** (uniform block `Bytes`, binding 2, pushed per
+    bake; `num_uniform_buffers` 3): a GPU's unorm->float differed from
+    b/255 in the last digit. **Lesson**: a big constant array indexed at
+    run time in a shader is copied per pixel by lavapipe (5x slower: the
+    effects picture check timed out in CI); put tables in uniform blocks. Glow table: max channel above
     threshold, scaled `k = 255/(255-t)`: a light background above the
     threshold glows fully (HD platformer uses 0.97 > its sky's 246).
     Log "Screen effects: worked out on the graphics chip" / "... on the

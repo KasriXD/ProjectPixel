@@ -8,6 +8,7 @@
 #include <SDL3/SDL.h>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <cstring>
 #include <format>
@@ -68,7 +69,7 @@ SDL_GPUShader* makeShader(SDL_GPUDevice* device, Shader shader) {
     // The vertex shader's drawing area; the pixel-art shader's picture size;
     // the material shader's steps and settings; the halving shader's sizes;
     // the screen effects' pass.
-    info.num_uniform_buffers = shader == Shader::Sprite ? 0 : shader == Shader::Material ? 2 : 1;
+    info.num_uniform_buffers = shader == Shader::Sprite ? 0 : shader == Shader::Material ? 3 : 1;
     if ((formats & SDL_GPU_SHADERFORMAT_SPIRV) != 0) {
         info.format = SDL_GPU_SHADERFORMAT_SPIRV;
         std::tie(info.code, info.code_size) =
@@ -623,6 +624,14 @@ void GpuRenderer2D::runBake(SDL_GPUCommandBuffer* commands, const Bake& bake) {
     SDL_PushGPUFragmentUniformData(commands, 0, bake.uniforms->code, sizeof(MaterialUniforms::code));
     SDL_PushGPUFragmentUniformData(commands, 1, bake.uniforms->constants,
                                    sizeof(MaterialUniforms) - sizeof(MaterialUniforms::code));
+    // Each byte as the processor reads it (material.frag.glsl's Bytes block).
+    static const std::array<float, 256> kByteValues = [] {
+        std::array<float, 256> values{};
+        for (int b = 0; b < 256; ++b)
+            values[static_cast<std::size_t>(b)] = static_cast<float>(b) / 255.0f;
+        return values;
+    }();
+    SDL_PushGPUFragmentUniformData(commands, 2, kByteValues.data(), sizeof(kByteValues));
     const SDL_GPUTextureSamplerBinding picture{bake.source, m_nearest};
     SDL_BindGPUFragmentSamplers(render, 0, &picture, 1);
     SDL_DrawGPUIndexedPrimitives(render, 6, 1, bake.firstQuad * 6, 0, 0);

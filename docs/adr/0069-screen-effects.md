@@ -52,7 +52,10 @@ work on phones.
   pass numbers match. Shader passes use ADR 0068's machine (GPU material
   shader, or `shading::bake`). The material shader now turns bytes into
   numbers through an exact table (a GPU's own byte-to-float conversion
-  differed from `b / 255` in the last digit, a colour step on one pixel).
+  differed from `b / 255` in the last digit, a colour step on one pixel),
+  sent in a uniform block of its own: written as a constant array in the
+  shader, software Vulkan copied it for every pixel and ran five times
+  slower.
 - **The processor's limits.** It works effects out on at most 1/2 million
   pixels on phones and in browsers and 4 million on computers
   (`processorEffectPixels`): a larger screen is worked out at the largest
