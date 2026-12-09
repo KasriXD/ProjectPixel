@@ -46,6 +46,16 @@ public:
     void drawLight(Vec2 centre, float radius, Color color) override;
     void endLights() override;
     [[nodiscard]] bool canLight() const override { return m_target.canLight(); }
+    // Shadows, light cells and layers the darkness does not cover (docs/lighting.md).
+    void drawTriangles(TextureHandle texture, std::span<const GeometryVertex> corners, BlendMode blend) override;
+    bool beginLightCells(Vec2 size) override;
+    void endLightCells() override;
+    void addLightCell(const Rect& cell, Vec2 at) override;
+    [[nodiscard]] bool canKeepLights() const override { return m_target.canKeepLights(); }
+    void keepLights() override;
+    void applyLights() override;
+    bool beginLitLayers() override;
+    void endLitLayers() override;
     void setClip(std::optional<Rect> area) override;
     [[nodiscard]] TextureHandle createMaterialTexture(Vec2i size, assets::TextureFilter filter) override {
         return m_target.createMaterialTexture(size, filter);
@@ -81,7 +91,15 @@ private:
         NoClip,
         Bake,
         Effects,
-        EndEffects
+        EndEffects,
+        Triangles,
+        LightCells,
+        EndLightCells,
+        AddLightCell,
+        KeepLights,
+        ApplyLights,
+        LitLayers,
+        EndLitLayers
     };
     void op(Op o) { m_current.push_back(static_cast<std::uint8_t>(o)); }
     void put(float v);

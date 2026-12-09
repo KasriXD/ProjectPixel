@@ -1,0 +1,67 @@
+{
+  "format": "px.project",
+  "formatVersion": 2,
+  "id": "0508dd1e-8527-5ac0-bf7f-c88b9a0ac2df",
+  "name": "Test: Shadows",
+  "description": "A dark yard with a bright sky (a layer the darkness does not cover), lit windows, a lantern carried around, a turning spotlight, banded light, a low sun, and a wall, a box, a barrel and an arrow that cast shadows: the lighting's picture checks (docs/lighting.md).",
+  "engineVersion": "0.45.0",
+  "startScene": "62c015a3-3eb7-5e3b-b24f-cdd0b6c2e3b7",
+  "settings": {
+    "gameType": "topdown",
+    "tickRate": 60,
+    "display": {
+      "virtualResolution": [320, 180],
+      "scaling": "letterbox",
+      "windowScale": 3
+    },
+    "scripting": {
+      "apiVersion": 1
+    }
+  },
+  "input": {
+    "actions": {
+      "move_left": [
+        "Left",
+        "A"
+      ],
+      "move_right": [
+        "Right",
+        "D"
+      ]
+    }
+  },
+  "assets": [
+    {
+      "id": "34047a47-8856-5deb-b856-d8c05fba834f",
+      "type": "texture",
+      "name": "Arrow",
+      "path": "assets/arrow.png",
+      "filter": "nearest"
+    },
+    {
+      "id": "12421fc3-7ee7-5009-b8a4-b942ba9ff1ef",
+      "type": "texture",
+      "name": "Tiles",
+      "path": "assets/tiles.png",
+      "filter": "nearest"
+    },
+    {
+      "id": "9589e97c-19f6-5290-b752-50d06f8f8d55",
+      "type": "script",
+      "name": "Wander",
+      "path": "scripts/wander.luau"
+    },
+    {
+      "id": "0affe712-cbb4-500f-aebf-be3686ccb96b",
+      "type": "script",
+      "name": "Quarter Turn",
+      "path": "scripts/quarter_turn.luau"
+    },
+    {
+      "id": "62c015a3-3eb7-5e3b-b24f-cdd0b6c2e3b7",
+      "type": "scene",
+      "name": "Shadows",
+      "path": "scenes/main.scene.json"
+    }
+  ]
+}

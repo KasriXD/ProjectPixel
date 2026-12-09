@@ -38,6 +38,17 @@ public:
     void drawLight(Vec2 centre, float radius, Color color) override;
     void endLights() override;
     [[nodiscard]] bool canLight() const override { return !m_lightingBroken; }
+    // Shadows, light cells and layers the darkness does not cover (docs/lighting.md).
+    void drawTriangles(render::TextureHandle texture, std::span<const render::GeometryVertex> corners,
+                       render::BlendMode blend) override;
+    bool beginLightCells(Vec2 size) override;
+    void endLightCells() override;
+    void addLightCell(const Rect& cell, Vec2 at) override;
+    [[nodiscard]] bool canKeepLights() const override { return !m_lightingBroken; }
+    void keepLights() override;
+    void applyLights() override;
+    bool beginLitLayers() override;
+    void endLitLayers() override;
     void setClip(std::optional<Rect> area) override;
     [[nodiscard]] render::TextureHandle createMaterialTexture(Vec2i size, assets::TextureFilter filter) override;
     void updateTexture(render::TextureHandle texture, const assets::Image& image) override;
@@ -79,6 +90,20 @@ private:
     Vec2 m_lightSize{};
     bool m_lighting = false;
     bool m_lightingBroken = false;
+    bool m_lightsKept = false; // keepLights: the map waits to be laid over lit layers
+    // Lights with shadows, each in a cell of this picture (docs/lighting.md).
+    SDL_Texture* m_lightCells = nullptr;
+    Vec2i m_lightCellsSize{};
+    bool m_inCells = false;
+    // Lit layers over unlit ones: a see-through picture of the game area each.
+    struct LitCapture {
+        SDL_Texture* previous = nullptr;
+        SDL_Texture* texture = nullptr;
+        Vec2i size{};
+        Vec2 scale{1.0f, 1.0f};
+    };
+    std::vector<LitCapture> m_litStack;
+    std::vector<std::pair<SDL_Texture*, Vec2i>> m_litTextures; // by depth
     // SDL's debug font drawn once into a texture, so it can be drawn larger
     // (letters 32 to 126 side by side, 8 x 8 pixels each).
     [[nodiscard]] bool makeGlyphAtlas();

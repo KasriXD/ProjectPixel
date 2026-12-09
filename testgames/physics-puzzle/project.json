@@ -4,7 +4,7 @@
   "id": "91685691-c6e2-50d2-aa75-99881488992f",
   "name": "Test: Physics Puzzle",
   "description": "A test game: a physics puzzle (crates to push and stack, pressure plates that open gates, a heavy steel block kicked into an acid pit, a bouncing ball), in smooth art at 960 x 540. What it cannot do yet is listed in docs/test-games.md.",
-  "engineVersion": "0.44.0",
+  "engineVersion": "0.45.0",
   "startScene": "aecc224a-f273-5963-af13-b4b018a9e244",
   "settings": {
     "gameType": "platformer",

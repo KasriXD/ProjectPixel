@@ -65,6 +65,17 @@ public:
     void drawLight(Vec2 centre, float radius, Color color) override;
     void endLights() override;
     [[nodiscard]] bool canLight() const override { return !m_lightingBroken; }
+    // Shadows, light cells and layers the darkness does not cover (docs/lighting.md).
+    void drawTriangles(render::TextureHandle texture, std::span<const render::GeometryVertex> corners,
+                       render::BlendMode blend) override;
+    bool beginLightCells(Vec2 size) override;
+    void endLightCells() override;
+    void addLightCell(const Rect& cell, Vec2 at) override;
+    [[nodiscard]] bool canKeepLights() const override { return !m_lightingBroken; }
+    void keepLights() override;
+    void applyLights() override;
+    bool beginLitLayers() override;
+    void endLitLayers() override;
     void setClip(std::optional<Rect> area) override;
     [[nodiscard]] render::TextureHandle createMaterialTexture(Vec2i size, assets::TextureFilter filter) override;
     void updateTexture(render::TextureHandle texture, const assets::Image& image) override;
@@ -98,8 +109,10 @@ public:
     // How pictures are laid over what is there; one pipeline each. Mod is the
     // light map's (colour times what is there); Mul is SDL_BLENDMODE_MUL (the
     // multiply blend mode, docs/shaders.md#blend-modes).
-    enum class Blend : std::uint8_t { Blend, Add, Mod, Mul, None };
-    static constexpr std::size_t kBlends = 5;
+    // Premultiplied lays pictures whose colours are already multiplied by
+    // their see-through-ness (SDL_BLENDMODE_BLEND_PREMULTIPLIED: lit layers).
+    enum class Blend : std::uint8_t { Blend, Add, Mod, Mul, None, Premultiplied };
+    static constexpr std::size_t kBlends = 6;
 
 private:
     GpuRenderer2D() = default;
@@ -229,6 +242,9 @@ private:
     // bottom right, bottom left) with their picture coordinates (0..1).
     void quad(SDL_GPUTexture* texture, Sampling sampling, Blend blend, const std::array<Vec2, 4>& corners,
               const std::array<Vec2, 4>& uvs, Color color, Vec2i size = {});
+    // The same with a colour for each corner.
+    void quad(SDL_GPUTexture* texture, Sampling sampling, Blend blend, const std::array<Vec2, 4>& corners,
+              const std::array<Vec2, 4>& uvs, const std::array<Color, 4>& colors, Vec2i size = {});
     void rect(const Rect& rect, Color color, Blend blend);
     void glyphs(Vec2 position, std::string_view text, Color color, float size, bool latin1);
     [[nodiscard]] bool makeGlyphs();
@@ -299,9 +315,17 @@ private:
     Vec2i m_lightMapSize{};
     SDL_GPUTexture* m_lightTexture = nullptr;
     Target m_lightPrevious;
+    Target m_lightTarget; // the light map's (light cells go back to it)
     Vec2 m_lightSize{};
     bool m_lighting = false;
     bool m_lightingBroken = false;
+    bool m_lightsKept = false; // keepLights: the map waits to be laid over lit layers
+    // Lights with shadows, each in a cell of this picture (docs/lighting.md).
+    SDL_GPUTexture* m_lightCells = nullptr;
+    Vec2i m_lightCellsSize{};
+    bool m_inCells = false;
+    // Lit layers over unlit ones: where drawing went before, and their picture.
+    std::vector<EffectCapture> m_litStack;
 };
 
 } // namespace px::platform

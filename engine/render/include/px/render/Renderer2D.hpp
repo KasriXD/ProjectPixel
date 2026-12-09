@@ -10,6 +10,7 @@
 #include <cstdint>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string_view>
 
 namespace px::render {
@@ -38,6 +39,15 @@ struct SpriteDraw {
     // between screen pixels, still sharp where it does not
     // (docs/smooth-movement.md#pixel-art). Smooth pictures ignore it.
     bool smoothPixels = false;
+};
+
+// A corner of a triangle drawn with drawTriangles (docs/lighting.md: shadows):
+// where it is (screen pixels), where it reads its picture (0 to 1 across the
+// picture) and its colour (multiplying the picture's).
+struct GeometryVertex {
+    Vec2 position{};
+    Vec2 uv{};
+    Color color = colors::white;
 };
 
 // A picture worked out by a shader (docs/shaders.md): `program` run over the
@@ -90,6 +100,30 @@ public:
     // Whether beginLights would work now (a renderer that records frames to
     // draw them later asks the real one).
     [[nodiscard]] virtual bool canLight() const { return false; }
+    // Triangles (three corners each) with `texture` (kNoTexture: plain
+    // colours), laid over what is there by `blend`. Shadows are drawn so.
+    virtual void drawTriangles(TextureHandle /*texture*/, std::span<const GeometryVertex> /*corners*/,
+                               BlendMode /*blend*/) {}
+    // Lights with shadows or a spotlight's shape (docs/lighting.md): after
+    // beginLightCells(size), drawing goes to a picture of `size`, black at
+    // first, in which each such light is drawn in a cell of its own (setClip
+    // keeps it inside) with its shadows over it; endLightCells goes back to
+    // the light map, where addLightCell(cell, at) adds a cell's light. Only
+    // between beginLights and endLights.
+    virtual bool beginLightCells(Vec2 /*size*/) { return false; }
+    virtual void endLightCells() {}
+    virtual void addLightCell(const Rect& /*cell*/, Vec2 /*at*/) {}
+    // Layers the darkness does not cover (docs/lighting.md#layers-the-darkness-does-not-cover):
+    // keepLights ends the light map without laying it over the drawing (as
+    // endLights does); applyLights then lays it over what is drawn, as often
+    // as needed. After beginLitLayers, drawing goes to a see-through picture
+    // of the game area instead; endLitLayers lays the kept light map over it
+    // and that picture over what was drawn before.
+    [[nodiscard]] virtual bool canKeepLights() const { return false; }
+    virtual void keepLights() { endLights(); }
+    virtual void applyLights() {}
+    virtual bool beginLitLayers() { return false; }
+    virtual void endLitLayers() {}
 
     // Several cameras (docs/cameras.md): drawing after setClip(area) lands
     // only inside `area` (screen pixels, rounded to whole ones) until

@@ -236,7 +236,9 @@ std::vector<ReplicatedComponent> buildReplicated() {
         {"Panel", {}, false},
         {"Bar", {}, false},
         {"Button", {}, false},
+        // Lights' shapes and shadows, and what casts shadows (docs/lighting.md).
         {"Light", {}, false},
+        {"ShadowCaster", {}, false},
         // Layers: how each layer looks (docs/layers.md); drifting is worked out on each device.
         {"Layer", {}, false},
         // Screen effects (docs/screen-effects.md): what the server's scripts set; moving ones move on each device.

@@ -5,7 +5,7 @@ Status key: **Done** (implemented and verified), **Partial**, **Planned**.
 
 ## Current focus
 
-Milestones 0-44 are done. Milestone 29 (every screen shape) draws every
+Milestones 0-45 are done. Milestone 29 (every screen shape) draws every
 game **inside the screen's safe area** (away from notches, rounded corners
 and home bars), lets a game **show more of the world** on screens shaped
 unlike it (`"fit": "expand"`: a 320 x 180 game is 400 x 180 on a 20:9
@@ -94,7 +94,12 @@ glow, colour grading (with look-up pictures), blur, distortion (waves,
 ripples, heat, a lens), an old screen, and creators' own shaders, several
 at once in order, changed from scripts, with twelve ready-made looks in
 Studio's Toolbox and a preview while editing; players can turn them off.
-Next: Milestone 45 (Lighting: soft light and shadows).
+Milestone 45 (soft light and shadows) gives lights a shape (spotlights, a
+sun, hard edges, light in bands for pixel art), lets things cast
+soft-edged shadows (boxes, circles, the outline of a picture, a tilemap's
+walls) and keeps chosen layers bright in the dark (a sky, lit windows);
+the same picture in both renderers. Next: Milestone 46 (Lighting: normal
+maps and colour).
 
 ## Blockers and open items
 
@@ -2562,6 +2567,68 @@ only: `METAL_STEPS`). Work-branch runs 48311428885 and 48352931681 found
 those; run 48357943459 passed all 15 jobs, and the main run 48569276369
 passed all 15 jobs and released v0.44.0.
 
+## Milestone 45: Lighting: soft light and shadows (**Done**)
+
+Lights with a shape, things that cast soft shadows, and layers the
+darkness does not cover, the same picture in both renderers
+([ADR 0070](docs/adr/0070-soft-light-and-shadows.md); guide:
+[lighting.md](docs/lighting.md)). Old lights are drawn exactly as before.
+
+- [x] **Light shapes** (new Light fields, saved only when changed):
+      `kind` point or **sun** (over the whole view, one way), **cone** and
+      **angle** (spotlights, turned and mirrored with their entity),
+      `coneSoftness`, **softness** (a hard circle to the old fade),
+      **steps** (light in bands for pixel art), **size** (soft shadow
+      edges), `shadows`, **shadowLength**.
+- [x] **ShadowCaster** (a new component): a **box** (turned with its
+      entity), a **circle**, the outline of the sprite's **picture**
+      (worked out once per picture and frame) or a tilemap's solid
+      **tiles** (neighbours joined, slopes sloped, one-way tiles let light
+      through); size, offset, opacity, height, selfShadow, enabled.
+- [x] **Shadows as triangles** worked out on the processor
+      (`engine/render` `Shadows.cpp`): the dark part behind each caster
+      and soft edges from a penumbra picture where only part of a big
+      light reaches; spotlight cones the same way.
+- [x] **Both renderers draw them the same way**: triangles
+      (`drawTriangles`: SDL_RenderGeometry in the classic renderer, quads
+      through our own pipelines in the GPU renderer), each light with
+      shadows in a **cell** of its own picture, then added into the light
+      map; the frame recorder, scaled and tinted renderers pass it all on.
+      Log lines "Shadows: drawn ..." and "Layers the darkness does not
+      cover: drawn ...".
+- [x] **Layers the darkness does not cover** (the M41 note): a Layer's
+      **lit** setting; off, the layer keeps its own colours in the dark.
+      The light map is kept, laid over the lit layers before the first
+      unlit one, and lit layers after it are drawn into a see-through
+      picture, lit, and laid over.
+- [x] **Scripts and multiplayer**: the new fields with `set`, `Tween`,
+      `addComponent("ShadowCaster")`, `Layers.get(...)`; protocol 16
+      replicates them.
+- [x] **Studio**: Inspector fields; the Scene view shows the selected
+      light's reach, spotlight cone, size and the sun's direction, and a
+      selected caster's outline; **Insert > Shadows** on the ribbon; the
+      Layers window's **Lit** column; Toolbox **Spotlight**, **Sunlight**
+      and **Shadow Block**. Smoke test: Insert > Shadows makes a caster
+      with an outline.
+- [x] **Example and test games**: the top-down example is set in the
+      evening (a low sun; walls, the hedge, trees and rocks cast soft
+      shadows); the isometric game's trees and rocks cast shadows in the
+      lantern and the crystals' glow; `tests/data/shadows` (a bright sky
+      over a dark yard, lit windows between lit layers, a lantern carried
+      round, a turning spotlight, banded light, a low sun, a wall of tiles,
+      a box, a barrel and a picture's outline) is a picture check
+      (`gpu_pictures_shadows`, ctest now **46**) and the 12th scene of
+      both phone picture checks (which also read the new log lines).
+- [x] Tests: `test_shadows.cpp` (hard and soft shadows, the sun, cones,
+      a shape's own darkness, light pictures, outlines of tiles and
+      pictures, casters' shapes, cells and their order, unlit layers'
+      order, the frame recorder, saving, scripts, replication), the
+      network fuzz scene.
+- [x] Guide with a screenshot, ADR 0070, the project format, layers,
+      effects, Studio's and multiplayer guides, the component reference.
+
+Verified: (to be filled in).
+
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
 
 The founder's goal: Project Pixel can make **every kind of 2D game, and some
@@ -2675,7 +2742,7 @@ engine ones.
     per sprite, blend modes, editing shaders in Studio.
 44. (**Done**) **Screen effects**: glow, colour grading, blur, distortion, retro screen,
     several at once, previewed in Studio.
-45. **Lighting: soft light and shadows**: soft lights, shadow-casting
+45. (**Done**) **Lighting: soft light and shadows**: soft lights, shadow-casting
     objects, shadows.
     *From M41:* layers the darkness does not cover (a sky or a lit window
     that stays bright when the Atmosphere's Lighting darkens the level):

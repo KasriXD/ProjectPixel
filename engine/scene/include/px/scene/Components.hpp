@@ -322,6 +322,9 @@ struct Layer {
     bool visible = true;        // drawn
     Color tint = colors::white; // multiplies the colours of everything on it
     bool sortByY = false;       // lower on the screen in front (top-down games); tilemaps by rows
+    // Darkened by the Atmosphere's Lighting (docs/lighting.md#layers-the-darkness-does-not-cover):
+    // off, the layer keeps its own colours in the dark (a sky, a lit window).
+    bool lit = true;
 };
 
 // Plays a sound from the entity while `playing` is true: the loop of a
@@ -455,13 +458,38 @@ struct Lighting {
     bool enabled = true;
 };
 
-// A soft round light, seen where a Lighting component makes the scene dark.
+// A soft round light, seen where a Lighting component makes the scene dark
+// (docs/lighting.md). Shadow casters block it.
 struct Light {
     Color color{255, 236, 200, 255};
     float radius = 64.0f;   // world units
     float intensity = 1.0f; // how strong (more than 1 lights up the middle fully)
     Vec2 offset{};          // from the entity's position
     float flicker = 0.0f;   // 0: steady; up to 1: like a flame
+    bool enabled = true;
+    // "point": from a point, round; "sun": from far away, over everything, one way.
+    std::string kind = "point";
+    float cone = 360.0f;        // degrees it shines across: 360 all round, less a spotlight
+    float angle = 0.0f;         // degrees: where a spotlight points, or the way the sun's light goes (0 right, 90 down)
+    float coneSoftness = 0.25f; // how soft a spotlight's sides are: 0 sharp, 1 fading from its middle line
+    float softness = 1.0f;      // 0: a hard round edge; 1: fades from the middle to the edge
+    int steps = 0;              // 0: smooth; 1 to 16: in bands of light (pixel-art lights)
+    float size = 4.0f;          // how big the light itself is (world units; the sun: degrees): softer shadows
+    bool shadows = true;        // shadow casters block it
+    float shadowLength = 0.0f;  // world units shadows reach (0: to the edge of the light)
+};
+
+// Stops light (docs/lighting.md#shadow-casters): Lights behind it, as seen
+// from them, are blocked, so it casts a shadow.
+struct ShadowCaster {
+    // "box" (size, turned with the entity), "circle" (size.x across), "picture"
+    // (the outline of the sprite's picture) or "tiles" (a tilemap's solid tiles).
+    std::string shape = "box";
+    Vec2 size{};             // 0: the sprite's size, else the box collider's
+    Vec2 offset{};           // from the entity's position
+    float opacity = 1.0f;    // how much light it stops: 1 all of it, 0.5 half
+    float height = 1.0f;     // times a light's shadowLength (taller things cast longer shadows)
+    bool selfShadow = false; // its own picture darkened too (else it is lit where the light reaches it)
     bool enabled = true;
 };
 

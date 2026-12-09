@@ -29,7 +29,8 @@ inline constexpr std::uint32_t kProtocolMagic = 0x31584E50; // "PNX1" in memory 
 // replicated: zoom, turn, area, follow settings, shakes (docs/cameras.md) 13: layers replicated (docs/layers.md)
 // 14: sprites' shaders, shader settings and blend modes (docs/shaders.md)
 // 15: screen effects replicated (docs/screen-effects.md)
-inline constexpr std::uint16_t kProtocolVersion = 15;
+// 16: lights' shapes and shadows, shadow casters, layers the darkness does not cover (docs/lighting.md)
+inline constexpr std::uint16_t kProtocolVersion = 16;
 inline constexpr std::uint16_t kDefaultPort = 7777;
 
 // Clients only ever send small messages; anything larger is refused.

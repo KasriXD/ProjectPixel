@@ -95,6 +95,15 @@
             "8 . . . . . . . . . . . 10 . . . . . . . . . . 8",
             "8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8 8"
           ]
+        },
+        "ShadowCaster": {
+          "shape": "tiles",
+          "size": [0, 0],
+          "offset": [0, 0],
+          "opacity": 1,
+          "height": 1,
+          "selfShadow": false,
+          "enabled": true
         }
       }
     },
@@ -776,6 +785,15 @@
           "offset": [0, 10],
           "isTrigger": false,
           "oneWay": false
+        },
+        "ShadowCaster": {
+          "shape": "circle",
+          "size": [12, 0],
+          "offset": [0, 10],
+          "opacity": 0.8,
+          "height": 1,
+          "selfShadow": false,
+          "enabled": true
         }
       }
     },
@@ -805,6 +823,15 @@
           "offset": [0, 10],
           "isTrigger": false,
           "oneWay": false
+        },
+        "ShadowCaster": {
+          "shape": "circle",
+          "size": [12, 0],
+          "offset": [0, 10],
+          "opacity": 0.8,
+          "height": 1,
+          "selfShadow": false,
+          "enabled": true
         }
       }
     },
@@ -834,6 +861,15 @@
           "offset": [0, 10],
           "isTrigger": false,
           "oneWay": false
+        },
+        "ShadowCaster": {
+          "shape": "circle",
+          "size": [12, 0],
+          "offset": [0, 10],
+          "opacity": 0.8,
+          "height": 1,
+          "selfShadow": false,
+          "enabled": true
         }
       }
     },
@@ -863,6 +899,15 @@
           "offset": [0, 10],
           "isTrigger": false,
           "oneWay": false
+        },
+        "ShadowCaster": {
+          "shape": "circle",
+          "size": [12, 0],
+          "offset": [0, 10],
+          "opacity": 0.8,
+          "height": 1,
+          "selfShadow": false,
+          "enabled": true
         }
       }
     },
@@ -892,6 +937,15 @@
           "offset": [0, 2],
           "isTrigger": false,
           "oneWay": false
+        },
+        "ShadowCaster": {
+          "shape": "picture",
+          "size": [0, 0],
+          "offset": [0, 0],
+          "opacity": 1,
+          "height": 1,
+          "selfShadow": false,
+          "enabled": true
         }
       }
     },
@@ -921,6 +975,15 @@
           "offset": [0, 2],
           "isTrigger": false,
           "oneWay": false
+        },
+        "ShadowCaster": {
+          "shape": "picture",
+          "size": [0, 0],
+          "offset": [0, 0],
+          "opacity": 1,
+          "height": 1,
+          "selfShadow": false,
+          "enabled": true
         }
       }
     },
@@ -1017,6 +1080,29 @@
       }
     },
     {
+      "id": "60ec9513-a3c9-5840-bc16-a6bf7891c2b5",
+      "name": "Low Sun",
+      "parent": "9b05d06a-6f8a-5d73-8527-06a8843c4d38",
+      "components": {
+        "Transform": {
+          "position": [0, 0],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Light": {
+          "color": "#ffe6c0",
+          "radius": 64,
+          "intensity": 0.55,
+          "offset": [0, 0],
+          "flicker": 0,
+          "enabled": true,
+          "kind": "sun",
+          "angle": 35,
+          "shadowLength": 12
+        }
+      }
+    },
+    {
       "id": "2403c569-01bc-50b4-bae1-b8c92f77a6f7",
       "name": "Hero",
       "components": {
@@ -1072,6 +1158,10 @@
       "id": "50585345-5256-4943-4500-000000000002",
       "name": "Atmosphere",
       "components": {
+        "Lighting": {
+          "ambient": "#b4acc8",
+          "enabled": true
+        },
         "Service": {
           "kind": "atmosphere"
         }

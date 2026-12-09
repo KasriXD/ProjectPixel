@@ -321,6 +321,27 @@ def objects():
         "colour for dusk or night.",
         ("torch", None),
         entity("darkness", "Darkness", {"Lighting": {"ambient": "#26264a"}}))
+    # Soft light and shadows (docs/lighting.md).
+    add("spotlight", "Spotlight", "Effects", BOTH,
+        "A light that shines one way, in a cone: turn it to aim it (its angle says where it points). Things with "
+        "a Shadow Caster stop its light. Add Darkness too.",
+        ("torch", None),
+        entity("spotlight", "Spotlight", transform(), sprite("torch", (16, 16), layer=1),
+               {"Light": {"color": "#e0f0ff", "radius": 128, "intensity": 1.2, "cone": 60, "angle": 90,
+                          "coneSoftness": 0.3, "size": 4}}))
+    add("sunlight", "Sunlight", "Effects", BOTH,
+        "Light from far away over the whole level, falling one way, with long shadows from everything that has a "
+        "Shadow Caster. Add Darkness too (a dusk colour looks best).",
+        ("torch", None),
+        entity("sunlight", "Sunlight", transform(),
+               {"Light": {"kind": "sun", "color": "#ffe2b8", "intensity": 0.6, "angle": 60, "size": 3,
+                          "shadowLength": 32}}))
+    add("shadow_block", "Shadow Block", "Effects", BOTH,
+        "A solid block that stops light: lights behind it cast its shadow. Give anything a Shadow Caster to do "
+        "the same (a box, a circle, the outline of its picture, or a tilemap's solid tiles).",
+        ("lock_block", None),
+        entity("shadow_block", "Shadow Block", transform(), sprite("lock_block", (16, 16), layer=2),
+               collider((16, 16)), {"ShadowCaster": {"shape": "box"}}))
     add("sparkles", "Sparkles", "Effects", BOTH,
         "Glittering particles rising from a spot: treasure, magic, a portal.", ("gem", (0, 0, 16, 16)),
         entity("sparkles", "Sparkles", transform(),

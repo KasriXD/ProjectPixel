@@ -48,6 +48,54 @@ void TextureCache::clear() {
         m_renderer.destroyTexture(m_white);
         m_white = kNoTexture;
     }
+    for (const auto& [key, handle] : m_lightPictures)
+        m_renderer.destroyTexture(handle);
+    m_lightPictures.clear();
+    if (m_penumbra != kNoTexture) {
+        m_renderer.destroyTexture(m_penumbra);
+        m_penumbra = kNoTexture;
+    }
+    m_pictureOutlines.clear();
+    m_keptOutlines.clear();
+}
+
+TextureHandle TextureCache::lightPicture(float softness, int steps) {
+    const int hundredths = static_cast<int>(std::lround(std::clamp(softness, 0.0f, 1.0f) * 100.0f));
+    const int bands = std::clamp(steps, 0, 64);
+    const std::pair<int, int> key{hundredths, bands};
+    if (const auto it = m_lightPictures.find(key); it != m_lightPictures.end()) return it->second;
+    const TextureHandle handle = m_renderer.createTexture(
+        render::lightPicture(static_cast<float>(hundredths) / 100.0f, bands), assets::TextureFilter::Linear);
+    m_lightPictures.emplace(key, handle);
+    return handle;
+}
+
+TextureHandle TextureCache::penumbra() {
+    if (m_penumbra == kNoTexture)
+        m_penumbra = m_renderer.createTexture(penumbraPicture(), assets::TextureFilter::Linear);
+    return m_penumbra;
+}
+
+const std::vector<Outline>& TextureCache::pictureOutlines(assets::AssetId id, const Rect& frame) {
+    const OutlineKey key{id, static_cast<int>(std::lround(frame.x * 16.0f)),
+                         static_cast<int>(std::lround(frame.y * 16.0f)), static_cast<int>(std::lround(frame.w * 16.0f)),
+                         static_cast<int>(std::lround(frame.h * 16.0f))};
+    if (const auto it = m_pictureOutlines.find(key); it != m_pictureOutlines.end()) return it->second;
+    // Many frames of many pictures: start again now and then rather than keep them all.
+    if (m_pictureOutlines.size() >= 4096) m_pictureOutlines.clear();
+    const assets::Image* image = id.isNil() ? nullptr : pictureFor(id);
+    std::vector<Outline> outlines = image != nullptr ? render::pictureOutlines(*image, frame) : std::vector<Outline>{};
+    return m_pictureOutlines.emplace(key, std::move(outlines)).first->second;
+}
+
+const std::vector<Outline>* TextureCache::keptOutlines(std::uint64_t key) const {
+    const auto it = m_keptOutlines.find(key);
+    return it != m_keptOutlines.end() ? &it->second : nullptr;
+}
+
+const std::vector<Outline>& TextureCache::keepOutlines(std::uint64_t key, std::vector<Outline> outlines) {
+    if (m_keptOutlines.size() >= 256) m_keptOutlines.clear();
+    return m_keptOutlines.insert_or_assign(key, std::move(outlines)).first->second;
 }
 
 TextureHandle TextureCache::missingTexture() {

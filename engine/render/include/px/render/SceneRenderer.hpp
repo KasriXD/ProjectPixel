@@ -1,9 +1,11 @@
 #pragma once
 
+#include "px/project/Tileset.hpp"
 #include "px/render/AvatarTextures.hpp"
 #include "px/render/Camera2D.hpp"
 #include "px/render/Particles.hpp"
 #include "px/render/Renderer2D.hpp"
+#include "px/render/Shadows.hpp"
 #include "px/render/Text.hpp"
 #include "px/render/TextureCache.hpp"
 #include "px/scene/Scene.hpp"
@@ -46,6 +48,9 @@ struct SceneRenderOptions {
     const ParticleSystem* particles = nullptr;
     // Lighting (Lighting and Light components): off for editors that want to see everything.
     bool lighting = true;
+    // The game's tilesets: which tiles are solid or slopes for tilemaps that
+    // cast shadows (docs/lighting.md#shadow-casters). nullptr: every tile is solid.
+    const project::TilesetLibrary* tilesets = nullptr;
     // Seconds, for flickering lights, drifting layers (Layer::scroll) and
     // shaders that use `time` (docs/shaders.md).
     double time = 0.0;
@@ -132,9 +137,16 @@ struct TextPlacement {
                                          const SceneRenderOptions& options = {});
 
 // Darkens the scene with its Lighting component and adds its Lights (renderScene does
-// this after the world, before the screen).
+// this after the world, before the screen). Without `textures`, lights are
+// drawn plainly: round, soft and without shadows.
 void drawLighting(const scene::Scene& scene, const Camera2D& camera, IRenderer2D& renderer,
-                  const SceneRenderOptions& options, SceneRenderStats& stats);
+                  const SceneRenderOptions& options, SceneRenderStats& stats, TextureCache* textures = nullptr);
+
+// The outlines (world units, clockwise on the screen) a ShadowCaster stops
+// light with: its box, circle, picture or solid tiles (docs/lighting.md).
+[[nodiscard]] std::vector<Outline> shadowOutlines(const scene::Scene& scene, scene::Entity entity,
+                                                  TextureCache* textures = nullptr,
+                                                  const project::TilesetLibrary* tilesets = nullptr);
 
 // Debug overlay: outlines of colliders (solid = green, trigger = yellow) and
 // solid tilemap cells (blue) in the camera view.

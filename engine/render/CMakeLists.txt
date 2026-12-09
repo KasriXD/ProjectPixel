@@ -13,6 +13,7 @@ px_add_module(render
         src/Camera2D.cpp
         src/Particles.cpp
         src/SceneRenderer.cpp
+        src/Shadows.cpp
         src/ShapeTextures.cpp
         src/Presentation.cpp
         src/Renderer2D.cpp

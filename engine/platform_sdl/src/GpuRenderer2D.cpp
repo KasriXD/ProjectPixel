@@ -33,6 +33,22 @@ namespace px::platform {
 
 namespace {
 
+// Said once, the first time each is drawn; the phone checks read these lines
+// (docs/lighting.md#on-phones).
+void sayShadows() {
+    static bool said = false;
+    if (said) return;
+    said = true;
+    log::info("Shadows: drawn (lights with shadows in a picture of their own, added to the light map)");
+}
+
+void sayLitLayers() {
+    static bool said = false;
+    if (said) return;
+    said = true;
+    log::info("Layers the darkness does not cover: drawn (the lit layers in a picture of their own)");
+}
+
 // The shader forms this build carries, best first for each interface.
 SDL_GPUShaderFormat ourFormats() {
     SDL_GPUShaderFormat formats = SDL_GPU_SHADERFORMAT_SPIRV | SDL_GPU_SHADERFORMAT_MSL;
@@ -141,6 +157,13 @@ SDL_GPUColorTargetBlendState blendState(GpuRenderer2D::Blend blend) {
         s.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
         break;
     case GpuRenderer2D::Blend::None: s.enable_blend = false; break;
+    case GpuRenderer2D::Blend::Premultiplied:
+        s.enable_blend = true;
+        s.src_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
+        s.dst_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
+        s.src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
+        s.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
+        break;
     }
     return s;
 }
@@ -320,7 +343,7 @@ GpuRenderer2D::~GpuRenderer2D() {
             SDL_ReleaseGPUTexture(m_device, level);
     }
     if (m_frameWrapper != nullptr) SDL_DestroyTexture(m_frameWrapper);
-    for (SDL_GPUTexture* t : {m_frame, m_white, m_glyphs, m_lightMap, m_lightTexture}) {
+    for (SDL_GPUTexture* t : {m_frame, m_white, m_glyphs, m_lightMap, m_lightTexture, m_lightCells}) {
         if (t != nullptr) SDL_ReleaseGPUTexture(m_device, t);
     }
     for (SDL_GPUTexture* t : m_releaseAfterFlush)
@@ -821,6 +844,11 @@ void GpuRenderer2D::beginFrame(Color c) {
         m_target = m_effectStack.front().previous;
         m_effectStack.clear();
     }
+    if (!m_litStack.empty()) {
+        m_target = m_litStack.front().previous;
+        m_litStack.clear();
+    }
+    m_lightsKept = false;
     if (m_targetHandle == render::kNoTexture) {
         m_target = windowTarget();
         const PixelRect& clip = m_target.clip;
@@ -839,6 +867,11 @@ void GpuRenderer2D::beginFrame(Color c) {
 
 void GpuRenderer2D::quad(SDL_GPUTexture* texture, Sampling sampling, Blend blend, const std::array<Vec2, 4>& corners,
                          const std::array<Vec2, 4>& uvs, Color color, Vec2i size) {
+    quad(texture, sampling, blend, corners, uvs, std::array<Color, 4>{color, color, color, color}, size);
+}
+
+void GpuRenderer2D::quad(SDL_GPUTexture* texture, Sampling sampling, Blend blend, const std::array<Vec2, 4>& corners,
+                         const std::array<Vec2, 4>& uvs, const std::array<Color, 4>& colors, Vec2i size) {
     if (texture == nullptr || m_target.gpu == nullptr || m_target.clip.w <= 0 || m_target.clip.h <= 0) return;
     if (m_passes.empty() || m_passes.back().target != m_target.gpu) useTarget(m_target);
     Pass& pass = m_passes.back();
@@ -846,6 +879,7 @@ void GpuRenderer2D::quad(SDL_GPUTexture* texture, Sampling sampling, Blend blend
     for (int i = 0; i < 4; ++i) {
         const Vec2 p = corners[static_cast<std::size_t>(i)];
         const Vec2 uv = uvs[static_cast<std::size_t>(i)];
+        const Color color = colors[static_cast<std::size_t>(i)];
         // Colours as SDL works them out (c / 255 in floats), not as 8-bit
         // numbers the graphics chip divides: its division can be a hair off,
         // enough to change a pixel's colour by one step.
@@ -1115,6 +1149,7 @@ bool GpuRenderer2D::beginLights(Vec2 size, Color ambient) {
         m_lightingBroken = true;
         return false;
     }
+    m_lightsKept = false;
     m_lightPrevious = m_target;
     Target map;
     map.gpu = m_lightMap;
@@ -1122,6 +1157,7 @@ bool GpuRenderer2D::beginLights(Vec2 size, Color ambient) {
     map.clip = {0, 0, pixels.x, pixels.y};
     map.area = map.clip;
     map.whole = map.clip;
+    m_lightTarget = map;
     useTarget(map);
     clear(Color{ambient.r, ambient.g, ambient.b, 255});
     m_lightSize = size;
@@ -1140,8 +1176,141 @@ void GpuRenderer2D::drawLight(Vec2 centre, float radius, Color color) {
 
 void GpuRenderer2D::endLights() {
     if (!m_lighting) return;
+    keepLights();
+    applyLights();
+    m_lightsKept = false;
+}
+
+void GpuRenderer2D::keepLights() {
+    if (!m_lighting) return;
+    if (m_inCells) endLightCells();
     m_lighting = false;
     useTarget(m_lightPrevious);
+    m_lightsKept = true;
+}
+
+void GpuRenderer2D::drawTriangles(render::TextureHandle texture, std::span<const render::GeometryVertex> corners,
+                                  render::BlendMode blend) {
+    SDL_GPUTexture* picture = m_white;
+    Sampling sampling = Sampling::Nearest;
+    Vec2i size{};
+    if (texture != render::kNoTexture) {
+        const Texture* t = lookup(texture);
+        if (t == nullptr) return;
+        picture = t->gpu;
+        sampling = t->nearest ? Sampling::Nearest : Sampling::Linear;
+        size = t->size;
+    }
+    const Blend mode = blend == render::BlendMode::Add        ? Blend::Add
+                       : blend == render::BlendMode::Multiply ? Blend::Mul
+                                                              : Blend::Blend;
+    // Each triangle as a quad whose last corner is its third again (the
+    // second triangle, 0-2-3, covers nothing): SDL draws the same three.
+    for (std::size_t i = 0; i + 2 < corners.size(); i += 3) {
+        const render::GeometryVertex& a = corners[i];
+        const render::GeometryVertex& b = corners[i + 1];
+        const render::GeometryVertex& c = corners[i + 2];
+        quad(picture, sampling, mode, {a.position, b.position, c.position, c.position}, {a.uv, b.uv, c.uv, c.uv},
+             std::array<Color, 4>{a.color, b.color, c.color, c.color}, size);
+    }
+}
+
+bool GpuRenderer2D::beginLightCells(Vec2 size) {
+    if (!m_lighting || m_inCells || size.x < 1.0f || size.y < 1.0f) return false;
+    const Vec2i pixels{static_cast<int>(std::ceil(size.x)), static_cast<int>(std::ceil(size.y))};
+    if (m_lightCells == nullptr || pixels.x > m_lightCellsSize.x || pixels.y > m_lightCellsSize.y) {
+        // Only ever grown, as the classic renderer's (the same sizes in both).
+        const Vec2i grown{std::max(pixels.x, m_lightCellsSize.x), std::max(pixels.y, m_lightCellsSize.y)};
+        releaseLater(m_lightCells);
+        m_lightCells = makeTexture(grown, true, "light cells");
+        m_lightCellsSize = grown;
+        if (m_lightCells == nullptr) {
+            log::warn("Shadows are off: no picture for lights with shadows ({})", SDL_GetError());
+            m_lightCellsSize = {};
+            return false;
+        }
+    }
+    Target cells;
+    cells.gpu = m_lightCells;
+    cells.size = m_lightCellsSize;
+    cells.clip = {0, 0, m_lightCellsSize.x, m_lightCellsSize.y};
+    cells.area = cells.clip;
+    cells.whole = cells.clip;
+    useTarget(cells);
+    clear(Color{0, 0, 0, 255});
+    m_inCells = true;
+    sayShadows();
+    return true;
+}
+
+void GpuRenderer2D::endLightCells() {
+    if (!m_inCells) return;
+    m_inCells = false;
+    useTarget(m_lightTarget);
+}
+
+void GpuRenderer2D::addLightCell(const Rect& cell, Vec2 at) {
+    if (!m_lighting || m_inCells || m_lightCells == nullptr) return;
+    // As SDL_RenderTexture works out a source rectangle's picture coordinates.
+    const auto w = static_cast<float>(m_lightCellsSize.x);
+    const auto h = static_cast<float>(m_lightCellsSize.y);
+    const float u0 = cell.x / w;
+    const float v0 = cell.y / h;
+    const float u1 = (cell.x + cell.w) / w;
+    const float v1 = (cell.y + cell.h) / h;
+    const std::array<Vec2, 4> corners{Vec2{at.x, at.y}, Vec2{at.x + cell.w, at.y}, Vec2{at.x + cell.w, at.y + cell.h},
+                                      Vec2{at.x, at.y + cell.h}};
+    const std::array<Vec2, 4> uvs{Vec2{u0, v0}, Vec2{u1, v0}, Vec2{u1, v1}, Vec2{u0, v1}};
+    quad(m_lightCells, Sampling::Nearest, Blend::Add, corners, uvs, colors::white, m_lightCellsSize);
+}
+
+bool GpuRenderer2D::beginLitLayers() {
+    if (!m_lightsKept || m_lighting || m_target.gpu == nullptr || m_litStack.size() >= 4) return false;
+    // A see-through picture of the game's area, pixel for pixel, as beginEffects makes.
+    const PixelRect area = m_target.area;
+    if (area.w <= 0 || area.h <= 0 || area.w > 16384 || area.h > 16384) return false;
+    const Vec2i size{area.w, area.h};
+    SDL_GPUTexture* texture = effectTexture(size);
+    if (texture == nullptr) return false;
+    m_litStack.push_back({m_target, texture, size});
+    Target capture;
+    capture.gpu = texture;
+    capture.size = size;
+    capture.scale = m_target.scale;
+    capture.area = {0, 0, size.x, size.y};
+    capture.view = m_target.view;
+    capture.whole = capture.area;
+    const SDL_Rect clip{m_target.clip.x - area.x, m_target.clip.y - area.y, m_target.clip.w, m_target.clip.h};
+    const SDL_Rect whole{0, 0, size.x, size.y};
+    SDL_Rect inside{};
+    if (!SDL_GetRectIntersection(&clip, &whole, &inside)) inside = {0, 0, 0, 0};
+    capture.clip = {inside.x, inside.y, inside.w, inside.h};
+    useTarget(capture);
+    clear(Color{0, 0, 0, 0});
+    sayLitLayers();
+    return true;
+}
+
+void GpuRenderer2D::endLitLayers() {
+    if (m_litStack.empty()) return;
+    const EffectCapture capture = m_litStack.back();
+    m_litStack.pop_back();
+    // The light map over the lit layers (see-through parts stay see-through),
+    // then they over what was drawn before, pixel for pixel.
+    applyLights();
+    Target pixels = capture.previous;
+    pixels.scale = {1.0f, 1.0f};
+    m_target = pixels;
+    const auto w = static_cast<float>(capture.size.x);
+    const auto h = static_cast<float>(capture.size.y);
+    const std::array<Vec2, 4> corners{Vec2{0.0f, 0.0f}, Vec2{w, 0.0f}, Vec2{w, h}, Vec2{0.0f, h}};
+    const std::array<Vec2, 4> uvs{Vec2{0.0f, 0.0f}, Vec2{1.0f, 0.0f}, Vec2{1.0f, 1.0f}, Vec2{0.0f, 1.0f}};
+    quad(capture.texture, Sampling::Nearest, Blend::Premultiplied, corners, uvs, colors::white, capture.size);
+    m_target = capture.previous;
+}
+
+void GpuRenderer2D::applyLights() {
+    if (!m_lightsKept) return;
     // The light map multiplies what was drawn (smoothly scaled up to the screen).
     const float u1 = m_lightSize.x / static_cast<float>(m_lightMapSize.x);
     const float v1 = m_lightSize.y / static_cast<float>(m_lightMapSize.y);

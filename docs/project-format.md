@@ -224,7 +224,9 @@ puts them in order, and refuses a scene that breaks the tree's rules:
   ([teams.md](teams.md));
 - Layers holds only layers: children with a `Layer` component and nothing
   else, with no children of their own; a `Layer` anywhere else is refused.
-  Its fields other than `number` are written only when changed; if two
+  Its fields other than `number` are written only when changed (`lit`,
+  on by default, only when off: a layer the darkness does not cover,
+  [lighting.md](lighting.md#layers-the-darkness-does-not-cover)); if two
   have the same `number`, the first counts ([layers.md](layers.md)):
 
   ```json
@@ -289,6 +291,7 @@ table that the loader, the writer and Studio's Properties panel use. In short:
 | `TopDownController` | walking in eight directions without gravity, seen from above; requires the same |
 | `Player` | the player character; respawns at its spawn point (its start position unless a script moves it) |
 | `Camera` | the view; can follow an entity |
+| `Light`, `ShadowCaster` | a light (round, a spotlight with `cone` and `angle`, or the `"sun"`; `softness`, `steps`, `size`, `shadows`, `shadowLength`) and something that stops light (`shape` `"box"`, `"circle"`, `"picture"` or `"tiles"`). A Light's fields since 0.45.0 are written only when not the default, so older lights stay as they were; the ShadowCaster's are always written ([lighting.md](lighting.md)) |
 | `Tags` | an array of labels, e.g. `["coin"]` |
 | `Scripts` | an array of behaviours, each `{ "script": <script or graph asset id>, "properties": {...} }` |
 | `PrefabInstance` | marks the root of a copy of a prefab: `{ "prefab": <prefab asset id> }` ([prefabs.md](prefabs.md)) |

@@ -161,20 +161,26 @@ void insertComponent(StudioApp& app, std::string_view name) {
     if (entity == scene::kNullEntity || info->has(doc->scene(), entity)) {
         entity = app.createEntity(editor::EntityPreset::Empty);
         if (entity == scene::kNullEntity) return;
-        doc->rename(entity, std::string(name == "ParticleEmitter" ? "Particles" : name == "Lighting" ? "Darkness" : name));
+        doc->rename(entity, std::string(name == "ParticleEmitter" ? "Particles"
+                                        : name == "Lighting"      ? "Darkness"
+                                        : name == "ShadowCaster"  ? "Shadow Caster"
+                                                                  : name));
     }
     if (auto added = doc->addComponent(entity, *info); !added) {
         app.notify(added.error().message, true);
         return;
     }
     app.select(entity);
-    if (name == "Light") {
+    if (name == "Light" || name == "ShadowCaster") {
         const scene::ComponentInfo* lighting = scene::findComponentType("Lighting");
         const scene::Scene& s = doc->scene();
         const bool dark = lighting != nullptr && std::any_of(s.entities().begin(), s.entities().end(), [&](auto e) {
                               return lighting->has(s, e);
                           });
-        if (!dark) app.notify("A light shows where it is dark: add Darkness too (Insert > Darkness)");
+        if (!dark) {
+            app.notify(name == "Light" ? "A light shows where it is dark: add Darkness too (Insert > Darkness)"
+                                       : "Shadows show where it is dark: add Darkness and a Light too (Insert)");
+        }
     }
 }
 
@@ -430,10 +436,18 @@ void Ribbon::drawInsert(StudioApp& app) {
             insertComponent(app, "PhysicsBody");
         }
         Column c;
-        const float w = columnWidth({"Darkness"}, false);
+        const float w = columnWidth({"Darkness", "Shadows"}, false);
         if (smallButton(app, nullptr, "Darkness", "Darkens the whole scene, so lights show (one is enough)", w, {},
                         canEdit)) {
             insertComponent(app, "Lighting");
+        }
+        // docs/lighting.md#shadow-casters
+        if (smallButton(app, nullptr, "Shadows",
+                        std::format("Stops light: lights behind it cast its shadow (a box, a circle, its picture's "
+                                    "outline or a tilemap's solid tiles).{}",
+                                    target),
+                        w, {}, canEdit)) {
+            insertComponent(app, "ShadowCaster");
         }
     }
     {

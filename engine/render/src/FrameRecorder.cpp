@@ -56,6 +56,23 @@ private:
     const std::vector<std::uint8_t>& m_bytes;
     std::size_t m_at = 0;
 };
+
+// Where drawing goes that has no place on the real renderer (a light map or
+// light cells it could not make): nowhere.
+class Discard final : public IRenderer2D {
+public:
+    [[nodiscard]] TextureHandle createTexture(const assets::Image&, assets::TextureFilter) override {
+        return kNoTexture;
+    }
+    void destroyTexture(TextureHandle) override {}
+    [[nodiscard]] Vec2i textureSize(TextureHandle) const override { return {}; }
+    void beginFrame(Color) override {}
+    void drawSprite(const SpriteDraw&) override {}
+    void fillRect(const Rect&, Color) override {}
+    void drawRect(const Rect&, Color) override {}
+    void drawDebugText(Vec2, std::string_view, Color) override {}
+    void endFrame() override {}
+};
 } // namespace
 
 void FrameRecorder::put(float v) {
@@ -165,6 +182,46 @@ void FrameRecorder::drawLight(Vec2 centre, float radius, Color color) {
 
 void FrameRecorder::endLights() { op(Op::EndLights); }
 
+void FrameRecorder::drawTriangles(TextureHandle texture, std::span<const GeometryVertex> corners, BlendMode blend) {
+    if (corners.size() < 3) return;
+    op(Op::Triangles);
+    put(static_cast<std::uint32_t>(texture));
+    m_current.push_back(static_cast<std::uint8_t>(blend));
+    put(static_cast<std::uint32_t>(corners.size()));
+    for (const GeometryVertex& v : corners) {
+        put(v.position);
+        put(v.uv);
+        put(v.color);
+    }
+}
+
+bool FrameRecorder::beginLightCells(Vec2 size) {
+    if (!m_target.canLight()) return false;
+    op(Op::LightCells);
+    put(size);
+    return true;
+}
+
+void FrameRecorder::endLightCells() { op(Op::EndLightCells); }
+
+void FrameRecorder::addLightCell(const Rect& cell, Vec2 at) {
+    op(Op::AddLightCell);
+    put(cell);
+    put(at);
+}
+
+void FrameRecorder::keepLights() { op(Op::KeepLights); }
+
+void FrameRecorder::applyLights() { op(Op::ApplyLights); }
+
+bool FrameRecorder::beginLitLayers() {
+    if (!m_target.canKeepLights()) return false;
+    op(Op::LitLayers);
+    return true;
+}
+
+void FrameRecorder::endLitLayers() { op(Op::EndLitLayers); }
+
 void FrameRecorder::setClip(std::optional<Rect> area) {
     if (!area) {
         op(Op::NoClip);
@@ -214,7 +271,13 @@ void FrameRecorder::endEffects(const EffectChain& chain) {
 void FrameRecorder::replay(bool withEffects) {
     Reader in(m_current);
     bool lighting = false; // the real renderer took the light map
+    bool kept = false;     // ... and kept it (keepLights) to lay over lit layers
+    bool cells = false;    // ... and made the light cells' picture
+    bool skipping = false; // drawing for a light map (or cells) the real renderer did not make
+    Discard discard;
     std::vector<bool> effects; // whether each open beginEffects worked on the real renderer
+    std::vector<bool> litLayers; // whether each open beginLitLayers worked on the real renderer
+    std::vector<GeometryVertex> corners;
     while (!in.done()) {
         switch (static_cast<Op>(in.byte())) {
             case Op::Begin: m_target.beginFrame(in.color()); break;
@@ -231,55 +294,102 @@ void FrameRecorder::replay(bool withEffects) {
                 d.smoothPixels = (flags & 8) != 0;
                 d.blend = static_cast<BlendMode>((flags >> 4) & 3);
                 d.tint = in.color();
-                m_target.drawSprite(d);
+                (skipping ? discard : m_target).drawSprite(d);
                 break;
             }
             case Op::Fill: {
                 const Rect r = in.rect();
-                m_target.fillRect(r, in.color());
+                (skipping ? discard : m_target).fillRect(r, in.color());
                 break;
             }
             case Op::FillAdd: {
                 const Rect r = in.rect();
-                m_target.fillRectAdditive(r, in.color());
+                (skipping ? discard : m_target).fillRectAdditive(r, in.color());
                 break;
             }
             case Op::Outline: {
                 const Rect r = in.rect();
-                m_target.drawRect(r, in.color());
+                (skipping ? discard : m_target).drawRect(r, in.color());
                 break;
             }
             case Op::Text: {
                 const Vec2 p = in.vec();
                 const Color c = in.color();
-                m_target.drawDebugText(p, in.text(), c);
+                (skipping ? discard : m_target).drawDebugText(p, in.text(), c);
                 break;
             }
             case Op::TextScaled: {
                 const Vec2 p = in.vec();
                 const Color c = in.color();
                 const float s = in.f();
-                m_target.drawDebugTextScaled(p, in.text(), c, s);
+                (skipping ? discard : m_target).drawDebugTextScaled(p, in.text(), c, s);
                 break;
             }
             case Op::Lights: {
                 const Vec2 size = in.vec();
                 lighting = m_target.beginLights(size, in.color());
+                kept = false;
+                skipping = !lighting;
                 break;
             }
             case Op::Light: {
                 const Vec2 c = in.vec();
                 const float r = in.f();
                 const Color color = in.color();
-                if (lighting) m_target.drawLight(c, r, color);
+                if (lighting && !skipping) m_target.drawLight(c, r, color);
                 break;
             }
             case Op::EndLights:
                 if (lighting) m_target.endLights();
                 lighting = false;
+                skipping = false;
                 break;
-            case Op::Clip: m_target.setClip(in.rect()); break;
-            case Op::NoClip: m_target.setClip(std::nullopt); break;
+            case Op::KeepLights:
+                if (lighting) m_target.keepLights();
+                kept = lighting;
+                lighting = false;
+                skipping = false;
+                break;
+            case Op::ApplyLights:
+                if (kept) m_target.applyLights();
+                break;
+            case Op::LitLayers: litLayers.push_back(kept && m_target.beginLitLayers()); break;
+            case Op::EndLitLayers: {
+                const bool began = !litLayers.empty() && litLayers.back();
+                if (!litLayers.empty()) litLayers.pop_back();
+                if (began) m_target.endLitLayers();
+                break;
+            }
+            case Op::Triangles: {
+                const TextureHandle texture = in.u();
+                const auto blend = static_cast<BlendMode>(in.byte());
+                corners.resize(in.u());
+                for (GeometryVertex& v : corners) {
+                    v.position = in.vec();
+                    v.uv = in.vec();
+                    v.color = in.color();
+                }
+                (skipping ? discard : m_target).drawTriangles(texture, corners, blend);
+                break;
+            }
+            case Op::LightCells: {
+                const Vec2 size = in.vec();
+                cells = lighting && m_target.beginLightCells(size);
+                skipping = !cells;
+                break;
+            }
+            case Op::EndLightCells:
+                if (cells) m_target.endLightCells();
+                skipping = !lighting;
+                break;
+            case Op::AddLightCell: {
+                const Rect cell = in.rect();
+                const Vec2 at = in.vec();
+                if (cells && lighting) m_target.addLightCell(cell, at);
+                break;
+            }
+            case Op::Clip: (skipping ? discard : m_target).setClip(in.rect()); break;
+            case Op::NoClip: (skipping ? discard : m_target).setClip(std::nullopt); break;
             case Op::Bake: {
                 const std::uint32_t index = in.u();
                 // target, source, frame (4), hash (2), the params, time

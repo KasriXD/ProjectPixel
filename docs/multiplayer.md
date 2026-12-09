@@ -388,15 +388,24 @@ drifts (`scroll`) drifts by each device's own game time, so the clouds of
 two players may be at slightly different places. A client script may
 change layers for its own device only.
 
+### Lights and shadows
+
+Lights' shapes (spotlights, the sun, bands), shadow casters and a layer's
+`lit` setting replicate (protocol 16): a server script that turns a
+spotlight or switches off a door's ShadowCaster changes it for every
+player ([lighting](lighting.md)). Shadows themselves are worked out on
+each device from what it shows.
+
 ### Protocol
 
 Messages start with a type byte; numbers are little-endian, most are
-variable-length (`net/Bytes.hpp`). Protocol version 13 (`net/Protocol.hpp`;
+variable-length (`net/Bytes.hpp`). Protocol version 16 (`net/Protocol.hpp`;
 version 3 is the [encrypted](#encryption) one, version 4 adds sounds and
 music, 6 the store, 7 client scripts' messages, 8 chat, 9 getting the game
 from the server, 10 coming back after a lost connection, 11 analog movement
 and vibration, 12 cameras' settings and shakes replicated, 13 layers
-replicated):
+replicated, 14 sprites' shaders and settings, 15 screen effects, 16 lights'
+shapes, shadow casters and layers the darkness does not cover):
 
 | Message | Direction | Delivery | Content |
 |---|---|---|---|

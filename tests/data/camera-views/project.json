@@ -4,7 +4,7 @@
   "id": "08c188e5-0f72-57eb-ab5e-ea7c283e015b",
   "name": "Test: Camera Views",
   "description": "A turned, zoomed, shaking camera that follows with look-ahead, and a minimap camera in a corner, with lights: the cameras' picture checks (docs/cameras.md).",
-  "engineVersion": "0.44.0",
+  "engineVersion": "0.45.0",
   "startScene": "c260ea34-5c37-5188-8213-898970ad3b6b",
   "settings": {
     "gameType": "topdown",

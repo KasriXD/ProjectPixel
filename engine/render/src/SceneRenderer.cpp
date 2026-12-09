@@ -7,6 +7,8 @@
 #include <algorithm>
 #include <climits>
 #include <cmath>
+#include <cstdint>
+#include <optional>
 #include <vector>
 
 namespace px::render {
@@ -233,6 +235,21 @@ public:
     void drawLight(Vec2 centre, float radius, Color color) override { m_target.drawLight(centre, radius, color); }
     void endLights() override { m_target.endLights(); }
     [[nodiscard]] bool canLight() const override { return m_target.canLight(); }
+    // Triangles drawn in a tinted layer take its tint; the light map's own calls pass through.
+    void drawTriangles(TextureHandle texture, std::span<const GeometryVertex> corners, BlendMode blend) override {
+        std::vector<GeometryVertex> tinted(corners.begin(), corners.end());
+        for (GeometryVertex& v : tinted)
+            v.color = times(v.color);
+        m_target.drawTriangles(texture, tinted, blend);
+    }
+    bool beginLightCells(Vec2 size) override { return m_target.beginLightCells(size); }
+    void endLightCells() override { m_target.endLightCells(); }
+    void addLightCell(const Rect& cell, Vec2 at) override { m_target.addLightCell(cell, at); }
+    [[nodiscard]] bool canKeepLights() const override { return m_target.canKeepLights(); }
+    void keepLights() override { m_target.keepLights(); }
+    void applyLights() override { m_target.applyLights(); }
+    bool beginLitLayers() override { return m_target.beginLitLayers(); }
+    void endLitLayers() override { m_target.endLitLayers(); }
     void setClip(std::optional<Rect> area) override { m_target.setClip(area); }
     [[nodiscard]] TextureHandle createMaterialTexture(Vec2i size, assets::TextureFilter filter) override {
         return m_target.createMaterialTexture(size, filter);
@@ -596,9 +613,357 @@ float flickerOf(const Light& light, const Guid& id, double time) {
 
 } // namespace
 
-void drawLighting(const Scene& scene, const Camera2D& camera, IRenderer2D& renderer, const SceneRenderOptions& options,
-                  SceneRenderStats& stats) {
-    // The Atmosphere's darkness, else the first in the world.
+namespace {
+
+constexpr float kDegrees = 3.14159265358979323846f / 180.0f;
+
+Vec2 turn(Vec2 v, float degrees) {
+    if (degrees == 0.0f) return v;
+    const float s = std::sin(degrees * kDegrees);
+    const float c = std::cos(degrees * kDegrees);
+    return {c * v.x - s * v.y, s * v.x + c * v.y};
+}
+
+// A layer's view when it is not the world's own (parallax, zoom rate,
+// drifting or repeating): lights and shadow casters meet only on the same one.
+const LayerLook* ownView(const LayerLook* look, const SceneRenderOptions& options) {
+    if (look == nullptr || !options.layerViews) return nullptr;
+    const Layer& l = look->layer;
+    const bool plain = l.parallax == Vec2{1.0f, 1.0f} && l.zoomRate == 1.0f && l.scroll == Vec2{} && l.repeat == Vec2{};
+    return plain ? nullptr : look;
+}
+
+// Whether the entity faces left: its sprite flipped one way (or its scale turned over).
+bool facesLeft(const Scene& scene, Entity e, const Transform& world) {
+    const auto* sprite = scene.tryGet<Sprite>(e);
+    return (sprite != nullptr && sprite->flipX) != (world.scale.x < 0.0f);
+}
+
+// Outlines of a tilemap's solid tiles in tiles (neighbours joined; slopes as
+// triangles of their own), kept by what the tiles are.
+std::vector<Outline> makeTileOutlines(const Tilemap& map, const project::Tileset* tileset) {
+    const auto collision = [&](int tile) {
+        if (tile < 0) return project::TileCollision::None;
+        return tileset != nullptr ? tileset->info(tile).collision : project::TileCollision::Solid;
+    };
+    std::vector<Outline> out = gridOutlines(map.width, map.height, [&](int x, int y) {
+        return collision(map.tileAt(x, y)) == project::TileCollision::Solid;
+    });
+    for (int y = 0; y < map.height; ++y) {
+        for (int x = 0; x < map.width; ++x) {
+            const project::TileCollision c = collision(map.tileAt(x, y));
+            const auto fx = static_cast<float>(x);
+            const auto fy = static_cast<float>(y);
+            if (c == project::TileCollision::SlopeUpRight) {
+                out.push_back({{fx + 1.0f, fy}, {fx + 1.0f, fy + 1.0f}, {fx, fy + 1.0f}});
+            } else if (c == project::TileCollision::SlopeUpLeft) {
+                out.push_back({{fx, fy}, {fx + 1.0f, fy + 1.0f}, {fx, fy + 1.0f}});
+            }
+        }
+    }
+    return out;
+}
+
+const std::vector<Outline>& tileOutlines(const Tilemap& map, const project::Tileset* tileset, TextureCache* textures,
+                                         std::vector<Outline>& scratch) {
+    if (textures == nullptr) {
+        scratch = makeTileOutlines(map, tileset);
+        return scratch;
+    }
+    // Kept by the tiles themselves (FNV-1a over them) and the tileset.
+    std::uint64_t key = 1469598103934665603ULL;
+    const auto mix = [&key](std::uint64_t v) {
+        for (int i = 0; i < 8; ++i) {
+            key ^= (v >> (i * 8)) & 0xFFu;
+            key *= 1099511628211ULL;
+        }
+    };
+    mix(static_cast<std::uint64_t>(map.width));
+    mix(static_cast<std::uint64_t>(map.height));
+    mix(reinterpret_cast<std::uintptr_t>(tileset));
+    for (const int tile : map.tiles)
+        mix(static_cast<std::uint64_t>(static_cast<std::int64_t>(tile)));
+    if (const auto* kept = textures->keptOutlines(key)) return *kept;
+    return textures->keepOutlines(key, makeTileOutlines(map, tileset));
+}
+
+// The world's outline of a sprite's picture as drawn: (u, v) from 0 to 1 across it.
+struct Placed {
+    Vec2 position{};
+    Vec2 size{};
+    Vec2 pivot{};
+    float rotation = 0.0f;
+    bool flipX = false;
+    bool flipY = false;
+    [[nodiscard]] Vec2 at(Vec2 uv) const {
+        const float u = flipX ? 1.0f - uv.x : uv.x;
+        const float v = flipY ? 1.0f - uv.y : uv.y;
+        return position + turn({(u - pivot.x) * size.x, (v - pivot.y) * size.y}, rotation);
+    }
+};
+
+Placed placeSprite(const Sprite& sprite, const Transform& t, Vec2 offset) {
+    Placed p;
+    p.position = t.position + turn(offset, t.rotation);
+    p.size = {sprite.size.x * std::abs(t.scale.x), sprite.size.y * std::abs(t.scale.y)};
+    p.pivot = sprite.pivot;
+    p.rotation = t.rotation;
+    p.flipX = sprite.flipX != (t.scale.x < 0.0f);
+    p.flipY = sprite.flipY != (t.scale.y < 0.0f);
+    return p;
+}
+
+} // namespace
+
+std::vector<Outline> shadowOutlines(const Scene& scene, Entity e, TextureCache* textures,
+                                    const project::TilesetLibrary* tilesets) {
+    std::vector<Outline> out;
+    const auto* caster = scene.tryGet<ShadowCaster>(e);
+    if (caster == nullptr || scene.tryGet<Transform>(e) == nullptr) return out;
+    const Transform t = scene.worldTransform(e);
+    const auto* sprite = scene.tryGet<Sprite>(e);
+    if (caster->shape == "tiles") {
+        const auto* map = scene.tryGet<Tilemap>(e);
+        if (map == nullptr || map->tileSize.x <= 0.0f || map->tileSize.y <= 0.0f) return out;
+        // Tilemaps are where they are, not turned or scaled (as for collisions).
+        const project::Tileset* tileset =
+            tilesets != nullptr ? tilesets->forTexture(map->tileset, map->tileSize) : nullptr;
+        std::vector<Outline> scratch;
+        const std::vector<Outline>& cells = tileOutlines(*map, tileset, textures, scratch);
+        const Vec2 origin = scene.worldPosition(e) + caster->offset;
+        out.reserve(cells.size());
+        for (const Outline& loop : cells) {
+            Outline world;
+            world.reserve(loop.size());
+            for (const Vec2 p : loop)
+                world.push_back(origin + Vec2{p.x * map->tileSize.x, p.y * map->tileSize.y});
+            out.push_back(std::move(world));
+        }
+        return out;
+    }
+    if (caster->shape == "picture" && sprite != nullptr && textures != nullptr) {
+        const Placed placed = placeSprite(*sprite, t, caster->offset);
+        const bool mirrored = placed.flipX != placed.flipY;
+        for (const Outline& loop : textures->pictureOutlines(sprite->texture, sprite->source)) {
+            Outline world;
+            world.reserve(loop.size());
+            for (const Vec2 uv : loop)
+                world.push_back(placed.at(uv));
+            if (mirrored) std::reverse(world.begin(), world.end()); // still clockwise on the screen
+            out.push_back(std::move(world));
+        }
+        return out;
+    }
+    // A box or a circle: its own size, else the sprite's, else the box collider's.
+    const auto* collider = scene.tryGet<BoxCollider>(e);
+    const Vec2 scale{std::abs(t.scale.x), std::abs(t.scale.y)};
+    const bool circle = caster->shape == "circle";
+    const bool ownSize = circle ? caster->size.x > 0.0f : caster->size.x > 0.0f && caster->size.y > 0.0f;
+    if (circle) {
+        float across = 16.0f;
+        if (ownSize) {
+            across = caster->size.x * scale.x;
+        } else if (sprite != nullptr) {
+            across = sprite->size.x * scale.x;
+        } else if (collider != nullptr) {
+            across = collider->size.x;
+        }
+        Vec2 centre = t.position + turn(caster->offset, t.rotation);
+        if (!ownSize && sprite != nullptr) {
+            centre = placeSprite(*sprite, t, caster->offset).at({0.5f, 0.5f});
+        } else if (!ownSize && collider != nullptr) {
+            centre = scene.worldPosition(e) + collider->offset + caster->offset;
+        }
+        const float r = across * 0.5f;
+        if (r <= 0.0f) return out;
+        const int sides = std::clamp(static_cast<int>(std::lround(3.14159265f * across / 4.0f)), 12, 48);
+        Outline loop;
+        loop.reserve(static_cast<std::size_t>(sides));
+        for (int i = 0; i < sides; ++i) {
+            const float a = 2.0f * 3.14159265358979323846f * static_cast<float>(i) / static_cast<float>(sides);
+            loop.push_back(centre + Vec2{std::cos(a) * r, std::sin(a) * r});
+        }
+        out.push_back(std::move(loop));
+        return out;
+    }
+    Outline box;
+    if (ownSize) {
+        const Vec2 centre = t.position + turn(caster->offset, t.rotation);
+        const Vec2 h{caster->size.x * scale.x * 0.5f, caster->size.y * scale.y * 0.5f};
+        for (const Vec2 corner : {Vec2{-h.x, -h.y}, Vec2{h.x, -h.y}, Vec2{h.x, h.y}, Vec2{-h.x, h.y}}) {
+            box.push_back(centre + turn(corner, t.rotation));
+        }
+    } else if (sprite != nullptr) {
+        Placed placed = placeSprite(*sprite, t, caster->offset);
+        placed.flipX = false; // a box is the same box flipped
+        placed.flipY = false;
+        for (const Vec2 uv : {Vec2{0.0f, 0.0f}, Vec2{1.0f, 0.0f}, Vec2{1.0f, 1.0f}, Vec2{0.0f, 1.0f}}) {
+            box.push_back(placed.at(uv));
+        }
+    } else {
+        // The box collider as collisions see it: not turned.
+        const Rect r = collider != nullptr ? collider->worldRect(scene.worldPosition(e) + caster->offset)
+                                           : Rect::fromCenter(t.position + caster->offset, {16.0f, 16.0f});
+        box = {{r.x, r.y}, {r.right(), r.y}, {r.right(), r.bottom()}, {r.x, r.bottom()}};
+    }
+    if (outlineArea(box) == 0.0f) return out;
+    out.push_back(std::move(box));
+    return out;
+}
+
+namespace {
+
+// A shadow caster as the lights see it this frame.
+struct CasterInWorld {
+    Entity entity = kNullEntity;
+    const ShadowCaster* caster = nullptr;
+    std::vector<Outline> outlines; // world units
+    Rect bounds{};
+    const LayerLook* look = nullptr; // its layer's settings (nullptr: none)
+    const LayerLook* view = nullptr; // its layer's own view (nullptr: the world's)
+};
+
+// A light drawn in a cell of its own, with its shape and shadows.
+struct LightInCell {
+    Rect area{};   // on the light map (whole pixels)
+    Vec2 centre{}; // on the light map
+    float radius = 0.0f;
+    Color color{};
+    int passes = 1;
+    bool sun = false;
+    TextureHandle picture = kNoTexture;
+    ShadowTriangles shadows;
+    std::vector<SpriteDraw> selfShadows; // pictures darkened over it
+    Vec2 cell{};                         // where in the cells' picture
+};
+
+void drawLightPlainly(IRenderer2D& renderer, const LightInCell& light, TextureHandle picture) {
+    for (int i = 0; i < light.passes; ++i) {
+        if (light.sun) {
+            renderer.fillRectAdditive(light.area, light.color);
+        } else if (picture == kNoTexture) {
+            renderer.drawLight(light.centre, light.radius, light.color);
+        } else {
+            SpriteDraw d;
+            d.texture = picture;
+            d.dest = Rect::fromCenter(light.centre, {light.radius * 2.0f, light.radius * 2.0f});
+            d.tint = light.color;
+            d.blend = BlendMode::Add;
+            renderer.drawSprite(d);
+        }
+    }
+}
+
+// Lays the cells out in rows inside pictures of at most kCells across and
+// down, and draws each picture's lights with their shadows, then adds them
+// into the light map.
+void drawLightCells(IRenderer2D& renderer, TextureCache& textures, std::vector<LightInCell>& lights) {
+    constexpr float kCells = 2048.0f;
+    std::size_t begin = 0;
+    while (begin < lights.size()) {
+        float x = 0.0f;
+        float y = 0.0f;
+        float row = 0.0f;
+        Vec2 size{};
+        std::size_t end = begin;
+        for (; end < lights.size(); ++end) {
+            const Rect& a = lights[end].area;
+            const float across = std::max(kCells, a.w);
+            if (x > 0.0f && x + a.w > across) {
+                x = 0.0f;
+                y += row;
+                row = 0.0f;
+            }
+            if (end > begin && y + a.h > std::max(kCells, a.h)) break;
+            lights[end].cell = {x, y};
+            x += a.w;
+            row = std::max(row, a.h);
+            size = {std::max(size.x, x), std::max(size.y, y + row)};
+        }
+        if (!renderer.beginLightCells(size)) {
+            for (std::size_t i = begin; i < end; ++i) {
+                drawLightPlainly(renderer, lights[i], lights[i].picture);
+            }
+            begin = end;
+            continue;
+        }
+        const TextureHandle penumbra = textures.penumbra();
+        std::vector<GeometryVertex> moved;
+        for (std::size_t i = begin; i < end; ++i) {
+            const LightInCell& light = lights[i];
+            const Vec2 shift = light.cell - light.area.position();
+            const Rect cell{light.cell.x, light.cell.y, light.area.w, light.area.h};
+            renderer.setClip(cell);
+            for (int p = 0; p < light.passes; ++p) {
+                if (light.sun) {
+                    renderer.fillRectAdditive(cell, light.color);
+                } else {
+                    SpriteDraw d;
+                    d.texture = light.picture;
+                    d.dest = Rect::fromCenter(light.centre + shift, {light.radius * 2.0f, light.radius * 2.0f});
+                    d.tint = light.color;
+                    d.blend = BlendMode::Add;
+                    renderer.drawSprite(d);
+                }
+            }
+            const auto draw = [&](const std::vector<GeometryVertex>& corners, TextureHandle texture) {
+                if (corners.empty()) return;
+                moved = corners;
+                for (GeometryVertex& v : moved)
+                    v.position += shift;
+                renderer.drawTriangles(texture, moved, BlendMode::Normal);
+            };
+            draw(light.shadows.solid, kNoTexture);
+            draw(light.shadows.soft, penumbra);
+            for (SpriteDraw d : light.selfShadows) {
+                d.dest.x += shift.x;
+                d.dest.y += shift.y;
+                renderer.drawSprite(d);
+            }
+            renderer.setClip(std::nullopt);
+        }
+        renderer.endLightCells();
+        for (std::size_t i = begin; i < end; ++i) {
+            renderer.addLightCell({lights[i].cell.x, lights[i].cell.y, lights[i].area.w, lights[i].area.h},
+                                  lights[i].area.position());
+        }
+        begin = end;
+    }
+}
+
+// A sprite's plain picture where drawSprite puts it (its shader's picture
+// aside), for a shadow caster darkened in a light (selfShadow).
+std::optional<SpriteDraw> spriteShape(const Sprite& sprite, const Transform& t, const Camera2D& camera,
+                                      TextureCache& textures) {
+    const Vec2 size{sprite.size.x * std::abs(t.scale.x), sprite.size.y * std::abs(t.scale.y)};
+    if (size.x <= 0.0f || size.y <= 0.0f) return std::nullopt;
+    SpriteDraw draw;
+    draw.texture = textures.get(sprite.texture);
+    if (!textures.isMissing(draw.texture)) draw.source = sprite.source;
+    if (camera.turned()) {
+        const Vec2 at = camera.worldToScreen(t.position);
+        const Vec2 drawn = size * camera.zoom;
+        draw.dest = {camera.snapped(at.x) - drawn.x * sprite.pivot.x, camera.snapped(at.y) - drawn.y * sprite.pivot.y,
+                     drawn.x, drawn.y};
+        draw.rotation = t.rotation - camera.rotation;
+    } else {
+        const Rect world{t.position.x - size.x * sprite.pivot.x, t.position.y - size.y * sprite.pivot.y, size.x,
+                         size.y};
+        Rect screen = camera.worldRectToScreen(world);
+        screen.x = camera.snapped(screen.x);
+        screen.y = camera.snapped(screen.y);
+        draw.dest = screen;
+        draw.rotation = t.rotation;
+    }
+    draw.pivot = sprite.pivot;
+    draw.smoothPixels = camera.smoothPixelArt;
+    draw.flipX = sprite.flipX != (t.scale.x < 0.0f);
+    draw.flipY = sprite.flipY != (t.scale.y < 0.0f);
+    return draw;
+}
+
+// The darkness of the scene's Lighting, else nullptr.
+const Lighting* sceneLighting(const Scene& scene) {
     const WorldFilter world(scene);
     const Lighting* lighting = scene.tryGet<Lighting>(findService(scene, ServiceKind::Atmosphere));
     for (const Entity e : scene.entities()) {
@@ -606,15 +971,71 @@ void drawLighting(const Scene& scene, const Camera2D& camera, IRenderer2D& rende
         if (!world.inWorld(e)) continue;
         lighting = scene.tryGet<Lighting>(e);
     }
-    if (lighting == nullptr || !lighting->enabled) return;
+    return lighting != nullptr && lighting->enabled ? lighting : nullptr;
+}
+
+// Builds the light map (and lays it over the drawing unless `keep`). False
+// when the scene is not dark.
+bool lightScene(const Scene& scene, const Camera2D& camera, IRenderer2D& renderer, TextureCache* textures,
+                const SceneRenderOptions& options, SceneRenderStats& stats, bool keep) {
+    const Lighting* lighting = sceneLighting(scene);
+    if (lighting == nullptr) return false;
     // The light map reaches the view's far corner (a camera in part of the
     // screen: its area is clipped, docs/cameras.md).
-    if (!renderer.beginLights(camera.offset + camera.viewport, lighting->ambient)) return;
+    const Vec2 mapSize = camera.offset + camera.viewport;
+    if (!renderer.beginLights(mapSize, lighting->ambient)) return false;
     stats.lit = true;
+    const WorldFilter world(scene);
     const std::vector<LayerLook> looks = layerLooks(scene);
+    const Rect screenArea = [&] {
+        const Rect a = camera.area();
+        const float x0 = std::max(0.0f, std::floor(a.x));
+        const float y0 = std::max(0.0f, std::floor(a.y));
+        const float x1 = std::min(std::ceil(mapSize.x), std::ceil(a.right()));
+        const float y1 = std::min(std::ceil(mapSize.y), std::ceil(a.bottom()));
+        return Rect{x0, y0, std::max(0.0f, x1 - x0), std::max(0.0f, y1 - y0)};
+    }();
+
+    // What stops light (docs/lighting.md#shadow-casters).
+    std::vector<CasterInWorld> casters;
+    if (textures != nullptr) {
+        for (const Entity e : scene.entities()) {
+            const auto* caster = scene.tryGet<ShadowCaster>(e);
+            if (caster == nullptr || !caster->enabled || caster->opacity <= 0.0f || !world.inWorld(e)) continue;
+            const std::optional<int> number = drawLayerOf(scene, e);
+            const LayerLook* look = number ? findLayer(looks, *number) : nullptr;
+            if (number && hiddenLayer(look, *number, options)) continue;
+            CasterInWorld c;
+            c.entity = e;
+            c.caster = caster;
+            c.outlines = shadowOutlines(scene, e, textures, options.tilesets);
+            if (c.outlines.empty()) continue;
+            c.look = look;
+            c.view = ownView(look, options);
+            float x0 = c.outlines[0][0].x;
+            float y0 = c.outlines[0][0].y;
+            float x1 = x0;
+            float y1 = y0;
+            for (const Outline& o : c.outlines) {
+                for (const Vec2 p : o) {
+                    x0 = std::min(x0, p.x);
+                    y0 = std::min(y0, p.y);
+                    x1 = std::max(x1, p.x);
+                    y1 = std::max(y1, p.y);
+                }
+            }
+            c.bounds = {x0, y0, x1 - x0, y1 - y0};
+            casters.push_back(std::move(c));
+        }
+    }
+
+    std::vector<LightInCell> inCells;
+    std::vector<Outline> onScreen;
     for (const Entity e : scene.entities()) {
         const auto* light = scene.tryGet<Light>(e);
-        if (light == nullptr || !light->enabled || light->radius <= 0.0f || light->intensity <= 0.0f) continue;
+        if (light == nullptr || !light->enabled || light->intensity <= 0.0f) continue;
+        const bool sun = light->kind == "sun";
+        if (!sun && light->radius <= 0.0f) continue;
         if (!world.inWorld(e)) continue;
         if (scene.tryGet<Transform>(e) == nullptr) continue;
         // A light on a sprite, tilemap, text or effect moves with its layer
@@ -623,25 +1044,164 @@ void drawLighting(const Scene& scene, const Camera2D& camera, IRenderer2D& rende
         const LayerLook* look = number ? findLayer(looks, *number) : nullptr;
         if (number && hiddenLayer(look, *number, options)) continue;
         const LayerCameras views = layerCameras(look, camera, options);
-        const Vec2 centre = scene.worldPosition(e) + light->offset;
+        const Transform placed = scene.worldTransform(e);
+        const Vec2 centre = placed.position + light->offset;
         const auto* info = scene.tryGet<EntityInfo>(e);
         const float strength = light->intensity * flickerOf(*light, info != nullptr ? info->id : Guid{}, options.time);
         // Strengths over 1: the same light again (the map adds up).
         const int passes = std::clamp(static_cast<int>(std::ceil(strength)), 1, 8);
         Color c = light->color;
         c.a = static_cast<std::uint8_t>(std::clamp(std::lround(255.0f * strength / static_cast<float>(passes)), 0L, 255L));
+        // Its shape: a softer or harder edge, bands (the plain light needs no picture of its own).
+        const bool plainPicture = light->softness >= 1.0f && light->steps <= 0;
+        const TextureHandle picture =
+            textures == nullptr || plainPicture ? kNoTexture : textures->lightPicture(light->softness, light->steps);
+        // The way it points, as the light map sees it (turned and mirrored with the entity).
+        float degrees = light->angle + placed.rotation;
+        if (facesLeft(scene, e, placed)) degrees = 180.0f - degrees;
+        const LayerLook* view = ownView(look, options);
         bool drawn = false;
         for (const Vec2 copy : views.copies) {
-            const Rect reach = Rect::fromCenter(centre + copy, {light->radius * 2.0f, light->radius * 2.0f});
+            const Rect reach = sun ? views.view.visibleWorldRect()
+                                   : Rect::fromCenter(centre + copy, {light->radius * 2.0f, light->radius * 2.0f});
             if (!reach.intersects(views.view.visibleWorldRect())) continue;
-            for (int i = 0; i < passes; ++i) {
-                renderer.drawLight(views.view.worldToScreen(centre + copy), light->radius * views.view.zoom, c);
-            }
             drawn = true;
+            LightInCell run;
+            run.sun = sun;
+            run.centre = views.view.worldToScreen(centre + copy);
+            run.radius = light->radius * views.view.zoom;
+            run.color = c;
+            run.passes = passes;
+            run.picture = picture;
+            const Vec2 ahead = views.view.worldToScreen(centre + copy + turn({1.0f, 0.0f}, degrees)) - run.centre;
+            const float screenDegrees = std::atan2(ahead.y, ahead.x) / kDegrees;
+            // The part of the light map it reaches, in whole pixels.
+            Rect area = screenArea;
+            if (!sun) {
+                const Rect r = Rect::fromCenter(run.centre, {run.radius * 2.0f, run.radius * 2.0f});
+                const float x0 = std::max(area.x, std::floor(r.x) - 1.0f);
+                const float y0 = std::max(area.y, std::floor(r.y) - 1.0f);
+                const float x1 = std::min(area.right(), std::ceil(r.right()) + 1.0f);
+                const float y1 = std::min(area.bottom(), std::ceil(r.bottom()) + 1.0f);
+                area = {x0, y0, std::max(0.0f, x1 - x0), std::max(0.0f, y1 - y0)};
+            }
+            run.area = area;
+            if (textures != nullptr && !area.empty()) {
+                if (!sun && light->cone < 360.0f) {
+                    coneShadow(run.centre, screenDegrees, light->cone, light->coneSoftness, area, run.shadows);
+                }
+                if (light->shadows && !casters.empty()) {
+                    ShadowLight from;
+                    if (sun) {
+                        from.direction = ahead / std::max(length(ahead), 1e-6f);
+                        from.size = std::max(light->size, 0.0f) * 0.5f * kDegrees;
+                    } else {
+                        from.position = run.centre;
+                        from.size = std::max(light->size, 0.0f) * views.view.zoom;
+                    }
+                    for (const CasterInWorld& caster : casters) {
+                        if (caster.view != view) continue;
+                        const Camera2D& casterView = view != nullptr ? views.view : camera;
+                        const std::vector<Vec2> casterCopies =
+                            view != nullptr ? views.copies : std::vector<Vec2>{Vec2{}};
+                        for (const Vec2 at : casterCopies) {
+                            const Rect bounds{caster.bounds.x + at.x, caster.bounds.y + at.y, caster.bounds.w,
+                                              caster.bounds.h};
+                            // Things beyond the light's reach cast no shadow in it (the sun reaches everything).
+                            if (!sun && !bounds.intersects(reach)) continue;
+                            onScreen.clear();
+                            for (const Outline& o : caster.outlines) {
+                                Outline s;
+                                s.reserve(o.size());
+                                for (const Vec2 p : o)
+                                    s.push_back(casterView.worldToScreen(p + at));
+                                onScreen.push_back(std::move(s));
+                            }
+                            ShadowShape shape;
+                            shape.outlines = &onScreen;
+                            shape.opacity = caster.caster->opacity;
+                            shape.length = light->shadowLength * caster.caster->height * views.view.zoom;
+                            castShadow(from, shape, area, run.shadows);
+                            if (!caster.caster->selfShadow) continue;
+                            // Its own picture (or shape) darkened in this light too.
+                            const Color dark{0, 0, 0,
+                                             static_cast<std::uint8_t>(std::lround(caster.caster->opacity * 255.0f))};
+                            const auto* sprite = scene.tryGet<Sprite>(caster.entity);
+                            const auto* map = scene.tryGet<Tilemap>(caster.entity);
+                            if (caster.caster->shape == "tiles" && map != nullptr) {
+                                // Each solid tile (a slope: its triangle) within the light.
+                                for (const Outline& o : onScreen) {
+                                    if (o.size() == 3) fillOutline(o, caster.caster->opacity, area, run.shadows);
+                                }
+                                const project::Tileset* tileset =
+                                    options.tilesets != nullptr
+                                        ? options.tilesets->forTexture(map->tileset, map->tileSize)
+                                        : nullptr;
+                                const Vec2 origin = scene.worldPosition(caster.entity) + caster.caster->offset + at;
+                                const Rect local{(reach.x - origin.x) / map->tileSize.x,
+                                                 (reach.y - origin.y) / map->tileSize.y, reach.w / map->tileSize.x,
+                                                 reach.h / map->tileSize.y};
+                                const int tx0 = std::max(0, static_cast<int>(std::floor(local.x)));
+                                const int ty0 = std::max(0, static_cast<int>(std::floor(local.y)));
+                                const int tx1 = std::min(map->width - 1, static_cast<int>(std::floor(local.right())));
+                                const int ty1 = std::min(map->height - 1, static_cast<int>(std::floor(local.bottom())));
+                                for (int ty = ty0; ty <= ty1; ++ty) {
+                                    for (int tx = tx0; tx <= tx1; ++tx) {
+                                        const int tile = map->tileAt(tx, ty);
+                                        if (tile < 0) continue;
+                                        if (tileset != nullptr &&
+                                            tileset->info(tile).collision != project::TileCollision::Solid) {
+                                            continue;
+                                        }
+                                        const Vec2 p{origin.x + static_cast<float>(tx) * map->tileSize.x,
+                                                     origin.y + static_cast<float>(ty) * map->tileSize.y};
+                                        const Outline cellOutline{
+                                            casterView.worldToScreen(p),
+                                            casterView.worldToScreen(p + Vec2{map->tileSize.x, 0.0f}),
+                                            casterView.worldToScreen(p + map->tileSize),
+                                            casterView.worldToScreen(p + Vec2{0.0f, map->tileSize.y})};
+                                        fillOutline(cellOutline, caster.caster->opacity, area, run.shadows);
+                                    }
+                                }
+                            } else if (sprite != nullptr && sprite->visible) {
+                                // Its picture, in black, where it is drawn.
+                                Transform t = scene.worldTransform(caster.entity);
+                                t.position += at;
+                                if (auto d = spriteShape(*sprite, t, casterView, *textures)) {
+                                    d->tint = dark;
+                                    run.selfShadows.push_back(*d);
+                                }
+                            } else {
+                                for (const Outline& o : onScreen)
+                                    fillOutline(o, caster.caster->opacity, area, run.shadows);
+                            }
+                        }
+                    }
+                }
+            }
+            if (run.shadows.empty() && run.selfShadows.empty()) {
+                drawLightPlainly(renderer, run, picture);
+            } else if (!area.empty()) {
+                if (run.picture == kNoTexture) run.picture = textures->lightPicture(1.0f, 0);
+                inCells.push_back(std::move(run));
+            }
         }
         if (drawn) ++stats.lights;
     }
-    renderer.endLights();
+    if (!inCells.empty()) drawLightCells(renderer, *textures, inCells);
+    if (keep) {
+        renderer.keepLights();
+    } else {
+        renderer.endLights();
+    }
+    return true;
+}
+
+} // namespace
+
+void drawLighting(const Scene& scene, const Camera2D& camera, IRenderer2D& renderer, const SceneRenderOptions& options,
+                  SceneRenderStats& stats, TextureCache* textures) {
+    (void)lightScene(scene, camera, renderer, textures, options, stats, false);
 }
 
 EffectChain effectChain(const Scene& scene, TextureCache& textures, bool coverScreen, double time, float gamePixel) {
@@ -842,7 +1402,7 @@ SceneRenderStats renderScene(const Scene& scene, std::span<const Camera2D> camer
         }
     };
     // Each layer through its own view of the camera, once per copy when it repeats, in its tint.
-    const auto drawGroups = [&](const std::vector<LayerGroup>& list, const Camera2D& camera) {
+    const auto drawGroups = [&](std::span<const LayerGroup> list, const Camera2D& camera) {
         for (const LayerGroup& group : list) {
             const LayerCameras views = layerCameras(group.look, camera, options);
             const bool tinted = group.look != nullptr && group.look->layer.tint != colors::white;
@@ -862,8 +1422,40 @@ SceneRenderStats renderScene(const Scene& scene, std::span<const Camera2D> camer
         const bool whole = camera.offset == Vec2{} && camera.viewport == screenSize;
         if (!whole) renderer.setClip(camera.area());
         if (camera.background.a > 0) renderer.fillRect(camera.area(), camera.background);
-        drawGroups(groups, camera);
-        if (options.lighting) drawLighting(scene, camera, renderer, options, stats);
+        // Layers the darkness does not cover (docs/lighting.md#layers-the-darkness-does-not-cover):
+        // the light map is made first and laid over the lit layers only.
+        const auto unlitGroup = [](const LayerGroup& g) { return g.look != nullptr && !g.look->layer.lit; };
+        const bool unlitLayers =
+            options.lighting && renderer.canKeepLights() && std::any_of(groups.begin(), groups.end(), unlitGroup);
+        if (unlitLayers && lightScene(scene, camera, renderer, &textures, options, stats, true)) {
+            const std::span<const LayerGroup> all(groups);
+            // Where the run of lit (or unlit) layers starting at `from` ends.
+            const auto runEnd = [&](std::size_t from) {
+                const bool unlit = unlitGroup(all[from]);
+                while (from < all.size() && unlitGroup(all[from]) == unlit)
+                    ++from;
+                return from;
+            };
+            // The lit layers below the first unlit one are lit where they are.
+            std::size_t i = unlitGroup(all.front()) ? 0 : runEnd(0);
+            drawGroups(all.first(i), camera);
+            renderer.applyLights();
+            while (i < all.size()) {
+                const std::size_t end = runEnd(i);
+                if (unlitGroup(all[i])) {
+                    drawGroups(all.subspan(i, end - i), camera);
+                } else {
+                    // Lit layers over an unlit one: lit in a picture of their own, then laid over it.
+                    const bool apart = renderer.beginLitLayers();
+                    drawGroups(all.subspan(i, end - i), camera);
+                    if (apart) renderer.endLitLayers();
+                }
+                i = end;
+            }
+        } else {
+            drawGroups(groups, camera);
+            if (options.lighting) drawLighting(scene, camera, renderer, options, stats, &textures);
+        }
         drawGroups(overlayGroups, camera);
         if (camera.border.a > 0 && camera.borderWidth > 0.0f) {
             // Its frame, inside the area: top, bottom, left, right.

@@ -103,6 +103,9 @@ island does it with scripts, which is also a way to make one today:
   crystal glows, and the portal lights up when it opens (`isle_rules`
   turns its Light on). The lights are part of the
   [GPU renderer's picture checks](gpu-renderer.md#picture-checks).
+- **Shadows** (since 0.45.0): trees (a circle at the trunk) and rocks
+  have a ShadowCaster, so they cast soft shadows in the character's
+  lantern and the crystals' glow ([lighting.md](lighting.md)).
 
 ## What they cannot do yet
 

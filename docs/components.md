@@ -347,7 +347,7 @@ Runtime: `emitted` (Particles asked for by entity:emit so far.)
 
 ## Light
 
-*Effects.* A soft round light, seen where a Lighting component makes the scene dark: torches, lamps, glowing things.
+*Effects.* A soft light, seen where a Lighting component makes the scene dark: torches, lamps, spotlights, the sun. Shadow casters block it (docs/lighting.md).
 
 | Field | Type | Default | Allowed values | Description |
 |---|---|---|---|---|
@@ -357,6 +357,29 @@ Runtime: `emitted` (Particles asked for by entity:emit so far.)
 | `offset` | vector | [0, 0] |  | Where the light is, from the entity's position. |
 | `flicker` | number | 0 | must be between 0 and 1 | 0: steady; up to 1: it flickers like a flame. |
 | `enabled` | boolean | true |  | Whether it shines. |
+| `kind` | text | "point" | `point`, `sun` | "point": round, from a point (a torch, a lamp); "sun": from far away over everything, all one way (sunlight or moonlight with long shadows). |
+| `cone` | number | 360 | must be between 1 and 360 | Degrees it shines across: 360 all round, less makes a spotlight (a torch beam, a street lamp). |
+| `angle` | number | 0 | must be between -1e+05 and 1e+05 | Degrees: the way a spotlight points (0 right, 90 down), turning with the entity; for the sun, the way its light goes. |
+| `coneSoftness` | number | 0.25 | must be between 0 and 1 | How soft a spotlight's sides are: 0 sharp, 1 fading all the way from its middle line. |
+| `softness` | number | 1 | must be between 0 and 1 | How soft its round edge is: 1 fades from the middle to the edge, 0 a hard circle of light. |
+| `steps` | integer | 0 | must be between 0 and 16 | 0: smooth; 1 to 16: the light falls off in that many bands, like light in pixel art. |
+| `size` | number | 4 | must be between 0 and 1e+05 | How big the light itself is (world units; for the sun, degrees): bigger lights cast softer shadows, 0 sharp ones. |
+| `shadows` | boolean | true |  | Whether shadow casters block it. |
+| `shadowLength` | number | 0 | must be between 0 and 1e+05 | How far shadows reach behind things, in world units (times their height); 0: to the edge of the light. |
+
+## ShadowCaster
+
+*Effects.* Stops light, so it casts a shadow behind it as seen from each Light: walls, crates, trees, a tilemap's solid tiles (docs/lighting.md#shadow-casters).
+
+| Field | Type | Default | Allowed values | Description |
+|---|---|---|---|---|
+| `shape` | text | "box" | `box`, `circle`, `picture`, `tiles` | Its shape: a "box" (turned with the entity), a "circle", the outline of the sprite's "picture" (see-through parts let light through), or a tilemap's solid "tiles". |
+| `size` | vector | [0, 0] | must be between 0 and 1e+05 | The box's width and height, or the circle's width (0: the sprite's size, else the box collider's). |
+| `offset` | vector | [0, 0] |  | Where the shape is, from the entity's position. |
+| `opacity` | number | 1 | must be between 0 and 1 | How much light it stops: 1 all of it, 0.5 half (glass, leaves). |
+| `height` | number | 1 | must be between 0 and 1000 | Times a light's shadow length: taller things cast longer shadows (only for lights with a shadowLength). |
+| `selfShadow` | boolean | false |  | Its own picture is darkened too, like a solid wall seen from the side; off, it is lit where the light reaches it. |
+| `enabled` | boolean | true |  | Whether it casts shadows. |
 
 ## Glow
 
@@ -480,6 +503,7 @@ Runtime: `emitted` (Particles asked for by entity:emit so far.)
 | `visible` | boolean | true |  | Drawn. Scripts can hide a layer, like a roof when the player walks in. |
 | `tint` | colour | #ffffff |  | Multiplies the colours of everything on the layer: a blue-grey makes far layers look further away; see-through fades it. |
 | `sortByY` | boolean | false |  | Things lower on the screen are drawn in front of things higher up (top-down games); tilemaps by rows of tiles. |
+| `lit` | boolean | true |  | Darkened by the Atmosphere's darkness. Off: the layer keeps its own colours in the dark (a sky, lit windows). |
 
 ## Team
 

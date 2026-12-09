@@ -138,8 +138,9 @@ The pictures, and a picture of where they differ (in red), are saved in
 
 - **On the emulated Android phone** (`tools/android/picture_check.sh`, in
   the Android emulator job) both examples, the four test games, the
-  turning pixel-art scene (with `--movement smooth`), the camera scene and
-  the layers scene are put on the phone and played along their routes to frame 300 three times: with
+  turning pixel-art scene (with `--movement smooth`), the camera scene,
+  the layers scene, the shaders scene, the screen effects scene and the
+  shadows scene ([lighting.md](lighting.md)) are put on the phone and played along their routes to frame 300 three times: with
   the GPU renderer (Vulkan), with SDL's classic renderer on Vulkan, and with
   the classic renderer older phones fall back to (SDL's OpenGL ES renderer,
   the player's `--render-driver opengles2`). The pictures are taken back to
@@ -153,7 +154,8 @@ The pictures, and a picture of where they differ (in red), are saved in
     renderer matches one of them; a real drawing mistake is many steps off;
   - the GPU renderer against OpenGL ES: pixel games must be the same, every
     pixel, except where colours are multiplied (the layers scene's tinted
-    layer and the edge of its light): there each interface rounds its own
+    layer and the edge of its light, lights over darkness as in the
+    top-down example and the shadows scene): there each interface rounds its own
     way (SDL's own Vulkan renderer is a step off from OpenGL ES there too,
     in 67 pixels on the emulator), so it may be one colour step apart.
     Smooth art is only reported: two graphics interfaces smooth

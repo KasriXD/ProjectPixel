@@ -44,6 +44,16 @@ public:
     }
     void endLights() override { m_target.endLights(); }
     [[nodiscard]] bool canLight() const override { return m_target.canLight(); }
+    // Shadows and light cells (docs/lighting.md), in the target's pixels too.
+    void drawTriangles(TextureHandle texture, std::span<const GeometryVertex> corners, BlendMode blend) override;
+    bool beginLightCells(Vec2 size) override { return m_target.beginLightCells(toGame(size)); }
+    void endLightCells() override { m_target.endLightCells(); }
+    void addLightCell(const Rect& cell, Vec2 at) override { m_target.addLightCell(toGame(cell), toGame(at)); }
+    [[nodiscard]] bool canKeepLights() const override { return m_target.canKeepLights(); }
+    void keepLights() override { m_target.keepLights(); }
+    void applyLights() override { m_target.applyLights(); }
+    bool beginLitLayers() override { return m_target.beginLitLayers(); }
+    void endLitLayers() override { m_target.endLitLayers(); }
     void setClip(std::optional<Rect> area) override {
         m_target.setClip(area ? std::optional<Rect>(toGame(*area)) : std::nullopt);
     }

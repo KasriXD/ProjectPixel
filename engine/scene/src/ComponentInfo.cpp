@@ -432,6 +432,9 @@ struct Tables {
         field<&Layer::sortByY>("sortByY", "Things lower on the screen are drawn in front of things higher up "
                                           "(top-down games); tilemaps by rows of tiles.")
             .withFlags(kFieldWrittenIfChanged),
+        field<&Layer::lit>("lit", "Darkened by the Atmosphere's darkness. Off: the layer keeps its own colours in "
+                                  "the dark (a sky, lit windows).")
+            .withFlags(kFieldWrittenIfChanged),
     };
     std::vector<FieldInfo> team{
         field<&Team::color>("color", "The team's colour: name tags and lists show it."),
@@ -616,6 +619,7 @@ struct Tables {
                                              "Lights (white: no darkness)."),
         field<&Lighting::enabled>("enabled", "Whether the scene is dark."),
     };
+    std::vector<std::string_view> lightKinds{"point", "sun"};
     std::vector<FieldInfo> light{
         field<&Light::color>("color", "The colour of the light."),
         field<&Light::radius>("radius", "How far it reaches, in world units.").withRange(0.0, 100000.0).withStep(1.0f),
@@ -624,8 +628,72 @@ struct Tables {
             .withRange(0.0, 8.0)
             .withStep(0.05f),
         field<&Light::offset>("offset", "Where the light is, from the entity's position.").withStep(1.0f),
-        field<&Light::flicker>("flicker", "0: steady; up to 1: it flickers like a flame.").withRange(0.0, 1.0).withStep(0.05f),
+        field<&Light::flicker>("flicker", "0: steady; up to 1: it flickers like a flame.")
+            .withRange(0.0, 1.0)
+            .withStep(0.05f),
         field<&Light::enabled>("enabled", "Whether it shines."),
+        // Soft light and shadows (docs/lighting.md), saved only when changed.
+        field<&Light::kind>("kind", "\"point\": round, from a point (a torch, a lamp); \"sun\": from far away "
+                                    "over everything, all one way (sunlight or moonlight with long shadows).")
+            .withChoices(lightKinds)
+            .withFlags(kFieldWrittenIfChanged),
+        field<&Light::cone>("cone", "Degrees it shines across: 360 all round, less makes a spotlight (a torch "
+                                    "beam, a street lamp).")
+            .withRange(1.0, 360.0)
+            .withStep(5.0f)
+            .withFlags(kFieldWrittenIfChanged),
+        field<&Light::angle>("angle", "Degrees: the way a spotlight points (0 right, 90 down), turning with the "
+                                      "entity; for the sun, the way its light goes.")
+            .withRange(-100000.0, 100000.0)
+            .withStep(5.0f)
+            .withFlags(kFieldWrittenIfChanged),
+        field<&Light::coneSoftness>("coneSoftness", "How soft a spotlight's sides are: 0 sharp, 1 fading all the "
+                                                    "way from its middle line.")
+            .withRange(0.0, 1.0)
+            .withStep(0.05f)
+            .withFlags(kFieldWrittenIfChanged),
+        field<&Light::softness>("softness", "How soft its round edge is: 1 fades from the middle to the edge, 0 a "
+                                            "hard circle of light.")
+            .withRange(0.0, 1.0)
+            .withStep(0.05f)
+            .withFlags(kFieldWrittenIfChanged),
+        field<&Light::steps>("steps", "0: smooth; 1 to 16: the light falls off in that many bands, like light in "
+                                      "pixel art.")
+            .withRange(0.0, 16.0)
+            .withFlags(kFieldWrittenIfChanged),
+        field<&Light::size>("size", "How big the light itself is (world units; for the sun, degrees): bigger "
+                                    "lights cast softer shadows, 0 sharp ones.")
+            .withRange(0.0, 100000.0)
+            .withStep(1.0f)
+            .withFlags(kFieldWrittenIfChanged),
+        field<&Light::shadows>("shadows", "Whether shadow casters block it.").withFlags(kFieldWrittenIfChanged),
+        field<&Light::shadowLength>("shadowLength", "How far shadows reach behind things, in world units (times "
+                                                    "their height); 0: to the edge of the light.")
+            .withRange(0.0, 100000.0)
+            .withStep(1.0f)
+            .withFlags(kFieldWrittenIfChanged),
+    };
+    std::vector<std::string_view> shadowShapes{"box", "circle", "picture", "tiles"};
+    std::vector<FieldInfo> shadowCaster{
+        field<&ShadowCaster::shape>("shape", "Its shape: a \"box\" (turned with the entity), a \"circle\", the "
+                                             "outline of the sprite's \"picture\" (see-through parts let light "
+                                             "through), or a tilemap's solid \"tiles\".")
+            .withChoices(shadowShapes),
+        field<&ShadowCaster::size>("size", "The box's width and height, or the circle's width (0: the sprite's "
+                                           "size, else the box collider's).")
+            .withRange(0.0, 100000.0)
+            .withStep(1.0f),
+        field<&ShadowCaster::offset>("offset", "Where the shape is, from the entity's position.").withStep(1.0f),
+        field<&ShadowCaster::opacity>("opacity", "How much light it stops: 1 all of it, 0.5 half (glass, leaves).")
+            .withRange(0.0, 1.0)
+            .withStep(0.05f),
+        field<&ShadowCaster::height>("height", "Times a light's shadow length: taller things cast longer shadows "
+                                               "(only for lights with a shadowLength).")
+            .withRange(0.0, 1000.0)
+            .withStep(0.1f),
+        field<&ShadowCaster::selfShadow>("selfShadow", "Its own picture is darkened too, like a solid wall seen "
+                                                       "from the side; off, it is lit where the light reaches it."),
+        field<&ShadowCaster::enabled>("enabled", "Whether it casts shadows."),
     };
     // Screen effects (docs/screen-effects.md).
     std::vector<std::string_view> distortionKinds{"wave", "ripple", "heat", "lens"};
@@ -842,9 +910,13 @@ struct Tables {
                                 "shine. The screen (HUD) stays lit. The first one in the scene counts.",
                                 lighting),
             component<Light>("Light", "Effects",
-                             "A soft round light, seen where a Lighting component makes the "
-                             "scene dark: torches, lamps, glowing things.",
+                             "A soft light, seen where a Lighting component makes the scene dark: torches, "
+                             "lamps, spotlights, the sun. Shadow casters block it (docs/lighting.md).",
                              light),
+            component<ShadowCaster>("ShadowCaster", "Effects",
+                                    "Stops light, so it casts a shadow behind it as seen from each Light: walls, "
+                                    "crates, trees, a tilemap's solid tiles (docs/lighting.md#shadow-casters).",
+                                    shadowCaster),
             component<Glow>("Glow", "Effects",
                             "A screen effect, in the Screen Effects service: bright parts of the picture glow "
                             "(docs/screen-effects.md).",

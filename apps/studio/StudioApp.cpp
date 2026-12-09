@@ -874,12 +874,17 @@ void StudioApp::editTileProperties(assets::AssetId texture, Vec2 tileSize) {
 }
 
 const project::Tileset* StudioApp::tilesetFor(assets::AssetId texture, Vec2 tileSize) {
+    const project::TilesetLibrary* library = tilesets();
+    return library != nullptr ? library->forTexture(texture, tileSize) : nullptr;
+}
+
+const project::TilesetLibrary* StudioApp::tilesets() {
     if (!m_project) return nullptr;
     if (!m_tilesets) {
         auto loaded = m_project->buildTilesetLibrary();
         m_tilesets = loaded ? loaded.value() : std::make_shared<const project::TilesetLibrary>();
     }
-    return m_tilesets->forTexture(texture, tileSize);
+    return m_tilesets.get();
 }
 
 void StudioApp::useAnimation(assets::AssetId clip, scene::Entity entity) {
@@ -2550,10 +2555,16 @@ void StudioApp::runSmokeTest() {
                 ++inserted;
             }
             if (inserted < 3) return fail("expected several Toolbox objects to fit the example project");
-            // Insert > Light, Particles and Darkness (on the selected Player, then new entities).
-            for (const char* component : {"Light", "ParticleEmitter", "Lighting", "Light", "Panel"}) {
+            // Insert > Light, Particles, Darkness and Shadows (on the selected Player, then new entities).
+            for (const char* component : {"Light", "ParticleEmitter", "Lighting", "Light", "ShadowCaster", "Panel"}) {
                 insertComponent(*this, component);
                 created.push_back(primarySelection());
+            }
+            // The shadow caster stops light where the Scene view outlines it (docs/lighting.md#in-studio).
+            if (const scene::Entity caster = created[created.size() - 2];
+                m_document->scene().tryGet<scene::ShadowCaster>(caster) == nullptr ||
+                render::shadowOutlines(m_document->scene(), caster, textures(), tilesets()).empty()) {
+                return fail("Insert > Shadows made no shadow caster with an outline");
             }
             m_ribbon.show(Ribbon::Tab::Test);
             setTheme(ui::Theme::Dark);

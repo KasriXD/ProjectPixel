@@ -27,6 +27,10 @@ SdlRenderer2D::~SdlRenderer2D() {
     }
     if (m_lightMap != nullptr) SDL_DestroyTexture(m_lightMap);
     if (m_lightTexture != nullptr) SDL_DestroyTexture(m_lightTexture);
+    if (m_lightCells != nullptr) SDL_DestroyTexture(m_lightCells);
+    for (const auto& lit : m_litTextures) {
+        if (lit.first != nullptr) SDL_DestroyTexture(lit.first);
+    }
     if (m_glyphs != nullptr) SDL_DestroyTexture(m_glyphs);
     for (const EffectTextures& t : m_effectTextures) {
         if (t.target != nullptr) SDL_DestroyTexture(t.target);
@@ -203,6 +207,11 @@ void SdlRenderer2D::beginFrame(Color c) {
         SDL_SetRenderTarget(m_renderer, m_effectStack.front().previous);
         m_effectStack.clear();
     }
+    if (!m_litStack.empty()) {
+        SDL_SetRenderTarget(m_renderer, m_litStack.front().previous);
+        m_litStack.clear();
+    }
+    m_lightsKept = false;
     // In a window that shows the game at its own size, the borders around the game are
     // black and only the game's area gets its background colour.
     // (SdlPlatform::applyPresentation sets the viewport to the game's area.)
@@ -292,6 +301,23 @@ void SdlRenderer2D::drawDebugText(Vec2 position, std::string_view text, Color c)
 }
 
 namespace {
+
+// Said once, the first time each is drawn; the phone checks read these lines
+// (docs/lighting.md#on-phones).
+void sayShadows() {
+    static bool said = false;
+    if (said) return;
+    said = true;
+    log::info("Shadows: drawn (lights with shadows in a picture of their own, added to the light map)");
+}
+
+void sayLitLayers() {
+    static bool said = false;
+    if (said) return;
+    said = true;
+    log::info("Layers the darkness does not cover: drawn (the lit layers in a picture of their own)");
+}
+
 constexpr int kFirstGlyph = 32;
 constexpr int kGlyphCount = 95; // ' ' to '~'
 } // namespace
@@ -409,6 +435,7 @@ bool SdlRenderer2D::beginLights(Vec2 size, Color ambient) {
         SDL_SetTextureBlendMode(m_lightTexture, SDL_BLENDMODE_ADD);
         SDL_SetTextureScaleMode(m_lightTexture, SDL_SCALEMODE_LINEAR);
     }
+    m_lightsKept = false;
     m_lightPrevious = SDL_GetRenderTarget(m_renderer);
     if (!SDL_SetRenderTarget(m_renderer, m_lightMap)) {
         log::warn("Lighting is off: cannot draw the light map ({})", SDL_GetError());
@@ -432,11 +459,169 @@ void SdlRenderer2D::drawLight(Vec2 centre, float radius, Color c) {
 
 void SdlRenderer2D::endLights() {
     if (!m_lighting) return;
+    keepLights();
+    applyLights();
+    m_lightsKept = false;
+}
+
+void SdlRenderer2D::keepLights() {
+    if (!m_lighting) return;
+    if (m_inCells) endLightCells();
     m_lighting = false;
     SDL_SetRenderTarget(m_renderer, m_lightPrevious);
+    m_lightsKept = true;
+}
+
+void SdlRenderer2D::applyLights() {
+    if (!m_lightsKept) return;
+    // The light map multiplies what was drawn (smoothly scaled up to the screen).
     const SDL_FRect src{0, 0, m_lightSize.x, m_lightSize.y};
     const SDL_FRect dst{0, 0, m_lightSize.x, m_lightSize.y};
     SDL_RenderTexture(m_renderer, m_lightMap, &src, &dst);
+}
+
+void SdlRenderer2D::drawTriangles(render::TextureHandle texture, std::span<const render::GeometryVertex> corners,
+                                  render::BlendMode blend) {
+    const std::size_t count = corners.size() / 3 * 3;
+    if (count == 0) return;
+    SDL_Texture* picture = nullptr;
+    if (texture != render::kNoTexture) {
+        picture = lookup(texture);
+        if (picture == nullptr) return;
+    }
+    const SDL_BlendMode mode = blend == render::BlendMode::Add        ? SDL_BLENDMODE_ADD
+                               : blend == render::BlendMode::Multiply ? SDL_BLENDMODE_MUL
+                                                                      : SDL_BLENDMODE_BLEND;
+    // Colours as c / 255 in floats, as the GPU renderer sends them.
+    std::vector<SDL_Vertex> sdlCorners(count);
+    for (std::size_t i = 0; i < count; ++i) {
+        const render::GeometryVertex& v = corners[i];
+        sdlCorners[i].position = {v.position.x, v.position.y};
+        sdlCorners[i].color = {static_cast<float>(v.color.r) / 255.0f, static_cast<float>(v.color.g) / 255.0f,
+                               static_cast<float>(v.color.b) / 255.0f, static_cast<float>(v.color.a) / 255.0f};
+        sdlCorners[i].tex_coord = {v.uv.x, v.uv.y};
+    }
+    if (picture != nullptr) {
+        SDL_SetTextureBlendMode(picture, mode);
+        SDL_SetTextureColorMod(picture, 255, 255, 255);
+        SDL_SetTextureAlphaMod(picture, 255);
+        SDL_SetTextureScaleMode(picture, m_nearest[texture - 1] ? SDL_SCALEMODE_NEAREST : SDL_SCALEMODE_LINEAR);
+    } else {
+        SDL_SetRenderDrawBlendMode(m_renderer, mode);
+    }
+    SDL_RenderGeometry(m_renderer, picture, sdlCorners.data(), static_cast<int>(count), nullptr, 0);
+    if (picture != nullptr) {
+        SDL_SetTextureBlendMode(picture, SDL_BLENDMODE_BLEND);
+    } else {
+        SDL_SetRenderDrawBlendMode(m_renderer, SDL_BLENDMODE_BLEND);
+    }
+}
+
+bool SdlRenderer2D::beginLightCells(Vec2 size) {
+    if (!m_lighting || m_inCells || size.x < 1.0f || size.y < 1.0f) return false;
+    const Vec2i pixels{static_cast<int>(std::ceil(size.x)), static_cast<int>(std::ceil(size.y))};
+    if (m_lightCells == nullptr || pixels.x > m_lightCellsSize.x || pixels.y > m_lightCellsSize.y) {
+        // Only ever grown, as the GPU renderer's (the same sizes in both).
+        const Vec2i grown{std::max(pixels.x, m_lightCellsSize.x), std::max(pixels.y, m_lightCellsSize.y)};
+        if (m_lightCells != nullptr) SDL_DestroyTexture(m_lightCells);
+        m_lightCells =
+            SDL_CreateTexture(m_renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, grown.x, grown.y);
+        m_lightCellsSize = grown;
+        if (m_lightCells == nullptr) {
+            log::warn("Shadows are off: no picture for lights with shadows ({})", SDL_GetError());
+            m_lightCellsSize = {};
+            return false;
+        }
+        SDL_SetTextureBlendMode(m_lightCells, SDL_BLENDMODE_ADD);
+        SDL_SetTextureScaleMode(m_lightCells, SDL_SCALEMODE_NEAREST);
+    }
+    if (!SDL_SetRenderTarget(m_renderer, m_lightCells)) return false;
+    SDL_SetRenderDrawColor(m_renderer, 0, 0, 0, 255);
+    SDL_RenderClear(m_renderer);
+    m_inCells = true;
+    sayShadows();
+    return true;
+}
+
+void SdlRenderer2D::endLightCells() {
+    if (!m_inCells) return;
+    m_inCells = false;
+    SDL_SetRenderClipRect(m_renderer, nullptr);
+    SDL_SetRenderTarget(m_renderer, m_lightMap);
+}
+
+void SdlRenderer2D::addLightCell(const Rect& cell, Vec2 at) {
+    if (!m_lighting || m_inCells || m_lightCells == nullptr) return;
+    const SDL_FRect src{cell.x, cell.y, cell.w, cell.h};
+    const SDL_FRect dst{at.x, at.y, cell.w, cell.h};
+    SDL_RenderTexture(m_renderer, m_lightCells, &src, &dst);
+}
+
+bool SdlRenderer2D::beginLitLayers() {
+    if (!m_lightsKept || m_lighting || m_litStack.size() >= 4) return false;
+    // The game's area pixel for pixel, as beginEffects makes it.
+    int ow = 0;
+    int oh = 0;
+    if (!SDL_GetCurrentRenderOutputSize(m_renderer, &ow, &oh) || ow <= 0 || oh <= 0) return false;
+    float sx = 1.0f;
+    float sy = 1.0f;
+    SDL_GetRenderScale(m_renderer, &sx, &sy);
+    SDL_Rect viewport{0, 0, static_cast<int>(std::lround(static_cast<float>(ow) / sx)),
+                      static_cast<int>(std::lround(static_cast<float>(oh) / sy))};
+    Vec2i pixels{ow, oh};
+    if (SDL_RenderViewportSet(m_renderer) && SDL_GetRenderViewport(m_renderer, &viewport)) {
+        pixels = {static_cast<int>(std::ceil(static_cast<float>(viewport.w) * sx)),
+                  static_cast<int>(std::ceil(static_cast<float>(viewport.h) * sy))};
+    }
+    if (pixels.x <= 0 || pixels.y <= 0) return false;
+    const std::size_t depth = m_litStack.size();
+    if (m_litTextures.size() <= depth) m_litTextures.resize(depth + 1);
+    auto& [texture, size] = m_litTextures[depth];
+    if (texture == nullptr || size != pixels) {
+        if (texture != nullptr) SDL_DestroyTexture(texture);
+        texture = SDL_CreateTexture(m_renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, pixels.x, pixels.y);
+        size = pixels;
+        if (texture == nullptr) {
+            log::warn("Layers the darkness does not cover: no picture for the lit layers over them ({})",
+                      SDL_GetError());
+            size = {};
+            return false;
+        }
+        // Their colours are already multiplied by their see-through-ness.
+        SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND_PREMULTIPLIED);
+        SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_NEAREST);
+    }
+    SDL_Rect clip{};
+    const bool clipped = SDL_RenderClipEnabled(m_renderer) && SDL_GetRenderClipRect(m_renderer, &clip);
+    LitCapture capture;
+    capture.previous = SDL_GetRenderTarget(m_renderer);
+    capture.texture = texture;
+    capture.size = pixels;
+    capture.scale = {sx, sy};
+    if (!SDL_SetRenderTarget(m_renderer, texture)) return false;
+    SDL_SetRenderScale(m_renderer, sx, sy);
+    SDL_SetRenderViewport(m_renderer, nullptr);
+    SDL_SetRenderClipRect(m_renderer, clipped ? &clip : nullptr);
+    SDL_SetRenderDrawColor(m_renderer, 0, 0, 0, 0);
+    SDL_RenderClear(m_renderer);
+    m_litStack.push_back(capture);
+    sayLitLayers();
+    return true;
+}
+
+void SdlRenderer2D::endLitLayers() {
+    if (m_litStack.empty()) return;
+    const LitCapture capture = m_litStack.back();
+    m_litStack.pop_back();
+    // The light map over the lit layers (see-through parts stay see-through),
+    // then they over what was drawn before, pixel for pixel.
+    applyLights();
+    SDL_SetRenderTarget(m_renderer, capture.previous);
+    SDL_SetTextureColorMod(capture.texture, 255, 255, 255);
+    SDL_SetTextureAlphaMod(capture.texture, 255);
+    const SDL_FRect dst{0.0f, 0.0f, static_cast<float>(capture.size.x) / capture.scale.x,
+                        static_cast<float>(capture.size.y) / capture.scale.y};
+    SDL_RenderTexture(m_renderer, capture.texture, nullptr, &dst);
 }
 
 bool SdlRenderer2D::beginEffects(Color clear) {

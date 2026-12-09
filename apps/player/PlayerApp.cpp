@@ -1215,6 +1215,7 @@ void PlayerApp::drawFrame() {
     drawing.screenItems = uiOptions().screenItems;
     drawing.particles = &m_particles;
     drawing.time = m_effectsTime;
+    drawing.tilesets = m_game.tilesets.get();
     drawing.effects = m_settings.screenEffects;
     applyScreenItemScale(drawing);
     if (!m_menuOpen && !m_storeAsk) {

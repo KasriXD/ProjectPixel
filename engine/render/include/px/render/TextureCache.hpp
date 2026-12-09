@@ -3,6 +3,7 @@
 #include "px/assets/AssetRegistry.hpp"
 #include "px/core/FileSystem.hpp"
 #include "px/render/Renderer2D.hpp"
+#include "px/render/Shadows.hpp"
 #include "px/shading/Shader.hpp"
 
 #include <cstdint>
@@ -108,6 +109,17 @@ public:
         int size = 0;
     };
     [[nodiscard]] LookupPicture colorLookup(assets::AssetId id);
+    // Lights (docs/lighting.md): the picture of a round light by its softness
+    // and bands (lightPicture), and the soft edge of shadows (penumbraPicture).
+    [[nodiscard]] TextureHandle lightPicture(float softness, int steps);
+    [[nodiscard]] TextureHandle penumbra();
+    // The outlines of the solid parts of a picture's frame, 0 to 1 across it
+    // (pictureOutlines), worked out once; none when it cannot be read.
+    [[nodiscard]] const std::vector<Outline>& pictureOutlines(assets::AssetId id, const Rect& frame);
+    // Outlines kept under a key the caller works out from what they are made
+    // of (a tilemap's tiles): nullptr when none are kept under it.
+    [[nodiscard]] const std::vector<Outline>* keptOutlines(std::uint64_t key) const;
+    const std::vector<Outline>& keepOutlines(std::uint64_t key, std::vector<Outline> outlines);
     // Studio: the shader's text changed, compile it again on next use.
     void forgetShader(assets::AssetId id);
     // Studio's shader editor: use this text for the shader instead of its
@@ -140,6 +152,11 @@ private:
     std::map<SheetKey, bool> m_plainSheets;
     TextureHandle m_missing = kNoTexture;
     TextureHandle m_white = kNoTexture;
+    std::map<std::pair<int, int>, TextureHandle> m_lightPictures; // by softness in hundredths and bands
+    TextureHandle m_penumbra = kNoTexture;
+    using OutlineKey = std::tuple<assets::AssetId, int, int, int, int>;
+    std::map<OutlineKey, std::vector<Outline>> m_pictureOutlines;
+    std::unordered_map<std::uint64_t, std::vector<Outline>> m_keptOutlines;
     std::uint64_t m_bytes = 0;
 
     // Shaded pictures: one per picture, frame, shader, settings and blend.

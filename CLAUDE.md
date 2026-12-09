@@ -6,7 +6,7 @@ the code and CI fit together, and what was learned the hard way. **Read it
 all before doing anything.** Then read the parts of `ROADMAP.md`,
 `ARCHITECTURE.md`, `CONTRIBUTING.md` and `docs/` that the task touches.
 
-Last updated: 2026-12-09, after Milestone 44 (v0.44.0). **Next: Milestone 45.**
+Last updated: 2026-12-09, after Milestone 45 (v0.45.0). **Next: Milestone 46.**
 Update this file whenever a rule, a habit or the state changes (at least
 the "Where we are" section after every milestone).
 
@@ -109,16 +109,51 @@ changing; never claim a result that was not tested** (say "untested" or
 
 ## 5. Where we are (update after every milestone)
 
-- **Version 0.44.0.** Milestones 0-44 are done. Next: **Milestone 45,
-  "Lighting: soft light and shadows"** (soft lights, shadow-casting
-  objects, shadows; and the M41 note under it: layers the darkness does
-  not cover. Read its line in ROADMAP.md and the notes under it). The
-  four test games are permanent checks, also on phones (rule 4).
+- **Version 0.45.0.** Milestones 0-45 are done. Next: **Milestone 46,
+  "Lighting: normal maps and colour"** (lighting that follows the shape
+  of a drawing, coloured light at high resolution. Read its line in
+  ROADMAP.md). The four test games are permanent checks, also on phones
+  (rule 4).
 - **The real-iPhone test app (TestFlight) waits for launch**: it needs a
   paid Apple Developer account, and he has an iPhone 14 Pro and no Mac
   (his decision, 2026-12-06). The Android test app is the CI artifact
   `android-apk`.
 - Recent milestones, so you know what exists:
+  - **45 Soft light and shadows** (ADR 0070, docs/lighting.md): Light
+    fields (all `kFieldWrittenIfChanged`): `kind` point/sun, `cone`,
+    `angle`, `coneSoftness`, `softness`, `steps`, `size`, `shadows`,
+    `shadowLength`; component **ShadowCaster** (`shape`
+    box/circle/picture/tiles, size, offset, opacity, height, selfShadow,
+    enabled; always written); `Layer::lit` (default true). `engine/render`
+    `Shadows.hpp/.cpp`: `castShadow` (back-facing edge chains pushed
+    away; soft wedges from `penumbraPicture` 256 px), `coneShadow`,
+    `fillOutline`, `lightPicture` (128 px, strength in RGB), 
+    `pictureOutlines` (<= 256 corners), `gridOutlines`/`cellOutlines`,
+    `outlineArea`. `render::shadowOutlines(scene, e, textures, tilesets)`;
+    `SceneRenderOptions::tilesets` (player/Studio set it). `lightScene` in
+    SceneRenderer.cpp: lights with shadows or a cone go in **light cells**
+    (`IRenderer2D::beginLightCells(size)` grow-only texture cleared
+    opaque black / `endLightCells` / `addLightCell(cell, at)` Add +
+    nearest), plain lights as before; `drawTriangles(texture, corners,
+    blend)` (classic SDL_RenderGeometry, GPU quad a,b,c,c). Unlit layers:
+    `canKeepLights`, `keepLights`, `applyLights`, `beginLitLayers`
+    (transparent capture) / `endLitLayers` (multiply light map, composite
+    premultiplied: SDL_BLENDMODE_BLEND_PREMULTIPLIED / GPU
+    `Blend::Premultiplied`). FrameRecorder records all (a `Discard`
+    renderer swallows refused cells); Scaled/Tinted renderers pass. Logs
+    "Shadows: drawn ..." and "Layers the darkness does not cover: drawn
+    ..." once (both phone picture checks read them for the shadows
+    scene). **Protocol 16.** Studio: viewport gizmos (light reach/cone/
+    size, sun arrow, caster outlines), Ribbon Insert > Shadows, Layers
+    window Lit column, `StudioApp::tilesets()`, Toolbox Spotlight/
+    Sunlight/Shadow Block; smoke test case 7 inserts a ShadowCaster.
+    Example: top-down "Low Sun" + Lighting ambient #b4acc8, casters on
+    walls (tiles), trees (circle), rocks (picture); **Android picture
+    check category for topdown is now 4**. Isometric trees/rocks cast
+    shadows. `tests/data/shadows` (`make_shadows`) = `gpu_pictures_shadows`
+    (ctest now **46**), 12th scene of both phone checks.
+    `tests/test_shadows.cpp`. Also M44's Metal allowance: `METAL_STEPS`
+    (5th field in tests/CMakeLists.txt's list; effects 150).
   - **44 Screen effects** (ADR 0069, docs/screen-effects.md): 13th
     service **Screen Effects** (`serviceId(13)`, kind `screenEffects`,
     after Layers); each item holds exactly one of `Glow`, `ColorGrade`
@@ -588,12 +623,10 @@ changing; never claim a result that was not tested** (say "untested" or
     side (top-down example uses it); `settings.display.orientation` per
     game (Android `setRequestedOrientation` via JNI, iOS hint +
     `requestGeometryUpdate`); `px-player --window-size WxH --safe-area L,T,R,B`.
-- **Pointers for Milestone 45 (Lighting: soft light and shadows):** read
-  docs/effects.md (Lighting, Light: the light map through
-  `IRenderer2D::beginLights`), docs/layers.md (the darkness covers every
-  layer today: the M41 note asks for layers it does not cover),
-  docs/screen-effects.md and ADR 0069 (how both renderers make the same
-  picture: one plan, the same arithmetic on the GPU and the processor)
+- **Pointers for Milestone 46 (Lighting: normal maps and colour):** read
+  docs/lighting.md and ADR 0070 (light cells, how both renderers draw the
+  same light map), docs/shaders.md and ADR 0068 (per-sprite pictures
+  baked on the GPU or the processor), docs/high-resolution.md (detail)
   first. Both renderers must keep drawing the same pictures where the new
   lighting is not used; pixel games stay first-class.
 - **Known open issues** (keep honest about them):
@@ -658,14 +691,21 @@ changing; never claim a result that was not tested** (say "untested" or
     speed on real phones is unmeasured; shaders with `time` and params
     changed smoothly every tick re-bake every frame; only sprites take
     shaders (not tilemaps, texts, particles); `time` is a 32-bit float.
-  - Screen effects are proven equal in both renderers on lavapipe and
-    (once CI shows it) the macOS and Windows runners and the Android
-    emulator only; their speed on real phones is unmeasured; on the
+  - Screen effects are proven equal in both renderers on lavapipe, the
+    Windows runner and the Android emulator only (on the macOS runner
+    Metal's fast maths differs by one colour step in at most 150 pixels:
+    `METAL_STEPS`); their speed on real phones is unmeasured; on the
     classic renderer each drawn frame with effects reads the screen back
     and works on the processor (moving effects redraw every frame); they
     cover the whole picture (not one layer or camera); the effects
     picture check is the slowest test (~3 min alone; the ASan job runs it
     too: TIMEOUT 600).
+  - Soft light and shadows are proven equal in both renderers on
+    lavapipe only until CI shows the macOS/Windows/Android runs; untried
+    on a real phone; shadows are flat (no heights), black, and cost a
+    light-sized picture per light with shadows each drawn frame; a light
+    inside a caster is fully hidden; on parallax layers lights and
+    casters meet only on the same view.
   - Smooth movement is untried on a real phone or a 120 Hz screen;
     pictures are drawn up to one tick behind; pixel-art sampling can mix
     in a pixel of the next frame at a sprite sheet frame's edge when
@@ -695,7 +735,7 @@ changing; never claim a result that was not tested** (say "untested" or
    line for anything a phone check must see.
 5. **ADR**: a new `docs/adr/00NN-name.md` (copy the style of the last one:
    Context, Decision, Consequences) and a line in `docs/adr/README.md`.
-   The last one is **0069**.
+   The last one is **0070**.
 6. **Version**: the minor version is the milestone number (Milestone 30 =
    `0.30.0`). Change it in:
    - `CMakeLists.txt` (`project(... VERSION x.y.z)`),
@@ -725,7 +765,7 @@ changing; never claim a result that was not tested** (say "untested" or
 
 All of these, every time:
 
-1. **All tests**: `cd build/dev && ctest -j4` (45 tests; `unit_tests` is
+1. **All tests**: `cd build/dev && ctest -j4` (46 tests; `unit_tests` is
    `build/dev/tests/px_tests`, run a subset with `-tc="Name*"`).
 2. **ASan+UBSan**: `cmake --preset asan` once, then
    `timeout 590 cmake --build build/asan -j2` (repeat until "no work to
@@ -825,7 +865,7 @@ Read `ARCHITECTURE.md` for the full module table. In short:
 | `engine/runtime` | `GameSession` (implements `IScriptHost`), input (`Input.hpp`: actions, `InputFrame`), movement (`Movement.cpp`), `TouchControls`, client scripts (`ClientScripts`) |
 | `engine/render` | `IRenderer2D`, cameras, text, scene rendering, particles, lighting, `ShapeTextures` (smooth circles), `Presentation` |
 | `engine/platform_sdl` | `SdlPlatform` (window, input, fingers, gamepads, vibration, presentation, orientation), `SdlRenderer2D`, `SdlAudio`, `IosHaptics.mm` |
-| `engine/net` | protocol (`Protocol.hpp`, `kProtocolVersion` = **14**), `GameServer`, `GameClient`, replication, encryption, LAN (`Lan.cpp`), game sharing |
+| `engine/net` | protocol (`Protocol.hpp`, `kProtocolVersion` = **16**), `GameServer`, `GameClient`, replication, encryption, LAN (`Lan.cpp`), game sharing |
 | `engine/online` | the platform client, package checks, stores |
 | `engine/editor` | Studio's model without UI (`EditorProject`, `SceneDocument` with undo, library) |
 | `apps/player` | `PlayerApp.cpp` (the game: input, HUD, menu, touch controls), `PlayerChat.cpp`, `PlayerTouchLayout.cpp`, `PlayerSettings`, `Launcher.cpp` (ImGui launcher sharing the window), `main.cpp` |

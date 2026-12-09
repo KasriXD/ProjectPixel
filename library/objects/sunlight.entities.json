@@ -1,0 +1,24 @@
+{
+  "format": "px.entities",
+  "formatVersion": 1,
+  "sceneFormatVersion": 3,
+  "entities": [
+    {
+      "id": "b347d5cf-d954-5e44-a5e2-4b5b7e08965d",
+      "name": "Sunlight",
+      "components": {
+        "Transform": {
+          "position": [0, 0]
+        },
+        "Light": {
+          "kind": "sun",
+          "color": "#ffe2b8",
+          "intensity": 0.6,
+          "angle": 60,
+          "size": 3,
+          "shadowLength": 32
+        }
+      }
+    }
+  ]
+}

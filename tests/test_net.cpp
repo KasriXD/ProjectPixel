@@ -98,6 +98,29 @@ Scene replicationScene() {
     scene.set(scene.createEntity("Glow"), Glow{});
     scene.set(scene.createEntity("Blur"), Blur{});
     scene.set(scene.createEntity("Old Screen"), RetroScreen{});
+    // Lights' shapes, shadow casters and unlit layers replicate too (protocol 16).
+    const Entity torch = scene.createEntity("Torch");
+    scene.set(torch, Transform{{40, 40}});
+    Light lamp;
+    lamp.cone = 60.0f;
+    lamp.angle = 30.0f;
+    lamp.softness = 0.5f;
+    lamp.steps = 4;
+    lamp.size = 8.0f;
+    lamp.shadowLength = 2.0f;
+    scene.set(torch, lamp);
+    const Entity crate = scene.createEntity("Crate");
+    scene.set(crate, Transform{{60, 40}});
+    ShadowCaster stops;
+    stops.shape = "circle";
+    stops.size = {12.0f, 12.0f};
+    stops.opacity = 0.5f;
+    stops.selfShadow = true;
+    scene.set(crate, stops);
+    Layer sky;
+    sky.number = -20;
+    sky.lit = false;
+    scene.set(scene.createEntity("Sky"), sky);
     return scene;
 }
 

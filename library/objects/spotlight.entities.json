@@ -1,0 +1,30 @@
+{
+  "format": "px.entities",
+  "formatVersion": 1,
+  "sceneFormatVersion": 3,
+  "entities": [
+    {
+      "id": "95f76174-c010-5f64-825c-14908d0ba637",
+      "name": "Spotlight",
+      "components": {
+        "Transform": {
+          "position": [0, 0]
+        },
+        "Sprite": {
+          "texture": "94f1c34d-a99b-500f-85f0-58bce2784642",
+          "size": [16, 16],
+          "layer": 1
+        },
+        "Light": {
+          "color": "#e0f0ff",
+          "radius": 128,
+          "intensity": 1.2,
+          "cone": 60,
+          "angle": 90,
+          "coneSoftness": 0.3,
+          "size": 4
+        }
+      }
+    }
+  ]
+}

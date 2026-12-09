@@ -81,7 +81,7 @@ void LayersPanel::draw(StudioApp& app, bool& open) {
 
     const ImGuiTableFlags flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_ScrollY |
                                   ImGuiTableFlags_SizingFixedFit;
-    if (ImGui::BeginTable("layers", 6, flags)) {
+    if (ImGui::BeginTable("layers", 7, flags)) {
         ImGui::TableSetupScrollFreeze(0, 1);
         ImGui::TableSetupColumn("Show");
         ImGui::TableSetupColumn("Lock");
@@ -89,6 +89,7 @@ void LayersPanel::draw(StudioApp& app, bool& open) {
         ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthStretch);
         ImGui::TableSetupColumn("Things");
         ImGui::TableSetupColumn("Parallax");
+        ImGui::TableSetupColumn("Lit");
         ImGui::TableHeadersRow();
         for (const int number : numbers) {
             ImGui::PushID(number);
@@ -152,6 +153,22 @@ void LayersPanel::draw(StudioApp& app, bool& open) {
                 }
             } else {
                 ImGui::TextDisabled("-");
+            }
+            // Whether the darkness covers it (docs/lighting.md#layers-the-darkness-does-not-cover).
+            ImGui::TableNextColumn();
+            if (look != nullptr) {
+                bool lit = look->layer.lit;
+                if (ImGui::Checkbox("##lit", &lit) && editable) {
+                    doc->beginEdit(lit ? "Darken Layer" : "Keep Layer Bright");
+                    if (auto* layer = doc->sceneForEdit().tryGet<Layer>(look->entity)) layer->lit = lit;
+                    doc->markChanged();
+                    doc->endEdit();
+                }
+                ui::tooltip("Lit: the scene's darkness and lights cover this layer. Untick it for a sky, a glowing "
+                            "window or a menu that stays bright at night (docs/lighting.md)");
+            } else {
+                ImGui::TextDisabled("yes");
+                ui::tooltip("Name the layer to keep it bright in the dark (untick Lit)");
             }
             ImGui::PopID();
         }

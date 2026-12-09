@@ -4,7 +4,7 @@
   "id": "67c24e88-794f-5ed0-9986-b930e46d1077",
   "name": "Test: Effects",
   "description": "A pixel-art scene through glow, a look-up picture, a ripple, a shader, a blur turned on and off by a script and an old screen over everything: the screen effects' picture checks (docs/screen-effects.md).",
-  "engineVersion": "0.44.0",
+  "engineVersion": "0.45.0",
   "startScene": "bc424f4c-f74c-53ae-afb4-521180a20664",
   "settings": {
     "gameType": "topdown",

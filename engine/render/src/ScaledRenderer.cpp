@@ -1,5 +1,7 @@
 #include "px/render/ScaledRenderer.hpp"
 
+#include <vector>
+
 namespace px::render {
 
 void ScaledRenderer::drawSprite(const SpriteDraw& draw) {
@@ -36,6 +38,17 @@ void ScaledRenderer::drawDebugText(Vec2 position, std::string_view text, Color c
 
 void ScaledRenderer::drawDebugTextScaled(Vec2 position, std::string_view text, Color color, float scale) {
     m_target.drawDebugTextScaled(toGame(position), text, color, scale * m_factor);
+}
+
+void ScaledRenderer::drawTriangles(TextureHandle texture, std::span<const GeometryVertex> corners, BlendMode blend) {
+    if (m_factor == 1.0f) {
+        m_target.drawTriangles(texture, corners, blend);
+        return;
+    }
+    std::vector<GeometryVertex> scaled(corners.begin(), corners.end());
+    for (GeometryVertex& v : scaled)
+        v.position = toGame(v.position);
+    m_target.drawTriangles(texture, scaled, blend);
 }
 
 void ScaledRenderer::endEffects(const EffectChain& chain) {

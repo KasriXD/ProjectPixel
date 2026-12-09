@@ -234,6 +234,8 @@ public:
     [[nodiscard]] ShaderEditorPanel& shaderEditor() { return *m_shaderEditor; }
     // What the tiles of an image are (nullptr: plain solid tiles). Cached.
     [[nodiscard]] const project::Tileset* tilesetFor(assets::AssetId texture, Vec2 tileSize);
+    // Every tileset of the project (loaded once; nullptr without a project).
+    [[nodiscard]] const project::TilesetLibrary* tilesets();
     void tilesetsChanged() { m_tilesets.reset(); }
     // Puts the clip on the entity's Animator (adding one), as one undo step.
     void useAnimation(assets::AssetId clip, scene::Entity entity);

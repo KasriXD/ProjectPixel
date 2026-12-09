@@ -985,6 +985,48 @@
       }
     },
     {
+      "id": "091f090b-1e1a-551a-a9f5-c020f10ca014",
+      "name": "Spotlight",
+      "category": "Effects",
+      "gameTypes": [
+        "platformer",
+        "topdown"
+      ],
+      "description": "A light that shines one way, in a cone: turn it to aim it (its angle says where it points). Things with a Shadow Caster stop its light. Add Darkness too.",
+      "path": "objects/spotlight.entities.json",
+      "icon": {
+        "texture": "94f1c34d-a99b-500f-85f0-58bce2784642"
+      }
+    },
+    {
+      "id": "295aa421-8f5e-5fe9-83e3-1c08139df009",
+      "name": "Sunlight",
+      "category": "Effects",
+      "gameTypes": [
+        "platformer",
+        "topdown"
+      ],
+      "description": "Light from far away over the whole level, falling one way, with long shadows from everything that has a Shadow Caster. Add Darkness too (a dusk colour looks best).",
+      "path": "objects/sunlight.entities.json",
+      "icon": {
+        "texture": "94f1c34d-a99b-500f-85f0-58bce2784642"
+      }
+    },
+    {
+      "id": "ca0e31a9-8f3a-5bfc-9b54-4b76f04a0dbf",
+      "name": "Shadow Block",
+      "category": "Effects",
+      "gameTypes": [
+        "platformer",
+        "topdown"
+      ],
+      "description": "A solid block that stops light: lights behind it cast its shadow. Give anything a Shadow Caster to do the same (a box, a circle, the outline of its picture, or a tilemap's solid tiles).",
+      "path": "objects/shadow_block.entities.json",
+      "icon": {
+        "texture": "802f78e9-6a28-519f-953c-b86a4b0eb0a2"
+      }
+    },
+    {
       "id": "f71ed111-d78d-50a1-b5ae-058964a3887e",
       "name": "Sparkles",
       "category": "Effects",

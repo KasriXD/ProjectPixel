@@ -49,6 +49,7 @@ saved:
 | **visible** | Off hides everything on the layer (and its lights): a roof when the player walks into a house. |
 | **tint** | Multiplies the colours of everything on the layer: a blue-grey makes far mountains look further away; a see-through tint fades the layer. |
 | **sortByY** | Things lower on the screen are drawn in front of things higher up, for top-down games: walk behind a tree, then in front of it. Tilemaps are sorted by rows of tiles, so a character stands between the rows. |
+| **lit** | On (the default): the Atmosphere's darkness covers the layer and lights light it. Off: it keeps its own colours in the dark: a sky at dusk, lit windows at night ([lighting.md](lighting.md#layers-the-darkness-does-not-cover)). |
 
 If two Layer items have the same number, the first one in the tree
 counts.
@@ -164,8 +165,9 @@ players' clouds may be at slightly different places.
 - Repeat copies are pictures only: Studio picks the original, not its
   copies. A repeating layer draws at most 256 copies at once.
 - The Atmosphere's darkness ([lighting](effects.md#lighting)) covers
-  every layer, a sky too; layers the darkness does not cover come with
-  Milestone 45.
+  every layer unless its **lit** setting is off: then the layer keeps its
+  own colours in the dark (a sky, lit windows;
+  [lighting.md](lighting.md#layers-the-darkness-does-not-cover)).
 - A tint changes the colours of everything on its layer the same way; it
   does not blur or fade with distance.
 - Pixel art on a layer with a parallax that is not a whole number moves by

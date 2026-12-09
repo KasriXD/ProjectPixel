@@ -378,6 +378,7 @@ std::vector<std::uint8_t> PlatformPanel::capturePicture(StudioApp& app) {
     render::SceneRenderOptions drawing;
     drawing.fonts = app.fonts();
     drawing.avatars = app.avatars();
+    drawing.tilesets = app.tilesets();
     const auto cameras = render::camerasForScene(view, viewSize);
     render::renderScene(view, cameras, viewSize, r, *app.textures(), drawing);
     std::vector<std::uint8_t> png = r.readPixelsPng();

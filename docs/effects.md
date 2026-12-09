@@ -71,7 +71,9 @@ A **Light** is a soft circle: **color**, **radius** (world units),
 **intensity** (1 shows things in their own colours at its middle; more lights
 up a bigger middle), **offset** from the entity, and **flicker** (0 steady, up
 to 1 like a flame). Put a Light on the player (or a child of it) to carry a
-lantern.
+lantern. Lights can also be spotlights, a sun, hard-edged or in bands, and
+things with a **ShadowCaster** cast soft shadows in them; layers can stay
+bright in the dark: see [lighting.md](lighting.md).
 
 - The screen (HUD texts, panels, bars, buttons) is never darkened, and nor are
   panels and bars in the world (health bars stay readable).
@@ -93,7 +95,8 @@ looked at yet.
 
 ## Limitations
 
-- Particles do not collide or light things up; lights do not cast shadows.
-- Lights are circles; there are no spotlights or coloured shadows yet.
+- Particles do not collide or light things up.
+- Shadows are black (no coloured shadows through coloured glass) and flat
+  ([lighting.md](lighting.md#limits)).
 - Particles are not saved: a screen that joins later does not see bursts that
   already ended.

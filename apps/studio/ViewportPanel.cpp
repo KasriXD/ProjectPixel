@@ -285,6 +285,7 @@ void ViewportPanel::drawSceneView(StudioApp& app, ImVec2 size) {
         m_sceneParticles.update(scene, ImGui::GetIO().DeltaTime);
         drawing.particles = &m_sceneParticles;
         drawing.time = m_effectsTime;
+        drawing.tilesets = app.tilesets();
         drawing.lighting = app.playing() || app.settings().showLighting;
         // Layers (docs/layers.md#in-studio): their own views only with the Parallax preview, drifting only
         // while the game runs, and the layers hidden in View > Layers left out.
@@ -473,6 +474,7 @@ void ViewportPanel::drawGameView(StudioApp& app, ImVec2 size) {
     m_gameParticles.update(scene, ImGui::GetIO().DeltaTime);
     drawing.particles = &m_gameParticles;
     drawing.time = m_effectsTime;
+    drawing.tilesets = app.tilesets();
     drawing.pointer = m_gamePointer;
     drawing.pointerDown = m_gamePointer.has_value() && ImGui::IsMouseDown(ImGuiMouseButton_Left);
     if (m_preview.itemScale != 1.0f) {
@@ -1171,6 +1173,57 @@ void ViewportPanel::drawOverlays(StudioApp& app, Scene& scene, ImVec2 origin, Im
         const ImVec2 p = worldToScreen(views.fromEntity(scene, e, scene.worldPosition(e)), origin);
         dl->AddLine({p.x - 5, p.y}, {p.x + 5, p.y}, color(80, 170, 255, 255));
         dl->AddLine({p.x, p.y - 5}, {p.x, p.y + 5}, color(80, 170, 255, 255));
+    }
+
+    // The selected lights' reach, a spotlight's cone, and the outlines the
+    // selected shadow casters stop light with (docs/lighting.md#in-studio).
+    for (const Entity e : app.selection()) {
+        if (scene.tryGet<Transform>(e) == nullptr) continue;
+        const Transform placed = scene.worldTransform(e);
+        const auto at = [&](Vec2 world) { return worldToScreen(views.fromEntity(scene, e, world), origin); };
+        if (const auto* light = scene.tryGet<Light>(e); light != nullptr) {
+            const Vec2 centre = placed.position + light->offset;
+            const ImVec2 c = at(centre);
+            const auto* sprite = scene.tryGet<Sprite>(e);
+            float degrees = light->angle + placed.rotation;
+            if ((sprite != nullptr && sprite->flipX) != (placed.scale.x < 0.0f)) degrees = 180.0f - degrees;
+            const float turn = degrees * 3.14159265f / 180.0f;
+            const ImU32 lightLine = color(255, 225, 120, light->enabled ? 190 : 80);
+            if (light->kind == "sun") {
+                // Which way its light falls.
+                const ImVec2 tip{c.x + std::cos(turn) * 48.0f, c.y + std::sin(turn) * 48.0f};
+                dl->AddLine(c, tip, lightLine, 2.0f);
+                dl->AddCircleFilled(tip, 4.0f, lightLine);
+                dl->AddText({c.x + 6.0f, c.y + 4.0f}, lightLine, "sunlight falls this way");
+            } else if (light->radius > 0.0f) {
+                const ImVec2 edge = at(centre + Vec2{light->radius, 0.0f});
+                const float r = std::hypot(edge.x - c.x, edge.y - c.y);
+                if (light->cone >= 360.0f) {
+                    dl->AddCircle(c, r, lightLine, 0, 1.0f);
+                } else {
+                    const float half = light->cone * 0.5f * 3.14159265f / 180.0f;
+                    dl->PathLineTo(c);
+                    dl->PathArcTo(c, r, turn - half, turn + half);
+                    dl->PathLineTo(c);
+                    dl->PathStroke(lightLine, 1.5f);
+                }
+                if (light->size > 0.0f) {
+                    // How big the light itself is: the larger, the softer its shadows' edges.
+                    const ImVec2 rim = at(centre + Vec2{light->size * 0.5f, 0.0f});
+                    dl->AddCircle(c, std::max(2.0f, std::hypot(rim.x - c.x, rim.y - c.y)), lightLine);
+                }
+            }
+        }
+        if (const auto* caster = scene.tryGet<ShadowCaster>(e); caster != nullptr) {
+            const ImU32 casterLine = color(150, 120, 255, caster->enabled ? 220 : 90);
+            for (const render::Outline& loop : render::shadowOutlines(scene, e, app.textures(), app.tilesets())) {
+                std::vector<ImVec2> points;
+                points.reserve(loop.size());
+                for (const Vec2 p : loop)
+                    points.push_back(at(p));
+                dl->AddPolyline(points.data(), static_cast<int>(points.size()), casterLine, 1.5f, ImDrawFlags_Closed);
+            }
+        }
     }
 
     // Tile cursor, and what the tiles of the selected tilemap are.

@@ -24,8 +24,11 @@ would, and show what it cannot do yet (docs/test-games.md):
 It also writes tests/data/turning-pixels, a small pixel-art scene of turning,
 growing and sliding sprites with smooth movement, for the picture checks of
 the pixel-art shader (docs/smooth-movement.md#pixel-art); tests/data/camera-views,
-for the cameras' (docs/cameras.md); and tests/data/layers, parallax layers,
-a layer sorted by height and a hidden one, for the layers' (docs/layers.md).
+for the cameras' (docs/cameras.md); tests/data/layers, parallax layers,
+a layer sorted by height and a hidden one, for the layers' (docs/layers.md);
+tests/data/materials and tests/data/effects for the shaders' and the screen
+effects'; and tests/data/shadows, soft lights and shadows with layers the
+darkness does not cover, for the lighting's (docs/lighting.md).
 
 The art is drawn by tools/testgames/art.py; the scripts written for the
 test games are in tools/testgames/scripts/, the rest come from the starter
@@ -454,7 +457,7 @@ def make_hd_platformer():
         "description": "A test game: a smooth, high-resolution platformer (1280 x 720, the smooth look with 2x "
                        "soft-edged art, a smooth font, slopes, one-way planks, a turning saw). It checks the engine with something unlike "
                        "pixel art; what it cannot do yet is listed in docs/test-games.md.",
-        "engineVersion": "0.44.0", "startScene": scene,
+        "engineVersion": "0.45.0", "startScene": scene,
         "settings": {"gameType": "platformer", "tickRate": 60,
                      "display": {"virtualResolution": [1280, 720], "scaling": "letterbox", "windowScale": 1,
                                  "fit": "expand", "orientation": "landscape", "look": "smooth",
@@ -601,7 +604,7 @@ def make_shooter():
                        "drones that turn as they fly, spinning blades, bullets turned the way they fly), in smooth "
                        "art at 960 x 540, with smooth movement (positions, turns and sizes between pixels and between "
                        "ticks). What it cannot do yet is listed in docs/test-games.md.",
-        "engineVersion": "0.44.0", "startScene": scene,
+        "engineVersion": "0.45.0", "startScene": scene,
         "settings": {"gameType": "topdown", "tickRate": 60,
                      "display": {"virtualResolution": [960, 540], "scaling": "letterbox", "windowScale": 1,
                                  "fit": "expand", "orientation": "landscape", "movement": "smooth"},
@@ -832,7 +835,7 @@ def make_physics_puzzle():
         "description": "A test game: a physics puzzle (crates to push and stack, pressure plates that open gates, "
                        "a heavy steel block kicked into an acid pit, a bouncing ball), in smooth art at 960 x 540. "
                        "What it cannot do yet is listed in docs/test-games.md.",
-        "engineVersion": "0.44.0", "startScene": scene,
+        "engineVersion": "0.45.0", "startScene": scene,
         "settings": {"gameType": "platformer", "tickRate": 60,
                      "display": {"virtualResolution": [960, 540], "scaling": "letterbox", "windowScale": 1,
                                  "fit": "expand", "orientation": "landscape"},
@@ -953,12 +956,16 @@ def make_isometric():
                 E.append(entity(p, f"tree/{i}/{j}", "Tree", {
                     "Transform": {"position": iso_screen(*centre)},
                     "Sprite": {"texture": tex["tree"], "size": [128, 192], "pivot": [0.5, 176 / 192],
-                               "layer": iso_layer(i, j)}}, "things"))
+                               "layer": iso_layer(i, j)},
+                    # Its trunk stops light: shadows on the ground (docs/lighting.md, Milestone 45).
+                    "ShadowCaster": {"shape": "circle", "size": [28, 0], "opacity": 0.7}}, "things"))
             elif ch == "R":
                 E.append(entity(p, f"rock/{i}/{j}", "Rock", {
                     "Transform": {"position": iso_screen(*centre)},
                     "Sprite": {"texture": tex["rock"], "size": [96, 72], "pivot": [0.5, 60 / 72],
-                               "layer": iso_layer(i, j)}}, "things"))
+                               "layer": iso_layer(i, j)},
+                    "ShadowCaster": {"shape": "circle", "size": [60, 0], "offset": [0, -6], "opacity": 0.8}},
+                                "things"))
             elif ch in "cC":
                 crystals += 1
                 h = ISLE_HEIGHT.get(ch, 0)
@@ -974,7 +981,8 @@ def make_isometric():
                     "Sprite": {"texture": tex["crystal"], "size": [48, 80], "pivot": [0.5, 72 / 80],
                                "layer": layer},
                     # Each crystal glows in the dusk (the GPU renderer's lighting, Milestone 36).
-                    "Light": {"color": "#a8f4ff", "radius": 150, "intensity": 1.2, "offset": [0, -30]}},
+                    "Light": {"color": "#a8f4ff", "radius": 150, "intensity": 1.2, "offset": [0, -30],
+                              "shadowLength": 60}},
                                 f"crystal/{crystals}"))
             elif ch == "S":
                 start = centre
@@ -1003,7 +1011,8 @@ def make_isometric():
         "Sprite": {"texture": tex["hero"], "source": [0, 0, 64, 96], "size": [64, 96], "pivot": [0.5, 0.94],
                    "layer": iso_layer(int(start[0]), int(start[1]))},
         "Player": {},
-        "Light": {"color": "#fff0d4", "radius": 280, "intensity": 1.0, "offset": [0, -40]},
+        "Light": {"color": "#fff0d4", "radius": 280, "intensity": 1.0, "offset": [0, -40], "size": 12,
+                  "shadowLength": 90},
         "Scripts": [{"script": S["iso_walker"], "properties": {"start": list(start)}}]}))
     E.append(entity(p, "hero/shadow", "Shadow", {
         "Transform": {"position": [0, 0]},
@@ -1028,7 +1037,7 @@ def make_isometric():
         "description": "A test game: an isometric island (diamond cells, a raised plateau with stairs, trees to walk "
                        "behind, a bridge, six crystals and a portal), in smooth art at 960 x 540. Depth and height "
                        "are done by its scripts; what it cannot do yet is listed in docs/test-games.md.",
-        "engineVersion": "0.44.0", "startScene": scene,
+        "engineVersion": "0.45.0", "startScene": scene,
         "settings": {"gameType": "topdown", "tickRate": 60,
                      "display": {"virtualResolution": [960, 540], "scaling": "letterbox", "windowScale": 1,
                                  "fit": "expand", "orientation": "landscape"},
@@ -1113,7 +1122,7 @@ def make_turning_pixels():
         "format": "px.project", "formatVersion": 2, "id": p.id("project"), "name": "Test: Turning Pixels",
         "description": "Pixel-art sprites turned, grown by odd amounts and sliding between pixels, with smooth "
                        "movement: the picture checks of the pixel-art shader (docs/smooth-movement.md#pixel-art).",
-        "engineVersion": "0.44.0", "startScene": scene,
+        "engineVersion": "0.45.0", "startScene": scene,
         "settings": {"gameType": "topdown", "tickRate": 60,
                      "display": {"virtualResolution": [320, 180], "scaling": "letterbox", "windowScale": 3,
                                  "movement": "smooth"},
@@ -1219,7 +1228,7 @@ def make_camera_views():
         "format": "px.project", "formatVersion": 2, "id": p.id("project"), "name": "Test: Camera Views",
         "description": "A turned, zoomed, shaking camera that follows with look-ahead, and a minimap camera in "
                        "a corner, with lights: the cameras' picture checks (docs/cameras.md).",
-        "engineVersion": "0.44.0", "startScene": scene,
+        "engineVersion": "0.45.0", "startScene": scene,
         "settings": {"gameType": "topdown", "tickRate": 60,
                      "display": {"virtualResolution": [320, 180], "scaling": "letterbox", "windowScale": 3},
                      "scripting": {"apiVersion": 1}},
@@ -1305,7 +1314,7 @@ def make_layers():
         "description": "Parallax layers (far mountains, drifting clouds, a near bush), a ground layer sorted by "
                        "height and a hidden layer, seen through a camera following a wandering runner: the "
                        "layers' picture checks (docs/layers.md).",
-        "engineVersion": "0.44.0", "startScene": scene,
+        "engineVersion": "0.45.0", "startScene": scene,
         "settings": {"gameType": "topdown", "tickRate": 60,
                      "display": {"virtualResolution": [320, 180], "scaling": "letterbox", "windowScale": 3},
                      "scripting": {"apiVersion": 1}},
@@ -1395,7 +1404,7 @@ def make_materials():
         "description": "Pixel-art sprites through shaders (flash, outline, grey, colour swap, dissolve, shimmer, "
                        "scan lines), settings changed by scripts, a turning outline and multiply and add blend "
                        "modes: the shaders' picture checks (docs/shaders.md).",
-        "engineVersion": "0.44.0", "startScene": scene,
+        "engineVersion": "0.45.0", "startScene": scene,
         "settings": {"gameType": "topdown", "tickRate": 60,
                      "display": {"virtualResolution": [320, 180], "scaling": "letterbox", "windowScale": 3},
                      "scripting": {"apiVersion": 1}},
@@ -1482,7 +1491,7 @@ def make_effects():
         "description": "A pixel-art scene through glow, a look-up picture, a ripple, a shader, a blur turned on "
                        "and off by a script and an old screen over everything: the screen effects' picture "
                        "checks (docs/screen-effects.md).",
-        "engineVersion": "0.44.0", "startScene": scene,
+        "engineVersion": "0.45.0", "startScene": scene,
         "settings": {"gameType": "topdown", "tickRate": 60,
                      "display": {"virtualResolution": [320, 180], "scaling": "letterbox", "windowScale": 3},
                      "scripting": {"apiVersion": 1}},
@@ -1492,9 +1501,102 @@ def make_effects():
                                     "900 -\n")
 
 
+# --- Shadows (soft light and shadows' picture checks) -----------------------------------------------------------
+
+def make_shadows():
+    """Soft light and shadows (docs/lighting.md): a dark pixel-art yard under a
+    bright sky that the darkness does not cover (an unlit layer), lit windows
+    on a layer of their own between lit ones, a lantern carried around (a big
+    light: soft shadow edges), a spotlight turning by quarter turns, a light
+    in four bands, a low sun, and things that stop light: a wall of tiles, a
+    box, a round barrel, an arrow by the outline of its picture (darkened in
+    the lights too). The shadows are worked out on the processor and drawn by
+    both renderers as triangles: the pictures must be the same."""
+    p = Project("shadows", out=ROOT / "tests" / "data")
+    arrow = p.texture("arrow", "Arrow", turning_pixels_picture(), filter="nearest")
+    tiles = p.texture("tiles", "Tiles", camera_views_tiles(), filter="nearest")
+    wander = p.script("wander.luau", "Wander", OWN_SCRIPTS)
+    quarter_turn = p.script("quarter_turn.luau", "Quarter Turn", OWN_SCRIPTS)
+    sky = [[(x + y) % 2 + 2 for x in range(20)] for y in range(3)]
+    floor = [[0 if (x * 3 + y * 5) % 11 else 1 for x in range(20)] for y in range(9)]
+    # Walls: a corner on the left, a pillar in the middle, a strip on the right.
+    walls = [[None] * 20 for _ in range(9)]
+    for y in range(1, 4):
+        walls[y][3] = 3
+    for x in range(3, 7):
+        walls[1][x] = 3
+    walls[5][10] = walls[5][11] = walls[6][10] = walls[6][11] = 3
+    for y in range(3, 6):
+        walls[y][16] = 3
+
+    def thing(key, name, at, size, layer=2, **more):
+        components = {"Transform": {"position": at}, "Sprite": {"texture": arrow, "size": [size, size],
+                                                                "layer": layer}}
+        components.update(more)
+        return entity(p, key, name, components)
+
+    E = [
+        entity(p, "camera", "Main Camera", {"Transform": {"position": [160, 90]}, "Camera": {"zoom": 1}}),
+        entity(p, "sky", "Sky", {"Transform": {"position": [0, 0]}, "Tilemap": {
+            "tileset": tiles, "tileSize": [16, 16], "tilesetColumns": 4, "solid": False, "layer": -20,
+            "rows": lib.tile_rows(sky)}}),
+        entity(p, "floor", "Floor", {"Transform": {"position": [0, 36]}, "Tilemap": {
+            "tileset": tiles, "tileSize": [16, 16], "tilesetColumns": 4, "solid": False, "layer": 0,
+            "rows": lib.tile_rows(floor)}}),
+        entity(p, "walls", "Walls", {"Transform": {"position": [0, 36]}, "Tilemap": {
+            "tileset": tiles, "tileSize": [16, 16], "tilesetColumns": 4, "solid": True, "layer": 1,
+            "rows": lib.tile_rows(walls)},
+            "ShadowCaster": {"shape": "tiles"}}),
+        thing("crate", "Crate", [120, 140], 32, ShadowCaster={"shape": "box"}),
+        thing("barrel", "Barrel", [216, 140], 16, ShadowCaster={"shape": "circle", "opacity": 0.6}),
+        thing("statue", "Statue", [72, 136], 32, ShadowCaster={"shape": "picture", "selfShadow": True}),
+        thing("lantern", "Lantern", [150, 100], 16, layer=3,
+              Light={"radius": 96, "color": "#ffd8a0", "intensity": 1.2, "softness": 0.8, "size": 8},
+              Scripts=[{"script": wander, "properties": {"width": 80, "height": 12, "seconds": 6}}]),
+        thing("spot", "Spotlight", [264, 72], 16, layer=3,
+              Light={"radius": 120, "color": "#a0d0ff", "cone": 70, "angle": 90, "coneSoftness": 0.4,
+                     "size": 2},
+              Scripts=[{"script": quarter_turn, "properties": {"seconds": 1.1}}]),
+        thing("bands", "Banded Light", [40, 80], 16, layer=3,
+              Light={"radius": 56, "color": "#80ff90", "steps": 4, "softness": 1, "size": 0}),
+        entity(p, "sun", "Low Sun", {"Transform": {"position": [0, 0]},
+                                     "Light": {"kind": "sun", "angle": 60, "size": 3, "intensity": 0.3,
+                                               "color": "#ffe0c0", "shadowLength": 24}}),
+        thing("window1", "Window", [56, 44], 16, layer=5, Sprite={"texture": arrow, "size": [16, 16], "layer": 5,
+                                                                  "tint": "#ffe080"}),
+        thing("window2", "Window", [184, 124], 16, layer=5, Sprite={"texture": arrow, "size": [16, 16],
+                                                                    "layer": 5, "tint": "#ffe080"}),
+        thing("front", "Front Post", [192, 132], 16, layer=10),
+        entity(p, "label", "Label", {"Transform": {"position": [4, 4]},
+                                     "Text": {"text": "shadows", "screen": True, "color": "#ffffff"}}),
+        {"id": "50585345-5256-4943-4500-000000000002", "name": "Atmosphere",
+         "components": {"Service": {"kind": "atmosphere"}, "Lighting": {"ambient": "#202040"}}},
+        {"id": LAYERS_SERVICE, "name": "Layers", "components": {"Service": {"kind": "layers"}}},
+    ]
+    for key, name, layer in (
+            ("sky", "Sky", {"number": -20, "lit": False}),
+            ("windows", "Windows", {"number": 5, "lit": False}),
+            ("front", "Front", {"number": 10})):
+        E.append({"id": p.id("layer/" + key), "name": name, "parent": LAYERS_SERVICE, "components": {"Layer": layer}})
+    scene = p.scene("main", "Shadows", {"backgroundColor": "#305878"}, E)
+    p.finish({
+        "format": "px.project", "formatVersion": 2, "id": p.id("project"), "name": "Test: Shadows",
+        "description": "A dark yard with a bright sky (a layer the darkness does not cover), lit windows, a "
+                       "lantern carried around, a turning spotlight, banded light, a low sun, and a wall, a box, "
+                       "a barrel and an arrow that cast shadows: the lighting's picture checks (docs/lighting.md).",
+        "engineVersion": "0.45.0", "startScene": scene,
+        "settings": {"gameType": "topdown", "tickRate": 60,
+                     "display": {"virtualResolution": [320, 180], "scaling": "letterbox", "windowScale": 3},
+                     "scripting": {"apiVersion": 1}},
+        "input": {"actions": {"move_left": ["Left", "A"], "move_right": ["Right", "D"]}},
+    })
+    p.write("tests/full_run.input", "# Shadows: nothing pressed; the lantern wanders, the spotlight turns.\n"
+                                    "900 -\n")
+
+
 def main():
-    if sys.argv[1:] == ["effects"]:  # only the newest scene (the others are already made)
-        make_effects()
+    if sys.argv[1:] == ["shadows"]:  # only the newest scene (the others are already made)
+        make_shadows()
         return
     gems = make_hd_platformer()
     make_shooter()
@@ -1505,6 +1607,7 @@ def main():
     make_layers()
     make_materials()
     make_effects()
+    make_shadows()
     print(f"HD platformer: {gems} gems; isometric: {crystals} crystals")
 
 
