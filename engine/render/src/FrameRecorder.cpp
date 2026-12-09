@@ -211,7 +211,7 @@ void FrameRecorder::endEffects(const EffectChain& chain) {
     m_chains.push_back(chain);
 }
 
-void FrameRecorder::replay() {
+void FrameRecorder::replay(bool withEffects) {
     Reader in(m_current);
     bool lighting = false; // the real renderer took the light map
     std::vector<bool> effects; // whether each open beginEffects worked on the real renderer
@@ -289,7 +289,11 @@ void FrameRecorder::replay() {
                 if (index < m_bakes.size()) m_target.bakeMaterial(m_bakes[index]);
                 break;
             }
-            case Op::Effects: effects.push_back(m_target.beginEffects(in.color())); break;
+            case Op::Effects: {
+                const Color clear = in.color();
+                effects.push_back(withEffects && m_target.beginEffects(clear));
+                break;
+            }
             case Op::EndEffects: {
                 const std::uint32_t index = in.u();
                 in.skip(in.u()); // the key

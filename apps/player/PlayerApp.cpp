@@ -117,6 +117,8 @@ const char* playerUsage() {
            "  --frames N          run exactly N frames, one simulation tick per frame, then exit\n"
            "                      (online: N ticks on the server, at its pace)\n"
            "  --screenshot FILE   with --frames: save the last frame as a PNG\n"
+           "  --effects-on-last-frame  with --frames: work out screen effects for the last frame\n"
+           "                      only (they keep nothing between frames; picture checks)\n"
            "  --input-script FILE play scripted input (see docs/input-scripts.md)\n"
            "  --debug             start with the debug overlay (toggle with F1)\n"
            "  --touch             show touch controls; the mouse acts as a finger (to try them)\n"
@@ -331,6 +333,8 @@ std::optional<PlayerOptions> parsePlayerArgs(int argc, char** argv, std::string&
             o.testTools = true;
         } else if (arg == "--performance") {
             o.performance = true;
+        } else if (arg == "--effects-on-last-frame") {
+            o.effectsOnLastFrame = true;
         } else if (arg == "--battery-level") {
             const char* v = value();
             if (v == nullptr || !parseInt(v, o.batteryLevel) || o.batteryLevel < 0 || o.batteryLevel > 100) {
@@ -377,6 +381,10 @@ std::optional<PlayerOptions> parsePlayerArgs(int argc, char** argv, std::string&
     }
     if (!o.screenshotPath.empty() && o.frames == 0) {
         error = "--screenshot requires --frames";
+        return std::nullopt;
+    }
+    if (o.effectsOnLastFrame && o.frames == 0) {
+        error = "--effects-on-last-frame requires --frames";
         return std::nullopt;
     }
     if (o.host && !o.connectAddress.empty()) {
@@ -1285,7 +1293,11 @@ bool PlayerApp::showFrame(double now, bool mustShow) {
         ++m_framesSkipped;
         return false;
     }
-    m_recorder->replay();
+    // Picture checks (--effects-on-last-frame): screen effects keep nothing
+    // from one frame to the next, so only the frame kept needs them; on
+    // software graphics and the processor they are most of a run's time.
+    const bool lastFrame = m_options.frames > 0 && m_frame + 1 >= m_options.frames;
+    m_recorder->replay(!m_options.effectsOnLastFrame || lastFrame);
     m_workDone = m_platform->secondsSinceStart();
     m_redraw = false;
     m_lastShown = now;

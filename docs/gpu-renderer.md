@@ -123,6 +123,14 @@ Android emulator). On a Mac the checks use a 960 x 540 window: macOS shrinks a
 larger window (the HD platformer's 1280 x 720) to fit the CI machine's
 small screen at a moment of its own, which made two runs differ in size.
 
+The checks play every frame of the route, but work out
+[screen effects](screen-effects.md) only for the frame they keep
+(`px-player --effects-on-last-frame`): effects keep nothing from one frame
+to the next, so that picture is the same, and on software graphics
+(Windows' WARP, lavapipe) or the processor under the memory checker they
+were most of a run's time (the HD platformer's glow over 900 frames took
+more than four minutes there).
+
 The pictures, and a picture of where they differ (in red), are saved in
 `build/<preset>/tests/gpu_pictures/`; CI keeps them with the screenshots.
 

@@ -93,6 +93,18 @@ work on phones.
   drawn. Their speed on real phones is unmeasured.
 - Effects cover the whole game picture (not one layer or one camera);
   distortion moves what is drawn, not where things are for clicks.
+- Apple's shader compiler allows "fast math" unless told otherwise (SDL
+  compiles our Metal shaders with the default options): its square root
+  and division were a last digit apart from the processor's, a colour step
+  in 42 pixels of the effects scene on the macOS runner.
+  `tools/build_shaders.py` puts Metal 3.2's `#pragma METAL fp
+  math_mode(safe)` and `fp contract(off)` at the top of the two shaders
+  that must equal the processor (the shader machine and the effects); the
+  others copy SDL's own Metal shaders and keep its options.
+- The picture checks work out effects for the frame they keep only
+  (`px-player --effects-on-last-frame`; effects keep nothing between
+  frames): over a 900-frame route they made the checks too slow on
+  Windows' software graphics and under ASan.
 - A real graphics chip's arithmetic may still differ from the processor's
   in the last digit for a pixel (as with shaders); proven equal only on
   lavapipe, the macOS and Windows CI runners and the Android emulator.

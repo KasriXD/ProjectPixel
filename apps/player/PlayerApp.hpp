@@ -76,6 +76,7 @@ struct PlayerOptions {
     bool touch = false;                    // --touch: show touch controls; the mouse acts as a finger
     bool testTools = false;                // --test-tools (Studio's multiplayer test): F4 away, F6 lose the connection
     bool performance = false;              // --performance: a performance line every 5 s (docs/performance.md)
+    bool effectsOnLastFrame = false;       // --effects-on-last-frame: with --frames, screen effects on the last only
     int batteryLevel = -1;                 // --battery-level N: as if on the battery with N% left (tests)
     std::optional<platform::RendererChoice> renderer; // --renderer auto|gpu|classic (else the setting)
     std::string renderDriver;                         // --render-driver NAME: SDL's classic renderer by name

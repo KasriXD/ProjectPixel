@@ -2246,6 +2246,8 @@ inline constexpr unsigned char kMaterialFragSpirv[] = {
 };
 
 inline constexpr char kMaterialFragMsl[] = R"PXSHADER(
+#pragma METAL fp math_mode(safe)
+#pragma METAL fp contract(off)
 #pragma clang diagnostic ignored "-Wmissing-prototypes"
 #pragma clang diagnostic ignored "-Wmissing-braces"
 
@@ -2575,10 +2577,10 @@ static inline __attribute__((always_inline))
 float randomAt(thread const int& ix, thread const int& iy)
 {
     uint param = uint(iy) + 2654435769u;
-    uint _386 = hashBits(param);
-    uint param_1 = uint(ix) ^ _386;
 )PXSHADER"
-    R"PXSHADER(    uint _389 = hashBits(param_1);
+    R"PXSHADER(    uint _386 = hashBits(param);
+    uint param_1 = uint(ix) ^ _386;
+    uint _389 = hashBits(param_1);
     uint h = _389;
     return float(h >> uint(8)) * 5.9604644775390625e-08;
 }
@@ -2864,9 +2866,9 @@ fragment main0_out main0(main0_in in [[stage_in]], constant Steps& program [[buf
                 float param_16 = a.w;
                 float param_17 = b.w;
                 float param_18 = c.w;
-                v = float4(smoothOne(param_7, param_8, param_9), smoothOne(param_10, param_11, param_12), smoothOne(param_13, param_14, param_15), smoothOne(param_16, param_17, param_18));
 )PXSHADER"
-    R"PXSHADER(                break;
+    R"PXSHADER(                v = float4(smoothOne(param_7, param_8, param_9), smoothOne(param_10, param_11, param_12), smoothOne(param_13, param_14, param_15), smoothOne(param_16, param_17, param_18));
+                break;
             }
             case 37u:
             {
@@ -5974,6 +5976,8 @@ inline constexpr unsigned char kEffectsFragSpirv[] = {
 };
 
 inline constexpr char kEffectsFragMsl[] = R"PXSHADER(
+#pragma METAL fp math_mode(safe)
+#pragma METAL fp contract(off)
 #pragma clang diagnostic ignored "-Wmissing-prototypes"
 
 #include <metal_stdlib>
@@ -6243,9 +6247,9 @@ float3 lookUp(thread const int& n, thread const float3& c, thread const float& s
     int param_30 = ri + 1;
     int param_31 = gi + 1;
     int param_32 = bi;
-    int param_33 = n;
 )PXSHADER"
-    R"PXSHADER(    float3 param_34 = tableAt(param_26, param_27, param_28, param_29, lookupTable, lookupTableSmplr);
+    R"PXSHADER(    int param_33 = n;
+    float3 param_34 = tableAt(param_26, param_27, param_28, param_29, lookupTable, lookupTableSmplr);
     float3 param_35 = tableAt(param_30, param_31, param_32, param_33, lookupTable, lookupTableSmplr);
     float param_36 = rf;
     float3 c10 = mix3(param_34, param_35, param_36);

@@ -71,7 +71,11 @@ endmacro()
 # One picture: run the player, return its log in `log_var`.
 function(picture renderer file args log_var)
     execute_process(
-        COMMAND "${PLAYER}" "${PROJECT}" --renderer ${renderer} --screenshot "${file}" ${args} ${movement_args}
+        # Screen effects are worked out for the kept frame only: they keep
+        # nothing between frames, and on software graphics (Windows' WARP,
+        # lavapipe) or the processor under ASan they were most of the time.
+        COMMAND "${PLAYER}" "${PROJECT}" --renderer ${renderer} --screenshot "${file}" --effects-on-last-frame
+                ${args} ${movement_args}
         RESULT_VARIABLE result
         OUTPUT_VARIABLE out
         ERROR_VARIABLE err

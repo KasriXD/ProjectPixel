@@ -93,6 +93,18 @@ def text_literal(name: str, text: str) -> str:
     return f"inline constexpr char {name}[] = {body};\n"
 
 
+# Shaders whose arithmetic must equal the processor's (the shader machine and
+# the screen effects: docs/screen-effects.md). SDL compiles MSL with Metal's
+# default options, which allow "fast math": a quicker square root and
+# division a last digit apart from the processor's, which a later rounding
+# turned into a colour step in a few pixels. These lines ask Metal 3.2's
+# compiler for exact math in these files only; older compilers ignore an
+# unknown pragma (a warning). The other shaders copy SDL's own Metal shaders,
+# so they keep the same options as those.
+EXACT_ON_METAL = ("material.frag.glsl", "effects.frag.glsl")
+METAL_EXACT_MATH = "#pragma METAL fp math_mode(safe)\n#pragma METAL fp contract(off)\n"
+
+
 def main() -> int:
     for tool in ("glslangValidator", "spirv-cross"):
         if shutil.which(tool) is None:
@@ -115,6 +127,8 @@ def main() -> int:
                                   # Metal buffer numbers = the GLSL bindings = SDL's uniform slots.
                                   "--msl-decoration-binding"], capture_output=True,
                                  text=True, check=True).stdout
+            if name in EXACT_ON_METAL:
+                msl = METAL_EXACT_MATH + msl
             hlsl = subprocess.run(["spirv-cross", str(spv), "--hlsl", "--shader-model", "51"], capture_output=True,
                                   text=True, check=True).stdout
             parts.append(byte_array(f"k{stem}Spirv", spv.read_bytes()))

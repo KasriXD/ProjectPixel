@@ -21,8 +21,10 @@ public:
     // True when this frame draws exactly what the last replayed one drew.
     [[nodiscard]] bool sameAsShown() const { return m_shown && m_current == m_last; }
     // Draws the recorded frame on the real renderer (from its beginFrame;
-    // the caller ends the frame) and remembers it as the one shown.
-    void replay();
+    // the caller ends the frame) and remembers it as the one shown. Without
+    // `effects`, screen effects are left out (the pictures go straight to
+    // the screen): test runs work them out for the frame they keep only.
+    void replay(bool effects = true);
     // The next frame counts as changed (the window was uncovered, resized...).
     void forget() { m_shown = false; }
     [[nodiscard]] std::size_t recordedBytes() const { return m_current.size(); }
