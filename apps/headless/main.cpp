@@ -404,6 +404,37 @@ int comparePicturesCommand(const Options& o) {
     } else {
         std::printf("The pictures differ: %lld of %lld pixels, by up to %d of 255 in a colour\n",
                     static_cast<long long>(d.differing), static_cast<long long>(d.pixels), d.largest);
+        // Where, in words, for checks whose pictures cannot be looked at (a
+        // phone in CI): the 16-pixel squares with the most differing pixels.
+        struct Square {
+            int x = 0;
+            int y = 0;
+            int count = 0;
+            int largest = 0;
+        };
+        const int across = (pictures[0].width + 15) / 16;
+        std::vector<Square> squares(static_cast<std::size_t>(across * ((pictures[0].height + 15) / 16)));
+        for (int y = 0; y < pictures[0].height; ++y) {
+            for (int x = 0; x < pictures[0].width; ++x) {
+                const std::size_t at = (static_cast<std::size_t>(y) * pictures[0].width + x) * 4;
+                int most = 0;
+                for (std::size_t c = 0; c < 4; ++c) {
+                    most = std::max(most, std::abs(int{pictures[0].pixels[at + c]} - int{pictures[1].pixels[at + c]}));
+                }
+                if (most == 0) continue;
+                Square& s = squares[static_cast<std::size_t>((y / 16) * across + x / 16)];
+                s = {x / 16 * 16, y / 16 * 16, s.count + 1, std::max(s.largest, most)};
+            }
+        }
+        std::erase_if(squares, [](const Square& s) { return s.count == 0; });
+        std::sort(squares.begin(), squares.end(), [](const Square& a, const Square& b) { return a.count > b.count; });
+        std::string list;
+        for (std::size_t i = 0; i < squares.size() && i < 12; ++i) {
+            list += std::format("{}({},{}) {} by up to {}", i == 0 ? "" : "; ", squares[i].x, squares[i].y,
+                                squares[i].count, squares[i].largest);
+        }
+        std::printf("Where (16-pixel squares by their top left: pixels, largest difference): %s%s\n", list.c_str(),
+                    squares.size() > 12 ? "; ..." : "");
         if (!o.checkOutput.empty()) {
             auto png = assets::encodePng(where);
             std::FILE* out = png ? std::fopen(o.checkOutput.c_str(), "wb") : nullptr;

@@ -78,8 +78,11 @@ play() {
 
 # compare A B: "The pictures are the same ..." or "The pictures differ: D of P pixels, by up to L of 255 ...".
 compare() {
-  "$bin/px-headless" --compare-pictures "$out/$1.png" "$out/$2.png" --output "$out/${1}_where.png" 2>&1 |
-    grep -m1 "The pictures"
+  "$bin/px-headless" --compare-pictures "$out/$1.png" "$out/$2.png" --output "$out/${1}_where.png" \
+    > "$out/${1}_vs_$2.txt" 2>&1
+  # Which squares of the picture differ, in the job's log (the pictures stay on the runner).
+  grep -m1 "^Where (16-pixel" "$out/${1}_vs_$2.txt" | sed "s/^/  $1 and $2: /" >&2 || true
+  grep -m1 "The pictures" "$out/${1}_vs_$2.txt"
 }
 # within SAID MAX_STEP MAX_PER_THOUSAND: whether a comparison is inside an
 # allowance (colour steps of 255; differing pixels per thousand).
