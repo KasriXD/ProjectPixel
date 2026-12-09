@@ -18,7 +18,10 @@
 // PX_PLAYWRIGHT: another Playwright to use (CI uses a newer one here than the other browser
 // tests: Chromium 136 and later can pretend a notch and a home bar).
 const { chromium } = require(process.env.PX_PLAYWRIGHT || 'playwright');
+const fs = require('fs');
 const path = require('path');
+
+const root = path.resolve(__dirname, '../..');
 
 // CSS pixels (points) and the screen's density; `sideways` adds the sideways view.
 const DEVICES = [
@@ -206,6 +209,25 @@ async function main() {
   await api('POST', `/communities/${community.id}/members`, rude.token);
   await api('POST', `/communities/${community.id}/posts`, owner.token, { body: 'Welcome! Post your best times here.' });
   await api('POST', `/communities/${community.id}/posts`, kind.token, { body: 'Level 1 in 41 seconds, every coin.' });
+  // Posts 2.0: pictures (a screenshot and pixel art), a link to another website, a
+  // mention, replies and reactions.
+  const upload = async (token, file) => {
+    const res = await fetch(url + '/api/v1/pictures', {
+      method: 'POST', headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'image/png' }, body: fs.readFileSync(file),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok) throw new Error(`uploading ${file}: ${res.status} ${JSON.stringify(data)}`);
+    return data.picture.id;
+  };
+  const shot = await upload(owner.token, path.join(root, 'docs/images/layers.png'));
+  const art = await upload(kind.token, path.join(root, 'examples/platformer/assets/tiles.png'));
+  const route = await api('POST', `/communities/${community.id}/posts`, owner.token, {
+    body: 'New route through the hills, found by @Kind. The map: https://example.com/hills-map', pictures: [shot],
+  });
+  await api('POST', `/communities/${community.id}/posts`, kind.token, { body: 'Thanks! These are the tiles I followed.', replyTo: route.post.id, pictures: [art] });
+  await api('POST', `/communities/${community.id}/posts`, rude.token, { body: '@Kind how long did it take?', replyTo: route.post.id });
+  await api('PUT', `/communities/${community.id}/posts/${route.post.id}/reactions/like`, kind.token);
+  await api('PUT', `/communities/${community.id}/posts/${route.post.id}/reactions/cheer`, rude.token);
   const post = await api('POST', `/communities/${community.id}/posts`, rude.token, { body: 'This community is stupid' });
   await api('POST', `/communities/${community.id}/posts/${post.post.id}/reports`, kind.token, { reason: 'Insulting people' });
   await api('POST', '/me/pixels/daily', owner.token);
@@ -218,8 +240,8 @@ async function main() {
   const visitorPages = [
     ['games', '#games', '#catalog'], ['charts', '#charts', '#charts'], ['game', `#game=${games[0].id}`, '#details'],
     ['person', '#user=Pixel_Examples', '#person'], ['communities', '#communities', '#communities-page'],
-    ['community', `#community=${community.id}`, '#community'], ['catalog', '#items', '#items-page'],
-    ['search', '#search=games/Example', '#search-page'], ['login', '#login', '#login'],
+    ['community', `#community=${community.id}`, '#community'], ['thread', `#post=${community.id}/${route.post.id}`, '#community'],
+    ['catalog', '#items', '#items-page'], ['search', '#search=games/Example', '#search-page'], ['login', '#login', '#login'],
   ];
   const memberPages = [
     ['home', '#home', '#home'], ['messages', '#messages', '#messages-page'], ['conversation', '#messages=Kind', '#messages-page'],
@@ -227,6 +249,7 @@ async function main() {
     ['creations', '#creations', '#creations-page'], ['plus', '#plus', '#plus-page'], ['pixels', '#pixels', '#pixels-page'],
     ['settings', '#you', '#you'], ['moderation', '#moderation', '#moderation'], ['profile', '#user=Owner', '#person'],
     ['game', `#game=${games[1].id}`, '#details'], ['community', `#community=${community.id}`, '#community'],
+    ['thread', `#post=${community.id}/${route.post.id}`, '#community'], ['notifications', '#notifications', '#notifications-page'],
     ['catalog', '#items', '#items-page'], ['people', '#search=people/K', '#search-page'],
   ];
 
@@ -430,9 +453,51 @@ async function main() {
         }
         await page.keyboard.press('Escape');
       }
+      // Posts 2.0: a picture made bigger, the reactions to choose from, who
+      // reacted, a reply typed with the keyboard up, and the question before
+      // leaving for another website.
+      await page.goto(`${url}/play#post=${community.id}/${route.post.id}`);
+      await settle('#post-thread-panel');
+      await until(() => [...document.querySelectorAll('#post-thread .post-picture img')].every((i) => i.complete && i.naturalWidth > 0), null, 10);
+      await page.tap('#post-thread .post-picture');
+      if (!(await until(() => document.getElementById('picture-dialog').open && document.getElementById('picture-full').naturalWidth > 0, null, 10))) {
+        failures.push(`${where}: tapping a picture did not show it bigger`);
+      }
+      await page.waitForTimeout(300);
+      await check('a picture');
+      await page.tap('#picture-close');
+      await page.tap('#post-thread > li:first-child .react');
+      await until(() => !document.querySelector('#post-thread > li:first-child .reaction-picker').hidden, null, 5);
+      await check('reacting');
+      await page.tap('#post-thread > li:first-child .reaction-picker [aria-label=Love]');
+      if (!(await until(() => /Love: 1/.test([...document.querySelectorAll('#post-thread > li:first-child .reactions .reaction')].map((b) => b.getAttribute('aria-label')).join()), null, 5))) {
+        failures.push(`${where}: tapping Love did not add a reaction`);
+      }
+      await page.tap('#post-thread > li:first-child .reactions .reaction[aria-pressed=true]'); // and taken back
+      await until(() => !document.querySelector('#post-thread > li:first-child .reactions .reaction[aria-pressed=true]'), null, 5);
+      await page.tap('#post-thread > li:first-child button:has-text("Who reacted")');
+      await until(() => document.getElementById('people-dialog').open, null, 5);
+      await page.waitForTimeout(200);
+      await check('who reacted');
+      await page.tap('#people-close');
+      await page.tap('#post-thread > li:first-child button:has-text("Reply")');
+      await until(() => document.activeElement && document.activeElement.closest('.reply-form'), null, 5);
+      await page.keyboard.type('Me too, @K');
+      await until(() => { const l = document.querySelector('.reply-form .mention-list'); return l && !l.hidden; }, null, 5);
+      await page.waitForTimeout(200);
+      await check('a reply');
+      await keyboardUp('a reply');
+      await page.tap('.reply-form button:has-text("Cancel")');
+      await page.tap('#post-thread a.outside');
+      if (!(await until(() => document.getElementById('confirm-dialog').open, null, 5))) failures.push(`${where}: a link to another website did not ask first`);
+      await page.waitForTimeout(200);
+      await check('leaving');
+      await page.keyboard.press('Escape');
       log(`${where}: checked`);
       } catch (e) {
-        failures.push(`${where}: stopped: ${e.message.split('\n')[0]}`);
+        // The first line, and what Playwright was waiting for.
+        const waiting = e.message.split('\n').find((l) => /waiting for/.test(l));
+        failures.push(`${where}: stopped: ${e.message.split('\n')[0]}${waiting ? ` (${waiting.trim()})` : ''}`);
       }
       await context.close();
     }

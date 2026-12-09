@@ -431,6 +431,25 @@ TEST_CASE("Website: a new website gets the example games") {
     CHECK(web.call("GET", "/platform").body["firstAccountAdmin"] == true);
     CHECK(p.account("Maker").me()->role == Role::Admin);
     CHECK(web.call("GET", "/platform").body["firstAccountAdmin"] == false);
+    // And an example community about the first game: a pinned welcome post
+    // with a picture, a link to the game and a reply (posts 2.0).
+    auto communities = web.call("GET", "/communities");
+    REQUIRE(communities.body["communities"].size() == 1);
+    const auto& community = communities.body["communities"][0];
+    CHECK(community["name"] == "Project Pixel Examples");
+    CHECK(community["owner"]["username"] == "Pixel_Examples");
+    REQUIRE(community.contains("game"));
+    auto wall = web.call("GET", "/communities/" + std::to_string(community["id"].get<std::int64_t>()) + "/posts");
+    REQUIRE(wall.ok());
+    REQUIRE(wall.body.contains("pinned"));
+    const auto& welcome = wall.body["pinned"];
+    CHECK(welcome["body"].get<std::string>().find(
+              "#game=" + std::to_string(community["game"]["id"].get<std::int64_t>())) != std::string::npos);
+    REQUIRE(welcome["pictures"].size() == 1);
+    CHECK(welcome["pictures"][0]["width"] == 320);
+    CHECK(welcome["replyCount"] == 1);
+    CHECK(web.call("GET", "/pictures/" + std::to_string(welcome["pictures"][0]["id"].get<std::int64_t>())).status ==
+          200);
 
     // Only once: a website with games is left alone the next time.
     p.service->stop();
@@ -447,6 +466,7 @@ TEST_CASE("Website: a new website gets the example games") {
     REQUIRE((*again)->start().ok());
     (*again)->waitForExamples();
     CHECK(PlatformClient((*again)->url()).games()->size() == 2);
+    CHECK(Web{(*again)->url()}.call("GET", "/communities").body["communities"].size() == 1);
     (*again)->stop();
 }
 

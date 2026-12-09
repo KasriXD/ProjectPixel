@@ -26,13 +26,15 @@ you changed it and are logged out everywhere else.
 **Your data**: *Download your data* on the page gives a JSON file with
 everything the platform keeps about the account: the account itself
 (including the email address), sessions, friends and requests, blocks,
-games, saved progress in each game, scores and reports you filed. The
-launcher points to the page for it.
+games, saved progress in each game, scores and reports you filed, your
+posts (with the pictures in them) and your reactions. The launcher points
+to the page for it.
 
 **Deleting the account** (with your password) removes, for good: your
 games (their versions, saved data, scores, invitations and reports about
 them; their running servers stop), your friends, requests, blocks,
-invitations, saved progress and scores in other games, and your sessions.
+invitations, saved progress and scores in other games, your posts (with
+their pictures and the replies to them), your reactions and your sessions.
 What stays is an empty record named `deleted-<number>` so that moderation
 history still makes sense; the name you had is free again. Administrators
 have to give up the role first.

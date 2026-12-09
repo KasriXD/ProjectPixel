@@ -5,7 +5,7 @@ Status key: **Done** (implemented and verified), **Partial**, **Planned**.
 
 ## Current focus
 
-Milestones 0-41 are done. Milestone 29 (every screen shape) draws every
+Milestones 0-42 are done. Milestone 29 (every screen shape) draws every
 game **inside the screen's safe area** (away from notches, rounded corners
 and home bars), lets a game **show more of the world** on screens shaped
 unlike it (`"fit": "expand"`: a 320 x 180 game is 400 x 180 on a 20:9
@@ -78,8 +78,14 @@ layers names and settings: far layers move slower than the world
 hidden or sorted by height (top-down games), and Studio has a Layers
 window, a parallax preview and draw-order commands (bring to front, send
 to back, move to a layer). The HD platformer's sun, hills and clouds use
-them.
-Next: Milestone 42 ((W) Communities: posts 2.0).
+them. Milestone 42 (posts 2.0) lets people reply under posts (each post has
+a page to share), add up to four pictures (checked by the platform, made
+at most 1600 pixels, turned upright, with the place and camera removed),
+write links that open (another website asks first), react with six
+reactions and mention people with @ (suggested while typing), who get a
+notification; a new website starts with an example community that shows
+it all.
+Next: Milestone 43 (Shaders).
 
 ## Blockers and open items
 
@@ -2298,6 +2304,65 @@ OpenGL ES in the same 67 pixels, and ours matched SDL's Vulkan renderer
 OpenGL ES by at most one colour step. Branch run 48198804610: all 15 jobs
 green. Main run 48203340878: all 15 jobs green; v0.41.0 released.
 
+## Milestone 42: (W) Communities: posts 2.0 (**Done**)
+
+Posts get replies, pictures, links that open, reactions and mentions with
+notifications ([ADR 0067](docs/adr/0067-posts-2.md); guide:
+[website.md](docs/website.md#replies-pictures-and-reactions)). Old posts
+and communities stay as they were; the database moves to version 10 by
+itself.
+
+- [x] **Replies** (one level): under any post, also by members of a
+      news-only community; a reply to a reply names its author; the wall
+      shows the newest three and "See all N replies"; each post has a page
+      (`#post=<community>/<post>`) with every reply, paged, and opening a
+      reply's notification highlights it there. Removing a post removes
+      its replies, reactions, notifications and pin.
+- [x] **Pictures**: up to 4 a post (or a picture alone), PNG or JPEG up to
+      8 MiB, checked as they are added by `px-headless --check-picture` in
+      the sandbox (real PNG/JPEG, 4 to 6144 pixels a side, turned upright
+      from the photo's orientation, at most 1600 pixels: whole factors
+      keep pixel art sharp, written again as JPEG for photos or PNG, so
+      the place, camera and date go); stored by hash in
+      `<data>/pictures`, in backups, restores and the reference check;
+      shown only to those who may see the post; waiting ones removed after
+      a day (20 at most); a bigger view (pixel art by whole steps, < and >
+      through several); a reported post keeps its pictures for the
+      moderators until the report is dealt with.
+- [x] **Links that open**: web addresses, `@names` and in-site `#game=`,
+      `#community=`... links in posts become links; another website asks
+      first ("Leave Project Pixel?", with the whole address) and opens in
+      a new tab without passing anything along; 5 links a post at most.
+- [x] **Reactions**: six (👍 ❤️ 😂 😮 😢 🎉), tap again to take one back,
+      Who reacted.
+- [x] **Mentions and notifications**: `@name` suggested while typing
+      (friends first); real accounts become links and get a notification
+      (10 a post at most); replies to your post notify you; Notifications
+      in the menu with a count; none across blocks or from hidden
+      communities; Settings: who can mention you (everyone, friends,
+      nobody). Account export and deletion include posts' pictures and
+      reactions.
+- [x] **The example**: a new website (`--examples`, `Start website`)
+      starts the "Project Pixel Examples" community with a pinned post
+      with a picture and a link to the first example game, and a reply.
+- [x] **On phones**: everything 44 points to tap; the phone menu, now one
+      item longer, keeps clear of the notch when it scrolls.
+- [x] Tests: `tests/test_posts.cpp` (pictures: pixel art exact, shrinking,
+      see-through kept, photos to JPEG, every orientation in both byte
+      orders, hidden data gone, refusals, a broken Exif block; posts:
+      uploads, limits, replies, the post page, reactions, mentions,
+      notifications, blocks, the mention setting, reports, removal and
+      account deletion), the example community in `test_website.cpp`, post
+      pictures in the backup test; the browser test posts a picture with a
+      mention and a link, opens a notification, reacts and replies; the
+      phone check opens a post's page, the notifications, a picture, the
+      reactions, who reacted, a reply with the keyboard up and the leaving
+      dialog on four phones.
+- [x] Guide with a screenshot, ADR 0067; the HTTP API, backups and
+      account data in the docs.
+
+Verified: (filled in after the CI run).
+
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
 
 The founder's goal: Project Pixel can make **every kind of 2D game, and some
@@ -2405,7 +2470,7 @@ engine ones.
     control, with Studio tools.
     *From the test games (M34):* the HD platformer's hills, sun and clouds
     are plain sprites in the world: no parallax.
-42. **(W) Communities: posts 2.0**: replies, pictures, links that open,
+42. (**Done**) **(W) Communities: posts 2.0**: replies, pictures, links that open,
     reactions, mentions.
 43. **Shaders**: a small shader language that works on every GPU, materials
     per sprite, blend modes, editing shaders in Studio.

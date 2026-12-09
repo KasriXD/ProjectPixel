@@ -204,6 +204,70 @@ People who blocked each other do not see each other's posts. If someone
 deletes their account, their posts go, and a community they owned goes to
 its longest-serving moderator (or member).
 
+A new website starts with one community, **Project Pixel Examples**, about
+the example games: its pinned post has a picture and a link to the first
+example, and a reply shows how replies look.
+
+### Replies, pictures and reactions
+
+![A post with two pictures, a mention, a link and reactions; under it, a reply with pixel art](images/website-posts.png)
+
+- **Reply** under any post. Replies go under the post they answer (one
+  level: a reply to a reply goes under the same post and starts with
+  `@` and the name of the person you answer). The wall shows the newest
+  three; **See all N replies** (or the post's time) opens the post on a
+  page of its own, which you can share: its address ends in
+  `#post=<community>/<post>`.
+- **React** with one of six reactions (👍 ❤️ 😂 😮 😢 🎉); tap a reaction
+  again to take it back. **Who reacted** lists everyone.
+- **Links open.** Website addresses in a post (`https://...` or
+  `www....`) become links. A link to another website asks first (**Leave
+  Project Pixel?**, with the whole address) and opens in a new tab;
+  links on this website (like `#game=12` or `#communities`) open at once.
+  A post can have at most 5 links.
+- In a community where **only the owner and moderators** can post, every
+  member can still reply.
+
+Removing a post removes its replies with it.
+
+### Pictures in posts
+
+**Add pictures** under the box: up to **4** in a post (or a reply), PNG
+or JPEG (an iPhone turns its photos into JPEG when you pick them), up to
+8 MiB each. Each picture is checked by the platform as soon as you add it
+(you see **Checking...**), and then:
+
+- it must really be a PNG or JPEG picture, at least 4 pixels a side and at
+  most 6144 (a photo from a 50-megapixel camera is too large: make it
+  smaller first);
+- it is made at most **1600** pixels on its longest side (a picture
+  exactly 2, 3 or 4 times too large keeps sharp pixels);
+- a photo is turned the right way up, and **everything hidden in the file
+  goes**: the place it was taken, the camera, the date;
+- photos (no see-through parts, many colours) are saved as JPEG; pixel art
+  and pictures with see-through parts stay PNG.
+
+Tap a picture to see it bigger (pixel art is shown by whole steps, with
+sharp pixels; with several pictures, **<** and **>** go through them).
+Pictures are only shown to people who may see the post, and they go when
+the post goes. A picture added but never posted goes after a day; you can
+have at most 20 waiting.
+
+### Mentions
+
+Write `@` and a name to mention someone: while you type, the box suggests
+your friends first, then everyone whose name starts that way. A mention of
+a real account becomes a link to their page, and they get a
+**notification** (at most 10 mentions in a post).
+
+**Notifications** (in the menu; the number says how many are new) lists
+mentions and replies to your posts, newest first; **Open** goes to the post.
+Nobody gets notifications from someone they blocked (or who blocked them),
+or from a hidden community. In **Settings**, **Who can mention you in
+posts** is **Everyone**, **Friends** or **Nobody** (the name still shows,
+but they get no notification and it is not a link); replies to your posts
+always notify you.
+
 ### Community settings
 
 The owner changes these with **Edit** on the community's page:
@@ -225,7 +289,7 @@ many are waiting):
 
 | Report about | What you can do |
 |---|---|
-| A post, a message or a community | **Dismiss** it, **Remove the post** / **Remove the message** / **Hide the community**, or **Ban** its author |
+| A post, a message or a community | **Dismiss** it, **Remove the post** / **Remove the message** / **Hide the community**, or **Ban** its author. A report about a post keeps a copy of its pictures (shown with the report) until it is dealt with |
 | A game | **Dismiss** it, **Hide the game**, or **Ban the owner** |
 | A person | **Dismiss** it, **Clear their page** (bio and portrait), or **Ban** them |
 
@@ -359,6 +423,22 @@ in 0.12.0:
 | `POST /api/v1/admin/content-reports/{id}/resolve` `{action, note}` | `dismiss`, `remove` or `ban_author` |
 | `POST /api/v1/admin/communities/{id}/hide` `{hidden, note}` | hide a community or show it again |
 
+New in 0.42.0 (posts 2.0):
+
+| Request | Does |
+|---|---|
+| `POST /api/v1/pictures` (the picture as the body) | upload a PNG or JPEG for a post (8 MiB at most): `201 {"picture": {id, width, height}}`, checked and made smaller; `422 check_failed` (with why), `413`, `409 too_many` (20 waiting) |
+| `GET` / `DELETE /api/v1/pictures/{id}` | the picture (for those who may see its post; a waiting one for its owner) / take back a waiting one |
+| `POST /api/v1/communities/{id}/posts` | also `pictures` (up to 4 ids), `replyTo` (a post's id); the body may be empty with a picture |
+| `GET /api/v1/communities/{id}/posts` | posts carry `pictures`, `mentions` (real accounts), `reactions` (`{kind: count}`), `reacted` (yours), `replyCount` and the newest 3 `replies` |
+| `GET /api/v1/communities/{id}/posts/{post}?after=ID` | a post with its replies, oldest first, with `more` and `replyCount`; asking for a reply gives its post and `focus` |
+| `PUT` / `DELETE /api/v1/communities/{id}/posts/{post}/reactions/{kind}` | react or take it back: `like`, `love`, `laugh`, `wow`, `sad`, `cheer` |
+| `GET /api/v1/communities/{id}/posts/{post}/reactions` | who reacted, oldest first |
+| `GET /api/v1/me/notifications` | mentions and replies (`kind`, `from`, `community`, `post`, `excerpt`, `seen`), newest first, 200 at most |
+| `POST /api/v1/me/notifications/seen` | marks them seen; `GET /api/v1/me/social` and `/home` carry `notifications` (how many are new) |
+| `PATCH /api/v1/me` | also `mentionPolicy` (`everyone`, `friends`, `nobody`) |
+| `GET /api/v1/admin/content-reports/{id}/pictures/{n}` | administrators: a reported post's pictures (reports carry `pictures`, how many) |
+
 New in 0.16.0: paid games, passes and Creations, listed in
 [store.md](store.md#for-developers-the-http-api).
 
@@ -406,8 +486,11 @@ account would become the administrator.
 - The website on your computer is for trying things out and for people on
   your Wi-Fi. For the internet it needs a server, an address and HTTPS
   ([deployment guide](deployment.md)).
-- Communities have posts only: no chat, replies, pictures or links that
-  open. Posts are plain text.
+- Communities have no chat. Replies are one level deep. Pictures are PNG
+  or JPEG only (no GIFs, videos or HEIC files as they are); there is no
+  way to edit a post (remove it and post again).
+- Notifications arrive when the page checks (every 15 seconds), not
+  instantly, and only on the website (no phone notifications or email).
 - The word list knows English only and matches words, not meaning.
 - Pixels are test money: they cannot be bought or cashed out yet.
 - Messages are between friends only, text only, and arrive when the page

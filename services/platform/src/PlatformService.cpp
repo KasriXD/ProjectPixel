@@ -38,6 +38,69 @@ using namespace service;
 
 // =============================================================================================
 
+PlatformService::Context::CheckedPicture PlatformService::Context::checkPicture(std::string_view picture,
+                                                                                const std::string& command,
+                                                                                std::size_t memoryLimitMiB) {
+    const auto tmpDir = s.m_config.dataDir / "tmp";
+    std::error_code ec;
+    std::filesystem::create_directories(tmpDir, ec);
+    auto name = crypto::randomToken(12);
+    if (!name) throw std::runtime_error(name.error().message);
+    const auto upload = tmpDir / (name.value() + ".picture");
+    const auto made = tmpDir / (name.value() + ".checked");
+    struct Cleanup {
+        std::filesystem::path a, b;
+        ~Cleanup() {
+            std::error_code e;
+            std::filesystem::remove(a, e);
+            std::filesystem::remove(b, e);
+        }
+    } cleanup{upload, made};
+    {
+        std::ofstream out(upload, std::ios::binary | std::ios::trunc);
+        out.write(picture.data(), static_cast<std::streamsize>(picture.size()));
+        if (!out) throw std::runtime_error("cannot write the upload");
+    }
+    ProcessOptions options;
+    options.args = {command, upload.string(), "--output", made.string()};
+    if (s.m_config.sandbox) options.args.push_back("--sandbox");
+    options.capture = true;
+    options.memoryLimitMiB = memoryLimitMiB;
+    options.cpuLimitSeconds = 25;
+    options.cleanEnvironment = true;
+    options.singleProcess = true;
+    options.maxOpenFiles = 64;
+    options.maxFileSizeMiB = 16;
+    auto run = runProcess(s.m_config.headlessExe, options, 20.0);
+    if (!run) throw std::runtime_error(run.error().message);
+    if (run->timedOut || run->exitCode != 0) {
+        std::string why = run->errors;
+        while (!why.empty() && (why.back() == '\n' || why.back() == '\r'))
+            why.pop_back();
+        if (why.empty() || why.size() > 300) why = "it could not be read";
+        fail(422, "check_failed", "The picture was not accepted: " + why);
+    }
+    auto bytes = readLocalFile(made);
+    if (!bytes || bytes->empty()) throw std::runtime_error("the picture checker wrote nothing");
+    return {std::move(bytes.value()), run->output};
+}
+
+void PlatformService::Context::storeFile(const std::filesystem::path& where, std::span<const std::uint8_t> bytes) {
+    std::error_code ec;
+    std::filesystem::create_directories(where.parent_path(), ec);
+    const auto part = where.string() + ".part";
+    {
+        std::ofstream out(part, std::ios::binary | std::ios::trunc);
+        out.write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+        if (!out) throw std::runtime_error("cannot store " + where.filename().string());
+    }
+    std::filesystem::rename(part, where, ec);
+    if (ec) {
+        std::filesystem::remove(part, ec);
+        throw std::runtime_error("cannot store " + where.filename().string() + ": " + ec.message());
+    }
+}
+
 struct PlatformService::Impl : PlatformService::Context {
     explicit Impl(PlatformService& service) : Context(service) {}
 
@@ -466,54 +529,10 @@ struct PlatformService::Impl : PlatformService::Context {
     std::string storeThumbnail(std::int64_t id, std::string_view picture) {
         if (picture.size() > online::kMaxThumbnailUploadBytes) fail(413, "too_large", "The picture is larger than 4 MiB");
         if (picture.size() < 8) fail(400, "bad_request", "Send a PNG or JPEG picture as the request body");
-        // Decoded in its own limited process, like uploaded games; only its PNG is kept.
-        const auto tmpDir = s.m_config.dataDir / "tmp";
-        std::error_code ec;
-        std::filesystem::create_directories(tmpDir, ec);
-        auto name = crypto::randomToken(12);
-        if (!name) throw std::runtime_error(name.error().message);
-        const auto upload = tmpDir / (name.value() + ".picture");
-        const auto made = tmpDir / (name.value() + ".thumb.png");
-        struct Cleanup {
-            std::filesystem::path a, b;
-            ~Cleanup() {
-                std::error_code e;
-                std::filesystem::remove(a, e);
-                std::filesystem::remove(b, e);
-            }
-        } cleanup{upload, made};
-        {
-            std::ofstream out(upload, std::ios::binary | std::ios::trunc);
-            out.write(picture.data(), static_cast<std::streamsize>(picture.size()));
-            if (!out) throw std::runtime_error("cannot write the upload");
-        }
-        ProcessOptions options;
-        options.args = {"--check-thumbnail", upload.string(), "--output", made.string()};
-        if (s.m_config.sandbox) options.args.push_back("--sandbox");
-        options.memoryLimitMiB = 512;
-        options.cpuLimitSeconds = 25;
-        options.cleanEnvironment = true;
-        options.singleProcess = true;
-        options.maxOpenFiles = 64;
-        options.maxFileSizeMiB = 16;
-        auto run = runProcess(s.m_config.headlessExe, options, 20.0);
-        if (!run) throw std::runtime_error(run.error().message);
-        if (run->timedOut || run->exitCode != 0) {
-            std::string why = run->errors;
-            while (!why.empty() && (why.back() == '\n' || why.back() == '\r')) why.pop_back();
-            if (why.empty() || why.size() > 300) why = "it could not be read";
-            fail(422, "check_failed", "The picture was not accepted: " + why);
-        }
-        auto png = readLocalFile(made);
-        if (!png || png->empty()) throw std::runtime_error("the checker wrote no thumbnail");
-        const std::string hash = crypto::toHex(crypto::hash256(png.value())).substr(0, 32);
+        const CheckedPicture png = checkPicture(picture, "--check-thumbnail", 512);
+        const std::string hash = crypto::toHex(crypto::hash256(png.bytes)).substr(0, 32);
         const auto stored = thumbnailPath(hash);
-        std::filesystem::create_directories(stored.parent_path(), ec);
-        std::filesystem::rename(made, stored, ec);
-        if (ec) {
-            std::filesystem::copy_file(made, stored, std::filesystem::copy_options::overwrite_existing, ec);
-            if (ec) throw std::runtime_error("cannot store the thumbnail: " + ec.message());
-        }
+        storeFile(stored, png.bytes);
         std::string previous;
         {
             std::lock_guard lock(s.m_dbMutex);
@@ -530,6 +549,7 @@ struct PlatformService::Impl : PlatformService::Context {
             std::lock_guard lock(s.m_dbMutex);
             auto used = db().prepare("SELECT COUNT(*) FROM games WHERE thumbnail = ?1");
             used.bind(1, previous);
+            std::error_code ec;
             if (used.step() && used.integer(0) == 0) std::filesystem::remove(thumbnailPath(previous), ec);
         }
         return hash;
@@ -1133,6 +1153,57 @@ void PlatformService::migrate() {
     if (version < 7) migrateTo7();
     if (version < 8) migrateTo8();
     if (version < 9) migrateTo9();
+    if (version < 10) migrateTo10();
+}
+
+// Version 10 (0.42.0, posts 2.0, docs/website.md#communities): replies (a
+// post's reply_to is the post it answers; 0 for posts on the wall),
+// reactions, pictures in posts (uploaded first: post_id 0 until a post takes
+// them), notifications for mentions and replies, who may mention an account,
+// and the pictures a report keeps (for the administrators to see).
+void PlatformService::migrateTo10() {
+    m_db->exec(R"SQL(
+BEGIN;
+ALTER TABLE posts ADD COLUMN reply_to INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX posts_replies ON posts(reply_to, id);
+CREATE TABLE post_reactions (
+    post_id INTEGER NOT NULL,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    kind TEXT NOT NULL,
+    created INTEGER NOT NULL,
+    PRIMARY KEY (post_id, user_id, kind));
+CREATE INDEX post_reactions_user ON post_reactions(user_id);
+CREATE TABLE pictures (
+    id INTEGER PRIMARY KEY,
+    owner_id INTEGER NOT NULL REFERENCES users(id),
+    hash TEXT NOT NULL,
+    format TEXT NOT NULL,
+    width INTEGER NOT NULL,
+    height INTEGER NOT NULL,
+    bytes INTEGER NOT NULL,
+    post_id INTEGER NOT NULL DEFAULT 0,
+    place INTEGER NOT NULL DEFAULT 0,
+    created INTEGER NOT NULL);
+CREATE INDEX pictures_post ON pictures(post_id, place);
+CREATE INDEX pictures_owner ON pictures(owner_id, post_id);
+CREATE INDEX pictures_hash ON pictures(hash);
+CREATE TABLE notifications (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    kind TEXT NOT NULL,
+    from_id INTEGER NOT NULL REFERENCES users(id),
+    community_id INTEGER NOT NULL,
+    post_id INTEGER NOT NULL,
+    thread_id INTEGER NOT NULL,
+    created INTEGER NOT NULL,
+    seen INTEGER NOT NULL DEFAULT 0);
+CREATE INDEX notifications_user ON notifications(user_id, id);
+CREATE INDEX notifications_post ON notifications(post_id);
+ALTER TABLE users ADD COLUMN mention_policy TEXT NOT NULL DEFAULT 'everyone';
+ALTER TABLE content_reports ADD COLUMN pictures TEXT NOT NULL DEFAULT '';
+PRAGMA user_version = 10;
+COMMIT;
+)SQL");
 }
 
 // Version 9 (0.23.0, client scripts): each version's players' download, the
@@ -1584,6 +1655,8 @@ void PlatformService::publishExamples() {
         st.run();
         owner = m_db->lastInsertId();
     }
+    std::int64_t firstGame = 0;
+    std::vector<std::uint8_t> firstPicture;
     for (const auto& folder : folders) {
         if (!m_running) return;
         try {
@@ -1613,13 +1686,81 @@ void PlatformService::publishExamples() {
             if (auto picture = readLocalFile(folder / "thumbnail.png"); picture && !picture->empty()) {
                 (void)m_impl->storeThumbnail(
                     id, std::string_view(reinterpret_cast<const char*>(picture->data()), picture->size()));
+                if (firstGame == 0) firstPicture = std::move(picture.value());
             }
+            if (firstGame == 0) firstGame = id;
             log::info("Published the example '{}' as game {}", title, id);
         } catch (const service::HttpError& e) {
             log::warn("Could not publish the example {}: {}", folder.filename().string(), e.message);
         } catch (const std::exception& e) {
             log::warn("Could not publish the example {}: {}", folder.filename().string(), e.what());
         }
+    }
+    if (firstGame != 0 && m_running) publishExampleCommunity(owner, firstGame, firstPicture);
+}
+
+// The example community (docs/website.md#communities): about the first
+// example game, with a pinned welcome post that has a picture, a link that
+// opens the game's page, and a reply.
+void PlatformService::publishExampleCommunity(std::int64_t owner, std::int64_t game,
+                                              const std::vector<std::uint8_t>& picture) {
+    try {
+        std::int64_t pictureId = 0;
+        if (!picture.empty()) {
+            pictureId =
+                storePostPicture(*m_impl, owner,
+                                 std::string_view(reinterpret_cast<const char*>(picture.data()), picture.size()))
+                    .id;
+        }
+        std::lock_guard lock(m_dbMutex);
+        Database::Transaction tx(*m_db);
+        const std::int64_t at = service::now();
+        auto st = m_db->prepare("INSERT INTO communities (name, description, emblem, owner_id, members, created, "
+                                "last_post, game_id, banner, rules) "
+                                "VALUES (?1, ?2, 9, ?3, 1, ?4, ?4, ?5, 2, ?6)");
+        st.bind(1, "Project Pixel Examples")
+            .bind(2, "Talk about the example games that come with Project Pixel, and show what you made from them.")
+            .bind(3, owner)
+            .bind(4, at)
+            .bind(5, game)
+            .bind(6, "Be kind. Pictures and links are welcome; keep them about games.");
+        st.run();
+        const std::int64_t community = m_db->lastInsertId();
+        auto member = m_db->prepare(
+            "INSERT INTO community_members (community_id, user_id, role, joined) VALUES (?1, ?2, 'owner', ?3)");
+        member.bind(1, community).bind(2, owner).bind(3, at);
+        member.run();
+        const auto post = [&](const std::string& body, std::int64_t replyTo) {
+            auto p = m_db->prepare(
+                "INSERT INTO posts (community_id, author_id, body, created, reply_to) VALUES (?1, ?2, ?3, ?4, ?5)");
+            p.bind(1, community).bind(2, owner).bind(3, body).bind(4, at).bind(5, replyTo);
+            p.run();
+            return m_db->lastInsertId();
+        };
+        const std::int64_t welcome = post(
+            std::format(
+                "Welcome! These are the example games that come with Project Pixel. Play the first one here: #game={}\n"
+                "Every example opens in Studio too, so you can see how it is made. Reply below with what you "
+                "made: add a picture, a link, or mention a friend with @ and their name.",
+                game),
+            0);
+        if (pictureId != 0) {
+            auto take = m_db->prepare("UPDATE pictures SET post_id = ?1, place = 0 WHERE id = ?2");
+            take.bind(1, welcome).bind(2, pictureId);
+            take.run();
+        }
+        (void)post("Tip: tap a picture to see it bigger, and react to a post with the buttons under it. More places to "
+                   "talk: #communities",
+                   welcome);
+        auto pin = m_db->prepare("UPDATE communities SET pinned_post = ?1 WHERE id = ?2");
+        pin.bind(1, welcome).bind(2, community);
+        pin.run();
+        tx.commit();
+        log::info("Started the example community {}", community);
+    } catch (const service::HttpError& e) {
+        log::warn("Could not start the example community: {}", e.message);
+    } catch (const std::exception& e) {
+        log::warn("Could not start the example community: {}", e.what());
     }
 }
 
@@ -1851,6 +1992,11 @@ Status PlatformService::start() {
                     }
                 } catch (const std::exception& e) {
                     log::error("Cleaning up sessions: {}", e.what());
+                }
+                try {
+                    collectWaitingPictures(*m_impl);
+                } catch (const std::exception& e) {
+                    log::error("Collecting pictures nobody posted: {}", e.what());
                 }
             }
         }

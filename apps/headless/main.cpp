@@ -40,8 +40,9 @@
 #include "px/scripting/Graph.hpp"
 #if defined(PX_HAVE_PLATFORM)
 #include "px/online/PackageCheck.hpp"
-#include "px/online/Thumbnail.hpp"
 #include "px/online/PlatformClient.hpp"
+#include "px/online/PostPicture.hpp"
+#include "px/online/Thumbnail.hpp"
 #endif
 
 #include <algorithm>
@@ -80,6 +81,7 @@ struct Options {
     std::string checkOutput;  // --output FILE: the checked package, images re-encoded
     std::string playerOutput; // --player-output FILE: the players' download (no server scripts)
     std::string checkThumbnail; // --check-thumbnail FILE: make a 320x180 PNG of a picture (platform)
+    std::string checkPicture;   // --check-picture FILE: a picture for a community post (platform)
     std::vector<std::string> comparePictures; // --compare-pictures A B: the renderers' picture checks
     int maxDifference = 0;                    // --max-difference N: allowed per colour (0: exactly the same)
     std::int64_t maxDiffering = -1;           // --max-differing N: pixels allowed to differ at all (-1: any)
@@ -126,47 +128,49 @@ struct Options {
 };
 
 void printUsage() {
-    std::fprintf(stderr,
-                 "%s headless runner %s\n"
-                 "usage: px-headless <project-dir> [--ticks N] [--input-script FILE]\n"
-                 "                   [--expect-level-complete] [--expect-no-script-errors]\n"
-                 "                   [--log-events] [--trace-every N] [--verbose]\n"
-                 "                   [--audio-out FILE.wav] [--expect-sound]   (what a player would hear)\n"
-                 "       px-headless <project-dir> --resave   (rewrite project.json, scenes, prefabs,\n"
-                 "                                             animations, tilesets and visual scripts\n"
-                 "                                             as Studio saves them)\n"
-                 "       px-headless <project-dir> --budgets  (the download and picture memory against the\n"
-                 "                                             budgets for cheap phones; docs/performance.md)\n"
-                 "       px-headless <project-dir> --connect ADDRESS[:PORT] [--name NAME] [--server-key KEY]\n"
-                 "                   [--input-script FILE] [--ticks N] [--expect-joined] [--expect-players N]\n"
-                 "                   [--vanish-at TICK --vanish-for SECONDS [--expect-resumed]]\n"
-                 "                                            (join a px-server as a scripted bot)\n"
-                 "       px-headless <project-dir> --net-test [--clients N] [--latency MS] [--jitter MS]\n"
-                 "                   [--loss PCT] [--udp] [--port N] [--input-script FILE] [--ticks N]\n"
-                 "                   [--expect-joined] [--expect-level-complete] [--expect-no-script-errors]\n"
-                 "                                            (server and clients in one process; client 1\n"
-                 "                                             plays the input script)\n"
-                 "       px-headless <project-dir> --pack FILE.pxpkg   (write the game as a package)\n"
-                 "       px-headless --check-package FILE.pxpkg [--output FILE] [--player-output FILE] [--ticks N]\n"
-                 "       px-headless --check-thumbnail PICTURE --output FILE.png   (the platform's thumbnail check)\n"
-                 "                                            (the platform's upload check; prints a report)\n"
-                 "       px-headless --compare-pictures A.png B.png [--max-difference N] [--max-differing PIXELS]\n"
-                 "                   [--output WHERE.png]     (the same picture? docs/gpu-renderer.md#picture-checks)\n"
-                 "       px-headless <project-dir or FILE.pxpkg> ...   (packages run like project folders)\n"
-                 "       px-headless <project-dir> --platform URL --user NAME --password TEXT [--register]\n"
-                 "                   --publish [--game ID | --title TEXT] [--notes TEXT] [--thumbnail PICTURE]\n"
-                 "                   (default picture: thumbnail.png in the project folder)\n"
-                 "                                            (publish the game on a platform)\n"
-                 "       px-headless --platform URL --user NAME --password TEXT [--register] --play ID\n"
-                 "                   [--input-script FILE] [--ticks N] [--expect-...]\n"
-                 "                                            (join a published game as a scripted bot)\n"
-                 "       px-headless --print-api-reference\n"
-                 "       px-headless --compile-graph FILE.graph.json   (print the Luau a visual script runs as)\n"
-                 "       px-headless --print-component-reference\n"
-                 "       px-headless --bake-font FONT.ttf --output NAME [--size N] [--smooth] [--line-height N]\n"
-                 "                   [--detail N] [--texture-id GUID] [--source TEXT]\n"
-                 "                                            (a bitmap font: NAME.png and NAME.font.json)\n",
-                 version::productName, version::string);
+    std::fprintf(
+        stderr,
+        "%s headless runner %s\n"
+        "usage: px-headless <project-dir> [--ticks N] [--input-script FILE]\n"
+        "                   [--expect-level-complete] [--expect-no-script-errors]\n"
+        "                   [--log-events] [--trace-every N] [--verbose]\n"
+        "                   [--audio-out FILE.wav] [--expect-sound]   (what a player would hear)\n"
+        "       px-headless <project-dir> --resave   (rewrite project.json, scenes, prefabs,\n"
+        "                                             animations, tilesets and visual scripts\n"
+        "                                             as Studio saves them)\n"
+        "       px-headless <project-dir> --budgets  (the download and picture memory against the\n"
+        "                                             budgets for cheap phones; docs/performance.md)\n"
+        "       px-headless <project-dir> --connect ADDRESS[:PORT] [--name NAME] [--server-key KEY]\n"
+        "                   [--input-script FILE] [--ticks N] [--expect-joined] [--expect-players N]\n"
+        "                   [--vanish-at TICK --vanish-for SECONDS [--expect-resumed]]\n"
+        "                                            (join a px-server as a scripted bot)\n"
+        "       px-headless <project-dir> --net-test [--clients N] [--latency MS] [--jitter MS]\n"
+        "                   [--loss PCT] [--udp] [--port N] [--input-script FILE] [--ticks N]\n"
+        "                   [--expect-joined] [--expect-level-complete] [--expect-no-script-errors]\n"
+        "                                            (server and clients in one process; client 1\n"
+        "                                             plays the input script)\n"
+        "       px-headless <project-dir> --pack FILE.pxpkg   (write the game as a package)\n"
+        "       px-headless --check-package FILE.pxpkg [--output FILE] [--player-output FILE] [--ticks N]\n"
+        "       px-headless --check-thumbnail PICTURE --output FILE.png   (the platform's thumbnail check)\n"
+        "       px-headless --check-picture PICTURE --output FILE   (the platform's check of a picture in a post)\n"
+        "                                            (the platform's upload check; prints a report)\n"
+        "       px-headless --compare-pictures A.png B.png [--max-difference N] [--max-differing PIXELS]\n"
+        "                   [--output WHERE.png]     (the same picture? docs/gpu-renderer.md#picture-checks)\n"
+        "       px-headless <project-dir or FILE.pxpkg> ...   (packages run like project folders)\n"
+        "       px-headless <project-dir> --platform URL --user NAME --password TEXT [--register]\n"
+        "                   --publish [--game ID | --title TEXT] [--notes TEXT] [--thumbnail PICTURE]\n"
+        "                   (default picture: thumbnail.png in the project folder)\n"
+        "                                            (publish the game on a platform)\n"
+        "       px-headless --platform URL --user NAME --password TEXT [--register] --play ID\n"
+        "                   [--input-script FILE] [--ticks N] [--expect-...]\n"
+        "                                            (join a published game as a scripted bot)\n"
+        "       px-headless --print-api-reference\n"
+        "       px-headless --compile-graph FILE.graph.json   (print the Luau a visual script runs as)\n"
+        "       px-headless --print-component-reference\n"
+        "       px-headless --bake-font FONT.ttf --output NAME [--size N] [--smooth] [--line-height N]\n"
+        "                   [--detail N] [--texture-id GUID] [--source TEXT]\n"
+        "                                            (a bitmap font: NAME.png and NAME.font.json)\n",
+        version::productName, version::string);
 }
 
 bool parseInt(const char* v, int& out) {
@@ -297,6 +301,8 @@ std::optional<Options> parseArgs(int argc, char** argv) {
             if (!take(o.playerOutput)) return std::nullopt;
         } else if (arg == "--check-thumbnail") {
             if (!take(o.checkThumbnail)) return std::nullopt;
+        } else if (arg == "--check-picture") {
+            if (!take(o.checkPicture)) return std::nullopt;
         } else if (arg == "--compare-pictures") {
             std::string a;
             std::string b;
@@ -340,8 +346,8 @@ std::optional<Options> parseArgs(int argc, char** argv) {
         }
     }
     if (o.projectDir.empty() && !o.printApiReference && !o.printComponentReference && o.compileGraph.empty() &&
-        o.checkPackage.empty() && o.checkThumbnail.empty() && o.bakeFont.empty() && o.comparePictures.empty() &&
-        !(o.play && !o.platformUrl.empty())) {
+        o.checkPackage.empty() && o.checkThumbnail.empty() && o.checkPicture.empty() && o.bakeFont.empty() &&
+        o.comparePictures.empty() && !(o.play && !o.platformUrl.empty())) {
         return std::nullopt;
     }
     return o;
@@ -410,6 +416,45 @@ int comparePicturesCommand(const Options& o) {
     }
     if (d.largest > o.maxDifference) return 1;
     return o.maxDiffering < 0 || d.differing <= o.maxDiffering ? 0 : 1;
+}
+
+// The platform's check of a picture in a community post (PostPicture.hpp): the
+// picture, turned upright and at most 1600 pixels on its longer side, goes to
+// --output as PNG or JPEG; stdout says "Picture: WxH png|jpeg".
+int checkPictureCommand(const Options& o) {
+#if defined(PX_HAVE_PLATFORM)
+    auto bytes = readLocalFile(o.checkPicture);
+    if (!bytes) {
+        std::fprintf(stderr, "%s\n", bytes.error().message.c_str());
+        return 1;
+    }
+    if (o.checkOutput.empty()) {
+        std::fprintf(stderr, "--check-picture needs --output FILE\n");
+        return 2;
+    }
+    std::FILE* out = std::fopen(o.checkOutput.c_str(), "wb");
+    if (out == nullptr) {
+        std::fprintf(stderr, "cannot write %s\n", o.checkOutput.c_str());
+        return 1;
+    }
+    if (!enterCheckSandbox(o)) return 1;
+    auto picture = online::makePostPicture(bytes.value());
+    if (!picture) {
+        std::fprintf(stderr, "%s\n", picture.error().message.c_str());
+        std::fclose(out);
+        return 1;
+    }
+    if (!writeAll(out, picture->bytes)) {
+        std::fprintf(stderr, "cannot write %s\n", o.checkOutput.c_str());
+        return 1;
+    }
+    std::printf("Picture: %dx%d %s\n", picture->width, picture->height, picture->format.c_str());
+    return 0;
+#else
+    (void)o;
+    std::fprintf(stderr, "this build has no platform support\n");
+    return 1;
+#endif
 }
 
 // The platform's thumbnail check: the picture becomes a 320x180 PNG in --output.
@@ -858,6 +903,7 @@ int main(int argc, char** argv) {
     if (!options->bakeFont.empty()) return bakeFontCommand(*options);
     if (!options->checkPackage.empty()) return checkPackageCommand(*options);
     if (!options->checkThumbnail.empty()) return checkThumbnailCommand(*options);
+    if (!options->checkPicture.empty()) return checkPictureCommand(*options);
     if (!options->comparePictures.empty()) return comparePicturesCommand(*options);
     if (!options->platformUrl.empty()) {
 #if defined(PX_HAVE_PLATFORM)

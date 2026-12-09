@@ -158,6 +158,7 @@ backups/20261107-031500/
   platform.key      the platform's signing key (secret: the folder is readable only by the platform's user)
   packages/         every game package the database refers to
   thumbnails/       every game picture it refers to
+  pictures/         every picture in a post (and in a report still waiting)
   backup.json       when, which versions, how many files and bytes, anything missing
 ```
 

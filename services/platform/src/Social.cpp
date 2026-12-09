@@ -3,6 +3,8 @@
 // reports about accounts.
 #include "Social.hpp"
 
+#include "Communities.hpp"
+
 #include "ServiceContext.hpp"
 #include "Discover.hpp"
 #include "Economy.hpp"
@@ -298,9 +300,11 @@ struct Social {
         if (self) {
             j["showLikes"] = p.showLikes;
             j["showFriends"] = p.showFriends;
-            auto st = c.db().prepare("SELECT message_policy FROM users WHERE id = ?1");
+            auto st = c.db().prepare("SELECT message_policy, mention_policy FROM users WHERE id = ?1");
             st.bind(1, p.id);
-            j["messagePolicy"] = st.step() ? st.text(0) : std::string("friends");
+            const bool found = st.step();
+            j["messagePolicy"] = found ? st.text(0) : std::string("friends");
+            j["mentionPolicy"] = found ? st.text(1) : std::string("everyone");
         } else if (viewer) {
             j["canMessage"] = mayMessage(c, viewer->id, p.id);
         }
@@ -388,6 +392,14 @@ struct Social {
                 fail(400, "bad_request", "messagePolicy is \"friends\" or \"nobody\"");
             }
         }
+        // Who may mention this account in community posts (docs/website.md#mentions).
+        std::optional<std::string> mentionPolicy;
+        if (body.contains("mentionPolicy")) {
+            mentionPolicy = stringField(body, "mentionPolicy", 20, true, "mentionPolicy");
+            if (*mentionPolicy != "everyone" && *mentionPolicy != "friends" && *mentionPolicy != "nobody") {
+                fail(400, "bad_request", "mentionPolicy is \"everyone\", \"friends\" or \"nobody\"");
+            }
+        }
         const auto showLikes = flag("showLikes");
         const auto showFriends = flag("showFriends");
         std::optional<JoinPolicy> policy;
@@ -440,6 +452,11 @@ struct Social {
             if (messagePolicy) {
                 auto st = c.db().prepare("UPDATE users SET message_policy = ?1 WHERE id = ?2");
                 st.bind(1, *messagePolicy).bind(2, me.id);
+                st.run();
+            }
+            if (mentionPolicy) {
+                auto st = c.db().prepare("UPDATE users SET mention_policy = ?1 WHERE id = ?2");
+                st.bind(1, *mentionPolicy).bind(2, me.id);
                 st.run();
             }
             for (const auto& [value, column] : {std::pair{showLikes, "show_likes"}, std::pair{showFriends, "show_friends"}}) {
@@ -581,6 +598,7 @@ struct Social {
         }
         json j = out;
         j["unreadMessages"] = unreadMessages(c, me.id);
+        j["notifications"] = unseenNotifications(c, me.id); // mentions and replies (Communities.cpp)
         sendJson(res, 200, {{"social", j}});
     }
 

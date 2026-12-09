@@ -308,6 +308,7 @@ struct Accounts {
         std::vector<std::int64_t> games;
         std::vector<std::string> packages;
         std::vector<std::string> pictures;
+        std::vector<PictureFile> postPictures;
         {
             std::lock_guard lock(c.dbMutex());
             Database::Transaction tx(c.db());
@@ -353,7 +354,7 @@ struct Accounts {
             for (const std::int64_t g : liked) {
                 run("UPDATE games SET likes = (SELECT COUNT(*) FROM game_likes WHERE game_id = ?1) WHERE id = ?1", g);
             }
-            leaveAllCommunities(c, user.id);
+            postPictures = leaveAllCommunities(c, user.id);
             run("DELETE FROM owned_items WHERE user_id = ?1", user.id);
             run("DELETE FROM play_history WHERE user_id = ?1", user.id);
             forgetMessages(c, user.id);
@@ -395,6 +396,7 @@ struct Accounts {
             used.bind(1, hash);
             if (used.step() && used.integer(0) == 0) std::filesystem::remove(c.thumbnailPath(hash), ec);
         }
+        removePictureFiles(c, postPictures);
         log::info("Account {} ({}) was deleted with {} games", user.username, user.id, games.size());
         sendJson(res, 200, {{"status", "deleted"}, {"games", games.size()}});
     }
@@ -427,39 +429,56 @@ struct Accounts {
             {"exported", now()},
             {"platform", c.config().name},
             {"account", account},
-            {"sessions", rows("SELECT created, expires FROM sessions WHERE user_id = ?1",
-                              [](const Statement& s) { return json{{"created", s.integer(0)}, {"expires", s.integer(1)}}; })},
-            {"friends", rows("SELECT u.username, f.created FROM friends f JOIN users u ON u.id = f.friend_id WHERE f.user_id = ?1",
-                             [](const Statement& s) { return json{{"username", s.text(0)}, {"since", s.integer(1)}}; })},
+            {"sessions",
+             rows("SELECT created, expires FROM sessions WHERE user_id = ?1",
+                  [](const Statement& s) { return json{{"created", s.integer(0)}, {"expires", s.integer(1)}}; })},
+            {"friends",
+             rows("SELECT u.username, f.created FROM friends f JOIN users u ON u.id = f.friend_id WHERE f.user_id = ?1",
+                  [](const Statement& s) { return json{{"username", s.text(0)}, {"since", s.integer(1)}}; })},
             {"friendRequestsSent",
-             rows("SELECT u.username, r.created FROM friend_requests r JOIN users u ON u.id = r.to_id WHERE r.from_id = ?1",
+             rows("SELECT u.username, r.created FROM friend_requests r JOIN users u ON u.id = r.to_id WHERE r.from_id "
+                  "= ?1",
                   [](const Statement& s) { return json{{"username", s.text(0)}, {"created", s.integer(1)}}; })},
             {"friendRequestsReceived",
-             rows("SELECT u.username, r.created FROM friend_requests r JOIN users u ON u.id = r.from_id WHERE r.to_id = ?1",
+             rows("SELECT u.username, r.created FROM friend_requests r JOIN users u ON u.id = r.from_id WHERE r.to_id "
+                  "= ?1",
                   [](const Statement& s) { return json{{"username", s.text(0)}, {"created", s.integer(1)}}; })},
-            {"blocked", rows("SELECT u.username, b.created FROM blocks b JOIN users u ON u.id = b.blocked_id WHERE b.user_id = ?1",
-                             [](const Statement& s) { return json{{"username", s.text(0)}, {"created", s.integer(1)}}; })},
-            {"games", rows("SELECT id, title, description, visibility, created, updated, latest_version, plays FROM games "
-                           "WHERE owner_id = ?1",
-                           [](const Statement& s) {
-                               return json{{"id", s.integer(0)},      {"title", s.text(1)},   {"description", s.text(2)},
-                                           {"visibility", s.text(3)}, {"created", s.integer(4)}, {"updated", s.integer(5)},
-                                           {"latestVersion", s.integer(6)}, {"plays", s.integer(7)}};
-                           })},
-            {"savedData", rows("SELECT p.game_id, g.title, p.data, p.updated FROM player_data p JOIN games g ON g.id = p.game_id "
-                               "WHERE p.user_id = ?1",
-                               [](const Statement& s) {
-                                   json data = json::parse(s.text(2), nullptr, false);
-                                   return json{{"gameId", s.integer(0)}, {"game", s.text(1)},
-                                               {"data", data.is_discarded() ? json(s.text(2)) : data},
-                                               {"updated", s.integer(3)}};
-                               })},
-            {"scores", rows("SELECT l.game_id, g.title, l.board, l.value, l.updated FROM leaderboard_scores l JOIN games g "
-                            "ON g.id = l.game_id WHERE l.user_id = ?1",
-                            [](const Statement& s) {
-                                return json{{"gameId", s.integer(0)}, {"game", s.text(1)}, {"board", s.text(2)},
-                                            {"value", s.real(3)},     {"updated", s.integer(4)}};
-                            })},
+            {"blocked",
+             rows("SELECT u.username, b.created FROM blocks b JOIN users u ON u.id = b.blocked_id WHERE b.user_id = ?1",
+                  [](const Statement& s) { return json{{"username", s.text(0)}, {"created", s.integer(1)}}; })},
+            {"games",
+             rows("SELECT id, title, description, visibility, created, updated, latest_version, plays FROM games "
+                  "WHERE owner_id = ?1",
+                  [](const Statement& s) {
+                      return json{{"id", s.integer(0)},
+                                  {"title", s.text(1)},
+                                  {"description", s.text(2)},
+                                  {"visibility", s.text(3)},
+                                  {"created", s.integer(4)},
+                                  {"updated", s.integer(5)},
+                                  {"latestVersion", s.integer(6)},
+                                  {"plays", s.integer(7)}};
+                  })},
+            {"savedData",
+             rows("SELECT p.game_id, g.title, p.data, p.updated FROM player_data p JOIN games g ON g.id = p.game_id "
+                  "WHERE p.user_id = ?1",
+                  [](const Statement& s) {
+                      json data = json::parse(s.text(2), nullptr, false);
+                      return json{{"gameId", s.integer(0)},
+                                  {"game", s.text(1)},
+                                  {"data", data.is_discarded() ? json(s.text(2)) : data},
+                                  {"updated", s.integer(3)}};
+                  })},
+            {"scores",
+             rows("SELECT l.game_id, g.title, l.board, l.value, l.updated FROM leaderboard_scores l JOIN games g "
+                  "ON g.id = l.game_id WHERE l.user_id = ?1",
+                  [](const Statement& s) {
+                      return json{{"gameId", s.integer(0)},
+                                  {"game", s.text(1)},
+                                  {"board", s.text(2)},
+                                  {"value", s.real(3)},
+                                  {"updated", s.integer(4)}};
+                  })},
             {"pixels", rows("SELECT pixels FROM users WHERE id = ?1", [](const Statement& s) { return s.integer(0); })},
             {"pixelHistory", rows("SELECT amount, balance, kind, detail, item, created FROM pixel_transactions WHERE "
                                   "user_id = ?1 ORDER BY id",
@@ -471,45 +490,63 @@ struct Accounts {
                            [](const Statement& s) {
                                return json{{"item", s.text(0)}, {"price", s.integer(1)}, {"acquired", s.integer(2)}};
                            })},
-            {"avatar", rows("SELECT avatar_look FROM users WHERE id = ?1", [](const Statement& s) { return s.text(0); })},
+            {"avatar",
+             rows("SELECT avatar_look FROM users WHERE id = ?1", [](const Statement& s) { return s.text(0); })},
             {"profile", rows("SELECT status, banner, favorites, show_likes, show_friends, message_policy, plus_tier, "
-                             "plus_since, plus_until FROM users WHERE id = ?1",
+                             "plus_since, plus_until, mention_policy FROM users WHERE id = ?1",
                              [](const Statement& s) {
-                                 return json{{"status", s.text(0)}, {"banner", s.integer(1)}, {"favorites", s.text(2)},
-                                             {"showLikes", s.integer(3) != 0}, {"showFriends", s.integer(4) != 0},
-                                             {"messagePolicy", s.text(5)}, {"plusTier", s.integer(6)},
-                                             {"plusSince", s.integer(7)}, {"plusUntil", s.integer(8)}};
+                                 return json{{"status", s.text(0)},
+                                             {"banner", s.integer(1)},
+                                             {"favorites", s.text(2)},
+                                             {"showLikes", s.integer(3) != 0},
+                                             {"showFriends", s.integer(4) != 0},
+                                             {"messagePolicy", s.text(5)},
+                                             {"plusTier", s.integer(6)},
+                                             {"plusSince", s.integer(7)},
+                                             {"plusUntil", s.integer(8)},
+                                             {"mentionPolicy", s.text(9)}};
                              })},
-            {"messages", rows("SELECT f.username, t.username, m.body, m.created FROM messages m JOIN users f ON f.id = "
-                              "m.from_id JOIN users t ON t.id = m.to_id WHERE m.from_id = ?1 OR m.to_id = ?1 ORDER BY m.id",
-                              [](const Statement& s) {
-                                  return json{{"from", s.text(0)}, {"to", s.text(1)}, {"body", s.text(2)}, {"created", s.integer(3)}};
-                              })},
-            {"played", rows("SELECT h.game_id, g.title, h.first_played, h.last_played, h.times FROM play_history h JOIN "
-                            "games g ON g.id = h.game_id WHERE h.user_id = ?1 ORDER BY h.last_played DESC",
-                            [](const Statement& s) {
-                                return json{{"gameId", s.integer(0)}, {"game", s.text(1)}, {"first", s.integer(2)},
-                                            {"last", s.integer(3)}, {"times", s.integer(4)}};
-                            })},
+            {"messages",
+             rows("SELECT f.username, t.username, m.body, m.created FROM messages m JOIN users f ON f.id = "
+                  "m.from_id JOIN users t ON t.id = m.to_id WHERE m.from_id = ?1 OR m.to_id = ?1 ORDER BY m.id",
+                  [](const Statement& s) {
+                      return json{
+                          {"from", s.text(0)}, {"to", s.text(1)}, {"body", s.text(2)}, {"created", s.integer(3)}};
+                  })},
+            {"played",
+             rows("SELECT h.game_id, g.title, h.first_played, h.last_played, h.times FROM play_history h JOIN "
+                  "games g ON g.id = h.game_id WHERE h.user_id = ?1 ORDER BY h.last_played DESC",
+                  [](const Statement& s) {
+                      return json{{"gameId", s.integer(0)},
+                                  {"game", s.text(1)},
+                                  {"first", s.integer(2)},
+                                  {"last", s.integer(3)},
+                                  {"times", s.integer(4)}};
+                  })},
             {"boughtGames", rows("SELECT a.game_id, g.title, a.price, a.created FROM game_access a JOIN games g ON "
                                  "g.id = a.game_id WHERE a.user_id = ?1",
                                  [](const Statement& s) {
                                      return json{{"gameId", s.integer(0)}, {"game", s.text(1)}, {"price", s.integer(2)},
                                                  {"created", s.integer(3)}};
                                  })},
-            {"passes", rows("SELECT p.game_id, g.title, p.product, p.price, p.created FROM game_passes p JOIN games g ON "
-                            "g.id = p.game_id WHERE p.user_id = ?1",
-                            [](const Statement& s) {
-                                return json{{"gameId", s.integer(0)}, {"game", s.text(1)}, {"product", s.text(2)},
-                                            {"price", s.integer(3)}, {"created", s.integer(4)}};
-                            })},
-            {"purchases", rows("SELECT s.game_id, g.title, s.kind, s.product, s.name, s.price, s.created FROM sales s JOIN "
-                               "games g ON g.id = s.game_id WHERE s.buyer_id = ?1 ORDER BY s.id",
-                               [](const Statement& s) {
-                                   return json{{"gameId", s.integer(0)}, {"game", s.text(1)}, {"kind", s.text(2)},
-                                               {"product", s.text(3)}, {"name", s.text(4)}, {"price", s.integer(5)},
-                                               {"created", s.integer(6)}};
-                               })},
+            {"passes",
+             rows("SELECT p.game_id, g.title, p.product, p.price, p.created FROM game_passes p JOIN games g ON "
+                  "g.id = p.game_id WHERE p.user_id = ?1",
+                  [](const Statement& s) {
+                      return json{{"gameId", s.integer(0)},
+                                  {"game", s.text(1)},
+                                  {"product", s.text(2)},
+                                  {"price", s.integer(3)},
+                                  {"created", s.integer(4)}};
+                  })},
+            {"purchases",
+             rows("SELECT s.game_id, g.title, s.kind, s.product, s.name, s.price, s.created FROM sales s JOIN "
+                  "games g ON g.id = s.game_id WHERE s.buyer_id = ?1 ORDER BY s.id",
+                  [](const Statement& s) {
+                      return json{{"gameId", s.integer(0)}, {"game", s.text(1)}, {"kind", s.text(2)},
+                                  {"product", s.text(3)},   {"name", s.text(4)}, {"price", s.integer(5)},
+                                  {"created", s.integer(6)}};
+                  })},
             {"likes", rows("SELECT l.game_id, g.title, l.created FROM game_likes l JOIN games g ON g.id = l.game_id "
                            "WHERE l.user_id = ?1",
                            [](const Statement& s) {
@@ -521,28 +558,48 @@ struct Accounts {
                                      return json{{"id", s.integer(0)}, {"name", s.text(1)}, {"role", s.text(2)},
                                                  {"joined", s.integer(3)}};
                                  })},
-            {"posts", rows("SELECT p.id, c.name, p.body, p.created FROM posts p JOIN communities c ON c.id = p.community_id "
-                           "WHERE p.author_id = ?1",
-                           [](const Statement& s) {
-                               return json{{"id", s.integer(0)}, {"community", s.text(1)}, {"body", s.text(2)},
-                                           {"created", s.integer(3)}};
-                           })},
-            {"contentReportsFiled", rows("SELECT kind, target_id, reason, state, created FROM content_reports WHERE reporter_id = ?1",
-                                         [](const Statement& s) {
-                                             return json{{"kind", s.text(0)}, {"targetId", s.integer(1)}, {"reason", s.text(2)},
-                                                         {"state", s.text(3)}, {"created", s.integer(4)}};
-                                         })},
+            {"posts",
+             rows("SELECT p.id, c.name, p.body, p.created, p.reply_to FROM posts p JOIN communities c ON c.id = "
+                  "p.community_id WHERE p.author_id = ?1",
+                  [](const Statement& s) {
+                      return json{{"id", s.integer(0)},
+                                  {"community", s.text(1)},
+                                  {"body", s.text(2)},
+                                  {"created", s.integer(3)},
+                                  {"replyTo", s.integer(4)}};
+                  })},
+            {"pictures", rows("SELECT id, post_id, width, height, format, created FROM pictures WHERE owner_id = ?1",
+                              [](const Statement& s) {
+                                  return json{{"id", s.integer(0)},    {"post", s.integer(1)},
+                                              {"width", s.integer(2)}, {"height", s.integer(3)},
+                                              {"format", s.text(4)},   {"created", s.integer(5)}};
+                              })},
+            {"reactions", rows("SELECT post_id, kind, created FROM post_reactions WHERE user_id = ?1",
+                               [](const Statement& s) {
+                                   return json{{"post", s.integer(0)}, {"kind", s.text(1)}, {"created", s.integer(2)}};
+                               })},
+            {"contentReportsFiled",
+             rows("SELECT kind, target_id, reason, state, created FROM content_reports WHERE reporter_id = ?1",
+                  [](const Statement& s) {
+                      return json{{"kind", s.text(0)},
+                                  {"targetId", s.integer(1)},
+                                  {"reason", s.text(2)},
+                                  {"state", s.text(3)},
+                                  {"created", s.integer(4)}};
+                  })},
             {"gameReportsFiled", rows("SELECT game_id, reason, state, created FROM reports WHERE reporter_id = ?1",
                                       [](const Statement& s) {
                                           return json{{"gameId", s.integer(0)}, {"reason", s.text(1)},
                                                       {"state", s.text(2)},     {"created", s.integer(3)}};
                                       })},
             {"accountReportsFiled",
-             rows("SELECT u.username, r.reason, r.state, r.created FROM user_reports r JOIN users u ON u.id = r.user_id "
-                  "WHERE r.reporter_id = ?1",
-                  [](const Statement& s) {
-                      return json{{"about", s.text(0)}, {"reason", s.text(1)}, {"state", s.text(2)}, {"created", s.integer(3)}};
-                  })},
+             rows(
+                 "SELECT u.username, r.reason, r.state, r.created FROM user_reports r JOIN users u ON u.id = r.user_id "
+                 "WHERE r.reporter_id = ?1",
+                 [](const Statement& s) {
+                     return json{
+                         {"about", s.text(0)}, {"reason", s.text(1)}, {"state", s.text(2)}, {"created", s.integer(3)}};
+                 })},
         };
         res.set_header("Content-Disposition", std::format("attachment; filename=\"{}-account.json\"", user.username));
         sendJson(res, 200, out);

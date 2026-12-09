@@ -25,7 +25,7 @@ the programs, play a game, make your first game and play together.
   double-click `Start website` in the download ([guide](docs/website.md)).
 - **Linux and macOS:** [Building](#building) below.
 
-## Current status (version 0.41.0)
+## Current status (version 0.42.0)
 
 Milestones 0 (engineering foundation), 1 (engine prototype), 2 (Luau
 scripting), 3 (Studio foundation), 4 (multiplayer prototype), 5 (visual
@@ -100,8 +100,10 @@ smooth tile edges and movement by screen pixels), 39 (smooth movement: things mo
 pixels and between the game's ticks, pixel art stays sharp while it does, and your own character online is
 drawn as smoothly), 40 (cameras 2.0: zoom, turning, several cameras such as minimaps and split screens,
 shake, follow settings with look-ahead, a dead zone, smoothing and bounds, and the world shown closer on
-phones) and 41 (layers and parallax: named drawing layers that move slower than the world, drift, repeat,
-are tinted, hidden or sorted by height, and draw order controls in Studio) are complete. See
+phones), 41 (layers and parallax: named drawing layers that move slower than the world, drift, repeat,
+are tinted, hidden or sorted by height, and draw order controls in Studio) and 42 (posts 2.0: replies,
+pictures checked and cleaned by the platform, links that open (asking before leaving the site),
+reactions, mentions and notifications) are complete. See
 [ROADMAP.md](ROADMAP.md) for detail.
 
 | Area | Status |
@@ -158,6 +160,7 @@ are tinted, hidden or sorted by height, and draw order controls in Studio) are c
 | The website: anyone looks at the games, game pages with likes, people's pages, communities (posts, owners, moderators, bans), reports and a Moderation page, a word list; `Start website` in the download runs it on your computer with the examples and makes the first account its administrator | Implemented; tested against a real platform (C++), driven in headless Chromium at computer and phone sizes, started from the unzipped Windows download in CI with a bot playing through a game server. **Not yet used by several people** ([guide](docs/website.md)) |
 | Avatars and Pixels: everyone has a 24 x 32 avatar (10 skins, 95 items drawn in code) dressed in an Avatar editor from a Catalog; Pixels (test money: a daily reward and administrators' gifts) buy items; games show each player as their own avatar (the Avatar component, Avatar Hero in the Toolbox), alone, in the browser and in multiplayer | Implemented; unit and network tests, tested against a real platform (C++, including purchases at the same moment), driven in headless Chromium. **Buying Pixels with money and paying creators: not yet (at the launch)** ([guide](docs/avatars.md)) |
 | Website 2.0: a home page (hello, friends playing and online first, Continue, Recommended with reasons), Charts (trending, playing now, most played, most liked, new), people's pages with a banner, status, favourites, likes and friends (with privacy choices), community settings (join requests, news-only, rules, banner, its game, a pinned post) | Implemented; tested against a real platform (C++), driven in headless Chromium at computer and phone sizes ([guide](docs/website.md#home-and-charts)) |
+| Posts 2.0: replies under posts (a page per post to share), up to 4 pictures a post (checked in a sandbox, made at most 1600 pixels, turned upright, hidden data such as the place removed), links that open (another website asks first), six reactions, @mentions with suggestions, notifications with a choice of who may mention you, an example community | Implemented; tested against a real platform (C++), driven in headless Chromium at computer and phone sizes and on four emulated phones. **Not yet tried on a real phone or by several people** ([guide](docs/website.md#replies-pictures-and-reactions)) |
 | Website 3.0: a sidebar (a drawer on phones), one search box for games, people, the catalog and communities, messages between friends (blocks, word list, reports), Pixels+ (three plans, monthly Pixels, a bigger daily reward, a badge), Pixel packs, an Inventory; packs and Pixels+ free in test mode | Implemented; tested against a real platform (C++), driven in headless Chromium at computer and phone sizes ([guide](docs/website.md#messages)) |
 | The store: paid games (a price set on the website, Buy instead of Play), passes and consumables declared in Project Settings and sold in games with `Store.prompt` (the engine asks, never the game) and on the game's page, 70% to the creator, a Creations page with sales and earnings | Implemented; tested in C++ (the script API, the question over the network, the platform's API, a purchase through a real game server charging the buyer and paying the creator) and in the website's browser test at computer and phone sizes ([guide](docs/store.md)) |
 | Engine power: scripts read and change any component (`entity:get/set`), tweens with easing, physics bodies that fall, bounce and get pushed, raycasts and area queries, paths around walls (A*), particles, darkness and lights, panels, bars and buttons (buttons press input actions), faster big worlds | Implemented; unit tests for each, a 1024 x 256 tile world with about 2,900 things under 16 ms per tick in a debug build, a px-player screenshot with lights, particles and UI ([physics](docs/physics.md), [effects](docs/effects.md), [game UI](docs/game-ui.md)) |

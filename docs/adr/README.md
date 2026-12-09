@@ -68,5 +68,6 @@
 | [0064](0064-smooth-movement.md) | Smooth movement: a movement setting beside the look, pictures drawn between ticks (turns the short way round), pixel-art sampling in both renderers (a pixel-art shader), the own character online between its predicted ticks | Accepted |
 | [0065](0065-cameras.md) | Cameras 2.0: zoom, turning, several cameras in areas of the screen (a clip in both renderers), shake from the game's time, follow settings and bounds as Camera fields saved only when changed, the world's zoom on phones and tablets, cameras replicated (protocol 12) | Accepted |
 | [0066](0066-layers.md) | Layers and parallax: Layer items in a Layers service name layer numbers and give them parallax, drifting, repeating, a tint, hiding and sorting by height; each layer drawn through its own view of every camera; Studio's Layers window, parallax preview and draw-order commands; layers replicated (protocol 13) | Accepted |
+| [0067](0067-posts-2.md) | Posts 2.0: replies one level deep with a page per post, pictures checked and written again in the sandboxed checker (upright, at most 1600 pixels, hidden data gone) and stored by hash, links found in the page that ask before leaving the site, six reactions, mentions of real accounts, notifications with a mention setting, an example community | Accepted |
 
 New ADRs: copy [0000-template.md](0000-template.md).

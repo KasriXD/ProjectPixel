@@ -4,7 +4,7 @@
   "id": "db4db0be-3a17-5d73-bda1-69b5bab239cf",
   "name": "Test: Layers",
   "description": "Parallax layers (far mountains, drifting clouds, a near bush), a ground layer sorted by height and a hidden layer, seen through a camera following a wandering runner: the layers' picture checks (docs/layers.md).",
-  "engineVersion": "0.41.0",
+  "engineVersion": "0.42.0",
   "startScene": "8938fd4d-7041-544a-9cea-d72fa2ed0537",
   "settings": {
     "gameType": "topdown",

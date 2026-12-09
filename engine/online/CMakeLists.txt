@@ -10,6 +10,7 @@ px_add_module(online
     src/PlatformChatReports.cpp
     src/PlatformStore.cpp
         src/PlatformPlayerStore.cpp
+        src/PostPicture.cpp
         src/Thumbnail.cpp
         src/WireJson.cpp
     DEPS

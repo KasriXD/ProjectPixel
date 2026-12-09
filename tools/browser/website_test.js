@@ -9,10 +9,13 @@
 // Usage: node website_test.js <platform-url> <out-dir> [--phone]
 // Then avatars and Pixels: the catalog, buying and wearing an item, changing
 // the skin, the daily reward.
-// Screenshots: visitor.png, game.png, person.png, community.png, moderation.png, catalog.png, avatar.png,
-// pixels.png in out-dir.
+// Posts with pictures, mentions, links, replies, reactions and notifications.
+// Screenshots: visitor.png, game.png, person.png, community.png, thread.png, moderation.png, catalog.png,
+// avatar.png, pixels.png in out-dir.
 const { chromium } = require('playwright');
 const path = require('path');
+
+const root = path.resolve(__dirname, '../..');
 
 function parse(argv) {
   const o = { url: argv[0], out: argv[1], phone: false };
@@ -193,6 +196,66 @@ async function main() {
     await shot('community.png');
     log('Community started, posted in; three members; a rude post reported, a blocked word refused');
 
+    // Posts 2.0 (docs/website.md#replies-pictures-and-reactions): a post with a picture
+    // (checked as it is added), a mention chosen from the suggestions and a link.
+    await page.setInputFiles('#post-picture-input', path.join(root, 'docs/images/layers.png'));
+    await waitFor('the picture checked', async () => (await page.$$('#post-pictures li:not(.checking)')).length === 1, 30);
+    await page.click('#post-body');
+    await page.keyboard.type('The hills route, found by @Ki');
+    await visible('#post-mentions button:has-text("@Kind")');
+    await page.click('#post-mentions button:has-text("@Kind")');
+    await page.keyboard.type('. The map: https://example.com/hills-map');
+    if ((await page.inputValue('#post-body')) !== 'The hills route, found by @Kind . The map: https://example.com/hills-map') {
+      throw new Error('the mention: ' + (await page.inputValue('#post-body')));
+    }
+    await page.click('#post-form button[type=submit]');
+    await waitFor('the post with a picture', async () => (await text('#posts')).includes('hills route'));
+    const route = (await api('GET', `/communities/${id}/posts`)).posts.find((p) => p.body.includes('hills route'));
+    if (!route || !route.pictures || route.pictures.length !== 1 || JSON.stringify(route.mentions) !== '["Kind"]') {
+      throw new Error('the post: ' + JSON.stringify(route));
+    }
+    if (route.pictures[0].width !== 1440) throw new Error('the picture was not made smaller: ' + JSON.stringify(route.pictures));
+    if (!(await page.isVisible(`[data-post="${route.id}"] a.mention[href="#user=Kind"]`))) throw new Error('the mention is not a link');
+    await until(() => [...document.querySelectorAll('#posts .post-picture img')].some((i) => i.complete && i.naturalWidth > 0));
+    // The picture made bigger; a link to another website asks first.
+    await page.click(`[data-post="${route.id}"] .post-picture`);
+    await until(() => document.getElementById('picture-dialog').open && document.getElementById('picture-full').naturalWidth === 1440);
+    await page.click('#picture-close');
+    await page.click(`[data-post="${route.id}"] a.outside`);
+    await visible('#confirm-dialog[open]');
+    if (!(await text('#confirm-text')).includes('https://example.com/hills-map')) throw new Error('leaving: ' + (await text('#confirm-text')));
+    await page.click('#confirm-dialog button:has-text("Cancel")');
+    // Kind replies and reacts; the owner sees the notification, opens it, reacts and replies.
+    const kindsReply = await api('POST', `/communities/${id}/posts`, kind.token, { body: 'Thanks @Owner! It took me an hour.', replyTo: route.id });
+    await api('PUT', `/communities/${id}/posts/${route.id}/reactions/like`, kind.token);
+    await page.reload();
+    await waitFor('the notifications badge', async () => (await text('#notifications-badge')) === '1');
+    await openPage('notifications');
+    await visible('#notifications-page');
+    await waitFor('the notification', async () => (await text('#notification-list')).includes('replied to your post'));
+    await waitFor('seen', async () => !(await page.isVisible('#notifications-badge')));
+    await page.click('#notification-list a:has-text("Open")');
+    await visible('#post-thread-panel');
+    await waitFor('the reply shown', () => page.isVisible(`#post-thread [data-post="${kindsReply.post.id}"].focus`));
+    const top = '#post-thread > li:first-child';
+    await page.click(`${top} .react`);
+    await page.click(`${top} .reaction-picker [aria-label=Love]`);
+    await waitFor('the reactions', async () => (await page.getAttribute(`${top} .reactions .reaction[aria-pressed=true]`, 'aria-label')) === 'Love: 1 (yours)');
+    if ((await page.getAttribute(`${top} .reactions .reaction[aria-pressed=false]`, 'aria-label')) !== 'Like: 1') throw new Error("Kind's like");
+    await page.click(`${top} button:has-text("Reply")`);
+    await page.keyboard.type('Great, see you there.');
+    await page.click(`${top} .reply-form button[type=submit]`);
+    await waitFor('the reply', async () => (await text('#post-thread')).includes('see you there') && (await text('#post-thread')).includes('2 replies'));
+    await fits('a thread');
+    await shot('thread.png');
+    const thread = await api('GET', `/communities/${id}/posts/${route.id}`);
+    if (thread.replyCount !== 2 || thread.post.reactions.love !== 1 || thread.post.reactions.like !== 1) throw new Error('the thread: ' + JSON.stringify(thread));
+    const kindsNotes = (await api('GET', '/me/notifications', kind.token)).notifications;
+    if (kindsNotes.length !== 1 || kindsNotes[0].kind !== 'mention') throw new Error("Kind's notifications: " + JSON.stringify(kindsNotes));
+    await page.click('#post-thread-back');
+    await visible('#posts-panel');
+    log('Posts 2.0: a post with a picture, a mention and a link (asks before leaving); a notification opened; a reaction; a reply');
+
     // Moderation: the report is there; remove the post and ban its author.
     await waitFor('the reports badge', async () => (await text('#reports-badge')) === '1', 30);
     await openPage('moderation');
@@ -360,7 +423,8 @@ async function main() {
     await fits('community settings');
     await shot('community-settings.png');
     const games = await api('GET', `/games/${platformer.id}/communities`);
-    if (games.communities.length !== 1) throw new Error('the game does not list its community');
+    // (The example community is about the example platformer too.)
+    if (!games.communities.some((c) => c.name === 'Coin Collectors')) throw new Error('the game does not list its community');
     log('Community: ask to join, a request accepted, rules, a banner, the game, a pinned post');
 
     // Search: one box, four places to look.

@@ -7,6 +7,7 @@
 
 #include <doctest.h>
 #include <httplib.h>
+#include <nlohmann/json.hpp>
 
 #if defined(PX_HAVE_TLS)
 #include "Certificates.hpp"
@@ -129,8 +130,25 @@ TEST_CASE("Operations: backups while running, and restoring one") {
     REQUIRE(picture.ok());
     REQUIRE(ada.uploadThumbnail(game->id, picture.value()).ok());
 
-    // An administrator asks for one over the API.
+    // A picture in a post (docs/website.md#pictures-in-posts) is in the backup too.
     httplib::Client http(p.service->url());
+    const httplib::Headers adas{{"Authorization", "Bearer " + ada.token()}};
+    auto started = http.Post("/api/v1/communities", adas,
+                             R"({"name": "Coin Runners", "description": "Runs", "emblem": 1})", "application/json");
+    REQUIRE(started);
+    REQUIRE_MESSAGE(started->status == 201, started->body);
+    const auto communityId = nlohmann::json::parse(started->body)["community"]["id"].get<std::int64_t>();
+    auto uploaded = http.Post("/api/v1/pictures", adas, std::string(picture->begin(), picture->end()), "image/png");
+    REQUIRE(uploaded);
+    REQUIRE_MESSAGE(uploaded->status == 201, uploaded->body);
+    const auto pictureId = nlohmann::json::parse(uploaded->body)["picture"]["id"].get<std::int64_t>();
+    auto posted =
+        http.Post(std::format("/api/v1/communities/{}/posts", communityId), adas,
+                  nlohmann::json{{"body", "My best run"}, {"pictures", {pictureId}}}.dump(), "application/json");
+    REQUIRE(posted);
+    REQUIRE_MESSAGE(posted->status == 201, posted->body);
+
+    // An administrator asks for one over the API.
     const httplib::Headers admin{{"Authorization", "Bearer " + bob.token()}};
     auto made = http.Post("/api/v1/admin/backups", admin, "", "application/json");
     REQUIRE(made);
@@ -143,7 +161,7 @@ TEST_CASE("Operations: backups while running, and restoring one") {
     auto backups = platform::listBackups(p.dir / "backups");
     REQUIRE(backups.size() == 1);
     const platform::BackupInfo first = backups.front(); // (a copy: the list is read again below)
-    CHECK(first.files == 3); // the package, the players' package and the picture
+    CHECK(first.files == 4); // the package, the players' package, the game's picture and the post's
     CHECK(first.missing.empty());
     CHECK(first.schemaVersion >= 3);
     const std::filesystem::path folder = first.folder;
@@ -177,7 +195,7 @@ TEST_CASE("Operations: backups while running, and restoring one") {
     REQUIRE_MESSAGE(restored.ok(), (restored.ok() ? "" : restored.error().message));
     CHECK(restored->accounts == 2);
     CHECK(restored->games == 1);
-    CHECK(restored->files == 3);
+    CHECK(restored->files == 4);
     CHECK(restored->missing.empty());
 
     platform::ServiceConfig config;
@@ -198,6 +216,11 @@ TEST_CASE("Operations: backups while running, and restoring one") {
     REQUIRE(games->size() == 1);
     CHECK(back.downloadPackage(version->packageHash).ok());
     CHECK_FALSE(back.thumbnail(game->id)->empty());
+    httplib::Client restoredHttp((*service)->url());
+    auto shown = restoredHttp.Get(std::format("/api/v1/pictures/{}", pictureId));
+    REQUIRE(shown);
+    CHECK(shown->status == 200);
+    CHECK(shown->body.size() > 100);
     (*service)->stop();
     service->reset();
     std::filesystem::remove_all(restoredDir);

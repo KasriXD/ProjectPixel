@@ -19,8 +19,10 @@
 #include <functional>
 #include <optional>
 #include <set>
+#include <span>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace px::platform {
 
@@ -325,6 +327,22 @@ struct PlatformService::Context {
     std::filesystem::path thumbnailPath(const std::string& hash) const {
         return s.m_config.dataDir / "thumbnails" / (hash + ".png");
     }
+    // Pictures in community posts (Communities.cpp): `format` is "png" or "jpeg".
+    std::filesystem::path picturePath(const std::string& hash, const std::string& format) const {
+        return s.m_config.dataDir / "pictures" / hash.substr(0, 2) / (hash + (format == "jpeg" ? ".jpg" : ".png"));
+    }
+
+    // An uploaded picture checked in its own limited process, like uploaded
+    // games (px-headless `command` PICTURE --output FILE): the file it wrote
+    // (only that is kept) and what it printed. Fails with 422 and the
+    // checker's reason when it is not accepted (PlatformService.cpp).
+    struct CheckedPicture {
+        std::vector<std::uint8_t> bytes;
+        std::string printed;
+    };
+    CheckedPicture checkPicture(std::string_view picture, const std::string& command, std::size_t memoryLimitMiB);
+    // Writes a checked file where it is kept (a file of the same content may already be there).
+    static void storeFile(const std::filesystem::path& where, std::span<const std::uint8_t> bytes);
 
     User requireAdmin(const httplib::Request& req) {
         User user = requireUser(req);

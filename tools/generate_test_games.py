@@ -434,7 +434,7 @@ def make_hd_platformer():
         "description": "A test game: a smooth, high-resolution platformer (1280 x 720, the smooth look with 2x "
                        "soft-edged art, a smooth font, slopes, one-way planks, a turning saw). It checks the engine with something unlike "
                        "pixel art; what it cannot do yet is listed in docs/test-games.md.",
-        "engineVersion": "0.41.0", "startScene": scene,
+        "engineVersion": "0.42.0", "startScene": scene,
         "settings": {"gameType": "platformer", "tickRate": 60,
                      "display": {"virtualResolution": [1280, 720], "scaling": "letterbox", "windowScale": 1,
                                  "fit": "expand", "orientation": "landscape", "look": "smooth",
@@ -573,7 +573,7 @@ def make_shooter():
                        "drones that turn as they fly, spinning blades, bullets turned the way they fly), in smooth "
                        "art at 960 x 540, with smooth movement (positions, turns and sizes between pixels and between "
                        "ticks). What it cannot do yet is listed in docs/test-games.md.",
-        "engineVersion": "0.41.0", "startScene": scene,
+        "engineVersion": "0.42.0", "startScene": scene,
         "settings": {"gameType": "topdown", "tickRate": 60,
                      "display": {"virtualResolution": [960, 540], "scaling": "letterbox", "windowScale": 1,
                                  "fit": "expand", "orientation": "landscape", "movement": "smooth"},
@@ -804,7 +804,7 @@ def make_physics_puzzle():
         "description": "A test game: a physics puzzle (crates to push and stack, pressure plates that open gates, "
                        "a heavy steel block kicked into an acid pit, a bouncing ball), in smooth art at 960 x 540. "
                        "What it cannot do yet is listed in docs/test-games.md.",
-        "engineVersion": "0.41.0", "startScene": scene,
+        "engineVersion": "0.42.0", "startScene": scene,
         "settings": {"gameType": "platformer", "tickRate": 60,
                      "display": {"virtualResolution": [960, 540], "scaling": "letterbox", "windowScale": 1,
                                  "fit": "expand", "orientation": "landscape"},
@@ -996,7 +996,7 @@ def make_isometric():
         "description": "A test game: an isometric island (diamond cells, a raised plateau with stairs, trees to walk "
                        "behind, a bridge, six crystals and a portal), in smooth art at 960 x 540. Depth and height "
                        "are done by its scripts; what it cannot do yet is listed in docs/test-games.md.",
-        "engineVersion": "0.41.0", "startScene": scene,
+        "engineVersion": "0.42.0", "startScene": scene,
         "settings": {"gameType": "topdown", "tickRate": 60,
                      "display": {"virtualResolution": [960, 540], "scaling": "letterbox", "windowScale": 1,
                                  "fit": "expand", "orientation": "landscape"},
@@ -1081,7 +1081,7 @@ def make_turning_pixels():
         "format": "px.project", "formatVersion": 2, "id": p.id("project"), "name": "Test: Turning Pixels",
         "description": "Pixel-art sprites turned, grown by odd amounts and sliding between pixels, with smooth "
                        "movement: the picture checks of the pixel-art shader (docs/smooth-movement.md#pixel-art).",
-        "engineVersion": "0.41.0", "startScene": scene,
+        "engineVersion": "0.42.0", "startScene": scene,
         "settings": {"gameType": "topdown", "tickRate": 60,
                      "display": {"virtualResolution": [320, 180], "scaling": "letterbox", "windowScale": 3,
                                  "movement": "smooth"},
@@ -1187,7 +1187,7 @@ def make_camera_views():
         "format": "px.project", "formatVersion": 2, "id": p.id("project"), "name": "Test: Camera Views",
         "description": "A turned, zoomed, shaking camera that follows with look-ahead, and a minimap camera in "
                        "a corner, with lights: the cameras' picture checks (docs/cameras.md).",
-        "engineVersion": "0.41.0", "startScene": scene,
+        "engineVersion": "0.42.0", "startScene": scene,
         "settings": {"gameType": "topdown", "tickRate": 60,
                      "display": {"virtualResolution": [320, 180], "scaling": "letterbox", "windowScale": 3},
                      "scripting": {"apiVersion": 1}},
@@ -1273,7 +1273,7 @@ def make_layers():
         "description": "Parallax layers (far mountains, drifting clouds, a near bush), a ground layer sorted by "
                        "height and a hidden layer, seen through a camera following a wandering runner: the "
                        "layers' picture checks (docs/layers.md).",
-        "engineVersion": "0.41.0", "startScene": scene,
+        "engineVersion": "0.42.0", "startScene": scene,
         "settings": {"gameType": "topdown", "tickRate": 60,
                      "display": {"virtualResolution": [320, 180], "scaling": "letterbox", "windowScale": 3},
                      "scripting": {"apiVersion": 1}},

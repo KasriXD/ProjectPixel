@@ -7,12 +7,22 @@
 // What other people write is shown as text only (the page never parses it as
 // HTML), goes through the word list (TextFilter.hpp) and is hidden between
 // people who blocked each other.
+//
+// Posts 2.0 (docs/website.md#replies-pictures-and-reactions, ADR 0067): one
+// level of replies under a post, up to four pictures in a post (each
+// checked and written again in its own limited process before anyone sees
+// it), reactions from a fixed set, links (made clickable by the page), and
+// @mentions that notify the person (who chooses who may mention them).
 #include "Communities.hpp"
 
 #include "ServiceContext.hpp"
+#include "px/core/FileSystem.hpp"
+#include "px/online/PostPicture.hpp"
 
 #include <algorithm>
+#include <array>
 #include <memory>
+#include <sstream>
 
 namespace px::platform {
 
@@ -31,6 +41,16 @@ constexpr std::size_t kMaxRulesLength = 1000;
 constexpr std::size_t kMaxRulesLines = 20;
 constexpr int kBannerCount = 8;                // banner colours
 constexpr std::int64_t kMaxRequests = 500;     // join requests waiting in one community
+constexpr std::size_t kMaxPicturesPerPost = 4;
+constexpr std::int64_t kMaxWaitingPictures = 20;       // uploaded by one account, not in a post yet
+constexpr std::int64_t kWaitingPictureSeconds = 86400; // then they are collected
+constexpr int kMaxLinksPerPost = 5;
+constexpr std::size_t kMaxMentionsPerPost = 10;
+constexpr int kRepliesShown = 3; // the latest replies that come with a post on the wall
+constexpr int kMaxRepliesPerPage = 100;
+constexpr int kMaxNotifications = 200;      // kept per account
+constexpr std::size_t kExcerptLength = 140; // characters of a post in a notification
+constexpr std::array<std::string_view, 6> kReactions = {"like", "love", "laugh", "wow", "sad", "cheer"};
 
 // Characters, not bytes (UTF-8 continuation bytes are 10xxxxxx).
 std::size_t characters(std::string_view text) {
@@ -50,6 +70,150 @@ std::string checkedText(const json& body, const char* field, const char* label, 
         fail(400, "bad_request", std::format("{} may have at most {} lines", label, maxLines));
     }
     return text;
+}
+
+// The first `n` characters of a text (UTF-8), with "…" when it was longer.
+std::string excerpt(std::string_view text, std::size_t n) {
+    std::size_t seen = 0;
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        if ((static_cast<unsigned char>(text[i]) & 0xC0) == 0x80) continue;
+        if (seen++ == n) return std::string(text.substr(0, i)) + "\xE2\x80\xA6"; // …
+    }
+    return std::string(text);
+}
+
+bool wordChar(char ch) { return std::isalnum(static_cast<unsigned char>(ch)) != 0 || ch == '_'; }
+
+// How many links a post has: what starts with http://, https:// or, at the
+// start of a word, www. (the same rule as the page's linkParts in play.js).
+int countLinks(std::string_view text) {
+    int n = 0;
+    const auto at = [&](std::size_t i, std::string_view word) {
+        if (i + word.size() > text.size()) return false;
+        for (std::size_t k = 0; k < word.size(); ++k) {
+            if (std::tolower(static_cast<unsigned char>(text[i + k])) != word[k]) return false;
+        }
+        return true;
+    };
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        const bool wordStart = i == 0 || !wordChar(text[i - 1]);
+        if (!wordStart) continue;
+        if (at(i, "http://") || at(i, "https://") || at(i, "www.")) {
+            ++n;
+            while (i < text.size() && text[i] != ' ' && text[i] != '\n')
+                ++i; // the rest of the link
+        }
+    }
+    return n;
+}
+
+// The names after @ in a post, each once (ignoring case). An @ inside a
+// word, like an email address, is not a mention (the page uses the same rule).
+std::vector<std::string> mentionedNames(std::string_view text) {
+    std::vector<std::string> out;
+    for (std::size_t i = 0; i < text.size(); ++i) {
+        if (text[i] != '@' || (i > 0 && (wordChar(text[i - 1]) || text[i - 1] == '@'))) continue;
+        std::size_t j = i + 1;
+        while (j < text.size() && wordChar(text[j]))
+            ++j;
+        const std::size_t length = j - i - 1;
+        if (length >= online::kMinUsernameLength && length <= online::kMaxUsernameLength &&
+            !(j < text.size() && text[j] == '@')) {
+            std::string found(text.substr(i + 1, length));
+            const auto same = [&](const std::string& other) {
+                return std::equal(found.begin(), found.end(), other.begin(), other.end(), [](char a, char b) {
+                    return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b));
+                });
+            };
+            if (std::none_of(out.begin(), out.end(), same)) out.push_back(std::move(found));
+        }
+        i = j - 1;
+    }
+    return out;
+}
+
+// SQL: nothing from people who blocked the viewer or whom the viewer blocked
+// (?n: the viewer's id, -1 for visitors; `who`: the column of the other person).
+std::string notBlocked(int n, const char* who) {
+    return std::format("NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.user_id = ?{0} AND b.blocked_id = {1}) OR "
+                       "(b.user_id = {1} AND b.blocked_id = ?{0}))",
+                       n, who);
+}
+
+struct PostRow {
+    std::int64_t id = 0;
+    std::string author;
+    std::int64_t avatar = 0;
+    std::string body;
+    std::int64_t created = 0;
+    std::int64_t authorId = 0;
+    std::int64_t plus = 0;
+    std::int64_t replyTo = 0;
+};
+
+constexpr const char* kPostColumns =
+    "p.id, u.username, u.avatar, p.body, p.created, p.author_id, u.plus_tier, p.reply_to";
+
+PostRow readPost(const Statement& st) {
+    return PostRow{st.integer(0), st.text(1),    st.integer(2), st.text(3),
+                   st.integer(4), st.integer(5), st.integer(6), st.integer(7)};
+}
+
+// The picture files of posts that are going (with the database locked); for removePictureFiles.
+void takePictures(Database& db, std::int64_t post, std::vector<PictureFile>& files) {
+    auto st = db.prepare("SELECT hash, format FROM pictures WHERE post_id = ?1");
+    st.bind(1, post);
+    while (st.step())
+        files.push_back({st.text(0), st.text(1)});
+    auto del = db.prepare("DELETE FROM pictures WHERE post_id = ?1");
+    del.bind(1, post);
+    del.run();
+}
+
+// Removes the posts `where` picks (SQL about posts p; ?1 is `id`), their
+// replies and everything that belongs to them: reactions, pictures,
+// notifications, a pin. With the database locked, in a transaction; adds the
+// picture files to `files` (removed once the database is unlocked).
+void erasePosts(Database& db, const std::string& where, std::int64_t id, std::vector<PictureFile>& files) {
+    std::vector<std::int64_t> ids;
+    {
+        auto st = db.prepare("SELECT p.id FROM posts p WHERE " + where);
+        st.bind(1, id);
+        while (st.step())
+            ids.push_back(st.integer(0));
+    }
+    for (std::size_t i = 0; i < ids.size(); ++i) {
+        // Replies go with their post (they are added to the list, and their replies would be too).
+        auto replies = db.prepare("SELECT id FROM posts WHERE reply_to = ?1");
+        replies.bind(1, ids[i]);
+        while (replies.step()) {
+            if (std::find(ids.begin(), ids.end(), replies.integer(0)) == ids.end()) ids.push_back(replies.integer(0));
+        }
+    }
+    for (const std::int64_t post : ids) {
+        takePictures(db, post, files);
+        for (const char* sql :
+             {"DELETE FROM post_reactions WHERE post_id = ?1",
+              "DELETE FROM notifications WHERE post_id = ?1 OR thread_id = ?1",
+              "UPDATE communities SET pinned_post = 0 WHERE pinned_post = ?1", "DELETE FROM posts WHERE id = ?1"}) {
+            auto st = db.prepare(sql);
+            st.bind(1, post);
+            st.run();
+        }
+    }
+}
+
+// The pictures a report keeps (a JSON list of {hash, format}; empty: none).
+std::vector<PictureFile> reportPictures(const std::string& text) {
+    std::vector<PictureFile> out;
+    if (text.empty()) return out;
+    const json list = json::parse(text, nullptr, false);
+    if (!list.is_array()) return out;
+    for (const auto& item : list) {
+        if (item.is_object() && item.value("hash", "").size() == 32)
+            out.push_back({item.value("hash", ""), item.value("format", "png")});
+    }
+    return out;
 }
 
 // A person's place in a community (ordered: owners can do what moderators can).
@@ -436,10 +600,12 @@ struct Communities {
     }
 
     // Removes a community and everything in it (with the database locked, in a transaction).
-    void erase(std::int64_t id) {
-        for (const char* sql : {"DELETE FROM posts WHERE community_id = ?1", "DELETE FROM community_members WHERE community_id = ?1",
-                                "DELETE FROM community_bans WHERE community_id = ?1",
-                                "DELETE FROM community_requests WHERE community_id = ?1", "DELETE FROM communities WHERE id = ?1"}) {
+    void erase(std::int64_t id, std::vector<PictureFile>& files) {
+        erasePosts(c.db(), "p.community_id = ?1", id, files);
+        for (const char* sql :
+             {"DELETE FROM community_members WHERE community_id = ?1",
+              "DELETE FROM community_bans WHERE community_id = ?1",
+              "DELETE FROM community_requests WHERE community_id = ?1", "DELETE FROM communities WHERE id = ?1"}) {
             auto st = c.db().prepare(sql);
             st.bind(1, id);
             st.run();
@@ -448,13 +614,19 @@ struct Communities {
 
     void remove(const httplib::Request& req, httplib::Response& res) {
         const User me = c.requireUser(req);
-        std::lock_guard lock(c.dbMutex());
+        std::unique_lock lock(c.dbMutex());
         const Community community = visible(pathId(req), me);
         if (community.ownerId != me.id && !me.admin()) fail(403, "forbidden", "Only the owner can delete the community");
-        Database::Transaction tx(c.db());
-        erase(community.id);
-        c.audit(me, "delete_community", std::format("community {} '{}'", community.id, community.name), "");
-        tx.commit();
+        std::vector<PictureFile> files;
+        {
+            Database::Transaction tx(c.db());
+            erase(community.id, files);
+            c.audit(me, "delete_community", std::format("community {} '{}'", community.id, community.name), "");
+            tx.commit();
+        }
+        lock.unlock();
+        std::lock_guard removal(c.fileRemovalMutex());
+        removePictureFiles(c, files);
         sendJson(res, 200, json::object());
     }
 
@@ -613,6 +785,124 @@ struct Communities {
     }
 
     // --- posts ---------------------------------------------------------------------------------
+    // Who is looking at a community's posts.
+    struct Viewing {
+        Community community;
+        std::optional<User> viewer;
+        Rank rank = Rank::None; // administrators count as owners
+
+        [[nodiscard]] std::int64_t viewerId() const { return viewer ? viewer->id : std::int64_t{-1}; }
+    };
+
+    Viewing viewing(const Community& community, const std::optional<User>& viewer) {
+        return {community, viewer,
+                !viewer           ? Rank::None
+                : viewer->admin() ? Rank::Owner
+                                  : roleOf(community.id, viewer->id)};
+    }
+
+    bool blockedEitherWay(std::int64_t a, std::int64_t b) {
+        auto st = c.db().prepare(
+            "SELECT 1 FROM blocks WHERE (user_id = ?1 AND blocked_id = ?2) OR (user_id = ?2 AND blocked_id = ?1)");
+        st.bind(1, a).bind(2, b);
+        return st.step();
+    }
+
+    // A post or reply in the community that the viewer may see (its author is
+    // not banned, nobody blocked anybody, and a reply's post is visible too).
+    std::optional<PostRow> visiblePost(const Viewing& v, std::int64_t id) {
+        auto st =
+            c.db().prepare(std::format("SELECT {} FROM posts p JOIN users u ON u.id = p.author_id WHERE p.id = ?1 AND "
+                                       "p.community_id = ?2 AND u.banned = 0 AND {}",
+                                       kPostColumns, notBlocked(3, "p.author_id")));
+        st.bind(1, id).bind(2, v.community.id).bind(3, v.viewerId());
+        if (!st.step()) return std::nullopt;
+        PostRow row = readPost(st);
+        if (row.replyTo != 0 && !visiblePost(v, row.replyTo)) return std::nullopt;
+        return row;
+    }
+
+    json reactionsJson(const Viewing& v, std::int64_t post) {
+        // Counted without banned or deleted accounts and people the viewer blocked (or who blocked the viewer).
+        auto st =
+            c.db().prepare(std::format("SELECT r.kind, COUNT(*) FROM post_reactions r JOIN users u ON u.id = r.user_id "
+                                       "WHERE r.post_id = ?1 AND u.banned = 0 AND u.deleted = 0 AND {} GROUP BY r.kind",
+                                       notBlocked(2, "r.user_id")));
+        st.bind(1, post).bind(2, v.viewerId());
+        json counts = json::object();
+        while (st.step())
+            counts[st.text(0)] = st.integer(1);
+        json mine = json::array();
+        if (v.viewer) {
+            auto own =
+                c.db().prepare("SELECT kind FROM post_reactions WHERE post_id = ?1 AND user_id = ?2 ORDER BY created");
+            own.bind(1, post).bind(2, v.viewer->id);
+            while (own.step())
+                mine.push_back(own.text(0));
+        }
+        return {{"reactions", counts}, {"reacted", mine}};
+    }
+
+    // SQL for a post's replies that the viewer may see (?1: the post, ?2: the viewer).
+    static std::string repliesWhere() {
+        return std::format("p.reply_to = ?1 AND u.banned = 0 AND {}", notBlocked(2, "p.author_id"));
+    }
+
+    std::vector<PostRow> readPosts(Statement& st) {
+        std::vector<PostRow> rows;
+        while (st.step())
+            rows.push_back(readPost(st));
+        return rows;
+    }
+
+    json postJson(const Viewing& v, const PostRow& p, bool withReplies) {
+        const bool mine = v.viewer && p.authorId == v.viewer->id;
+        json item = {{"id", p.id},
+                     {"author",
+                      {{"username", p.author},
+                       {"avatar", p.avatar},
+                       {"role", roleName(roleOf(v.community.id, p.authorId))},
+                       {"plus", p.plus}}},
+                     {"body", p.body},
+                     {"created", p.created},
+                     {"canDelete", mine || v.rank >= Rank::Moderator}};
+        if (p.replyTo != 0) item["replyTo"] = p.replyTo;
+        if (p.id == v.community.pinnedPost) item["pinned"] = true;
+        {
+            auto st = c.db().prepare("SELECT id, width, height FROM pictures WHERE post_id = ?1 ORDER BY place");
+            st.bind(1, p.id);
+            json pictures = json::array();
+            while (st.step())
+                pictures.push_back({{"id", st.integer(0)}, {"width", st.integer(1)}, {"height", st.integer(2)}});
+            if (!pictures.empty()) item["pictures"] = std::move(pictures);
+        }
+        item.update(reactionsJson(v, p.id));
+        // The names in it that are accounts (the page links only these).
+        json names = json::array();
+        for (const auto& mentioned : mentionedNames(p.body)) {
+            if (auto who = person(mentioned)) names.push_back(who->username);
+        }
+        if (!names.empty()) item["mentions"] = std::move(names);
+        if (withReplies) {
+            auto total = c.db().prepare(std::format(
+                "SELECT COUNT(*) FROM posts p JOIN users u ON u.id = p.author_id WHERE {}", repliesWhere()));
+            total.bind(1, p.id).bind(2, v.viewerId());
+            item["replyCount"] = total.step() ? total.integer(0) : 0;
+            auto latest =
+                c.db().prepare(std::format("SELECT {} FROM posts p JOIN users u ON u.id = p.author_id WHERE {} "
+                                           "ORDER BY p.id DESC LIMIT ?3",
+                                           kPostColumns, repliesWhere()));
+            latest.bind(1, p.id).bind(2, v.viewerId()).bind(3, kRepliesShown);
+            auto rows = readPosts(latest);
+            std::reverse(rows.begin(), rows.end());
+            json replies = json::array();
+            for (const auto& row : rows)
+                replies.push_back(postJson(v, row, false));
+            item["replies"] = std::move(replies);
+        }
+        return item;
+    }
+
     void posts(const httplib::Request& req, httplib::Response& res) {
         const auto viewer = c.currentUser(req);
         std::int64_t before = 0;
@@ -625,103 +915,395 @@ struct Communities {
         }
         std::lock_guard lock(c.dbMutex());
         const Community community = visible(pathId(req), viewer);
-        const Rank mine = !viewer ? Rank::None : viewer->admin() ? Rank::Owner : roleOf(community.id, viewer->id);
-        // Nothing between people who blocked each other (either way).
-        auto st = c.db().prepare(
-            "SELECT p.id, u.username, u.avatar, p.body, p.created, p.author_id, u.plus_tier FROM posts p JOIN users u ON "
-            "u.id = p.author_id WHERE p.community_id = ?1 AND u.banned = 0 AND (?2 = 0 OR p.id < ?2) AND NOT EXISTS (SELECT 1 FROM blocks b "
-            "WHERE (b.user_id = ?3 AND b.blocked_id = p.author_id) OR (b.user_id = p.author_id AND b.blocked_id = ?3)) "
-            "ORDER BY p.id DESC LIMIT ?4");
-        st.bind(1, community.id).bind(2, before).bind(3, viewer ? viewer->id : std::int64_t{-1}).bind(4, limit + 1);
+        const Viewing v = viewing(community, viewer);
+        // The wall: posts, not replies (they come with their post). Nothing
+        // between people who blocked each other (either way).
+        auto st =
+            c.db().prepare(std::format("SELECT {} FROM posts p JOIN users u ON u.id = p.author_id WHERE p.community_id "
+                                       "= ?1 AND p.reply_to = 0 AND "
+                                       "u.banned = 0 AND (?2 = 0 OR p.id < ?2) AND {} ORDER BY p.id DESC LIMIT ?4",
+                                       kPostColumns, notBlocked(3, "p.author_id")));
+        st.bind(1, community.id).bind(2, before).bind(3, v.viewerId()).bind(4, limit + 1);
+        auto rows = readPosts(st);
+        const bool more = static_cast<int>(rows.size()) > limit; // the one past the page
+        if (more) rows.pop_back();
         json out = json::array();
-        bool more = false;
-        while (st.step()) {
-            if (static_cast<int>(out.size()) == limit) {
-                more = true; // the one past the page
-                break;
-            }
-            const bool mineToo = viewer && st.integer(5) == viewer->id;
-            const std::string authorRole = roleName(roleOf(community.id, st.integer(5)));
-            json item = {{"id", st.integer(0)},
-                         {"author", {{"username", st.text(1)}, {"avatar", st.integer(2)}, {"role", authorRole},
-                                     {"plus", st.integer(6)}}},
-                         {"body", st.text(3)},
-                         {"created", st.integer(4)},
-                         {"canDelete", mineToo || mine >= Rank::Moderator}};
-            if (st.integer(0) == community.pinnedPost) item["pinned"] = true;
-            out.push_back(std::move(item));
-        }
+        for (const auto& row : rows)
+            out.push_back(postJson(v, row, true));
         json answer = {{"posts", out}, {"more", more}};
         // The pinned post comes with the first page, wherever it is in the list.
         if (before == 0 && community.pinnedPost != 0) {
-            auto pin = c.db().prepare(
-                "SELECT p.id, u.username, u.avatar, p.body, p.created, p.author_id FROM posts p JOIN users u ON u.id = "
-                "p.author_id WHERE p.id = ?1 AND u.banned = 0 AND NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.user_id = ?2 "
-                "AND b.blocked_id = p.author_id) OR (b.user_id = p.author_id AND b.blocked_id = ?2))");
-            pin.bind(1, community.pinnedPost).bind(2, viewer ? viewer->id : std::int64_t{-1});
-            if (pin.step()) {
-                const bool mineToo = viewer && pin.integer(5) == viewer->id;
-                answer["pinned"] = {{"id", pin.integer(0)},
-                                    {"author", {{"username", pin.text(1)}, {"avatar", pin.integer(2)},
-                                                {"role", roleName(roleOf(community.id, pin.integer(5)))}}},
-                                    {"body", pin.text(3)},
-                                    {"created", pin.integer(4)},
-                                    {"canDelete", mineToo || mine >= Rank::Moderator},
-                                    {"pinned", true}};
+            if (auto pinned = visiblePost(v, community.pinnedPost); pinned && pinned->replyTo == 0) {
+                answer["pinned"] = postJson(v, *pinned, true);
             }
         }
         sendJson(res, 200, answer);
     }
 
+    // GET /communities/{id}/posts/{post}[?after=REPLY]: a post with its replies
+    // (oldest first, a page at a time). For a reply: its post, with "focus".
+    void thread(const httplib::Request& req, httplib::Response& res) {
+        const auto viewer = c.currentUser(req);
+        std::int64_t after = 0;
+        try {
+            if (req.has_param("after")) after = std::stoll(req.get_param_value("after"));
+        } catch (const std::exception&) {
+            fail(400, "bad_request", "after must be a number");
+        }
+        std::lock_guard lock(c.dbMutex());
+        const Community community = visible(pathId(req), viewer);
+        const Viewing v = viewing(community, viewer);
+        auto row = visiblePost(v, pathId(req, 2));
+        if (!row) fail(404, "not_found", "This post is not there any more");
+        json answer = json::object();
+        if (row->replyTo != 0) {
+            answer["focus"] = row->id;
+            row = visiblePost(v, row->replyTo);
+            if (!row) fail(404, "not_found", "This post is not there any more");
+        }
+        answer["post"] = postJson(v, *row, false);
+        auto st = c.db().prepare(
+            std::format("SELECT {} FROM posts p JOIN users u ON u.id = p.author_id WHERE {} AND p.id > ?3 "
+                        "ORDER BY p.id LIMIT ?4",
+                        kPostColumns, repliesWhere()));
+        st.bind(1, row->id).bind(2, v.viewerId()).bind(3, after).bind(4, kMaxRepliesPerPage + 1);
+        auto rows = readPosts(st);
+        const bool more = static_cast<int>(rows.size()) > kMaxRepliesPerPage;
+        if (more) rows.pop_back();
+        json replies = json::array();
+        for (const auto& reply : rows)
+            replies.push_back(postJson(v, reply, false));
+        auto total = c.db().prepare(
+            std::format("SELECT COUNT(*) FROM posts p JOIN users u ON u.id = p.author_id WHERE {}", repliesWhere()));
+        total.bind(1, row->id).bind(2, v.viewerId());
+        answer["replyCount"] = total.step() ? total.integer(0) : 0;
+        answer["replies"] = std::move(replies);
+        answer["more"] = more;
+        sendJson(res, 200, answer);
+    }
+
+    // A notification for `to` (with the database locked); each account keeps the latest few.
+    void notify(std::int64_t to, const char* kind, std::int64_t from, std::int64_t community, std::int64_t post,
+                std::int64_t threadId) {
+        auto st = c.db().prepare("INSERT INTO notifications (user_id, kind, from_id, community_id, post_id, thread_id, "
+                                 "created) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)");
+        st.bind(1, to).bind(2, kind).bind(3, from).bind(4, community).bind(5, post).bind(6, threadId).bind(7, now());
+        st.run();
+        auto trim = c.db().prepare(
+            "DELETE FROM notifications WHERE user_id = ?1 AND id NOT IN (SELECT id FROM notifications WHERE "
+            "user_id = ?1 ORDER BY id DESC LIMIT ?2)");
+        trim.bind(1, to).bind(2, kMaxNotifications);
+        trim.run();
+    }
+
+    // Whether `who` lets `by` mention them (users.mention_policy: everyone, friends, nobody).
+    bool mayMention(std::int64_t by, std::int64_t who) {
+        auto st = c.db().prepare("SELECT mention_policy FROM users WHERE id = ?1");
+        st.bind(1, who);
+        const std::string policy = st.step() ? st.text(0) : std::string("everyone");
+        if (policy == "nobody") return false;
+        if (policy != "friends") return true;
+        auto friends = c.db().prepare(
+            "SELECT 1 FROM friends WHERE (user_id = ?1 AND friend_id = ?2) OR (user_id = ?2 AND friend_id = ?1)");
+        friends.bind(1, by).bind(2, who);
+        return friends.step();
+    }
+
+    // POST /communities/{id}/posts {body, replyTo?, pictures?}: a post on the
+    // wall, or a reply to one; pictures are ids from POST /pictures.
     void post(const httplib::Request& req, httplib::Response& res) {
         const User me = c.requireUser(req);
         c.limit("post:" + std::to_string(me.id), 20, 600);
         const json body = parseBody(req);
-        const std::string text = checkedText(body, "body", "The post", kMaxPostLength, kMaxPostLines, true);
-        if (text.empty()) fail(400, "bad_request", "Write something first");
+        const std::string text = checkedText(body, "body", "The post", kMaxPostLength, kMaxPostLines, false);
+        std::int64_t replyTo = 0;
+        if (body.contains("replyTo") && !body["replyTo"].is_null()) {
+            if (!body["replyTo"].is_number_integer()) fail(400, "bad_request", "replyTo must be a post's id");
+            replyTo = body["replyTo"].get<std::int64_t>();
+        }
+        std::vector<std::int64_t> pictureIds;
+        if (body.contains("pictures") && !body["pictures"].is_null()) {
+            if (!body["pictures"].is_array()) fail(400, "bad_request", "pictures must be a list of picture ids");
+            for (const auto& item : body["pictures"]) {
+                if (!item.is_number_integer()) fail(400, "bad_request", "pictures must be a list of picture ids");
+                const auto id = item.get<std::int64_t>();
+                if (std::find(pictureIds.begin(), pictureIds.end(), id) != pictureIds.end()) {
+                    fail(400, "bad_request", "The same picture is in the post twice");
+                }
+                pictureIds.push_back(id);
+                if (pictureIds.size() > kMaxPicturesPerPost) {
+                    fail(400, "bad_request", std::format("A post may have at most {} pictures", kMaxPicturesPerPost));
+                }
+            }
+        }
+        if (text.empty() && pictureIds.empty()) fail(400, "bad_request", "Write something or add a picture first");
         c.checkWords(text, "The post");
+        if (countLinks(text) > kMaxLinksPerPost)
+            fail(400, "bad_request", std::format("A post may have at most {} links", kMaxLinksPerPost));
+        const auto names = mentionedNames(text);
+        if (names.size() > kMaxMentionsPerPost) {
+            fail(400, "bad_request", std::format("A post may mention at most {} people", kMaxMentionsPerPost));
+        }
         std::lock_guard lock(c.dbMutex());
         const Community community = visible(pathId(req), me);
         if (bannedFrom(community.id, me.id)) fail(403, "banned", "The community's moderators have banned you from it");
         const Rank rank = roleOf(community.id, me.id);
-        if (rank == Rank::None) fail(403, "not_member", "Join the community to post in it");
-        if (community.postMode == "moderators" && rank < Rank::Moderator) {
+        if (rank == Rank::None)
+            fail(403, "not_member", replyTo != 0 ? "Join the community to reply" : "Join the community to post in it");
+        const Viewing v = viewing(community, me);
+        std::int64_t answered = 0; // the author of the post replied to
+        if (replyTo != 0) {
+            const auto parent = visiblePost(v, replyTo);
+            if (!parent) fail(404, "not_found", "The post you are replying to is not there any more");
+            if (parent->replyTo != 0)
+                fail(400, "bad_request", "Reply to the post itself: replies have no replies of their own");
+            answered = parent->authorId;
+        } else if (community.postMode == "moderators" && rank < Rank::Moderator) {
+            // (Members still reply to the news.)
             fail(403, "moderators_only", "Only the owner and moderators post in this community");
         }
         Database::Transaction tx(c.db());
-        auto st = c.db().prepare("INSERT INTO posts (community_id, author_id, body, created) VALUES (?1, ?2, ?3, ?4)");
-        st.bind(1, community.id).bind(2, me.id).bind(3, text).bind(4, now());
+        for (const std::int64_t id : pictureIds) {
+            auto st = c.db().prepare("SELECT 1 FROM pictures WHERE id = ?1 AND owner_id = ?2 AND post_id = 0");
+            st.bind(1, id).bind(2, me.id);
+            if (!st.step()) fail(400, "bad_request", "A picture in the post is not there any more: add it again");
+        }
+        auto st = c.db().prepare(
+            "INSERT INTO posts (community_id, author_id, body, created, reply_to) VALUES (?1, ?2, ?3, ?4, ?5)");
+        st.bind(1, community.id).bind(2, me.id).bind(3, text).bind(4, now()).bind(5, replyTo);
         st.run();
         const std::int64_t id = c.db().lastInsertId();
+        for (std::size_t i = 0; i < pictureIds.size(); ++i) {
+            auto take = c.db().prepare("UPDATE pictures SET post_id = ?1, place = ?2 WHERE id = ?3");
+            take.bind(1, id).bind(2, static_cast<std::int64_t>(i)).bind(3, pictureIds[i]);
+            take.run();
+        }
         auto touch = c.db().prepare("UPDATE communities SET last_post = ?1 WHERE id = ?2");
         touch.bind(1, now()).bind(2, community.id);
         touch.run();
+        // Who hears about it: the author of the post answered, and the people
+        // mentioned who let this person mention them. Never across blocks,
+        // and not from a community the website's moderators hid.
+        if (!community.hidden) {
+            const std::int64_t threadId = replyTo != 0 ? replyTo : id;
+            if (answered != 0 && answered != me.id) notify(answered, "reply", me.id, community.id, id, threadId);
+            for (const auto& mentioned : names) {
+                const auto who = person(mentioned);
+                if (!who || who->id == me.id || who->id == answered || blockedEitherWay(me.id, who->id) ||
+                    !mayMention(me.id, who->id)) {
+                    continue;
+                }
+                notify(who->id, "mention", me.id, community.id, id, threadId);
+            }
+        }
         tx.commit();
-        sendJson(res, 201, {{"post", {{"id", id}, {"body", text}, {"created", now()}}}});
+        const auto made = visiblePost(v, id);
+        sendJson(res, 201, {{"post", postJson(v, *made, replyTo == 0)}});
     }
 
     void deletePost(const httplib::Request& req, httplib::Response& res) {
         const User me = c.requireUser(req);
+        std::vector<PictureFile> files;
+        {
+            std::lock_guard lock(c.dbMutex());
+            const Community community = visible(pathId(req), me);
+            auto st = c.db().prepare("SELECT author_id FROM posts WHERE id = ?1 AND community_id = ?2");
+            st.bind(1, pathId(req, 2)).bind(2, community.id);
+            if (!st.step()) fail(404, "not_found", "There is no such post");
+            const std::int64_t author = st.integer(0);
+            const Rank mine = roleOf(community.id, me.id);
+            if (author != me.id && mine < Rank::Moderator && !me.admin()) {
+                fail(403, "forbidden", "Only the author, the owner and moderators can remove a post");
+            }
+            // Its replies go with it.
+            Database::Transaction tx(c.db());
+            erasePosts(c.db(), "p.id = ?1", pathId(req, 2), files);
+            if (author != me.id && me.admin() && mine < Rank::Moderator) {
+                c.audit(me, "remove_post", std::format("post {} in community {}", pathId(req, 2), community.id), "");
+            }
+            tx.commit();
+        }
+        std::lock_guard files_(c.fileRemovalMutex());
+        removePictureFiles(c, files);
+        sendJson(res, 200, json::object());
+    }
+
+    // PUT /communities/{id}/posts/{post}/reactions/{kind}: react; DELETE: take it back.
+    void react(const httplib::Request& req, httplib::Response& res) {
+        const User me = c.requireUser(req);
+        const std::string kind = req.matches[3].str();
+        if (std::find(kReactions.begin(), kReactions.end(), kind) == kReactions.end()) {
+            fail(400, "bad_request", "A reaction is like, love, laugh, wow, sad or cheer");
+        }
+        const bool add = req.method == "PUT";
+        if (add) c.limit("react:" + std::to_string(me.id), 120, 600);
         std::lock_guard lock(c.dbMutex());
         const Community community = visible(pathId(req), me);
-        auto st = c.db().prepare("SELECT author_id FROM posts WHERE id = ?1 AND community_id = ?2");
-        st.bind(1, pathId(req, 2)).bind(2, community.id);
-        if (!st.step()) fail(404, "not_found", "There is no such post");
-        const std::int64_t author = st.integer(0);
-        const Rank mine = roleOf(community.id, me.id);
-        if (author != me.id && mine < Rank::Moderator && !me.admin()) {
-            fail(403, "forbidden", "Only the author, the owner and moderators can remove a post");
+        const Viewing v = viewing(community, me);
+        const auto row = visiblePost(v, pathId(req, 2));
+        if (!row) fail(404, "not_found", "This post is not there any more");
+        if (add) {
+            if (bannedFrom(community.id, me.id))
+                fail(403, "banned", "The community's moderators have banned you from it");
+            if (roleOf(community.id, me.id) == Rank::None)
+                fail(403, "not_member", "Join the community to react to posts");
+            auto st = c.db().prepare(
+                "INSERT OR IGNORE INTO post_reactions (post_id, user_id, kind, created) VALUES (?1, ?2, ?3, ?4)");
+            st.bind(1, row->id).bind(2, me.id).bind(3, kind).bind(4, now());
+            st.run();
+        } else {
+            auto st = c.db().prepare("DELETE FROM post_reactions WHERE post_id = ?1 AND user_id = ?2 AND kind = ?3");
+            st.bind(1, row->id).bind(2, me.id).bind(3, kind);
+            st.run();
         }
-        auto del = c.db().prepare("DELETE FROM posts WHERE id = ?1");
-        del.bind(1, pathId(req, 2));
-        del.run();
-        auto unpin = c.db().prepare("UPDATE communities SET pinned_post = 0 WHERE id = ?1 AND pinned_post = ?2");
-        unpin.bind(1, community.id).bind(2, pathId(req, 2));
-        unpin.run();
-        if (author != me.id && me.admin() && mine < Rank::Moderator) {
-            c.audit(me, "remove_post", std::format("post {} in community {}", pathId(req, 2), community.id), "");
+        sendJson(res, 200, reactionsJson(v, row->id));
+    }
+
+    // GET /communities/{id}/posts/{post}/reactions: who reacted, and how.
+    void whoReacted(const httplib::Request& req, httplib::Response& res) {
+        const auto viewer = c.currentUser(req);
+        std::lock_guard lock(c.dbMutex());
+        const Community community = visible(pathId(req), viewer);
+        const Viewing v = viewing(community, viewer);
+        const auto row = visiblePost(v, pathId(req, 2));
+        if (!row) fail(404, "not_found", "This post is not there any more");
+        auto st = c.db().prepare(
+            std::format("SELECT u.username, u.avatar, r.kind, r.created FROM post_reactions r JOIN users u ON "
+                        "u.id = r.user_id WHERE r.post_id = ?1 AND u.banned = 0 AND u.deleted = 0 AND {} "
+                        "ORDER BY r.created, r.rowid LIMIT 500",
+                        notBlocked(2, "r.user_id")));
+        st.bind(1, row->id).bind(2, v.viewerId());
+        json out = json::array();
+        while (st.step()) {
+            out.push_back({{"username", st.text(0)},
+                           {"avatar", st.integer(1)},
+                           {"kind", st.text(2)},
+                           {"created", st.integer(3)}});
         }
+        sendJson(res, 200, {{"reactions", out}});
+    }
+
+    // --- pictures in posts ---------------------------------------------------------------------
+    // POST /pictures (the picture as the body): checked in its own limited
+    // process (PostPicture.hpp), then it waits for a post to take it.
+    void uploadPicture(const httplib::Request& req, httplib::Response& res) {
+        const User me = c.requireUser(req);
+        if (req.body.size() > online::kMaxPostPictureUploadBytes)
+            fail(413, "too_large", "The picture is larger than 8 MiB");
+        if (req.body.size() < 8) fail(400, "bad_request", "Send a PNG or JPEG picture as the request body");
+        {
+            std::lock_guard lock(c.dbMutex());
+            if (count("SELECT COUNT(*) FROM pictures WHERE owner_id = ?1 AND post_id = 0", me.id) >=
+                kMaxWaitingPictures) {
+                fail(409, "too_many",
+                     std::format("You have {} pictures waiting to be posted: post them or take some away first",
+                                 kMaxWaitingPictures));
+            }
+        }
+        c.limit("picture:" + std::to_string(me.id), 30, 3600);
+        const StoredPicture stored = storePostPicture(c, me.id, req.body);
+        sendJson(res, 201, {{"picture", {{"id", stored.id}, {"width", stored.width}, {"height", stored.height}}}});
+    }
+
+    // GET /pictures/{id}: a picture in a post, for those who may see the post
+    // (a waiting one only for the person who uploaded it).
+    void getPicture(const httplib::Request& req, httplib::Response& res) {
+        const auto viewer = c.currentUser(req);
+        PictureFile file;
+        {
+            std::lock_guard lock(c.dbMutex());
+            auto st = c.db().prepare("SELECT owner_id, hash, format, post_id FROM pictures WHERE id = ?1");
+            st.bind(1, pathId(req));
+            if (!st.step()) fail(404, "not_found", "There is no such picture");
+            const std::int64_t owner = st.integer(0);
+            file = {st.text(1), st.text(2)};
+            const std::int64_t post = st.integer(3);
+            if (post == 0) {
+                if (!viewer || (viewer->id != owner && !viewer->admin()))
+                    fail(404, "not_found", "There is no such picture");
+            } else {
+                auto where = c.db().prepare("SELECT community_id FROM posts WHERE id = ?1");
+                where.bind(1, post);
+                if (!where.step()) fail(404, "not_found", "There is no such picture");
+                const Community community = visible(where.integer(0), viewer);
+                if (!visiblePost(viewing(community, viewer), post) && !(viewer && viewer->admin())) {
+                    fail(404, "not_found", "There is no such picture");
+                }
+            }
+        }
+        sendPicture(req, res, file);
+    }
+
+    void sendPicture(const httplib::Request& req, httplib::Response& res, const PictureFile& file) {
+        const std::string etag = "\"" + file.hash + "\"";
+        res.set_header("ETag", etag);
+        res.set_header("Cache-Control", "private, no-cache");
+        if (req.get_header_value("If-None-Match") == etag) {
+            res.status = 304;
+            return;
+        }
+        auto bytes = readLocalFile(c.picturePath(file.hash, file.format));
+        if (!bytes) fail(404, "not_found", "There is no such picture");
+        res.set_content(std::string(bytes->begin(), bytes->end()), file.format == "jpeg" ? "image/jpeg" : "image/png");
+    }
+
+    // DELETE /pictures/{id}: takes back a picture that is still waiting for a post.
+    void deletePicture(const httplib::Request& req, httplib::Response& res) {
+        const User me = c.requireUser(req);
+        std::vector<PictureFile> files;
+        {
+            std::lock_guard lock(c.dbMutex());
+            auto st =
+                c.db().prepare("SELECT hash, format FROM pictures WHERE id = ?1 AND owner_id = ?2 AND post_id = 0");
+            st.bind(1, pathId(req)).bind(2, me.id);
+            if (!st.step()) fail(404, "not_found", "There is no such picture of yours waiting to be posted");
+            files.push_back({st.text(0), st.text(1)});
+            auto del = c.db().prepare("DELETE FROM pictures WHERE id = ?1");
+            del.bind(1, pathId(req));
+            del.run();
+        }
+        std::lock_guard lock(c.fileRemovalMutex());
+        removePictureFiles(c, files);
         sendJson(res, 200, json::object());
+    }
+
+    // --- notifications -------------------------------------------------------------------------
+    // GET /me/notifications: who mentioned you or replied to your posts, newest first.
+    void notifications(const httplib::Request& req, httplib::Response& res) {
+        const User me = c.requireUser(req);
+        std::lock_guard lock(c.dbMutex());
+        auto st = c.db().prepare(std::format(
+            "SELECT n.id, n.kind, u.username, u.avatar, n.community_id, c.name, n.post_id, n.thread_id, p.body, "
+            "n.created, n.seen "
+            "FROM notifications n JOIN users u ON u.id = n.from_id JOIN posts p ON p.id = n.post_id JOIN communities c "
+            "ON "
+            "c.id = n.community_id WHERE n.user_id = ?1 AND u.banned = 0 AND u.deleted = 0 AND c.hidden = 0 AND {} "
+            "ORDER BY n.id DESC LIMIT ?2",
+            notBlocked(1, "n.from_id")));
+        st.bind(1, me.id).bind(2, kMaxNotifications);
+        json out = json::array();
+        while (st.step()) {
+            out.push_back({{"id", st.integer(0)},
+                           {"kind", st.text(1)},
+                           {"from", {{"username", st.text(2)}, {"avatar", st.integer(3)}}},
+                           {"community", {{"id", st.integer(4)}, {"name", st.text(5)}}},
+                           {"post", st.integer(6)},
+                           {"thread", st.integer(7)},
+                           {"excerpt", excerpt(st.text(8), kExcerptLength)},
+                           {"created", st.integer(9)},
+                           {"seen", st.integer(10) != 0}});
+        }
+        sendJson(res, 200, {{"notifications", out}, {"unseen", unseenNotifications(c, me.id)}});
+    }
+
+    // POST /me/notifications/seen: all of them are seen (the badge goes).
+    void notificationsSeen(const httplib::Request& req, httplib::Response& res) {
+        const User me = c.requireUser(req);
+        std::lock_guard lock(c.dbMutex());
+        auto st = c.db().prepare("UPDATE notifications SET seen = 1 WHERE user_id = ?1 AND seen = 0");
+        st.bind(1, me.id);
+        st.run();
+        sendJson(res, 200, {{"unseen", 0}});
     }
 
     // PUT /communities/{id}/pin {post}: the owner and moderators pin a post (0: none).
@@ -815,15 +1397,24 @@ struct Communities {
 
     // --- reports -------------------------------------------------------------------------------
     void fileReport(const User& me, const httplib::Request& req, const std::string& kind, std::int64_t target,
-                    std::int64_t community, std::int64_t author, const std::string& excerpt) {
+                    std::int64_t community, std::int64_t author, const std::string& excerpt,
+                    const std::string& pictures = {}) {
         const json body = parseBody(req);
         const std::string reason =
             cleanText(stringField(body, "reason", online::kMaxReportLength, true, "The reason"), "The reason");
         if (reason.empty()) fail(400, "bad_request", "Say what is wrong");
-        auto st = c.db().prepare(
-            "INSERT INTO content_reports (kind, target_id, community_id, author_id, excerpt, reporter_id, reason, created) "
-            "VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8)");
-        st.bind(1, kind).bind(2, target).bind(3, community).bind(4, author).bind(5, excerpt).bind(6, me.id).bind(7, reason).bind(8, now());
+        auto st = c.db().prepare("INSERT INTO content_reports (kind, target_id, community_id, author_id, excerpt, "
+                                 "reporter_id, reason, created, pictures) "
+                                 "VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)");
+        st.bind(1, kind)
+            .bind(2, target)
+            .bind(3, community)
+            .bind(4, author)
+            .bind(5, excerpt)
+            .bind(6, me.id)
+            .bind(7, reason)
+            .bind(8, now())
+            .bind(9, pictures);
         st.run();
     }
 
@@ -835,7 +1426,15 @@ struct Communities {
         auto st = c.db().prepare("SELECT author_id, body FROM posts WHERE id = ?1 AND community_id = ?2");
         st.bind(1, pathId(req, 2)).bind(2, community.id);
         if (!st.step()) fail(404, "not_found", "There is no such post");
-        fileReport(me, req, "post", pathId(req, 2), community.id, st.integer(0), st.text(1));
+        // The report keeps the post's words and pictures, so the website's
+        // moderators see what was reported even after the post is gone.
+        json pictures = json::array();
+        auto pics = c.db().prepare("SELECT hash, format FROM pictures WHERE post_id = ?1 ORDER BY place");
+        pics.bind(1, pathId(req, 2));
+        while (pics.step())
+            pictures.push_back({{"hash", pics.text(0)}, {"format", pics.text(1)}});
+        fileReport(me, req, "post", pathId(req, 2), community.id, st.integer(0), st.text(1),
+                   pictures.empty() ? std::string() : pictures.dump());
         sendJson(res, 201, {{"report", c.db().lastInsertId()}});
     }
 
@@ -854,13 +1453,17 @@ struct Communities {
         (void)c.requireAdmin(req);
         const bool openOnly = req.get_param_value("state") != "all";
         std::lock_guard lock(c.dbMutex());
-        auto st = c.db().prepare(std::format(
-            "SELECT r.id, r.kind, r.target_id, r.community_id, COALESCE(c.name, ''), a.username, r.excerpt, rep.username, "
-            "r.reason, r.state, r.resolution, r.created, CASE r.kind WHEN 'message' THEN EXISTS (SELECT 1 FROM messages m "
-            "WHERE m.id = r.target_id) ELSE (c.id IS NOT NULL AND (r.kind = 'community' OR EXISTS (SELECT 1 FROM posts p "
-            "WHERE p.id = r.target_id))) END FROM content_reports r LEFT JOIN communities c ON c.id = r.community_id "
-            "JOIN users a ON a.id = r.author_id JOIN users rep ON rep.id = r.reporter_id {} ORDER BY r.id DESC LIMIT 500",
-            openOnly ? "WHERE r.state = 'open'" : ""));
+        auto st = c.db().prepare(std::format("SELECT r.id, r.kind, r.target_id, r.community_id, COALESCE(c.name, ''), "
+                                             "a.username, r.excerpt, rep.username, "
+                                             "r.reason, r.state, r.resolution, r.created, CASE r.kind WHEN 'message' "
+                                             "THEN EXISTS (SELECT 1 FROM messages m "
+                                             "WHERE m.id = r.target_id) ELSE (c.id IS NOT NULL AND (r.kind = "
+                                             "'community' OR EXISTS (SELECT 1 FROM posts p "
+                                             "WHERE p.id = r.target_id))) END, r.pictures FROM content_reports r LEFT "
+                                             "JOIN communities c ON c.id = r.community_id "
+                                             "JOIN users a ON a.id = r.author_id JOIN users rep ON rep.id = "
+                                             "r.reporter_id {} ORDER BY r.id DESC LIMIT 500",
+                                             openOnly ? "WHERE r.state = 'open'" : ""));
         json out = json::array();
         while (st.step()) {
             out.push_back({{"id", st.integer(0)},
@@ -875,7 +1478,8 @@ struct Communities {
                            {"state", st.text(9)},
                            {"resolution", st.text(10)},
                            {"created", st.integer(11)},
-                           {"present", st.integer(12) != 0}});
+                           {"present", st.integer(12) != 0},
+                           {"pictures", reportPictures(st.text(13)).size()}});
         }
         sendJson(res, 200, {{"reports", out}});
     }
@@ -897,20 +1501,21 @@ struct Communities {
         if (action != "dismiss" && action != "remove" && action != "ban_author") {
             fail(400, "bad_request", "action is \"dismiss\", \"remove\" or \"ban_author\"");
         }
-        std::lock_guard lock(c.dbMutex());
+        std::unique_lock lock(c.dbMutex());
         Database::Transaction tx(c.db());
         const std::int64_t reportId = pathId(req);
-        auto st = c.db().prepare("SELECT kind, target_id, author_id FROM content_reports WHERE id = ?1");
+        auto st = c.db().prepare("SELECT kind, target_id, author_id, pictures FROM content_reports WHERE id = ?1");
         st.bind(1, reportId);
         if (!st.step()) fail(404, "not_found", "There is no such report");
         const std::string kind = st.text(0);
         const std::int64_t target = st.integer(1);
         const std::int64_t authorId = st.integer(2);
+        // Pictures the report kept may go once it is answered.
+        std::vector<PictureFile> files = reportPictures(st.text(3));
         if (action == "remove" || action == "ban_author") {
             if (kind == "post") {
-                auto del = c.db().prepare("DELETE FROM posts WHERE id = ?1");
-                del.bind(1, target);
-                del.run();
+                // (Its replies go with it.)
+                erasePosts(c.db(), "p.id = ?1", target, files);
                 c.audit(admin, "remove_post", std::format("post {}", target), note);
             } else if (kind == "message") {
                 auto del = c.db().prepare("DELETE FROM messages WHERE id = ?1");
@@ -935,7 +1540,26 @@ struct Communities {
         done.run();
         c.audit(admin, "resolve_content_report", std::format("report {}", reportId), action);
         tx.commit();
+        lock.unlock();
+        std::lock_guard removal(c.fileRemovalMutex());
+        removePictureFiles(c, files);
         sendJson(res, 200, json::object());
+    }
+
+    // GET /admin/content-reports/{id}/pictures/{n}: a picture a report kept.
+    void reportPicture(const httplib::Request& req, httplib::Response& res) {
+        (void)c.requireAdmin(req);
+        std::vector<PictureFile> files;
+        {
+            std::lock_guard lock(c.dbMutex());
+            auto st = c.db().prepare("SELECT pictures FROM content_reports WHERE id = ?1");
+            st.bind(1, pathId(req));
+            if (!st.step()) fail(404, "not_found", "There is no such report");
+            files = reportPictures(st.text(0));
+        }
+        const auto n = static_cast<std::size_t>(pathId(req, 2));
+        if (n >= files.size()) fail(404, "not_found", "The report has no such picture");
+        sendPicture(req, res, files[n]);
     }
 
     void adminHide(const httplib::Request& req, httplib::Response& res) {
@@ -951,8 +1575,46 @@ struct Communities {
 
 } // namespace
 
-void leaveAllCommunities(PlatformService::Context& context, std::int64_t userId) {
+StoredPicture storePostPicture(PlatformService::Context& c, std::int64_t owner, std::string_view picture) {
+    const auto checked = c.checkPicture(picture, "--check-picture", 1024);
+    // The checker says "Picture: WxH png|jpeg".
+    int width = 0;
+    int height = 0;
+    std::string format;
+    if (const auto at = checked.printed.find("Picture: "); at != std::string::npos) {
+        std::istringstream said(checked.printed.substr(at + 9));
+        char x = 0;
+        said >> width >> x >> height >> format;
+        if (x != 'x') width = 0;
+    }
+    const auto& bytes = checked.bytes;
+    const bool png = bytes.size() > 8 && bytes[0] == 0x89 && bytes[1] == 'P' && bytes[2] == 'N' && bytes[3] == 'G';
+    const bool jpeg = bytes.size() > 3 && bytes[0] == 0xFF && bytes[1] == 0xD8;
+    if (width <= 0 || height <= 0 || width > online::kMaxPostPictureSide || height > online::kMaxPostPictureSide ||
+        !((format == "png" && png) || (format == "jpeg" && jpeg))) {
+        throw std::runtime_error("the picture checker said: " + checked.printed.substr(0, 200));
+    }
+    const std::string hash = crypto::toHex(crypto::hash256(bytes)).substr(0, 32);
+    // (Stored and listed under the files lock, so a removal cannot take the file in between.)
+    std::lock_guard files(c.fileRemovalMutex());
+    c.storeFile(c.picturePath(hash, format), bytes);
+    std::lock_guard lock(c.dbMutex());
+    auto st = c.db().prepare("INSERT INTO pictures (owner_id, hash, format, width, height, bytes, created) VALUES (?1, "
+                             "?2, ?3, ?4, ?5, ?6, ?7)");
+    st.bind(1, owner)
+        .bind(2, hash)
+        .bind(3, format)
+        .bind(4, width)
+        .bind(5, height)
+        .bind(6, static_cast<std::int64_t>(bytes.size()))
+        .bind(7, now());
+    st.run();
+    return {c.db().lastInsertId(), width, height};
+}
+
+std::vector<PictureFile> leaveAllCommunities(PlatformService::Context& context, std::int64_t userId) {
     Database& db = context.db();
+    std::vector<PictureFile> files;
     const auto run = [&](const char* sql, std::int64_t a, std::int64_t b = 0) {
         auto st = db.prepare(sql);
         st.bind(1, a);
@@ -977,14 +1639,27 @@ void leaveAllCommunities(PlatformService::Context& context, std::int64_t userId)
             run("UPDATE communities SET owner_id = ?2 WHERE id = ?1", id, heir);
             run("UPDATE community_members SET role = 'owner' WHERE community_id = ?1 AND user_id = ?2", id, heir);
         } else {
-            for (const char* sql : {"DELETE FROM posts WHERE community_id = ?1", "DELETE FROM community_members WHERE community_id = ?1",
-                                    "DELETE FROM community_bans WHERE community_id = ?1",
-                                    "DELETE FROM community_requests WHERE community_id = ?1", "DELETE FROM communities WHERE id = ?1"}) {
+            erasePosts(db, "p.community_id = ?1", id, files);
+            for (const char* sql :
+                 {"DELETE FROM community_members WHERE community_id = ?1",
+                  "DELETE FROM community_bans WHERE community_id = ?1",
+                  "DELETE FROM community_requests WHERE community_id = ?1", "DELETE FROM communities WHERE id = ?1"}) {
                 run(sql, id);
             }
         }
     }
-    run("DELETE FROM posts WHERE author_id = ?1", userId);
+    // Their posts go with the replies under them; their reactions, waiting
+    // pictures and notifications (to them and from them) go too.
+    erasePosts(db, "p.author_id = ?1", userId, files);
+    {
+        auto st = db.prepare("SELECT hash, format FROM pictures WHERE owner_id = ?1");
+        st.bind(1, userId);
+        while (st.step())
+            files.push_back({st.text(0), st.text(1)});
+    }
+    run("DELETE FROM pictures WHERE owner_id = ?1", userId);
+    run("DELETE FROM post_reactions WHERE user_id = ?1", userId);
+    run("DELETE FROM notifications WHERE user_id = ?1 OR from_id = ?1", userId);
     std::vector<std::int64_t> joined;
     {
         auto st = db.prepare("SELECT community_id FROM community_members WHERE user_id = ?1");
@@ -997,6 +1672,49 @@ void leaveAllCommunities(PlatformService::Context& context, std::int64_t userId)
     for (const std::int64_t id : joined) {
         run("UPDATE communities SET members = (SELECT COUNT(*) FROM community_members WHERE community_id = ?1) WHERE id = ?1", id);
     }
+    return files;
+}
+
+void removePictureFiles(PlatformService::Context& context, const std::vector<PictureFile>& files) {
+    std::lock_guard lock(context.dbMutex());
+    for (const auto& file : files) {
+        if (file.hash.size() != 32) continue;
+        auto used =
+            context.db().prepare("SELECT EXISTS (SELECT 1 FROM pictures WHERE hash = ?1) OR EXISTS (SELECT 1 FROM "
+                                 "content_reports WHERE state = 'open' AND pictures LIKE ?2)");
+        used.bind(1, file.hash).bind(2, "%" + file.hash + "%");
+        if (used.step() && used.integer(0) != 0) continue;
+        std::error_code ec;
+        std::filesystem::remove(context.picturePath(file.hash, file.format), ec);
+    }
+}
+
+void collectWaitingPictures(PlatformService::Context& context) {
+    std::vector<PictureFile> files;
+    {
+        std::lock_guard lock(context.dbMutex());
+        auto st = context.db().prepare("SELECT hash, format FROM pictures WHERE post_id = 0 AND created < ?1");
+        st.bind(1, now() - kWaitingPictureSeconds);
+        while (st.step())
+            files.push_back({st.text(0), st.text(1)});
+        if (files.empty()) return;
+        auto del = context.db().prepare("DELETE FROM pictures WHERE post_id = 0 AND created < ?1");
+        del.bind(1, now() - kWaitingPictureSeconds);
+        del.run();
+    }
+    std::lock_guard removal(context.fileRemovalMutex());
+    removePictureFiles(context, files);
+    log::info("Collected {} pictures that were uploaded a day ago and never posted", files.size());
+}
+
+std::int64_t unseenNotifications(PlatformService::Context& context, std::int64_t userId) {
+    auto st = context.db().prepare(std::format("SELECT COUNT(*) FROM notifications n JOIN users u ON u.id = n.from_id "
+                                               "JOIN posts p ON p.id = n.post_id JOIN communities c "
+                                               "ON c.id = n.community_id WHERE n.user_id = ?1 AND n.seen = 0 AND "
+                                               "u.banned = 0 AND u.deleted = 0 AND c.hidden = 0 AND {}",
+                                               notBlocked(1, "n.from_id")));
+    st.bind(1, userId);
+    return st.step() ? st.integer(0) : 0;
 }
 
 void registerCommunityRoutes(httplib::Server& http, PlatformService::Context& context) {
@@ -1019,7 +1737,18 @@ void registerCommunityRoutes(httplib::Server& http, PlatformService::Context& co
     http.Delete(std::format("/api/v1/communities/{}/bans/{}", kId, kName), bind(&Communities::unban));
     http.Get(std::format("/api/v1/communities/{}/posts", kId), bind(&Communities::posts));
     http.Post(std::format("/api/v1/communities/{}/posts", kId), bind(&Communities::post));
+    http.Get(std::format("/api/v1/communities/{}/posts/{}", kId, kId), bind(&Communities::thread));
     http.Delete(std::format("/api/v1/communities/{}/posts/{}", kId, kId), bind(&Communities::deletePost));
+    http.Get(std::format("/api/v1/communities/{}/posts/{}/reactions", kId, kId), bind(&Communities::whoReacted));
+    http.Put(std::format("/api/v1/communities/{}/posts/{}/reactions/([a-z]{{1,16}})", kId, kId),
+             bind(&Communities::react));
+    http.Delete(std::format("/api/v1/communities/{}/posts/{}/reactions/([a-z]{{1,16}})", kId, kId),
+                bind(&Communities::react));
+    http.Post("/api/v1/pictures", bind(&Communities::uploadPicture));
+    http.Get(std::format("/api/v1/pictures/{}", kId), bind(&Communities::getPicture));
+    http.Delete(std::format("/api/v1/pictures/{}", kId), bind(&Communities::deletePicture));
+    http.Get("/api/v1/me/notifications", bind(&Communities::notifications));
+    http.Post("/api/v1/me/notifications/seen", bind(&Communities::notificationsSeen));
     http.Post(std::format("/api/v1/communities/{}/posts/{}/reports", kId, kId), bind(&Communities::reportPost));
     http.Post(std::format("/api/v1/communities/{}/reports", kId), bind(&Communities::reportCommunity));
     http.Get(std::format("/api/v1/users/{}/communities", kName), bind(&Communities::ofPerson));
@@ -1030,6 +1759,8 @@ void registerCommunityRoutes(httplib::Server& http, PlatformService::Context& co
     http.Get(R"(/api/v1/games/(\d{1,18})/communities)", bind(&Communities::ofGame));
     http.Get("/api/v1/admin/content-reports", bind(&Communities::listReports));
     http.Post(std::format("/api/v1/admin/content-reports/{}/resolve", kId), bind(&Communities::resolveReport));
+    http.Get(std::format("/api/v1/admin/content-reports/{}/pictures/(\\d{{1}})", kId),
+             bind(&Communities::reportPicture));
     http.Post(std::format("/api/v1/admin/communities/{}/hide", kId), bind(&Communities::adminHide));
 }
 

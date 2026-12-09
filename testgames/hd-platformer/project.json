@@ -4,7 +4,7 @@
   "id": "0c1f9092-c084-5b60-8c8d-738c64ec3c67",
   "name": "Test: HD Platformer",
   "description": "A test game: a smooth, high-resolution platformer (1280 x 720, the smooth look with 2x soft-edged art, a smooth font, slopes, one-way planks, a turning saw). It checks the engine with something unlike pixel art; what it cannot do yet is listed in docs/test-games.md.",
-  "engineVersion": "0.41.0",
+  "engineVersion": "0.42.0",
   "startScene": "da1ec1b7-fe9b-5d1c-bd76-741f8ab1722d",
   "settings": {
     "gameType": "platformer",

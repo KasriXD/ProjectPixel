@@ -8,7 +8,8 @@
 // Pages (the address's #): home (members: hello, friends, Continue,
 // Recommended), charts, chart=ID, search=KIND/WORDS, messages[=NAME],
 // inventory, plus (Pixels+), pixels, games, game=ID (a game's page), user=NAME,
-// communities, community=ID, friends, you, moderation, login, play=ID,
+// communities, community=ID, post=COMMUNITY/POST (a post with its replies),
+// notifications, friends, you, moderation, login, play=ID,
 // join=NAME (a friend's game). play= and join= start the player only after a
 // click on this page (see route()). Links in the platform's email:
 // verify=TOKEN confirms an address, reset=TOKEN chooses a new password
@@ -19,7 +20,7 @@
 (() => {
   const $ = (id) => document.getElementById(id);
   const sections = ['login', 'forgot-page', 'reset-page', 'home', 'charts', 'search-page', 'messages-page', 'inventory-page',
-    'plus-page', 'creations-page', 'catalog', 'details', 'person', 'communities-page', 'community',
+    'plus-page', 'creations-page', 'catalog', 'details', 'person', 'communities-page', 'community', 'notifications-page',
     'moderation', 'game', 'friends', 'you', 'avatar-page', 'items-page', 'pixels-page'];
   const store = {
     get: (k) => { try { return sessionStorage.getItem(k); } catch { return null; } },
@@ -94,7 +95,7 @@
   // The sidebar: always there on wide screens; a drawer from the menu button on narrow ones.
   // On narrow screens the sidebar's counts are out of sight: their sum shows on the menu button.
   function drawMenuBadge() {
-    const n = ['friends-badge', 'messages-badge', 'reports-badge']
+    const n = ['friends-badge', 'messages-badge', 'notifications-badge', 'reports-badge']
       .reduce((sum, id) => sum + ($(id).hidden ? 0 : Number($(id).textContent) || 0), 0);
     $('menu-badge').textContent = String(n);
     $('menu-badge').hidden = n === 0;
@@ -399,6 +400,8 @@
     } else if ((m = /^game=(\d{1,18})$/.exec(hash))) details(m[1]);
     else if ((m = /^user=([A-Za-z0-9_]{1,32})$/.exec(hash))) personPage(m[1]);
     else if ((m = /^community=(\d{1,18})$/.exec(hash))) communityPage(m[1]);
+    else if ((m = /^post=(\d{1,18})\/(\d{1,18})$/.exec(hash))) communityPage(m[1], m[2]);
+    else if (hash === 'notifications') user ? notificationsPage() : needLogin('#notifications');
     else if (hash === 'communities') communitiesPage();
     else if (hash === 'items') itemsPage();
     else if ((m = /^item=([a-z0-9_]{1,64})$/.exec(hash))) itemsPage(m[1]);
@@ -866,6 +869,7 @@
     const unread = social.unreadMessages || 0;
     $('messages-badge').textContent = String(unread);
     $('messages-badge').hidden = unread === 0;
+    drawNotificationsBadge();
     if (shown === 'messages-page' && unread) refreshMessages().catch(() => {});
     drawMenuBadge();
     drawInvitations();
@@ -1162,17 +1166,33 @@
     });
   }
 
-  async function communityPage(id) {
+  // A community's page; with `threadId`, one post and all its replies instead of the tabs.
+  async function communityPage(id, threadId) {
     show('community');
     message('');
     clearTimeout(communityTimer);
     $('community-edit').hidden = true;
     $('community-title').textContent = '';
+    threadShown = threadId ? Number(threadId) : 0;
+    $('post-thread-panel').hidden = !threadShown;
+    $('community-tabs').hidden = !!threadShown;
+    if (threadShown) {
+      for (const panel of ['posts-panel', 'members-panel', 'requests-panel']) $(panel).hidden = true;
+      $('post-thread').replaceChildren();
+    } else if ($('posts-panel').hidden && $('members-panel').hidden && $('requests-panel').hidden) {
+      showTab('posts');
+    }
     try {
       const { community } = await api('GET', `/api/v1/communities/${id}`);
       shownCommunity = community;
       document.title = community.name;
       drawCommunity();
+      if (threadShown) {
+        $('post-thread-back').href = `#community=${community.id}`;
+        lastReply = 0;
+        await loadPostThread(threadShown, true);
+        return;
+      }
       await loadPosts(true);
       if (!$('members-panel').hidden) await loadMembers();
       if (!$('requests-panel').hidden) await loadRequests();
@@ -1322,22 +1342,248 @@
     });
   }
 
-  function postItem(p) {
+  // --- Posts 2.0: words with links and @names, pictures, reactions, replies -------------------
+
+  // Links in what people write: web addresses, this website's own pages
+  // (#game=12 and the like) and @names. The platform counts web addresses
+  // the same way (Communities.cpp countLinks) and lists the @names that
+  // are accounts (only those become links).
+  const LINKS = /https?:\/\/[^\s<>"']+|www\.[^\s<>"']+|#(?:game|community|user|post|item|chart)=[A-Za-z0-9_/]+|#(?:communities|charts|items|home)\b|@[A-Za-z0-9_]{3,20}/gi;
+
+  function shortened(text) {
+    return text.length > 60 ? text.slice(0, 57) + '…' : text;
+  }
+
+  // A link to another website asks first: people should know when they leave.
+  async function leaveTo(url) {
+    const { ok } = await ask('Leave Project Pixel?',
+      `This link goes to another website:\n${url}\nProject Pixel does not check what is there. Never type your Project Pixel password on another website.`,
+      'Open it', false, true);
+    if (ok) window.open(url, '_blank', 'noopener,noreferrer');
+  }
+
+  function webLink(token) {
+    let url;
+    try {
+      url = new URL(/^www\./i.test(token) ? 'https://' + token : token);
+    } catch {
+      return null;
+    }
+    if (url.protocol !== 'https:' && url.protocol !== 'http:') return null;
+    if (url.origin === location.origin) {
+      // This website: opens in place.
+      const here = url.pathname === location.pathname && url.hash;
+      return el('a', { href: here ? url.hash : url.href, title: url.href }, shortened(token));
+    }
+    return el('a', {
+      href: url.href, target: '_blank', rel: 'noopener noreferrer nofollow ugc', className: 'outside', title: url.href,
+      onclick: (e) => {
+        e.preventDefault();
+        leaveTo(url.href);
+      },
+    }, shortened(token));
+  }
+
+  // Text from people, with its links made clickable: built from text nodes and
+  // links, never parsed as HTML.
+  function richText(text, mentions) {
+    const known = new Set((mentions || []).map((n) => n.toLowerCase()));
+    const out = [];
+    let last = 0;
+    for (const m of text.matchAll(LINKS)) {
+      let token = m[0];
+      const at = m.index;
+      const before = at > 0 ? text[at - 1] : '';
+      if (/[A-Za-z0-9_@]/.test(before)) continue; // inside a word, like an email address
+      let link = null;
+      if (token[0] === '@') {
+        const after = text[at + token.length] || '';
+        if (/[A-Za-z0-9_@]/.test(after) || !known.has(token.slice(1).toLowerCase())) continue;
+        const real = mentions.find((n) => n.toLowerCase() === token.slice(1).toLowerCase());
+        link = el('a', { href: `#user=${name(real)}`, className: 'mention' }, '@' + real);
+      } else if (token[0] === '#') {
+        link = el('a', { href: token }, token);
+      } else {
+        // Punctuation after an address belongs to the sentence (a closing bracket only without an opening one).
+        while (/[.,!?:;'"]$/.test(token) || (token.endsWith(')') && !token.includes('('))) token = token.slice(0, -1);
+        link = webLink(token);
+        if (!link) continue;
+      }
+      if (at > last) out.push(text.slice(last, at));
+      out.push(link);
+      last = at + token.length;
+    }
+    if (last < text.length) out.push(text.slice(last));
+    return out;
+  }
+
+  // Pictures in posts: fetched with the login (the community decides who sees them), shown from blobs.
+  const postPictures = new Map(); // id -> Promise of { url, png }
+  function postPicture(id) {
+    if (!postPictures.has(id)) {
+      postPictures.set(id, (async () => {
+        const res = await fetch(`/api/v1/pictures/${id}`, { headers: token ? { Authorization: 'Bearer ' + token } : {} });
+        if (!res.ok) throw new Error('The picture is not there any more');
+        const blob = await res.blob();
+        return { url: URL.createObjectURL(blob), png: blob.type === 'image/png' };
+      })());
+      postPictures.get(id).catch(() => postPictures.delete(id));
+    }
+    return postPictures.get(id);
+  }
+
+  // Small pixel art stays sharp when it is shown larger (photos stay smooth).
+  function pictureImg(id, width, height) {
+    const img = el('img', { alt: '', loading: 'lazy', decoding: 'async' });
+    img.width = width;
+    img.height = height;
+    postPicture(id).then(({ url, png }) => {
+      img.src = url;
+      if (png && width <= 640 && height <= 640) img.classList.add('pixelated');
+    }).catch(() => { img.alt = 'The picture is not there any more'; });
+    return img;
+  }
+
+  let viewer = { list: [], at: 0 };
+  function openPicture(list, at) {
+    viewer = { list, at };
+    drawPicture();
+    $('picture-dialog').showModal();
+  }
+
+  function drawPicture() {
+    const p = viewer.list[viewer.at];
+    const img = $('picture-full');
+    img.removeAttribute('src');
+    img.classList.remove('pixelated');
+    img.width = p.width;
+    img.height = p.height;
+    img.style.width = '';
+    postPicture(p.id).then(({ url, png }) => {
+      img.src = url;
+      const pixelArt = png && p.width <= 640 && p.height <= 640;
+      img.classList.toggle('pixelated', pixelArt);
+      if (pixelArt) {
+        // As large as fits, by a whole number of screen pixels per picture pixel (no blurry edges).
+        const room = Math.min(window.innerWidth * 0.96, 1024) - 32;
+        const k = Math.max(1, Math.floor(Math.min(room / p.width, (window.innerHeight - 140) / p.height)));
+        img.style.width = `${p.width * k}px`;
+      }
+    }).catch((e) => message(e.message));
+    const many = viewer.list.length > 1;
+    $('picture-prev').hidden = !many;
+    $('picture-next').hidden = !many;
+    $('picture-count').textContent = many ? `${viewer.at + 1} of ${viewer.list.length}` : `${p.width} × ${p.height}`;
+  }
+
+  function stepPicture(by) {
+    viewer.at = (viewer.at + by + viewer.list.length) % viewer.list.length;
+    drawPicture();
+  }
+
+  function picturesOf(p) {
+    if (!p.pictures || !p.pictures.length) return null;
+    const box = el('div', { className: `post-pictures n${Math.min(p.pictures.length, 4)}` });
+    p.pictures.forEach((pic, i) => {
+      const b = el('button', { type: 'button', className: 'post-picture', ariaLabel: `Picture ${i + 1} of ${p.pictures.length}: see it bigger`,
+        onclick: () => openPicture(p.pictures, i) }, pictureImg(pic.id, pic.width, pic.height));
+      if (p.pictures.length === 1) {
+        // The frame fits the picture: at most 24 letters high, and a tiny picture at most 8 times its size.
+        b.style.aspectRatio = `${pic.width} / ${pic.height}`;
+        b.style.width = `min(100%, ${(24 * pic.width / pic.height).toFixed(3)}rem, ${Math.max(pic.width * 8, 64)}px)`;
+      }
+      box.append(b);
+    });
+    return box;
+  }
+
+  const REACTIONS = [['like', '👍', 'Like'], ['love', '❤️', 'Love'], ['laugh', '😂', 'Funny'], ['wow', '😮', 'Wow'],
+    ['sad', '😢', 'Sad'], ['cheer', '🎉', 'Hooray']];
+
+  // `extra`: buttons kept after the reactions (Reply), also when they are drawn again.
+  function reactionBar(p, extra) {
+    const c = shownCommunity;
+    const bar = el('div', { className: 'reactions' });
+    const picker = el('div', { className: 'reaction-picker', role: 'group', ariaLabel: 'React' });
+    picker.hidden = true;
+    const toggle = (kind) => act(async () => {
+      if (!user) {
+        needLogin(location.hash);
+        return;
+      }
+      const had = (p.reacted || []).includes(kind);
+      const r = await api(had ? 'DELETE' : 'PUT', `/api/v1/communities/${c.id}/posts/${p.id}/reactions/${kind}`);
+      p.reactions = r.reactions;
+      p.reacted = r.reacted;
+      picker.hidden = true;
+      draw();
+    });
+    const draw = () => {
+      const counts = p.reactions || {};
+      const mine = p.reacted || [];
+      const chips = REACTIONS.filter(([k]) => counts[k]).map(([k, emoji, label]) => {
+        const b = el('button', { type: 'button', className: 'reaction' + (mine.includes(k) ? ' mine' : ''), title: label,
+          ariaLabel: `${label}: ${counts[k]}${mine.includes(k) ? ' (yours)' : ''}`, onclick: () => toggle(k) },
+        el('span', { className: 'emoji', ariaHidden: 'true' }, emoji), String(counts[k]));
+        b.setAttribute('aria-pressed', String(mine.includes(k)));
+        return b;
+      });
+      const total = Object.values(counts).reduce((a, b) => a + b, 0);
+      bar.replaceChildren(...chips,
+        button('React', () => {
+          if (!user) {
+            needLogin(location.hash);
+            return;
+          }
+          picker.hidden = !picker.hidden;
+        }, 'quiet react'),
+        total ? button('Who reacted', () => whoReacted(p), 'quiet') : '', ...(extra || []));
+      picker.replaceChildren(...REACTIONS.map(([k, emoji, label]) => {
+        const b = el('button', { type: 'button', className: 'reaction' + (mine.includes(k) ? ' mine' : ''), title: label,
+          ariaLabel: label, onclick: () => toggle(k) }, el('span', { className: 'emoji', ariaHidden: 'true' }, emoji));
+        b.setAttribute('aria-pressed', String(mine.includes(k)));
+        return b;
+      }));
+    };
+    draw();
+    return [bar, picker];
+  }
+
+  async function whoReacted(p) {
+    await act(async () => {
+      const { reactions } = await api('GET', `/api/v1/communities/${shownCommunity.id}/posts/${p.id}/reactions`);
+      const emoji = Object.fromEntries(REACTIONS.map(([k, e, label]) => [k, [e, label]]));
+      $('people-title').textContent = 'Reactions';
+      $('people-list').replaceChildren(...reactions.map((r) => el('li', null, avatar(r.avatar),
+        el('span', { className: 'grow' }, personLink(r.username)),
+        el('span', { className: 'reaction-of', title: (emoji[r.kind] || ['', ''])[1] }, (emoji[r.kind] || [''])[0]))));
+      $('people-dialog').showModal();
+    });
+  }
+
+  // A post (or a reply) as a list item. On the wall a post comes with its
+  // latest replies; `inThread` shows a post with all of them (#post=...).
+  function postItem(p, inThread) {
     const c = shownCommunity;
     const actions = el('span', { className: 'post-actions' });
+    const reply = !!p.replyTo;
     if (p.canDelete) {
       actions.append(button('Remove', async () => {
         const mine = user && p.author.username === user.username;
-        const { ok } = await ask('Remove this post?', mine ? 'It goes for good.' : `${p.author.username}'s post goes for good.`, 'Remove');
+        const replies = !reply && p.replyCount ? ` Its ${plural(p.replyCount, 'reply goes', 'replies go')} with it.` : '';
+        const { ok } = await ask(reply ? 'Remove this reply?' : 'Remove this post?',
+          (mine ? 'It goes for good.' : `${p.author.username}'s ${reply ? 'reply' : 'post'} goes for good.`) + replies, 'Remove');
         if (!ok) return;
         await act(async () => {
           await api('DELETE', `/api/v1/communities/${c.id}/posts/${p.id}`);
-          await loadPosts(true);
+          if (inThread && !reply) location.hash = `#community=${c.id}`;
+          else if (threadShown) await loadPostThread(threadShown, true);
+          else await loadPosts(true);
         });
       }, 'quiet'));
     }
     const moderator = c.role === 'owner' || c.role === 'moderator' || isAdmin();
-    if (moderator) {
+    if (moderator && !reply) {
       actions.append(button(p.pinned ? 'Unpin' : 'Pin', () => act(async () => {
         ({ community: shownCommunity } = await api('PUT', `/api/v1/communities/${c.id}/pin`, { post: p.pinned ? null : p.id }));
         notice(p.pinned ? 'Unpinned.' : 'Pinned: it stays at the top.');
@@ -1345,18 +1591,221 @@
       }), 'quiet'));
     }
     if (user && p.author.username !== user.username) {
-      actions.append(button('Report…', () => openReport('Report a post', `/api/v1/communities/${c.id}/posts/${p.id}/reports`,
-        `What is wrong with ${p.author.username}'s post? A moderator of the website reads every report.`), 'quiet'));
+      actions.append(button('Report…', () => openReport(reply ? 'Report a reply' : 'Report a post',
+        `/api/v1/communities/${c.id}/posts/${p.id}/reports`,
+        `What is wrong with ${p.author.username}'s ${reply ? 'reply' : 'post'}? A moderator of the website reads every report.`), 'quiet'));
     }
     const badge = p.author.role === 'owner' || p.author.role === 'moderator'
       ? el('span', { className: 'tag' }, roleText[p.author.role]) : null;
-    return el('li', { dataset: { post: String(p.id) } }, avatar(p.author.avatar, true),
-      el('div', { className: 'grow' },
-        el('div', { className: 'post-head' }, personLink(p.author.username), plusBadge(p.author.plus), badge,
-          p.pinned ? el('span', { className: 'tag good' }, 'Pinned') : null,
-          el('span', { className: 'meta', title: new Date(p.created * 1000).toLocaleString() }, when(p.created))),
-        el('p', { className: 'post-body' }, p.body)),
-      actions);
+    const thread = `#post=${c.id}/${reply ? p.replyTo : p.id}`;
+    const body = p.body ? el('p', { className: 'post-body' }, ...richText(p.body, p.mentions)) : null;
+    // Replies go under the post they answer (one level); replying to a reply names its author.
+    // A reply on the wall replies to the same post.
+    let replyButton;
+    if (!reply || inThread) {
+      const top = reply ? p.replyTo : p.id;
+      replyButton = button('Reply', () => openReply(grow, top, reply ? p.author.username : ''), 'quiet');
+    } else {
+      replyButton = button('Reply', () => openReply(grow.closest('[data-post]:not(.reply)').querySelector(':scope > .grow'), p.replyTo,
+        p.author.username), 'quiet');
+    }
+    const [bar, picker] = reactionBar(p, [replyButton]);
+    const tools = el('div', { className: 'post-tools' }, bar);
+    const grow = el('div', { className: 'grow' },
+      el('div', { className: 'post-head' }, personLink(p.author.username), plusBadge(p.author.plus), badge,
+        p.pinned ? el('span', { className: 'tag good' }, 'Pinned') : null,
+        el('a', { className: 'when', href: thread, title: new Date(p.created * 1000).toLocaleString() }, when(p.created))),
+      body, picturesOf(p), tools, picker);
+    if (!reply && !inThread) {
+      const replies = el('ul', { className: 'posts replies' }, ...(p.replies || []).map((r) => postItem(r, false)));
+      grow.append(replies);
+      if ((p.replyCount || 0) > (p.replies || []).length) {
+        grow.append(el('a', { className: 'more-replies', href: thread }, `See all ${p.replyCount} replies`));
+      }
+    }
+    const item = el('li', { dataset: { post: String(p.id) }, className: reply ? 'reply' : '' }, avatar(p.author.avatar, !reply),
+      grow, actions);
+    return item;
+  }
+
+  // The form under a post for a reply (one at a time per post).
+  function openReply(box, top, to) {
+    if (!user) {
+      needLogin(location.hash);
+      return;
+    }
+    const c = shownCommunity;
+    if (!c.role || c.banned) {
+      message(c.banned ? 'You cannot reply here.' : 'Join the community to reply.');
+      return;
+    }
+    let form = box.querySelector(':scope > form.reply-form');
+    if (!form) {
+      const text = el('textarea', { maxLength: 1000, rows: 2, placeholder: 'Write a reply', enterKeyHint: 'enter' });
+      text.setAttribute('aria-label', 'Your reply');
+      const mentions = el('ul', { className: 'mention-list', role: 'listbox', ariaLabel: 'People to mention' });
+      mentions.hidden = true;
+      const pics = el('ul', { className: 'picture-drafts' });
+      pics.hidden = true;
+      const file = el('input', { type: 'file', accept: 'image/png,image/jpeg,image/bmp', multiple: true });
+      file.hidden = true;
+      const add = button('Add pictures', () => file.click(), 'secondary');
+      const cancel = button('Cancel', () => { draft.clear(); form.remove(); }, 'secondary');
+      form = el('form', { className: 'post-form reply-form' }, text, mentions, pics, file,
+        el('div', { className: 'buttons' }, el('button', { type: 'submit' }, 'Reply'), add, cancel));
+      const draft = composer(text, pics, file, mentions);
+      form.addEventListener('submit', (e) => {
+        e.preventDefault();
+        sendPost(draft, top, async (made) => {
+          form.remove();
+          if (threadShown) {
+            await loadPostThread(threadShown, true);
+          } else {
+            // Shown at once under its post.
+            const post = box.closest('[data-post]');
+            let list = box.querySelector(':scope > ul.replies');
+            if (!list) {
+              list = el('ul', { className: 'posts replies' });
+              box.append(list);
+            }
+            list.append(postItem(made, false));
+            if (post) post.scrollIntoView({ block: 'nearest' });
+          }
+        });
+      });
+      box.append(form);
+    }
+    const text = form.querySelector('textarea');
+    if (to && !text.value.includes('@' + to)) text.value = `@${to} ` + text.value;
+    text.focus();
+    text.setSelectionRange(text.value.length, text.value.length);
+  }
+
+  // Writing: pictures (each checked by the platform as it is added) and
+  // suggestions for @names. Returns the draft: its text, pictures and state.
+  function composer(text, pictureList, fileInput, mentionList) {
+    const draft = { text, pictures: [], busy: 0 };
+    const drawDrafts = () => {
+      pictureList.hidden = draft.pictures.length === 0;
+      pictureList.replaceChildren(...draft.pictures.map((d) => el('li', { className: d.id ? '' : 'checking' },
+        el('img', { src: d.url, alt: '' }),
+        d.id ? null : el('span', { className: 'checking-note' }, 'Checking…'),
+        button('Remove', () => removeDraft(d), 'quiet remove'))));
+    };
+    const removeDraft = (d) => {
+      draft.pictures = draft.pictures.filter((x) => x !== d);
+      URL.revokeObjectURL(d.url);
+      d.gone = true;
+      if (d.id) api('DELETE', `/api/v1/pictures/${d.id}`).catch(() => {});
+      drawDrafts();
+    };
+    fileInput.addEventListener('change', async () => {
+      const files = [...fileInput.files];
+      fileInput.value = '';
+      for (const f of files) {
+        if (draft.pictures.length >= 4) {
+          message('A post can have at most 4 pictures.');
+          break;
+        }
+        if (f.size > 8 * 1024 * 1024) {
+          message(`${f.name} is larger than 8 MiB: choose a smaller picture.`);
+          continue;
+        }
+        const d = { url: URL.createObjectURL(f), id: 0 };
+        draft.pictures.push(d);
+        drawDrafts();
+        ++draft.busy;
+        try {
+          const res = await fetch('/api/v1/pictures', { method: 'POST',
+            headers: { Authorization: 'Bearer ' + token, 'Content-Type': f.type || 'application/octet-stream' }, body: f });
+          let data = {};
+          try { data = await res.json(); } catch { /* not JSON */ }
+          if (!res.ok) throw new Error((data.error && data.error.message) || `The platform answered ${res.status}`);
+          d.id = data.picture.id;
+          if (d.gone) api('DELETE', `/api/v1/pictures/${d.id}`).catch(() => {}); // removed while it was checked
+        } catch (e) {
+          draft.pictures = draft.pictures.filter((x) => x !== d);
+          URL.revokeObjectURL(d.url);
+          message(e.message);
+        } finally {
+          --draft.busy;
+          drawDrafts();
+        }
+      }
+    });
+    draft.clear = () => {
+      for (const d of draft.pictures) removeDraft(d);
+      text.value = '';
+    };
+    draft.sent = () => {
+      for (const d of draft.pictures) URL.revokeObjectURL(d.url);
+      draft.pictures = [];
+      text.value = '';
+      drawDrafts();
+    };
+    mentionSuggestions(text, mentionList);
+    return draft;
+  }
+
+  // Names to mention while typing "@na": friends first, then anyone with that start.
+  function mentionSuggestions(text, list) {
+    let timer = 0;
+    let choice = 0;
+    const typed = () => {
+      const m = /(^|[^A-Za-z0-9_@])@([A-Za-z0-9_]{1,20})$/.exec(text.value.slice(0, text.selectionStart));
+      return m ? m[2] : null;
+    };
+    const pick = (who) => {
+      const at = text.selectionStart;
+      const before = text.value.slice(0, at).replace(/@[A-Za-z0-9_]{1,20}$/, `@${who} `);
+      text.value = before + text.value.slice(at);
+      text.focus();
+      text.setSelectionRange(before.length, before.length);
+      list.hidden = true;
+    };
+    const suggest = async (start) => {
+      const lower = start.toLowerCase();
+      const friends = (social.friends || []).map((f) => f.username).filter((n) => n.toLowerCase().startsWith(lower));
+      let found = [];
+      if (start.length >= 2) {
+        try { ({ users: found } = await api('GET', '/api/v1/users?search=' + encodeURIComponent(start))); } catch { /* none */ }
+      }
+      if (typed() !== start) return; // typed on meanwhile
+      const names = [...new Set([...friends, ...found.map((u) => u.username)])].filter((n) => !user || n !== user.username).slice(0, 6);
+      choice = 0;
+      list.replaceChildren(...names.map((n, i) => {
+        const b = el('button', { type: 'button', className: 'quiet', role: 'option', onclick: () => pick(n),
+          onmousedown: (e) => e.preventDefault() }, '@' + n);
+        b.setAttribute('aria-selected', String(i === 0));
+        return el('li', null, b);
+      }));
+      list.hidden = names.length === 0;
+    };
+    text.addEventListener('input', () => {
+      clearTimeout(timer);
+      const start = typed();
+      if (!start) {
+        list.hidden = true;
+        return;
+      }
+      timer = setTimeout(() => suggest(start), 180);
+    });
+    text.addEventListener('keydown', (e) => {
+      if (list.hidden) return;
+      const options = [...list.querySelectorAll('button')];
+      if (e.key === 'Escape') {
+        e.stopPropagation();
+        list.hidden = true;
+      } else if ((e.key === 'ArrowDown' || e.key === 'ArrowUp') && options.length) {
+        e.preventDefault();
+        choice = (choice + (e.key === 'ArrowDown' ? 1 : options.length - 1)) % options.length;
+        options.forEach((b, i) => b.setAttribute('aria-selected', String(i === choice)));
+      } else if ((e.key === 'Enter' || e.key === 'Tab') && options.length) {
+        e.preventDefault();
+        options[choice].click();
+      }
+    });
+    text.addEventListener('blur', () => setTimeout(() => { if (document.activeElement !== text) list.hidden = true; }, 150));
   }
 
   async function loadPosts(fresh) {
@@ -1367,11 +1816,11 @@
     const list = $('posts');
     if (fresh) {
       list.replaceChildren();
-      $('pinned').replaceChildren(...(pinned ? [postItem(pinned)] : []));
+      $('pinned').replaceChildren(...(pinned ? [postItem(pinned, false)] : []));
       $('pinned').hidden = !pinned;
     }
     for (const p of posts) {
-      if (!p.pinned) list.append(postItem(p)); // shown at the top already
+      if (!p.pinned) list.append(postItem(p, false)); // shown at the top already
     }
     if (posts.length) oldestPost = posts[posts.length - 1].id;
     else if (fresh) oldestPost = 0;
@@ -1379,14 +1828,81 @@
     $('no-posts').hidden = list.children.length > 0 || !$('pinned').hidden;
   }
 
-  async function sendPost() {
-    const body = $('post-body').value.trim();
-    if (!body) return;
+  // A post with all its replies (#post=COMMUNITY/POST; a reply's address opens its post there).
+  let threadShown = 0;
+  let lastReply = 0;
+  async function loadPostThread(id, fresh) {
+    const c = shownCommunity;
+    const q = new URLSearchParams();
+    if (!fresh && lastReply) q.set('after', String(lastReply));
+    const data = await api('GET', `/api/v1/communities/${c.id}/posts/${id}?` + q.toString());
+    const list = $('post-thread');
+    if (fresh) {
+      list.replaceChildren(postItem(data.post, true));
+      list.append(el('li', { className: 'thread-count' }, data.replyCount ? plural(data.replyCount, 'reply', 'replies') : 'No replies yet.'));
+    }
+    for (const r of data.replies) list.append(postItem(r, true));
+    lastReply = data.replies.length ? data.replies[data.replies.length - 1].id : lastReply;
+    $('more-post-replies').hidden = !data.more;
+    const focus = data.focus && list.querySelector(`[data-post="${data.focus}"]`);
+    if (focus) {
+      focus.classList.add('focus');
+      focus.scrollIntoView({ block: 'center' });
+    } else if (data.focus && data.more) {
+      await loadPostThread(id, false); // further down
+    }
+  }
+
+  async function sendPost(draft, replyTo, done) {
+    const body = draft.text.value.trim();
+    if (draft.busy) {
+      message('Wait a moment: the pictures are still being checked.');
+      return;
+    }
+    if (!body && !draft.pictures.length) return;
     await act(async () => {
-      await api('POST', `/api/v1/communities/${shownCommunity.id}/posts`, { body });
-      $('post-body').value = '';
-      await loadPosts(true);
+      const { post } = await api('POST', `/api/v1/communities/${shownCommunity.id}/posts`, {
+        body, pictures: draft.pictures.map((d) => d.id), replyTo: replyTo || null,
+      });
+      draft.sent();
+      await done(post);
     });
+  }
+
+  // --- Notifications -----------------------------------------------------------------------------
+
+  async function notificationsPage() {
+    show('notifications-page');
+    message('');
+    document.title = 'Notifications';
+    try {
+      const { notifications } = await api('GET', '/api/v1/me/notifications');
+      $('notification-list').replaceChildren(...notifications.map((n) => {
+        const where = el('a', { href: `#community=${n.community.id}` }, n.community.name);
+        const what = n.kind === 'reply' ? [' replied to your post in ', where] : [' mentioned you in ', where];
+        return el('li', { className: n.seen ? '' : 'unseen' }, avatar(n.from.avatar),
+          el('div', { className: 'grow' },
+            el('p', { className: 'notification-head' }, personLink(n.from.username), ...what,
+              el('span', { className: 'meta' }, ` · ${when(n.created)}`)),
+            n.excerpt ? el('blockquote', null, n.excerpt) : null),
+          el('a', { className: 'button secondary small', href: `#post=${n.community.id}/${n.post}` }, 'Open'));
+      }));
+      $('no-notifications').hidden = notifications.length > 0;
+      if (notifications.some((n) => !n.seen)) {
+        await api('POST', '/api/v1/me/notifications/seen');
+        social.notifications = 0;
+        drawNotificationsBadge();
+      }
+    } catch (e) {
+      message(e.message);
+    }
+  }
+
+  function drawNotificationsBadge() {
+    const n = social.notifications || 0;
+    $('notifications-badge').textContent = String(n);
+    $('notifications-badge').hidden = n === 0;
+    drawMenuBadge();
   }
 
   function showTab(which) {
@@ -2281,11 +2797,29 @@
     return { content: a.reports, games: b.reports, people: c.reports };
   }
 
-  function reportItem(head, reason, excerpt, actions) {
+  // The pictures a report about a post kept (shown to administrators even after the post is gone).
+  function reportPictures(x) {
+    const box = el('div', { className: `post-pictures n${Math.min(x.pictures, 4)} report-pictures` });
+    for (let i = 0; i < x.pictures; ++i) {
+      const img = el('img', { alt: `Picture ${i + 1} in the reported post` });
+      fetch(`/api/v1/admin/content-reports/${x.id}/pictures/${i}`, { headers: { Authorization: 'Bearer ' + token } })
+        .then((res) => (res.ok ? res.blob() : null))
+        .then((blob) => { if (blob) img.src = URL.createObjectURL(blob); })
+        .catch(() => {});
+      box.append(el('a', { className: 'post-picture', href: '#moderation', onclick: (e) => {
+        e.preventDefault();
+        if (img.src) window.open(img.src, '_blank', 'noopener');
+      } }, img));
+    }
+    return box;
+  }
+
+  function reportItem(head, reason, excerpt, actions, pictures) {
     return el('li', null,
       el('div', { className: 'report-head' }, ...head),
       el('p', null, el('strong', null, 'Why: '), reason),
       excerpt ? el('blockquote', null, excerpt) : null,
+      pictures || null,
       el('div', { className: 'buttons' }, ...actions));
   }
 
@@ -2321,7 +2855,7 @@
             x.kind === 'community' ? 'Only administrators see it until you show it again.' : 'It goes for good.', path, 'remove') : null,
           resolveButton(`Ban ${x.author}`, `Ban ${x.author}?`, 'They are logged out, cannot log in, and their games disappear. You can unban them below.',
             path, 'ban_author', 'danger'),
-        ].filter(Boolean));
+        ].filter(Boolean), x.pictures ? reportPictures(x) : null);
       }));
       $('no-content-reports').hidden = r.content.length > 0;
       const games = $('game-reports');
@@ -2491,6 +3025,7 @@
       favorites = (profile.favorites || []).map((g) => ({ id: g.id, title: g.title }));
       $('show-likes').checked = profile.showLikes !== false;
       for (const r of document.querySelectorAll('input[name=message-policy]')) r.checked = r.value === (profile.messagePolicy || 'friends');
+      for (const r of document.querySelectorAll('input[name=mention-policy]')) r.checked = r.value === (profile.mentionPolicy || 'everyone');
       $('show-friends').checked = profile.showFriends !== false;
       drawFavorites();
       loadFavoriteChoices().catch(() => {});
@@ -2571,6 +3106,7 @@
         status: $('status').value.trim(), banner: chosenBanner, favorites: favorites.map((f) => f.id),
         showLikes: $('show-likes').checked, showFriends: $('show-friends').checked,
         messagePolicy: (document.querySelector('input[name=message-policy]:checked') || { value: 'friends' }).value,
+        mentionPolicy: (document.querySelector('input[name=mention-policy]:checked') || { value: 'everyone' }).value,
       }));
       setOwnAvatar(profile.avatar);
       notice('Saved.');
@@ -3040,7 +3576,23 @@
     $('community-edit').addEventListener('submit', (e) => { e.preventDefault(); saveCommunity(); });
     $('community-edit-cancel').addEventListener('click', () => { $('community-edit').hidden = true; });
     $('community-delete').addEventListener('click', deleteCommunity);
-    $('post-form').addEventListener('submit', (e) => { e.preventDefault(); sendPost(); });
+    const postDraft = composer($('post-body'), $('post-pictures'), $('post-picture-input'), $('post-mentions'));
+    $('post-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      sendPost(postDraft, 0, () => loadPosts(true));
+    });
+    $('post-add-picture').addEventListener('click', () => $('post-picture-input').click());
+    $('more-post-replies').addEventListener('click', () => act(() => loadPostThread(threadShown, false)));
+    $('picture-prev').addEventListener('click', () => stepPicture(-1));
+    $('picture-next').addEventListener('click', () => stepPicture(1));
+    $('picture-close').addEventListener('click', () => $('picture-dialog').close());
+    $('picture-dialog').addEventListener('keydown', (e) => {
+      if (e.key === 'ArrowLeft' && viewer.list.length > 1) stepPicture(-1);
+      if (e.key === 'ArrowRight' && viewer.list.length > 1) stepPicture(1);
+    });
+    // A tap beside the picture closes it.
+    $('picture-dialog').addEventListener('click', (e) => { if (e.target === $('picture-dialog')) $('picture-dialog').close(); });
+    $('people-close').addEventListener('click', () => $('people-dialog').close());
     $('older-posts').addEventListener('click', () => act(() => loadPosts(false)));
     $('tab-posts').addEventListener('click', () => showTab('posts'));
     $('tab-members').addEventListener('click', () => showTab('members'));

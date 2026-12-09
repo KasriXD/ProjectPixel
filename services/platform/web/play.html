@@ -27,6 +27,7 @@
   <symbol id="i-creations" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 20l4-1L19 8l-3-3L5 16z"/><path d="M14 7l3 3M4 20h16"/></symbol>
   <symbol id="i-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></symbol>
   <symbol id="i-logout" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 4h5a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1h-5M10 16l-4-4 4-4M6 12h10"/></symbol>
+  <symbol id="i-bell" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 16V11a6 6 0 0 1 12 0v5l1.5 2h-15z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/></symbol>
   <symbol id="i-menu" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h16M4 18h16"/></symbol>
 </svg>
 <header>
@@ -67,6 +68,7 @@
     <a href="#home" data-page="home" class="members-only"><svg class="icon" aria-hidden="true"><use href="#i-home"/></svg>Home</a>
     <a href="#home" data-page="profile" id="profile-link" class="members-only"><svg class="icon" aria-hidden="true"><use href="#i-profile"/></svg>Profile</a>
     <a href="#messages" data-page="messages" class="members-only"><svg class="icon" aria-hidden="true"><use href="#i-messages"/></svg>Messages<span id="messages-badge" class="badge" hidden></span></a>
+    <a href="#notifications" data-page="notifications" class="members-only"><svg class="icon" aria-hidden="true"><use href="#i-bell"/></svg>Notifications<span id="notifications-badge" class="badge" hidden></span></a>
     <a href="#friends" data-page="friends" class="members-only"><svg class="icon" aria-hidden="true"><use href="#i-friends"/></svg>Friends<span id="friends-badge" class="badge" hidden></span></a>
     <a href="#avatar" data-page="avatar" class="members-only"><svg class="icon" aria-hidden="true"><use href="#i-avatar"/></svg>Avatar</a>
     <a href="#inventory" data-page="inventory" class="members-only"><svg class="icon" aria-hidden="true"><use href="#i-inventory"/></svg>Inventory</a>
@@ -179,6 +181,14 @@
     </div>
     <ul id="search-results"></ul>
     <p id="no-results" class="empty" hidden></p>
+  </section>
+
+  <section id="notifications-page" hidden>
+    <h1>Notifications</h1>
+    <p class="lead">When someone mentions you with @ and your name in a community, or replies to your post.
+      <a href="#you">Choose who may mention you</a>.</p>
+    <ul id="notification-list" class="notifications"></ul>
+    <p id="no-notifications" class="empty" hidden>Nothing yet. When someone mentions you or replies to your post, you see it here.</p>
   </section>
 
   <section id="messages-page" hidden>
@@ -477,21 +487,33 @@
         <button type="button" id="community-delete" class="danger">Delete the community…</button>
       </div>
     </form>
-    <div class="tabs" role="tablist">
+    <div class="tabs" role="tablist" id="community-tabs">
       <button type="button" role="tab" id="tab-posts" aria-selected="true">Posts</button>
       <button type="button" role="tab" id="tab-members" aria-selected="false">Members</button>
       <button type="button" role="tab" id="tab-requests" aria-selected="false" hidden>Requests <span id="requests-badge" class="badge" hidden></span></button>
     </div>
     <div id="posts-panel">
       <form id="post-form" class="post-form" hidden>
-        <label>Write a post <textarea id="post-body" maxlength="1000" rows="3" required></textarea></label>
-        <div class="buttons"><button type="submit">Post</button><span class="meta">Be kind. Moderators remove posts that break the rules.</span></div>
+        <label>Write a post <textarea id="post-body" maxlength="1000" rows="3" placeholder="Write @ and a name to mention someone"></textarea></label>
+        <ul id="post-mentions" class="mention-list" role="listbox" aria-label="People to mention" hidden></ul>
+        <ul id="post-pictures" class="picture-drafts" hidden></ul>
+        <input type="file" id="post-picture-input" accept="image/png,image/jpeg,image/bmp" multiple hidden>
+        <div class="buttons">
+          <button type="submit">Post</button>
+          <button type="button" id="post-add-picture" class="secondary">Add pictures</button>
+          <span class="meta">Be kind. Moderators remove posts that break the rules.</span>
+        </div>
       </form>
       <p id="post-join-hint" class="meta" hidden></p>
       <ul id="pinned" class="posts pinned" hidden></ul>
       <ul id="posts" class="posts"></ul>
       <p id="no-posts" class="meta" hidden>No posts yet.</p>
       <p class="buttons"><button type="button" id="older-posts" class="secondary" hidden>Show older posts</button></p>
+    </div>
+    <div id="post-thread-panel" hidden>
+      <a id="post-thread-back" class="back" href="#">&larr; All posts</a>
+      <ul id="post-thread" class="posts post-thread"></ul>
+      <p class="buttons"><button type="button" id="more-post-replies" class="secondary" hidden>Show more replies</button></p>
     </div>
     <div id="requests-panel" hidden>
       <p class="meta">People who asked to join. Accept them to make them members.</p>
@@ -690,6 +712,12 @@
         </div>
       </fieldset>
       <fieldset>
+        <legend>Who can mention you in posts</legend>
+        <label class="check"><input type="radio" name="mention-policy" value="everyone"> Everyone</label>
+        <label class="check"><input type="radio" name="mention-policy" value="friends"> Friends</label>
+        <label class="check"><input type="radio" name="mention-policy" value="nobody"> Nobody</label>
+      </fieldset>
+      <fieldset>
         <legend>Who can send you messages</legend>
         <label class="check"><input type="radio" name="message-policy" value="friends"> Friends</label>
         <label class="check"><input type="radio" name="message-policy" value="nobody"> Nobody</label>
@@ -764,6 +792,22 @@
         <button type="submit" value="no" class="secondary">Cancel</button>
       </div>
     </form>
+  </dialog>
+
+  <dialog id="picture-dialog" class="picture-dialog" aria-label="Picture">
+    <img id="picture-full" alt="">
+    <div class="buttons">
+      <button type="button" id="picture-prev" class="secondary" aria-label="The picture before">&lsaquo;</button>
+      <span id="picture-count" class="meta"></span>
+      <button type="button" id="picture-next" class="secondary" aria-label="The next picture">&rsaquo;</button>
+      <button type="button" id="picture-close" class="secondary">Close</button>
+    </div>
+  </dialog>
+
+  <dialog id="people-dialog">
+    <h2 id="people-title">Reactions</h2>
+    <ul id="people-list" class="people"></ul>
+    <div class="buttons"><button type="button" id="people-close" class="secondary">Close</button></div>
   </dialog>
 
   <dialog id="report-dialog">

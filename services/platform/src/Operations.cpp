@@ -125,6 +125,27 @@ std::vector<std::filesystem::path> referencedFiles(Database& db) {
     }
     auto pictures = db.prepare("SELECT DISTINCT thumbnail FROM games WHERE thumbnail <> ''");
     while (pictures.step()) out.push_back(std::filesystem::path("thumbnails") / (pictures.text(0) + ".png"));
+    // Pictures in posts (and those open reports keep), from version 10 of the database.
+    auto hasPictures = db.prepare("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'pictures'");
+    if (hasPictures.step()) {
+        std::set<std::string> seen;
+        const auto add = [&](const std::string& hash, const std::string& format) {
+            if (hash.size() != 32 || !seen.insert(hash + format).second) return;
+            out.push_back(std::filesystem::path("pictures") / hash.substr(0, 2) /
+                          (hash + (format == "jpeg" ? ".jpg" : ".png")));
+        };
+        auto posted = db.prepare("SELECT DISTINCT hash, format FROM pictures");
+        while (posted.step())
+            add(posted.text(0), posted.text(1));
+        auto kept = db.prepare("SELECT pictures FROM content_reports WHERE state = 'open' AND pictures <> ''");
+        while (kept.step()) {
+            const auto list = nlohmann::json::parse(kept.text(0), nullptr, false);
+            if (!list.is_array()) continue;
+            for (const auto& item : list) {
+                if (item.is_object()) add(item.value("hash", ""), item.value("format", "png"));
+            }
+        }
+    }
     return out;
 }
 
@@ -255,7 +276,7 @@ Result<RestoreReport> restoreBackup(const std::filesystem::path& backup, const s
         std::filesystem::permissions(dataDir / "platform.key", std::filesystem::perms::owner_read | std::filesystem::perms::owner_write,
                                      ec);
     }
-    for (const char* folder : {"packages", "thumbnails"}) {
+    for (const char* folder : {"packages", "thumbnails", "pictures"}) {
         if (!std::filesystem::exists(backup / folder, ec)) continue;
         if (auto s = copy(backup / folder, dataDir / folder); !s) return s.error();
     }
