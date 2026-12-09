@@ -100,11 +100,16 @@ work on phones.
   `tools/build_shaders.py` puts Metal 3.2's `#pragma METAL fp
   math_mode(safe)` and `fp contract(off)` at the top of the two shaders
   that must equal the processor (the shader machine and the effects); the
-  others copy SDL's own Metal shaders and keep its options.
+  others copy SDL's own Metal shaders and keep its options. Metal still
+  rounds a step differently in a few dozen pixels (40 of 518400 on the
+  macOS runner after the pragmas), so on Metal the effects picture check
+  allows one colour step in at most 150 pixels (`METAL_STEPS`, as smooth
+  movement has); Vulkan and Direct3D 12 stay exact.
 - The picture checks work out effects for the frame they keep only
   (`px-player --effects-on-last-frame`; effects keep nothing between
   frames): over a 900-frame route they made the checks too slow on
   Windows' software graphics and under ASan.
 - A real graphics chip's arithmetic may still differ from the processor's
   in the last digit for a pixel (as with shaders); proven equal only on
-  lavapipe, the macOS and Windows CI runners and the Android emulator.
+  lavapipe, the Windows CI runner and the Android emulator, and within one
+  colour step in a few pixels on the macOS runner.

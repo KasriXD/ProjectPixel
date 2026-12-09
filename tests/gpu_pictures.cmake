@@ -18,6 +18,10 @@
 # one. Off Vulkan (where the checks stay exact), up to N such pixels may
 # differ, by any amount.
 #
+# METAL_STEPS=N: on Metal, up to N pixels may be one colour step apart (the
+# effects scene: 40 of 518400 seen, where Metal rounds the effects' arithmetic
+# its own way); elsewhere exact.
+#
 # Three pictures (four for smooth art): the start (120 frames), along the game's recorded route
 # (900 frames) and the route on an iPhone 14 Pro's screen (a scale between
 # whole numbers, the game inside the safe area); smooth games also on a small
@@ -131,6 +135,15 @@ foreach(shot ${shots})
        AND max_difference LESS_EQUAL 1)
         set(max_difference 1)
         set(max_differing 150)
+    endif()
+    # Screen effects on Metal (METAL_STEPS, above): Apple's shader compiler
+    # rounds some of the effects' arithmetic one colour step differently from
+    # the processor, even when asked for exact maths (docs/screen-effects.md).
+    if(driver STREQUAL "metal" AND METAL_STEPS GREATER 0 AND max_difference LESS_EQUAL 1)
+        set(max_difference 1)
+        if(max_differing EQUAL -1 OR max_differing LESS METAL_STEPS)
+            set(max_differing ${METAL_STEPS})
+        endif()
     endif()
     # Ties under a turned camera (TIES, above): seen once on Metal (1 pixel).
     if(TIES GREATER 0 AND NOT driver STREQUAL "vulkan")

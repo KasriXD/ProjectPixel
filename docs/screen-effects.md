@@ -242,7 +242,10 @@ Both renderers make **the same picture** from the same screen: the
 arithmetic is written twice (`engine/render/src/EffectsMachine.cpp` and
 `engine/platform_sdl/shaders/effects.frag.glsl`), step by step in the
 same order, with a sine of its own instead of the chip's. The picture
-checks (`gpu_pictures_effects` and the test games) compare them.
+checks (`gpu_pictures_effects` and the test games) compare them: exact on
+Vulkan and Direct3D 12; on Metal (Macs, iPhones) up to 150 pixels may be
+one colour step apart, because Apple's shader compiler rounds some of the
+arithmetic its own way.
 
 ## Examples
 
@@ -258,8 +261,9 @@ checks (`gpu_pictures_effects` and the test games) compare them.
 ## Limits
 
 - Effects are proven equal in both renderers on the computers that run
-  our tests (lavapipe, the macOS and Windows test machines) and the
-  Android emulator, never on a real phone's graphics chip.
+  our tests (lavapipe, the Windows test machine) and the Android
+  emulator, and within one colour step in a few dozen pixels on the macOS
+  test machine; never on a real phone's graphics chip.
 - Their speed on real phones is unmeasured. On the processor (old
   Android phones, browsers) a Blur or Glow over a large screen costs
   milliseconds a frame; moving effects make every frame be drawn.

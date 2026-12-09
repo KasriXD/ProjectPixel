@@ -191,20 +191,26 @@ if(PX_BUILD_CLIENT AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
                  "${PX_TESTGAMES_DIR}/shooter;1;" "${PX_TESTGAMES_DIR}/physics-puzzle;1;"
                  "${PX_TESTGAMES_DIR}/isometric;1;" "${CMAKE_CURRENT_SOURCE_DIR}/data/turning-pixels;1;smooth"
                  "${CMAKE_CURRENT_SOURCE_DIR}/data/camera-views;0;;8" "${CMAKE_CURRENT_SOURCE_DIR}/data/layers;0;"
-                 "${CMAKE_CURRENT_SOURCE_DIR}/data/materials;0;" "${CMAKE_CURRENT_SOURCE_DIR}/data/effects;0;")
+                 "${CMAKE_CURRENT_SOURCE_DIR}/data/materials;0;" "${CMAKE_CURRENT_SOURCE_DIR}/data/effects;0;;0;150")
         list(GET game 0 folder)
         list(GET game 1 smooth)
         list(GET game 2 movement)
-        # A fourth field: tie pixels allowed off Vulkan (gpu_pictures.cmake).
+        # A fourth field: tie pixels allowed off Vulkan; a fifth: pixels one
+        # colour step apart allowed on Metal (gpu_pictures.cmake).
         set(ties 0)
+        set(metal_steps 0)
         list(LENGTH game fields)
         if(fields GREATER 3)
             list(GET game 3 ties)
+        endif()
+        if(fields GREATER 4)
+            list(GET game 4 metal_steps)
         endif()
         get_filename_component(name "${folder}" NAME)
         add_test(NAME gpu_pictures_${name}
             COMMAND "${CMAKE_COMMAND}" -DPLAYER=$<TARGET_FILE:px_player> -DHEADLESS=$<TARGET_FILE:px_headless>
                     "-DPROJECT=${folder}" -DNAME=${name} -DSMOOTH=${smooth} "-DMOVEMENT=${movement}" -DTIES=${ties}
+                    -DMETAL_STEPS=${metal_steps}
                     "-DOUT=${CMAKE_CURRENT_BINARY_DIR}/gpu_pictures" -P "${CMAKE_CURRENT_SOURCE_DIR}/gpu_pictures.cmake")
         set_tests_properties(gpu_pictures_${name} PROPERTIES
             SKIP_REGULAR_EXPRESSION "GPU pictures skipped" TIMEOUT 600)
