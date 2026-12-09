@@ -31,6 +31,14 @@ void TextureCache::clear() {
     m_plainSheets.clear();
     m_failed.clear();
     m_bytes = 0;
+    for (const auto& [key, slot] : m_slots)
+        m_renderer.destroyTexture(slot.texture);
+    m_slots.clear();
+    m_shaders.clear();
+    m_failedShaders.clear();
+    m_pictures.clear();
+    m_warned.clear();
+    m_materialBytes = 0;
     if (m_missing != kNoTexture) {
         m_renderer.destroyTexture(m_missing);
         m_missing = kNoTexture;
@@ -182,6 +190,190 @@ TileSheet TextureCache::tiles(assets::AssetId id, Vec2 tileSize) {
                columns, rows, cw, ch, sheetImage.width, sheetImage.height);
     m_sheets.emplace(key, sheet);
     return sheet;
+}
+
+std::shared_ptr<const shading::Program> TextureCache::shader(assets::AssetId id) {
+    if (id.isNil()) {
+        static const auto plain = std::make_shared<const shading::Program>(shading::plainProgram());
+        return plain;
+    }
+    if (const auto it = m_previews.find(id); it != m_previews.end()) return it->second;
+    if (const auto it = m_shaders.find(id); it != m_shaders.end()) return it->second;
+    if (m_failedShaders.contains(id)) return nullptr;
+    const auto fail = [&](const std::string& message) -> std::shared_ptr<const shading::Program> {
+        // The sprite is drawn without it: a broken shader never stops a game.
+        log::error("Shader {}: {} (the sprites that use it are drawn without it)", id.toString(), message);
+        m_failedShaders.emplace(id, true);
+        return nullptr;
+    };
+    const auto* entry = m_assets.find(id);
+    if (entry == nullptr) return fail("not found in the project's assets");
+    if (entry->type != assets::AssetType::Shader) return fail("asset '" + entry->name + "' is not a shader");
+    auto text = m_files.readText(entry->path);
+    if (!text) return fail(text.error().message);
+    auto compiled = shading::compile(text.value());
+    if (!compiled.ok()) return fail("'" + entry->name + "', " + compiled.error.describe());
+    auto program = std::make_shared<const shading::Program>(std::move(*compiled.program));
+    m_shaders.emplace(id, program);
+    return program;
+}
+
+void TextureCache::forgetShader(assets::AssetId id) {
+    m_shaders.erase(id);
+    m_failedShaders.erase(id);
+    m_previews.erase(id);
+}
+
+shading::CompileResult TextureCache::previewShader(assets::AssetId id, std::string_view source) {
+    shading::CompileResult result = shading::compile(source);
+    // A shader with a problem keeps showing the last one that worked.
+    if (result.ok() && !id.isNil()) {
+        m_previews[id] = std::make_shared<const shading::Program>(*result.program);
+        m_failedShaders.erase(id);
+    }
+    return result;
+}
+
+const assets::Image* TextureCache::pictureFor(assets::AssetId id) {
+    if (const auto it = m_pictures.find(id); it != m_pictures.end()) return &it->second;
+    const auto* entry = m_assets.find(id);
+    if (entry == nullptr) return nullptr;
+    auto bytes = m_files.readBinary(entry->path);
+    if (!bytes) return nullptr;
+    auto image = assets::decodeImage(bytes.value(), m_files.describe(entry->path));
+    if (!image) return nullptr;
+    return &m_pictures.emplace(id, std::move(image.value())).first->second;
+}
+
+Material TextureCache::material(const MaterialRequest& request, IRenderer2D& drawing) {
+    Material out;
+    const auto program = shader(request.shader);
+    if (program == nullptr) return out;
+    const TextureHandle picture = get(request.texture);
+    if (isMissing(picture)) return out;
+    const auto* entry = m_assets.find(request.texture);
+    if (entry == nullptr) return out;
+
+    // The frame in whole picture pixels, inside the picture.
+    const Vec2i pictureSize = m_renderer.textureSize(picture);
+    int x0 = 0;
+    int y0 = 0;
+    int x1 = pictureSize.x;
+    int y1 = pictureSize.y;
+    if (!request.source.empty()) {
+        const auto whole = [](float v, int most) {
+            return std::clamp(static_cast<int>(std::lround(std::clamp(v, -1e6f, 1e6f))), 0, most);
+        };
+        x0 = whole(request.source.left(), pictureSize.x);
+        y0 = whole(request.source.top(), pictureSize.y);
+        x1 = whole(request.source.right(), pictureSize.x);
+        y1 = whole(request.source.bottom(), pictureSize.y);
+    }
+    if (x1 <= x0 || y1 <= y0) return out;
+    const shading::Frame frame{x0, y0, x1 - x0, y1 - y0};
+    const int margin = program->margin;
+    const int width = frame.w + 2 * margin;
+    const int height = frame.h + 2 * margin;
+    if (width > kMaxMaterialSide || height > kMaxMaterialSide) {
+        if (m_warned.emplace(std::pair{request.texture, program->hash}, true).second) {
+            log::warn("Picture '{}': with its shader it would be {}x{} pixels, more than {} a side; it is drawn "
+                      "without the shader",
+                      entry->name, width, height, kMaxMaterialSide);
+        }
+        return out;
+    }
+
+    MaterialKey key{request.texture,
+                    frame.x,
+                    frame.y,
+                    frame.w,
+                    frame.h,
+                    program->hash,
+                    shading::paramValues(*program, request.params),
+                    request.premultiply};
+    auto [it, made] = m_slots.try_emplace(key);
+    MaterialSlot& slot = it->second;
+    if (made) {
+        slot.texture = m_renderer.createMaterialTexture({width, height}, entry->filter);
+        if (slot.texture == kNoTexture) {
+            m_slots.erase(it);
+            if (m_warned.emplace(std::pair{request.texture, std::uint64_t{0}}, true).second) {
+                log::warn("Picture '{}': the renderer cannot make shaded pictures; drawn without its shader",
+                          entry->name);
+            }
+            return out;
+        }
+        slot.bytes = static_cast<std::uint64_t>(width) * static_cast<std::uint64_t>(height) * 4u;
+        m_materialBytes += slot.bytes;
+    }
+    slot.lastScene = m_scene;
+
+    const bool stale = !slot.baked || (program->usesTime && slot.time != request.time);
+    if (stale) {
+        const bool onGpu = drawing.bakesOnGpu();
+        bool bake = true;
+        if (!onGpu) {
+            // On the processor, a picture that changes with the time and was
+            // worked out in the last scene waits a scene when this one has
+            // done enough already (counted in steps, so runs stay repeatable).
+            const std::uint64_t cost = shading::bakeCost(*program, frame.w, frame.h);
+            if (slot.baked && m_sceneWork + cost > kProcessorBakeSteps && slot.bakedScene + 1 >= m_scene) {
+                bake = false;
+            } else {
+                m_sceneWork += cost;
+            }
+        }
+        if (bake) {
+            MaterialBake work;
+            work.target = slot.texture;
+            work.source = picture;
+            work.image = onGpu ? nullptr : pictureFor(request.texture);
+            if (!onGpu && work.image == nullptr) return out;
+            work.program = program;
+            work.settings.frame = frame;
+            work.settings.smooth = entry->filter == assets::TextureFilter::Linear;
+            work.settings.time = static_cast<float>(request.time);
+            work.settings.params = key.params;
+            work.settings.premultiply = request.premultiply;
+            drawing.bakeMaterial(work);
+            slot.baked = true;
+            slot.time = request.time;
+            slot.bakedScene = m_scene;
+            ++m_bakes;
+        }
+    }
+    out.texture = slot.texture;
+    out.source = {0.0f, 0.0f, static_cast<float>(width), static_cast<float>(height)};
+    out.margin = margin;
+    out.frameSize = {static_cast<float>(frame.w), static_cast<float>(frame.h)};
+    return out;
+}
+
+void TextureCache::beginScene() {
+    ++m_scene;
+    m_sceneWork = 0;
+    m_bakesLastScene = m_bakes;
+    m_bakes = 0;
+    if (m_materialBytes > kMaterialBytes || m_slots.size() > kMaterialSlots) evictMaterials();
+}
+
+void TextureCache::evictMaterials() {
+    // Those not drawn in the last few scenes, the longest unused first. A
+    // picture drawn in this frame is never let go (a frame can draw several
+    // scenes, and its drawing may still be waiting in a FrameRecorder).
+    constexpr std::uint64_t kRecent = 8;
+    std::vector<std::map<MaterialKey, MaterialSlot>::iterator> old;
+    for (auto it = m_slots.begin(); it != m_slots.end(); ++it) {
+        if (it->second.lastScene + kRecent < m_scene) old.push_back(it);
+    }
+    std::sort(old.begin(), old.end(),
+              [](const auto& a, const auto& b) { return a->second.lastScene < b->second.lastScene; });
+    for (const auto& it : old) {
+        if (m_materialBytes <= kMaterialBytes && m_slots.size() <= kMaterialSlots) break;
+        m_renderer.destroyTexture(it->second.texture);
+        m_materialBytes -= it->second.bytes;
+        m_slots.erase(it);
+    }
 }
 
 } // namespace px::render

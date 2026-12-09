@@ -11,7 +11,8 @@
 
 namespace px::assets {
 
-enum class AssetType { Texture, Scene, Script, Prefab, Animation, Tileset, Graph, Sound, Font };
+// Shader: a material for sprites in the shader language (docs/shaders.md).
+enum class AssetType { Texture, Scene, Script, Prefab, Animation, Tileset, Graph, Sound, Font, Shader };
 
 // Scripts and visual scripts (graphs) are both behaviours: attached the same
 // way and run by the same scripting system.

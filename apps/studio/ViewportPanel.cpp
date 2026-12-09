@@ -1,6 +1,7 @@
 #include "Panels.hpp"
 #include "StudioApp.hpp"
 
+#include "px/editor/Library.hpp"
 #include "px/editor/Picking.hpp"
 #include "px/render/DeviceScreens.hpp"
 #include "px/render/ScaledRenderer.hpp"
@@ -653,6 +654,10 @@ void ViewportPanel::handleDrop(StudioApp& app, ImVec2 origin) {
             case ui::LibraryPayload::Kind::Behaviour:
                 if (app.document() != nullptr) app.attachLibraryScript(item.asset, editor::pick(app.document()->scene(), world));
                 break;
+            case ui::LibraryPayload::Kind::Shader:
+                if (app.document() != nullptr)
+                    app.applyLibraryShader(item.asset, editor::pick(app.document()->scene(), world));
+                break;
         }
     }
     if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(ui::kAssetPayload)) {
@@ -726,6 +731,18 @@ void ViewportPanel::handleDrop(StudioApp& app, ImVec2 origin) {
                         app.notify("Drop an animation onto an entity with a sprite", true);
                     } else {
                         app.useAnimation(id, target);
+                    }
+                    break;
+                }
+                case assets::AssetType::Shader: {
+                    // Onto a sprite: its material (docs/shaders.md).
+                    const Entity target = editor::pick(doc->scene(), screenToWorld(ImGui::GetMousePos(), origin));
+                    if (target.isNull() || doc->scene().tryGet<Sprite>(target) == nullptr) {
+                        app.notify("Drop a shader onto a sprite to change how it looks", true);
+                    } else if (auto set = editor::setSpriteShader(*doc, target, id); !set) {
+                        app.notify(set.error().message, true);
+                    } else {
+                        doc->select(target);
                     }
                     break;
                 }

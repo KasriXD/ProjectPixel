@@ -38,7 +38,12 @@ Scene replicationScene() {
     scene.set(level, map);
     const Entity body = scene.createEntity("Body");
     scene.set(body, Transform{{10, 20}});
-    scene.set(body, Sprite{});
+    // A shader, its settings and a blend mode replicate too (protocol 14).
+    Sprite bodySprite;
+    bodySprite.shader = assets::AssetId{Guid(7, 7)};
+    bodySprite.shaderParams = {"flash=0.5", "edge=#ffcc00"};
+    bodySprite.blend = "add";
+    scene.set(body, bodySprite);
     scene.set(body, BoxCollider{{10, 14}, {0, 1}, false});
     scene.set(body, KinematicBody{});
     scene.set(body, PlatformerController{});
@@ -356,6 +361,7 @@ TEST_CASE("Net: world deltas reproduce the current state from any baseline") {
     scene.get<Transform>(body).position = {12.5f, 19.0f};
     scene.get<KinematicBody>(body).velocity = {30, -4};
     scene.get<Sprite>(body).flipX = true;
+    scene.get<Sprite>(body).shaderParams[0] = "flash=1";
     scene.registry().remove<PlatformerController>(body);
     scene.set(body, TopDownController{});
     scene.get<Tags>(scene.findByName("Coin")).values.push_back("shiny");
@@ -391,6 +397,13 @@ TEST_CASE("Net: world deltas reproduce the current state from any baseline") {
     writeWorldDelta(w, changed, initial);
     ByteReader r(w.data());
     CHECK_FALSE(readWorldDelta(r, WorldState{}));
+
+    // A shader setting that is not one (from a broken or hostile server) is refused.
+    scene.get<Sprite>(body).shaderParams = {"flash"};
+    ByteWriter bad;
+    writeWorldDelta(bad, changed, captureWorld(scene, ids, 3));
+    ByteReader badReader(bad.data());
+    CHECK_FALSE(readWorldDelta(badReader, changed));
 }
 
 TEST_CASE("Net: a client's scene replica follows the world states") {

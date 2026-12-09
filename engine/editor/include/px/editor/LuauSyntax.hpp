@@ -74,6 +74,9 @@ struct CompletionSource {
     };
     std::vector<Component> components;
     std::vector<std::string> modules; // module scripts require can find (the open scene's)
+    // Shaders (docs/shaders.md) look like Luau but have their own names:
+    // suggestions and explanations come from the shader language instead.
+    bool shader = false;
 };
 // The components of the engine (px::scene's descriptors), for CompletionSource.
 [[nodiscard]] CompletionSource engineCompletionSource();
@@ -93,6 +96,6 @@ struct CompletionSource {
 
 // The API member named at a place in the text ("Game.addScore", "entity:destroy"),
 // for the explanation shown when the mouse is over it. Empty label when none.
-[[nodiscard]] Completion describeAt(const CodeText& text, Position at);
+[[nodiscard]] Completion describeAt(const CodeText& text, Position at, bool shader = false);
 
 } // namespace px::editor::code

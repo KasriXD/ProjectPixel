@@ -201,6 +201,10 @@ Result<std::unique_ptr<SdlPlatform>> SdlPlatform::create(const WindowSettings& s
     } else {
         log::info("Renderer: {}; the GPU renderer cannot run here: {}", platform->m_active->name(), platform->m_gpuWhy);
     }
+    // Where creators' shaders run (docs/shaders.md#where-shaders-run); the phone checks read this line.
+    log::info("Shaders: {}", platform->m_active->bakesOnGpu()
+                                 ? "worked out on the graphics chip"
+                                 : "worked out on the processor (the classic renderer draws their pictures)");
     return platform;
 }
 

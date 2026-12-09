@@ -81,11 +81,40 @@ void drawTilemap(const Tilemap& map, const Transform& t, const Camera2D& camera,
     }
 }
 
+BlendMode blendModeOf(std::string_view name) {
+    if (name == "add") return BlendMode::Add;
+    if (name == "multiply") return BlendMode::Multiply;
+    return BlendMode::Normal;
+}
+
 void drawSprite(const Sprite& sprite, const Transform& t, const Camera2D& camera, IRenderer2D& renderer,
-                TextureCache& textures, SceneRenderStats& stats) {
-    const Vec2 size{sprite.size.x * std::abs(t.scale.x), sprite.size.y * std::abs(t.scale.y)};
+                TextureCache& textures, SceneRenderStats& stats, double time) {
+    Vec2 size{sprite.size.x * std::abs(t.scale.x), sprite.size.y * std::abs(t.scale.y)};
     if (size.x <= 0.0f || size.y <= 0.0f) return;
-    const Rect world{t.position.x - size.x * sprite.pivot.x, t.position.y - size.y * sprite.pivot.y, size.x, size.y};
+    Vec2 pivot = sprite.pivot;
+
+    // A shader, or the multiply blend mode (which needs colours multiplied by
+    // their see-through-ness first), draws the picture its shader makes
+    // (docs/shaders.md). Its margin grows the sprite on every side, around
+    // the same pivot point.
+    const BlendMode blend = blendModeOf(sprite.blend);
+    const bool multiply = blend == BlendMode::Multiply;
+    Material material;
+    if (!sprite.shader.isNil() || multiply) {
+        material = textures.material(
+            {sprite.texture, sprite.source, sprite.shader, sprite.shaderParams, multiply, time}, renderer);
+        if (material.texture != kNoTexture) {
+            ++stats.shaded;
+            if (material.margin > 0) {
+                const Vec2 grow{static_cast<float>(material.margin) * size.x / material.frameSize.x,
+                                static_cast<float>(material.margin) * size.y / material.frameSize.y};
+                pivot = {(grow.x + pivot.x * size.x) / (size.x + 2.0f * grow.x),
+                         (grow.y + pivot.y * size.y) / (size.y + 2.0f * grow.y)};
+                size = {size.x + 2.0f * grow.x, size.y + 2.0f * grow.y};
+            }
+        }
+    }
+    const Rect world{t.position.x - size.x * pivot.x, t.position.y - size.y * pivot.y, size.x, size.y};
 
     // Conservative bounds when rotated: a square covering any rotation around the pivot.
     Rect bounds = world;
@@ -99,14 +128,19 @@ void drawSprite(const Sprite& sprite, const Transform& t, const Camera2D& camera
     }
 
     SpriteDraw draw;
-    draw.texture = textures.get(sprite.texture);
-    if (!textures.isMissing(draw.texture)) draw.source = sprite.source;
+    if (material.texture != kNoTexture) {
+        draw.texture = material.texture;
+        draw.source = material.source;
+    } else {
+        draw.texture = textures.get(sprite.texture);
+        if (!textures.isMissing(draw.texture)) draw.source = sprite.source;
+    }
     if (camera.turned()) {
         // Turned around its pivot, which the camera turns around the view's middle.
         const Vec2 at = camera.worldToScreen(t.position);
         const Vec2 drawn = size * camera.zoom;
-        draw.dest = {camera.snapped(at.x) - drawn.x * sprite.pivot.x, camera.snapped(at.y) - drawn.y * sprite.pivot.y,
-                     drawn.x, drawn.y};
+        draw.dest = {camera.snapped(at.x) - drawn.x * pivot.x, camera.snapped(at.y) - drawn.y * pivot.y, drawn.x,
+                     drawn.y};
         draw.rotation = t.rotation - camera.rotation;
     } else {
         Rect screen = camera.worldRectToScreen(world);
@@ -115,11 +149,22 @@ void drawSprite(const Sprite& sprite, const Transform& t, const Camera2D& camera
         draw.dest = screen;
         draw.rotation = t.rotation;
     }
-    draw.pivot = sprite.pivot;
+    draw.pivot = pivot;
     draw.smoothPixels = camera.smoothPixelArt;
     draw.flipX = sprite.flipX != (t.scale.x < 0.0f);
     draw.flipY = sprite.flipY != (t.scale.y < 0.0f);
     draw.tint = sprite.tint;
+    draw.blend = blend;
+    if (multiply && material.texture != kNoTexture) {
+        // Multiply lays the colour over by its see-through-ness, which the
+        // shaded picture already holds; the tint's own goes in the same way.
+        const auto times = [a = sprite.tint.a](std::uint8_t c) {
+            return static_cast<std::uint8_t>((static_cast<unsigned>(c) * a + 127u) / 255u);
+        };
+        draw.tint = {times(sprite.tint.r), times(sprite.tint.g), times(sprite.tint.b), sprite.tint.a};
+    } else if (multiply) {
+        draw.blend = BlendMode::Normal; // without its prepared picture it would brighten see-through pixels
+    }
     renderer.drawSprite(draw);
     ++stats.sprites;
 }
@@ -189,6 +234,14 @@ public:
     void endLights() override { m_target.endLights(); }
     [[nodiscard]] bool canLight() const override { return m_target.canLight(); }
     void setClip(std::optional<Rect> area) override { m_target.setClip(area); }
+    [[nodiscard]] TextureHandle createMaterialTexture(Vec2i size, assets::TextureFilter filter) override {
+        return m_target.createMaterialTexture(size, filter);
+    }
+    void updateTexture(TextureHandle texture, const assets::Image& image) override {
+        m_target.updateTexture(texture, image);
+    }
+    [[nodiscard]] bool bakesOnGpu() const override { return m_target.bakesOnGpu(); }
+    void bakeMaterial(const MaterialBake& bake) override { m_target.bakeMaterial(bake); }
 
 private:
     // Rounded to the nearest step; white keeps a colour exactly.
@@ -595,6 +648,7 @@ SceneRenderStats renderScene(const Scene& scene, const Camera2D& camera, IRender
 
 SceneRenderStats renderScene(const Scene& scene, std::span<const Camera2D> cameras, Vec2 screenSize,
                              IRenderer2D& renderer, TextureCache& textures, const SceneRenderOptions& options) {
+    textures.beginScene();
     std::vector<DrawItem> items;
     std::vector<DrawItem> overlay; // world UI: above the world and its darkness, below the screen
     std::vector<DrawItem> screen;
@@ -681,7 +735,7 @@ SceneRenderStats renderScene(const Scene& scene, std::span<const Camera2D> camer
                 drawTilemap(*item.tilemap, item.world, camera, target, textures, stats, op.row, op.row);
             }
         } else if (item.sprite != nullptr) {
-            drawSprite(*item.sprite, item.world, camera, target, textures, stats);
+            drawSprite(*item.sprite, item.world, camera, target, textures, stats, options.time);
         } else if (item.text != nullptr) {
             drawText(scene, item, camera, target, options, stats);
         } else if (item.avatar != nullptr) {

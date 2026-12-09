@@ -210,6 +210,7 @@ const char* assetIcon(assets::AssetType type) {
         case assets::AssetType::Graph: return "graph";
         case assets::AssetType::Sound: return "sound";
         case assets::AssetType::Font: return "font";
+        case assets::AssetType::Shader: return "particles";
     }
     return "frame";
 }

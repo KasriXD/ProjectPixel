@@ -150,7 +150,11 @@ void readField(ByteReader& r, const FieldInfo& f, void* component) {
             const std::size_t n = r.count(maxList, 1);
             std::vector<std::string> list;
             list.reserve(n);
-            for (std::size_t i = 0; i < n && r.ok(); ++i) list.push_back(r.string(maxString));
+            for (std::size_t i = 0; i < n && r.ok(); ++i) {
+                list.push_back(r.string(maxString));
+                // Checked like a scene file (a sprite's shader settings, docs/shaders.md#params).
+                if (r.ok() && f.checkItem != nullptr && !f.checkItem(list.back()).empty()) r.fail();
+            }
             if (component != nullptr) f.ref<std::vector<std::string>>(component) = std::move(list);
             break;
         }

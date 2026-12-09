@@ -34,6 +34,9 @@ saved, and Studio shows them read-only while the game is playing.
 | `flipX` | boolean | false |  | Mirror horizontally. |
 | `flipY` | boolean | false |  | Mirror vertically. |
 | `visible` | boolean | true |  | Whether the sprite is drawn. |
+| `shader` | asset | none | a shader asset | A shader that changes how the picture looks: outlines, flashes, waves, colour swaps (docs/shaders.md). None = drawn as it is. |
+| `shaderParams` | list of text | 0 entries | 0 to 16 entries | The shader's params for this sprite, as name=value ("strength=0.5", "edge=#ffcc00"); params not listed keep the shader's starting values. |
+| `blend` | text | "normal" |  | How the picture is laid over what is behind it: "normal" covers it, "add" adds its colours (glows, fire), "multiply" darkens by them (shadows, tinted glass). |
 
 ## SpriteAnimation
 

@@ -45,6 +45,17 @@ public:
     void endLights() override;
     [[nodiscard]] bool canLight() const override { return m_target.canLight(); }
     void setClip(std::optional<Rect> area) override;
+    [[nodiscard]] TextureHandle createMaterialTexture(Vec2i size, assets::TextureFilter filter) override {
+        return m_target.createMaterialTexture(size, filter);
+    }
+    // A texture changed outside the recorded drawing: the next frame is drawn.
+    void updateTexture(TextureHandle texture, const assets::Image& image) override {
+        m_shown = false;
+        m_target.updateTexture(texture, image);
+    }
+    [[nodiscard]] bool bakesOnGpu() const override { return m_target.bakesOnGpu(); }
+    // Recorded in order with the drawing; compared by what it would make.
+    void bakeMaterial(const MaterialBake& bake) override;
 
 private:
     enum class Op : std::uint8_t {
@@ -59,7 +70,8 @@ private:
         Light,
         EndLights,
         Clip,
-        NoClip
+        NoClip,
+        Bake
     };
     void op(Op o) { m_current.push_back(static_cast<std::uint8_t>(o)); }
     void put(float v);
@@ -75,6 +87,7 @@ private:
     IRenderer2D& m_target;
     std::vector<std::uint8_t> m_current;
     std::vector<std::uint8_t> m_last;
+    std::vector<MaterialBake> m_bakes; // this frame's, by their number in the recording
     bool m_shown = false;
 };
 

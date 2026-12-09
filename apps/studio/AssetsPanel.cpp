@@ -22,6 +22,7 @@ bool matches(const assets::AssetEntry& entry, int typeFilter, const std::string&
     if (typeFilter == 4 && entry.type != assets::AssetType::Prefab) return false;
     if (typeFilter == 5 && entry.type != assets::AssetType::Animation) return false;
     if (typeFilter == 6 && entry.type != assets::AssetType::Tileset) return false;
+    if (typeFilter == 7 && entry.type != assets::AssetType::Shader) return false;
     if (filter.empty()) return true;
     const auto lower = [](std::string s) {
         for (char& c : s) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
@@ -42,6 +43,7 @@ const char* typeLabel(assets::AssetType type) {
         case assets::AssetType::Graph: return "visual script";
         case assets::AssetType::Sound: return "sound";
         case assets::AssetType::Font: return "font";
+        case assets::AssetType::Shader: return "shader";
     }
     return "?";
 }
@@ -67,6 +69,9 @@ void AssetsPanel::drawAssetMenu(StudioApp& app, const assets::AssetEntry& entry)
     }
     if (entry.type == assets::AssetType::Tileset) {
         if (ImGui::MenuItem("Edit Tiles")) app.openTileset(entry.id);
+    }
+    if (entry.type == assets::AssetType::Shader) {
+        if (ImGui::MenuItem("Edit Shader")) app.openShader(entry.id);
     }
     if (entry.type == assets::AssetType::Sound) {
         if (app.previewing(entry.id)) {
@@ -156,18 +161,19 @@ void AssetsPanel::draw(StudioApp& app) {
                 "drop files onto the Studio window.");
     flow(buttonWidth("+ New"));
     if (ImGui::Button("+ New")) ImGui::OpenPopup("NewAsset");
-    ui::tooltip("Create a script, a visual script, a scene or an animation");
+    ui::tooltip("Create a script, a visual script, a scene, an animation or a shader");
     if (ImGui::BeginPopup("NewAsset")) {
         if (ImGui::MenuItem("Script...")) m_openNewScript = true;
         if (ImGui::MenuItem("Visual Script...")) m_openNewGraph = true;
         if (ImGui::MenuItem("Scene...")) m_openNewScene = true;
         if (ImGui::MenuItem("Animation...")) m_openNewAnimation = true;
+        if (ImGui::MenuItem("Shader...")) m_openNewShader = true;
         ImGui::EndPopup();
     }
-    const char* types[] = {"All", "Images", "Scripts", "Scenes", "Prefabs", "Animations", "Tilesets"};
+    const char* types[] = {"All", "Images", "Scripts", "Scenes", "Prefabs", "Animations", "Tilesets", "Shaders"};
     flow(em * 6.0f);
     ImGui::SetNextItemWidth(em * 6.0f);
-    ImGui::Combo("##type", &m_typeFilter, types, 7);
+    ImGui::Combo("##type", &m_typeFilter, types, 8);
     flow(em * 8.0f);
     ImGui::SetNextItemWidth(std::min(em * 12.0f, lineEnd - ImGui::GetCursorScreenPos().x));
     ImGui::InputTextWithHint("##filter", "Search", &m_filter);
@@ -222,6 +228,9 @@ void AssetsPanel::draw(StudioApp& app) {
             } else if (entry.type == assets::AssetType::Font) {
                 bg = IM_COL32(110, 60, 90, 255);
                 glyph = "FONT";
+            } else if (entry.type == assets::AssetType::Shader) {
+                bg = IM_COL32(92, 56, 120, 255);
+                glyph = "SHADER";
             }
             dl->AddRectFilled({cursor.x + 6, cursor.y + 4}, {cursor.x + tile - 6, cursor.y + tile * 0.75f - 4}, bg, 6.0f);
             // The kind's icon, and its name small underneath.
@@ -240,6 +249,7 @@ void AssetsPanel::draw(StudioApp& app) {
             if (entry.type == assets::AssetType::Prefab && !app.playing()) app.placePrefab(entry.id, std::nullopt);
             if (entry.type == assets::AssetType::Animation) app.openAnimation(entry.id);
             if (entry.type == assets::AssetType::Tileset) app.openTileset(entry.id);
+            if (entry.type == assets::AssetType::Shader) app.openShader(entry.id);
             if (assets::isBehaviour(entry.type)) app.openScript(entry.id);
             if (entry.type == assets::AssetType::Sound && !app.playing()) {
                 if (app.previewing(entry.id)) {
@@ -260,6 +270,7 @@ void AssetsPanel::draw(StudioApp& app) {
                 ImGui::TextDisabled("Drop in the Scene view to make a sound source; double-click to listen");
             }
             if (entry.type == assets::AssetType::Font) ImGui::TextDisabled("Drop on a Text entity, or in the Scene view");
+            if (entry.type == assets::AssetType::Shader) ImGui::TextDisabled("Drop on a sprite to change how it looks");
             ImGui::EndDragDropSource();
         }
         if (ImGui::BeginPopupContextItem("menu")) {
@@ -404,6 +415,30 @@ void AssetsPanel::draw(StudioApp& app) {
             } else {
                 app.assetsChanged();
                 app.openScript(id.value());
+            }
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::SameLine();
+        if (ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+    }
+    if (m_openNewShader) {
+        ImGui::OpenPopup("New Shader");
+        m_openNewShader = false;
+    }
+    if (ImGui::BeginPopupModal("New Shader", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
+        ImGui::TextUnformatted("Name of the shader, e.g. \"Glow\" (how sprites look: docs/shaders.md):");
+        if (ImGui::IsWindowAppearing()) ImGui::SetKeyboardFocusHere();
+        const bool enter = ImGui::InputText("##name", &m_newShaderName, ImGuiInputTextFlags_EnterReturnsTrue);
+        ImGui::TextDisabled("Creates shaders/%s.shader from a starter shader",
+                            editor::toFileStem(m_newShaderName).c_str());
+        if (enter || ImGui::Button("Create")) {
+            auto id = project->createShader(m_newShaderName);
+            if (!id) {
+                app.notify(id.error().message, true);
+            } else {
+                app.assetsChanged();
+                app.openShader(id.value());
             }
             ImGui::CloseCurrentPopup();
         }

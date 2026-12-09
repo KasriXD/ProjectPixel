@@ -39,6 +39,8 @@ public:
     void endLights() override;
     [[nodiscard]] bool canLight() const override { return !m_lightingBroken; }
     void setClip(std::optional<Rect> area) override;
+    [[nodiscard]] render::TextureHandle createMaterialTexture(Vec2i size, assets::TextureFilter filter) override;
+    void updateTexture(render::TextureHandle texture, const assets::Image& image) override;
 
     [[nodiscard]] SDL_Renderer* sdlRenderer() const override { return m_renderer; }
     [[nodiscard]] render::TextureHandle createRenderTarget(Vec2i size) override;

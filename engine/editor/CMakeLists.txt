@@ -23,4 +23,5 @@ px_add_module(editor
         px::scripting
         px::runtime
         px::audio
-        px::fontbake)
+        px::fontbake
+        px::shading)

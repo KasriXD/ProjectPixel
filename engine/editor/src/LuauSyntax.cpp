@@ -2,6 +2,7 @@
 
 #include "px/scene/ComponentInfo.hpp"
 #include "px/scripting/ApiReference.hpp"
+#include "px/shading/Shader.hpp"
 
 #include <algorithm>
 #include <array>
@@ -415,6 +416,43 @@ std::string_view identifierBefore(std::string_view s, std::size_t end) {
     return s.substr(start, end - start);
 }
 
+// The names a shader declares: "param name" and "local name".
+std::vector<std::pair<std::string, bool>> shaderNames(const CodeText& text) {
+    std::vector<std::pair<std::string, bool>> names; // name, is a param
+    for (int l = 0; l < text.lineCount(); ++l) {
+        std::string_view line = text.line(l);
+        while (!line.empty() && (line.front() == ' ' || line.front() == '\t'))
+            line.remove_prefix(1);
+        for (const std::string_view lead : {std::string_view("param "), std::string_view("local ")}) {
+            if (!line.starts_with(lead)) continue;
+            std::size_t end = lead.size();
+            while (end < line.size() && isIdentifierChar(line[end]))
+                ++end;
+            std::string name(line.substr(lead.size(), end - lead.size()));
+            if (name.empty() || std::isdigit(static_cast<unsigned char>(name[0]))) continue;
+            const bool param = lead == "param ";
+            if (std::none_of(names.begin(), names.end(), [&](const auto& n) { return n.first == name; })) {
+                names.emplace_back(std::move(name), param);
+            }
+        }
+    }
+    return names;
+}
+
+Completion shaderFunction(const shading::NameInfo& f) {
+    Completion c = simple(std::string(f.name), CompletionKind::Function, std::string(f.description));
+    c.insert = std::string(f.name) + "()";
+    c.cursorBack = 1;
+    c.detail = std::string(f.signature);
+    return c;
+}
+
+Completion shaderValue(const shading::NameInfo& v) {
+    Completion c = simple(std::string(v.name), CompletionKind::Global, std::string(v.description));
+    c.detail = std::string(v.signature);
+    return c;
+}
+
 LineState stateAt(const CodeText& text, int lineIndex) {
     LineState state;
     for (int l = 0; l < lineIndex; ++l) (void)tokenizeLine(text.line(l), state);
@@ -441,7 +479,22 @@ std::vector<Completion> complete(const CodeText& text, const CompletionSource& s
     std::vector<Completion> candidates;
 
     if (inside != nullptr && inside->kind == TokenKind::Comment) return {};
-    if (inside != nullptr && inside->kind == TokenKind::String) {
+    if (source.shader) {
+        // A shader: its keywords, built-in functions and values, and its own names.
+        const char sep = wordStart > 0 ? before[wordStart - 1] : 0;
+        if (word.empty() || sep == '.' || (inside != nullptr && inside->kind == TokenKind::String)) return {};
+        for (const std::string_view k : shading::keywords())
+            candidates.push_back(simple(std::string(k), CompletionKind::Keyword));
+        for (const shading::NameInfo& f : shading::builtInFunctions())
+            candidates.push_back(shaderFunction(f));
+        for (const shading::NameInfo& v : shading::builtInValues())
+            candidates.push_back(shaderValue(v));
+        for (auto& [name, param] : shaderNames(text)) {
+            if (from.line == at.line && name == word) continue; // the word being typed
+            candidates.push_back(simple(name, param ? CompletionKind::Property : CompletionKind::Variable,
+                                        param ? "A param of this shader: each sprite can set it." : ""));
+        }
+    } else if (inside != nullptr && inside->kind == TokenKind::String) {
         const std::size_t quote = static_cast<std::size_t>(inside->start);
         // require("|: the module scripts (their names may have spaces).
         {
@@ -585,12 +638,32 @@ std::vector<Completion> complete(const CodeText& text, const CompletionSource& s
     return out;
 }
 
-Completion describeAt(const CodeText& text, Position at) {
+Completion describeAt(const CodeText& text, Position at, bool shader) {
     const auto [a, b] = text.wordAt(at);
     if (a == b) return {};
     const std::string& line = text.line(a.line);
     const std::string word = line.substr(static_cast<std::size_t>(a.column), static_cast<std::size_t>(b.column - a.column));
     const char sep = a.column > 0 ? line[static_cast<std::size_t>(a.column - 1)] : 0;
+    if (shader) {
+        if (sep == '.') return {}; // a part of a vector: .x, .rgb, ...
+        for (const shading::NameInfo& f : shading::builtInFunctions()) {
+            if (f.name == word) return shaderFunction(f);
+        }
+        for (const shading::NameInfo& v : shading::builtInValues()) {
+            if (v.name == word) return shaderValue(v);
+        }
+        for (const auto& [name, param] : shaderNames(text)) {
+            if (name == word && param) {
+                Completion c = simple(name, CompletionKind::Property,
+                                      "A param of this shader: each sprite can set it "
+                                      "(Properties, under Sprite; or from a script with "
+                                      "entity:setShaderParam).");
+                c.detail = "param " + name;
+                return c;
+            }
+        }
+        return {};
+    }
     const std::string_view base = sep == '.' || sep == ':' ? identifierBefore(line, static_cast<std::size_t>(a.column - 1))
                                                            : std::string_view();
     for (const scripting::ApiMember& m : scripting::apiReference()) {

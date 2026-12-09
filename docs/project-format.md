@@ -18,6 +18,7 @@ my-game/
   tilesets/*.tileset.json what the tiles of a tileset image are (docs/tilesets.md)
   scripts/*.luau          Luau scripts (docs/scripting.md)
   graphs/*.graph.json     visual scripts (docs/visual-scripting.md)
+  shaders/*.shader        shaders: how sprites' pictures look (docs/shaders.md)
   assets/...              textures and other assets
   .px/publish.json        Studio: which platform game this project is published as (not part of the game)
 ```
@@ -122,7 +123,7 @@ type, each on the arrow keys and WASD (plus Space and Z for jumping).
 | Field | Required | Meaning |
 |---|---|---|
 | `id` | yes | asset GUID, unique |
-| `type` | yes | `"texture"`, `"scene"`, `"script"`, `"graph"`, `"prefab"`, `"animation"`, `"tileset"`, `"sound"` or `"font"` |
+| `type` | yes | `"texture"`, `"scene"`, `"script"`, `"graph"`, `"prefab"`, `"animation"`, `"tileset"`, `"sound"`, `"font"` or `"shader"` |
 | `path` | yes | file path inside the project |
 | `name` | no | label for tools (defaults to the path) |
 | `filter` | no (`"nearest"`) | textures only: `"nearest"` for pixel art, `"linear"` for smooth art (smooth pictures also get smaller copies, mipmaps, made when they load) |
@@ -135,7 +136,11 @@ file and line. Graphs (visual scripts) are compiled to Luau first; a graph
 with problems stops loading and names the node. Sounds are WAV, Ogg Vorbis
 or QOA files ([audio.md](audio.md#sounds-in-a-project)); fonts are bitmap
 font files (`*.font.json`, [text.md](text.md#the-font-file)) naming a
-texture asset with their letters.
+texture asset with their letters. Shaders are text files in the shader
+language ([shaders.md](shaders.md), at most 64 KiB), compiled when first
+drawn: a shader with a mistake does not stop the game (its sprites are drawn
+without it, and the log names the shader and line), but publishing refuses
+it. Engines before 0.43.0 refuse projects with shader assets.
 
 ## Scene files
 
@@ -260,7 +265,7 @@ table that the loader, the writer and Studio's Properties panel use. In short:
 | Component | Purpose |
 |---|---|
 | `Transform` | position, rotation, scale relative to the parent |
-| `Sprite`, `SpriteAnimation` | draw an image; play frames on it |
+| `Sprite`, `SpriteAnimation` | draw an image; play frames on it. A Sprite's `shader` (a shader asset id), `shaderParams` (up to 16 `"name=value"` texts: `"amount=0.5"`, `"edge=#ffcc00"`, `"offset=1,0.5"`) and `blend` (`"normal"`, `"add"` or `"multiply"`) are written only when not the default ([shaders.md](shaders.md)) |
 | `Animator` | play animation clips on the Sprite: idle/run/jump/fall follow a controller ([animation.md](animation.md)) |
 | `Tilemap` | grid of tiles from a tileset; `rows` are strings of space-separated tile numbers or `.` for empty |
 | `BoxCollider` | solid box or trigger |

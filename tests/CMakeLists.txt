@@ -37,11 +37,13 @@ add_executable(px_tests
     test_audio.cpp
     test_avatar.cpp
     test_engine_power.cpp
-    test_gpu_shaders.cpp)
+    test_gpu_shaders.cpp
+    test_shaders.cpp
+    test_materials.cpp)
 
 target_link_libraries(px_tests PRIVATE
     px_doctest
-    px::core px::crypto px::assets px::avatar px::scene px::physics px::project px::scripting px::runtime px::net px::audio px::render
+    px::core px::crypto px::assets px::shading px::avatar px::scene px::physics px::project px::scripting px::runtime px::net px::audio px::render
     px::editor px::fontbake)
 target_compile_definitions(px_tests PRIVATE
     PX_EXAMPLES_DIR="${PX_EXAMPLES_DIR}"
@@ -177,11 +179,15 @@ if(PX_BUILD_CLIENT AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
     # a turned, zoomed, shaking camera with a minimap camera in a corner and
     # lights (docs/cameras.md): exact, as every pixel game. Layers (the same
     # generator) draws parallax layers (repeating, drifting, tinted), a layer
-    # sorted by height and a hidden one (docs/layers.md): exact.
+    # sorted by height and a hidden one (docs/layers.md): exact. Materials (the
+    # same generator) draws sprites through shaders, changed by scripts, with
+    # multiply and add blend modes (docs/shaders.md): the GPU renderer runs the
+    # shaders on the graphics chip, the classic renderer on the processor: exact.
     foreach(game "${PX_EXAMPLES_DIR}/platformer;0;" "${PX_EXAMPLES_DIR}/topdown;0;" "${PX_TESTGAMES_DIR}/hd-platformer;1;"
                  "${PX_TESTGAMES_DIR}/shooter;1;" "${PX_TESTGAMES_DIR}/physics-puzzle;1;"
                  "${PX_TESTGAMES_DIR}/isometric;1;" "${CMAKE_CURRENT_SOURCE_DIR}/data/turning-pixels;1;smooth"
-                 "${CMAKE_CURRENT_SOURCE_DIR}/data/camera-views;0;;8" "${CMAKE_CURRENT_SOURCE_DIR}/data/layers;0;")
+                 "${CMAKE_CURRENT_SOURCE_DIR}/data/camera-views;0;;8" "${CMAKE_CURRENT_SOURCE_DIR}/data/layers;0;"
+                 "${CMAKE_CURRENT_SOURCE_DIR}/data/materials;0;")
         list(GET game 0 folder)
         list(GET game 1 smooth)
         list(GET game 2 movement)

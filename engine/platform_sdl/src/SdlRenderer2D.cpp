@@ -77,6 +77,55 @@ render::TextureHandle SdlRenderer2D::store(SDL_Texture* texture, bool nearest, s
     return static_cast<render::TextureHandle>(m_textures.size());
 }
 
+render::TextureHandle SdlRenderer2D::createMaterialTexture(Vec2i size, assets::TextureFilter filter) {
+    // A shader's picture (docs/shaders.md): worked out on the processor and
+    // sent again whenever it changes. A smooth one has its smaller copies
+    // (mipmaps) too, made from it each time, as the GPU renderer makes them.
+    const auto make = [&](Vec2i s) {
+        SDL_Texture* texture = SDL_CreateTexture(m_renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STREAMING,
+                                                 std::max(1, s.x), std::max(1, s.y));
+        if (texture == nullptr) {
+            log::error("SDL_CreateTexture(material {}x{}) failed: {}", s.x, s.y, SDL_GetError());
+            return texture;
+        }
+        SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
+        SDL_SetTextureScaleMode(texture, filter == assets::TextureFilter::Nearest ? SDL_SCALEMODE_NEAREST
+                                                                                  : SDL_SCALEMODE_LINEAR);
+        return texture;
+    };
+    SDL_Texture* texture = make(size);
+    if (texture == nullptr) return render::kNoTexture;
+    const bool nearest = filter == assets::TextureFilter::Nearest;
+    std::vector<SDL_Texture*> levels;
+    if (!nearest) {
+        for (const Vec2i s : assets::mipLevelSizes({std::max(1, size.x), std::max(1, size.y)})) {
+            SDL_Texture* copy = make(s);
+            if (copy == nullptr) break;
+            levels.push_back(copy);
+        }
+    }
+    return store(texture, nearest, std::move(levels));
+}
+
+void SdlRenderer2D::updateTexture(render::TextureHandle texture, const assets::Image& image) {
+    SDL_Texture* t = lookup(texture);
+    if (t == nullptr || image.width <= 0 || image.height <= 0) return;
+    float w = 0.0f;
+    float h = 0.0f;
+    SDL_GetTextureSize(t, &w, &h);
+    if (static_cast<int>(w) != image.width || static_cast<int>(h) != image.height) return;
+    // SDL draws what was asked before with the old pixels (it sends its batch first).
+    if (!SDL_UpdateTexture(t, nullptr, image.pixels.data(), image.width * 4)) {
+        log::warn("SDL_UpdateTexture({}x{}) failed: {}", image.width, image.height, SDL_GetError());
+    }
+    const auto& levels = m_levels[texture - 1];
+    if (levels.empty()) return;
+    const std::vector<assets::Image> copies = assets::makeMipLevels(image, static_cast<int>(levels.size()) + 1);
+    for (std::size_t i = 0; i < levels.size() && i < copies.size(); ++i) {
+        SDL_UpdateTexture(levels[i], nullptr, copies[i].pixels.data(), copies[i].width * 4);
+    }
+}
+
 render::TextureHandle SdlRenderer2D::createRenderTarget(Vec2i size) {
     SDL_Texture* texture = SDL_CreateTexture(m_renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET,
                                              std::max(1, size.x), std::max(1, size.y));
@@ -196,7 +245,12 @@ void SdlRenderer2D::drawSprite(const render::SpriteDraw& draw) {
     int flip = SDL_FLIP_NONE;
     if (draw.flipX) flip |= SDL_FLIP_HORIZONTAL;
     if (draw.flipY) flip |= SDL_FLIP_VERTICAL;
-    if (draw.additive) SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_ADD);
+    // Multiply is SDL's own (colour times what is there, by see-through-ness:
+    // the picture's colours are multiplied by it first, docs/shaders.md#blend-modes).
+    const bool blended = draw.blend != render::BlendMode::Normal;
+    if (blended) {
+        SDL_SetTextureBlendMode(texture, draw.blend == render::BlendMode::Add ? SDL_BLENDMODE_ADD : SDL_BLENDMODE_MUL);
+    }
     if (draw.rotation == 0.0f && flip == SDL_FLIP_NONE) {
         SDL_RenderTexture(m_renderer, texture, srcPtr, &dst);
     } else {
@@ -204,7 +258,7 @@ void SdlRenderer2D::drawSprite(const render::SpriteDraw& draw) {
         SDL_RenderTextureRotated(m_renderer, texture, srcPtr, &dst, draw.rotation, &center,
                                  static_cast<SDL_FlipMode>(flip));
     }
-    if (draw.additive) SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
+    if (blended) SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_BLEND);
 }
 
 void SdlRenderer2D::fillRect(const Rect& rect, Color c) {

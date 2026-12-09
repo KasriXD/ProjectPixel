@@ -96,6 +96,7 @@ void FrameRecorder::destroyTexture(TextureHandle texture) {
 
 void FrameRecorder::beginFrame(Color clearColor) {
     m_current.clear();
+    m_bakes.clear();
     op(Op::Begin);
     put(clearColor);
 }
@@ -107,8 +108,8 @@ void FrameRecorder::drawSprite(const SpriteDraw& d) {
     put(d.dest);
     put(d.rotation);
     put(d.pivot);
-    m_current.push_back(static_cast<std::uint8_t>((d.flipX ? 1 : 0) | (d.flipY ? 2 : 0) | (d.additive ? 4 : 0) |
-                                                  (d.smoothPixels ? 8 : 0)));
+    m_current.push_back(static_cast<std::uint8_t>((d.flipX ? 1 : 0) | (d.flipY ? 2 : 0) | (d.smoothPixels ? 8 : 0) |
+                                                  (static_cast<unsigned>(d.blend) << 4)));
     put(d.tint);
 }
 
@@ -171,6 +172,26 @@ void FrameRecorder::setClip(std::optional<Rect> area) {
     put(*area);
 }
 
+void FrameRecorder::bakeMaterial(const MaterialBake& bake) {
+    op(Op::Bake);
+    put(static_cast<std::uint32_t>(m_bakes.size()));
+    put(static_cast<std::uint32_t>(bake.target));
+    put(static_cast<std::uint32_t>(bake.source));
+    const shading::BakeSettings& s = bake.settings;
+    put(static_cast<std::uint32_t>(s.frame.x));
+    put(static_cast<std::uint32_t>(s.frame.y));
+    put(static_cast<std::uint32_t>(s.frame.w));
+    put(static_cast<std::uint32_t>(s.frame.h));
+    const std::uint64_t hash = bake.program != nullptr ? bake.program->hash : 0;
+    put(static_cast<std::uint32_t>(hash));
+    put(static_cast<std::uint32_t>(hash >> 32));
+    for (const float p : s.params)
+        put(p);
+    put(s.time);
+    m_current.push_back(static_cast<std::uint8_t>((s.smooth ? 1 : 0) | (s.premultiply ? 2 : 0)));
+    m_bakes.push_back(bake);
+}
+
 void FrameRecorder::replay() {
     Reader in(m_current);
     bool lighting = false; // the real renderer took the light map
@@ -187,8 +208,8 @@ void FrameRecorder::replay() {
                 const std::uint8_t flags = in.byte();
                 d.flipX = (flags & 1) != 0;
                 d.flipY = (flags & 2) != 0;
-                d.additive = (flags & 4) != 0;
                 d.smoothPixels = (flags & 8) != 0;
+                d.blend = static_cast<BlendMode>((flags >> 4) & 3);
                 d.tint = in.color();
                 m_target.drawSprite(d);
                 break;
@@ -239,6 +260,15 @@ void FrameRecorder::replay() {
                 break;
             case Op::Clip: m_target.setClip(in.rect()); break;
             case Op::NoClip: m_target.setClip(std::nullopt); break;
+            case Op::Bake: {
+                const std::uint32_t index = in.u();
+                // target, source, frame (4), hash (2), the params, time
+                for (int i = 0; i < 8 + shading::kParamFloats + 1; ++i)
+                    (void)in.u();
+                (void)in.byte();
+                if (index < m_bakes.size()) m_target.bakeMaterial(m_bakes[index]);
+                break;
+            }
         }
     }
     m_last = m_current;

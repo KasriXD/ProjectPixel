@@ -244,6 +244,49 @@ TEST_CASE("Code editor: suggestions from the API, the components and the script"
     (void)labels;
 }
 
+TEST_CASE("Code editor: shaders get the shader language's words") {
+    CompletionSource source;
+    source.shader = true;
+    Position from;
+    const auto at = [&](std::string_view text) {
+        const std::size_t bar = text.find('|');
+        CodeText t(std::string(text.substr(0, bar)) + std::string(text.substr(bar + 1)));
+        int line = 0;
+        int column = 0;
+        for (std::size_t i = 0; i < bar; ++i) {
+            if (text[i] == '\n') {
+                ++line;
+                column = 0;
+            } else {
+                ++column;
+            }
+        }
+        t.setCursor({line, column});
+        return complete(t, source, from);
+    };
+    auto items = at("color.rgb = mi|");
+    REQUIRE(has(items, "mix"));
+    const auto mix = std::find_if(items.begin(), items.end(), [](const Completion& c) { return c.label == "mix"; });
+    CHECK(mix->insert == "mix()");
+    CHECK(mix->cursorBack == 1);
+    CHECK(mix->detail == "mix(a, b, amount)");
+    CHECK(has(at("local a = sam|"), "sample"));
+    CHECK(has(at("local a = tex|"), "texel"));
+    CHECK(has(at("param strength = 1\ncolor.a = stre|"), "strength"));
+    CHECK(has(at("loc|"), "local"));
+    CHECK(has(at("par|"), "param"));
+    CHECK_FALSE(has(at("Gam|"), "Game")); // no scripting API
+    CHECK(at("color.rg|").empty());       // a part of a vector: nothing to suggest
+    CHECK(at("-- mi|").empty());
+
+    CodeText t("param glow = 0.5\ncolor.rgb = mix(color.rgb, vec3(1, 1, 1), glow)");
+    CHECK(describeAt(t, {1, 13}, true).detail == "mix(a, b, amount)");
+    CHECK(describeAt(t, {1, 1}, true).label == "color");
+    CHECK(describeAt(t, {1, 7}, true).label.empty()); // .rgb
+    CHECK(describeAt(t, {1, 43}, true).detail == "param glow");
+    CHECK(describeAt(t, {1, 13}).label.empty()); // as a script, mix means nothing
+}
+
 TEST_CASE("Code editor: API panel snippets and error lines") {
     CodeText script("local Coin = {\n    properties = { value = 1 },\n}\n\nreturn Coin\n");
     CHECK(behaviourName(script) == "Coin");

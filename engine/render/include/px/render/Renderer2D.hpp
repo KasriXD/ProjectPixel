@@ -4,8 +4,10 @@
 #include "px/assets/Image.hpp"
 #include "px/core/Color.hpp"
 #include "px/core/Math.hpp"
+#include "px/shading/Shader.hpp"
 
 #include <cstdint>
+#include <memory>
 #include <optional>
 #include <string_view>
 
@@ -13,6 +15,11 @@ namespace px::render {
 
 using TextureHandle = std::uint32_t;
 inline constexpr TextureHandle kNoTexture = 0;
+
+// How a picture is laid over what is already drawn (docs/shaders.md#blend-modes).
+// Normal covers it (by the picture's see-through-ness); Add adds its colours
+// (glows, fire, light); Multiply darkens by them (shadows, tinted glass).
+enum class BlendMode : std::uint8_t { Normal, Add, Multiply };
 
 // One textured quad in screen space (virtual-resolution pixels).
 struct SpriteDraw {
@@ -24,7 +31,7 @@ struct SpriteDraw {
     bool flipX = false;
     bool flipY = false;
     Color tint = colors::white;
-    bool additive = false;   // add to what is there (glow) instead of covering it
+    BlendMode blend = BlendMode::Normal;
     // A pixel-art (nearest) picture with soft edges between its pixels where
     // they fall between the screen's: smooth when it turns, grows or sits
     // between screen pixels, still sharp where it does not
@@ -32,13 +39,23 @@ struct SpriteDraw {
     bool smoothPixels = false;
 };
 
+// A picture worked out by a shader (docs/shaders.md): `program` run over the
+// frame of `source`, written into `target` (made by createMaterialTexture,
+// frame + 2 * margin pixels). `image` holds `source`'s pixels for renderers
+// that run the shader on the processor (none when bakesOnGpu()).
+struct MaterialBake {
+    TextureHandle target = kNoTexture;
+    TextureHandle source = kNoTexture;
+    const assets::Image* image = nullptr;
+    std::shared_ptr<const shading::Program> program;
+    shading::BakeSettings settings;
+};
+
 // Minimal 2D renderer interface. Everything above this interface (scene
 // extraction, camera math, HUD) is backend-independent; backends only draw
 // what they are given. Coordinates are virtual-resolution pixels; the backend
 // handles scaling to the real window.
 //
-// Planned extensions (not implemented): batched submission with a view
-// transform, custom shaders/materials, render targets, lighting.
 class IRenderer2D {
 public:
     virtual ~IRenderer2D() = default;
@@ -78,6 +95,19 @@ public:
     // setClip(std::nullopt). Lights' darkness too. The clear in beginFrame
     // ignores it. Renderers that cannot clip draw everywhere.
     virtual void setClip(std::optional<Rect> /*area*/) {}
+
+    // Materials (docs/shaders.md): a texture a shader's picture is written
+    // into (no smaller copies: kNoTexture where the renderer has none), and
+    // the bake itself, in drawing order (drawing before it sees the picture
+    // it had, drawing after it the new one). The default runs the shader on
+    // the processor and sends the picture with updateTexture.
+    [[nodiscard]] virtual TextureHandle createMaterialTexture(Vec2i /*size*/, assets::TextureFilter /*filter*/) {
+        return kNoTexture;
+    }
+    virtual void updateTexture(TextureHandle /*texture*/, const assets::Image& /*image*/) {}
+    // Whether bakeMaterial runs on the graphics chip (and needs no `image`).
+    [[nodiscard]] virtual bool bakesOnGpu() const { return false; }
+    virtual void bakeMaterial(const MaterialBake& bake);
 
     static constexpr float kDebugGlyphSize = 8.0f;
 };

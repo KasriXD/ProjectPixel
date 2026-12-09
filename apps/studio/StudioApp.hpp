@@ -55,6 +55,7 @@ class ConsolePanel;
 class ScriptEditorPanel;
 class AnimationEditorPanel;
 class TilesetEditorPanel;
+class ShaderEditorPanel;
 class GraphEditorPanel;
 class PlatformPanel;
 class ProjectSettingsPanel;
@@ -229,6 +230,8 @@ public:
     // Opens the tile properties of a tileset image (creating its tileset).
     void editTileProperties(assets::AssetId texture, Vec2 tileSize);
     void openTileset(assets::AssetId tileset);
+    void openShader(assets::AssetId shader);
+    [[nodiscard]] ShaderEditorPanel& shaderEditor() { return *m_shaderEditor; }
     // What the tiles of an image are (nullptr: plain solid tiles). Cached.
     [[nodiscard]] const project::Tileset* tilesetFor(assets::AssetId texture, Vec2 tileSize);
     void tilesetsChanged() { m_tilesets.reset(); }
@@ -275,6 +278,7 @@ public:
     void insertLibraryObject(std::size_t index, std::optional<Vec2> at = std::nullopt);
     void insertLibraryImage(const assets::AssetId& image, std::optional<Vec2> at = std::nullopt);
     void attachLibraryScript(const assets::AssetId& script, scene::Entity entity);
+    void applyLibraryShader(const assets::AssetId& shader, scene::Entity entity);
     // The library's player object for the project's game type (-1 if none).
     [[nodiscard]] int libraryPlayerObject() const;
 
@@ -392,6 +396,7 @@ private:
     runtime::TickBlend m_playBlend; // smooth movement: the scene before the last tick
     float m_playProgress = 1.0f;    // how far the picture is from the last tick to the next
     float m_smokeProgress = 1.0f;   // the smoke test: m_playProgress seen with smooth movement
+    assets::AssetId m_smokeShader;  // the smoke test: a shader that exists in memory only
     runtime::KeyBindings m_bindings;
     KeyStates m_keysDown{};
     KeyStates m_keysPressed{};
@@ -408,6 +413,7 @@ private:
     std::unique_ptr<ScriptEditorPanel> m_scripts;
     std::unique_ptr<AnimationEditorPanel> m_animationEditor;
     std::unique_ptr<TilesetEditorPanel> m_tilesetEditor;
+    std::unique_ptr<ShaderEditorPanel> m_shaderEditor;
     std::unique_ptr<GraphEditorPanel> m_graphEditor;
     std::unique_ptr<PlatformPanel> m_platformPanel;
     std::shared_ptr<runtime::PlayerData> m_playerData; // saved data while testing, kept between plays

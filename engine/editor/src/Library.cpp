@@ -9,6 +9,7 @@
 #include "px/project/Tileset.hpp"
 #include "px/scene/ComponentInfo.hpp"
 #include "px/scene/Services.hpp"
+#include "px/shading/Shader.hpp"
 
 #include <algorithm>
 #include <map>
@@ -80,6 +81,14 @@ Result<Library> Library::load(const std::filesystem::path& folder) {
                                  image.error().message);
             }
             library.m_imageSizes[asset.entry.id] = {image->width, image->height};
+        }
+        if (asset.entry.type == assets::AssetType::Shader) {
+            auto source = readText(file);
+            if (!source) return source.error();
+            if (const auto compiled = shading::compile(source.value()); !compiled.ok()) {
+                return makeError(ErrorCode::InvalidData, "Library shader '{}': {}", asset.entry.name,
+                                 compiled.error.describe());
+            }
         }
     }
 
@@ -286,6 +295,41 @@ Status attachLibraryScript(EditorProject& project, SceneDocument& document, cons
     auto added = project.addLibraryAsset(*asset, library.assetFile(script));
     if (!added) return added.error();
     return document.attachScript(entity, added.value());
+}
+
+Status setSpriteShader(SceneDocument& document, Entity entity, const assets::AssetId& shader) {
+    const Scene& scene = document.scene();
+    if (entity.isNull() || !scene.isAlive(entity)) return makeError(ErrorCode::NotFound, "Select a sprite first");
+    if (scene.tryGet<Sprite>(entity) == nullptr) {
+        return makeError(ErrorCode::InvalidArgument, "'{}' has no sprite: a shader changes how a sprite looks",
+                         scene.get<EntityInfo>(entity).name);
+    }
+    if (scene.get<Sprite>(entity).shader == shader) return {};
+    document.beginEdit(shader.isNil() ? "Remove Shader" : "Set Shader");
+    auto& sprite = document.sceneForEdit().get<Sprite>(entity);
+    sprite.shader = shader;
+    // The settings belonged to the shader before (another one has other params).
+    sprite.shaderParams.clear();
+    document.markChanged();
+    document.endEdit();
+    return {};
+}
+
+Status applyLibraryShader(EditorProject& project, SceneDocument& document, const Library& library,
+                          const assets::AssetId& shader, Entity entity) {
+    const auto* asset = library.manifest().findAsset(shader);
+    if (asset == nullptr || asset->entry.type != assets::AssetType::Shader) {
+        return makeError(ErrorCode::NotFound, "Not a library shader");
+    }
+    const Scene& scene = document.scene();
+    if (entity.isNull() || !scene.isAlive(entity)) return makeError(ErrorCode::NotFound, "Select a sprite first");
+    if (scene.tryGet<Sprite>(entity) == nullptr) {
+        return makeError(ErrorCode::InvalidArgument, "'{}' has no sprite: a shader changes how a sprite looks",
+                         scene.get<EntityInfo>(entity).name);
+    }
+    auto added = project.addLibraryAsset(*asset, library.assetFile(shader));
+    if (!added) return added.error();
+    return setSpriteShader(document, entity, added.value());
 }
 
 } // namespace px::editor

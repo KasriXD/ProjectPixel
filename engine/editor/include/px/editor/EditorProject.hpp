@@ -117,6 +117,8 @@ public:
     // Creates scripts/<name>.luau from a template behaviour.
     [[nodiscard]] Result<assets::AssetId> createScript(std::string_view name,
                                                        ScriptTemplate kind = ScriptTemplate::Behaviour);
+    // Creates shaders/<name>.shader from a starter shader (docs/shaders.md).
+    [[nodiscard]] Result<assets::AssetId> createShader(std::string_view name);
     // Creates scenes/<name>.scene.json containing a camera.
     [[nodiscard]] Result<assets::AssetId> createScene(std::string_view name);
     [[nodiscard]] Status renameAsset(assets::AssetId id, std::string name);
@@ -182,8 +184,8 @@ public:
     // Validates and writes a scene file.
     [[nodiscard]] Status saveScene(assets::AssetId id, const scene::Scene& scene);
 
-    // --- Scripts ---------------------------------------------------------------------------
-    // Text of a script as Studio's script editor shows it: the unsaved
+    // --- Scripts (and shaders, whose text is kept the same way) ----------------------------
+    // Text of a script or shader as Studio's editors show it: the unsaved
     // buffer if there is one, otherwise the file.
     [[nodiscard]] Result<std::string> scriptText(assets::AssetId id) const;
     // Keeps unsaved script text in memory; play mode and the inspector use it.

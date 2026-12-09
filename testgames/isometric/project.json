@@ -4,7 +4,7 @@
   "id": "31a07e90-f253-5843-8e1c-f252ff3c68b8",
   "name": "Test: Isometric",
   "description": "A test game: an isometric island (diamond cells, a raised plateau with stairs, trees to walk behind, a bridge, six crystals and a portal), in smooth art at 960 x 540. Depth and height are done by its scripts; what it cannot do yet is listed in docs/test-games.md.",
-  "engineVersion": "0.42.0",
+  "engineVersion": "0.43.0",
   "startScene": "44817e83-1055-5d75-84ef-9d2e2997d47c",
   "settings": {
     "gameType": "topdown",

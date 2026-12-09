@@ -53,6 +53,7 @@ OUT = ROOT / "testgames"
 HERE = ROOT / "tools"
 NS = uuid.UUID("2b8f1d64-7c3e-4a59-b0d2-9e41c6a7f3b5")
 OWN_SCRIPTS = pathlib.Path(__file__).resolve().parent / "testgames" / "scripts"
+OWN_SHADERS = ROOT / "library" / "shaders"
 dump = example.dump_pretty
 
 
@@ -106,6 +107,14 @@ class Project:
         shutil.copyfile(source_dir / file, self.dir / "scripts" / file)
         sid = asset_id or self.id("script/" + file)
         self.assets.append({"id": sid, "type": "script", "name": name, "path": "scripts/" + file})
+        return sid
+
+    def shader(self, file, name, source_dir=None):
+        """A shader (docs/shaders.md) from library/shaders (the Toolbox's ready-made ones)."""
+        (self.dir / "shaders").mkdir(exist_ok=True)
+        shutil.copyfile((source_dir or OWN_SHADERS) / file, self.dir / "shaders" / file)
+        sid = self.id("shader/" + file)
+        self.assets.append({"id": sid, "type": "shader", "name": name, "path": "shaders/" + file})
         return sid
 
     def sound(self, name, source):
@@ -269,6 +278,9 @@ def make_hd_platformer():
         "cloud": p.texture("cloud", "Cloud", art.make_cloud(), detail=D),
         "sun": p.texture("sun", "Sun", art.make_sun(), detail=D),
     }
+    # Shaders (docs/shaders.md): the gems shimmer, a band of light sweeping
+    # across them (smooth art: their smaller copies are made from the shimmer).
+    shimmer = p.shader("shimmer.shader", "Shimmer")
     art.DETAIL = 1
     tileset_id = p.id("tileset/tiles")
     p.write("tilesets/tiles.tileset.json", dump({"format": "px.tileset", "formatVersion": 1, "texture": tex["tiles"],
@@ -303,7 +315,8 @@ def make_hd_platformer():
 
     def gem_components(position):
         return {"Transform": {"position": position},
-                "Sprite": {"texture": tex["gem"], "source": [0, 0, 48 * D, 48 * D], "size": [48, 48], "layer": 5},
+                "Sprite": {"texture": tex["gem"], "source": [0, 0, 48 * D, 48 * D], "size": [48, 48], "layer": 5,
+                           "shader": shimmer, "shaderParams": ["speed=0.6", "strength=0.35"]},
                 "SpriteAnimation": {"frames": [[k * 48 * D, 0, 48 * D, 48 * D] for k in range(8)],
                                     "framesPerSecond": 10},
                 "BoxCollider": {"size": [36, 36], "isTrigger": True}, "Tags": ["coin"],
@@ -434,7 +447,7 @@ def make_hd_platformer():
         "description": "A test game: a smooth, high-resolution platformer (1280 x 720, the smooth look with 2x "
                        "soft-edged art, a smooth font, slopes, one-way planks, a turning saw). It checks the engine with something unlike "
                        "pixel art; what it cannot do yet is listed in docs/test-games.md.",
-        "engineVersion": "0.42.0", "startScene": scene,
+        "engineVersion": "0.43.0", "startScene": scene,
         "settings": {"gameType": "platformer", "tickRate": 60,
                      "display": {"virtualResolution": [1280, 720], "scaling": "letterbox", "windowScale": 1,
                                  "fit": "expand", "orientation": "landscape", "look": "smooth",
@@ -485,6 +498,8 @@ def make_shooter():
     S = {name: p.script(f"{name}.luau", title, OWN_SCRIPTS) for name, title in (
         ("tank", "Tank"), ("bullet", "Bullet"), ("drone", "Drone"), ("waves", "Waves"), ("boom", "Boom"),
         ("spin", "Spin"))}
+    # A drone hit by a bullet flashes white (docs/shaders.md#from-a-script).
+    flash = p.shader("flash.shader", "Flash")
     sounds = ROOT / "examples" / "topdown" / "sounds"
     for name, file in (("Shot", ROOT / "examples" / "platformer" / "sounds" / "jump.wav"),
                        ("Complete", sounds / "complete.wav"), ("Theme", sounds / "theme.ogg")):
@@ -510,7 +525,8 @@ def make_shooter():
     drone_root = p.id("prefab-entity/drone")
     p.prefab("drone", "Drone", [
         {"id": drone_root, "name": "Drone", "components": {
-            "Transform": {"position": [0, 0]}, "Sprite": {"texture": tex["drone"], "size": [72, 72], "layer": 12},
+            "Transform": {"position": [0, 0]}, "Sprite": {"texture": tex["drone"], "size": [72, 72], "layer": 12,
+                                                          "shader": flash},
             "BoxCollider": {"size": [48, 48], "isTrigger": True}, "Tags": ["enemy"],
             "Scripts": [{"script": S["drone"], "properties": {}}]}},
         # The blades spin on top of the drone, which turns too: a turning child of a turning parent.
@@ -573,7 +589,7 @@ def make_shooter():
                        "drones that turn as they fly, spinning blades, bullets turned the way they fly), in smooth "
                        "art at 960 x 540, with smooth movement (positions, turns and sizes between pixels and between "
                        "ticks). What it cannot do yet is listed in docs/test-games.md.",
-        "engineVersion": "0.42.0", "startScene": scene,
+        "engineVersion": "0.43.0", "startScene": scene,
         "settings": {"gameType": "topdown", "tickRate": 60,
                      "display": {"virtualResolution": [960, 540], "scaling": "letterbox", "windowScale": 1,
                                  "fit": "expand", "orientation": "landscape", "movement": "smooth"},
@@ -804,7 +820,7 @@ def make_physics_puzzle():
         "description": "A test game: a physics puzzle (crates to push and stack, pressure plates that open gates, "
                        "a heavy steel block kicked into an acid pit, a bouncing ball), in smooth art at 960 x 540. "
                        "What it cannot do yet is listed in docs/test-games.md.",
-        "engineVersion": "0.42.0", "startScene": scene,
+        "engineVersion": "0.43.0", "startScene": scene,
         "settings": {"gameType": "platformer", "tickRate": 60,
                      "display": {"virtualResolution": [960, 540], "scaling": "letterbox", "windowScale": 1,
                                  "fit": "expand", "orientation": "landscape"},
@@ -996,7 +1012,7 @@ def make_isometric():
         "description": "A test game: an isometric island (diamond cells, a raised plateau with stairs, trees to walk "
                        "behind, a bridge, six crystals and a portal), in smooth art at 960 x 540. Depth and height "
                        "are done by its scripts; what it cannot do yet is listed in docs/test-games.md.",
-        "engineVersion": "0.42.0", "startScene": scene,
+        "engineVersion": "0.43.0", "startScene": scene,
         "settings": {"gameType": "topdown", "tickRate": 60,
                      "display": {"virtualResolution": [960, 540], "scaling": "letterbox", "windowScale": 1,
                                  "fit": "expand", "orientation": "landscape"},
@@ -1081,7 +1097,7 @@ def make_turning_pixels():
         "format": "px.project", "formatVersion": 2, "id": p.id("project"), "name": "Test: Turning Pixels",
         "description": "Pixel-art sprites turned, grown by odd amounts and sliding between pixels, with smooth "
                        "movement: the picture checks of the pixel-art shader (docs/smooth-movement.md#pixel-art).",
-        "engineVersion": "0.42.0", "startScene": scene,
+        "engineVersion": "0.43.0", "startScene": scene,
         "settings": {"gameType": "topdown", "tickRate": 60,
                      "display": {"virtualResolution": [320, 180], "scaling": "letterbox", "windowScale": 3,
                                  "movement": "smooth"},
@@ -1187,7 +1203,7 @@ def make_camera_views():
         "format": "px.project", "formatVersion": 2, "id": p.id("project"), "name": "Test: Camera Views",
         "description": "A turned, zoomed, shaking camera that follows with look-ahead, and a minimap camera in "
                        "a corner, with lights: the cameras' picture checks (docs/cameras.md).",
-        "engineVersion": "0.42.0", "startScene": scene,
+        "engineVersion": "0.43.0", "startScene": scene,
         "settings": {"gameType": "topdown", "tickRate": 60,
                      "display": {"virtualResolution": [320, 180], "scaling": "letterbox", "windowScale": 3},
                      "scripting": {"apiVersion": 1}},
@@ -1273,13 +1289,97 @@ def make_layers():
         "description": "Parallax layers (far mountains, drifting clouds, a near bush), a ground layer sorted by "
                        "height and a hidden layer, seen through a camera following a wandering runner: the "
                        "layers' picture checks (docs/layers.md).",
-        "engineVersion": "0.42.0", "startScene": scene,
+        "engineVersion": "0.43.0", "startScene": scene,
         "settings": {"gameType": "topdown", "tickRate": 60,
                      "display": {"virtualResolution": [320, 180], "scaling": "letterbox", "windowScale": 3},
                      "scripting": {"apiVersion": 1}},
         "input": {"actions": {"move_left": ["Left", "A"], "move_right": ["Right", "D"]}},
     })
     p.write("tests/full_run.input", "# Layers: nothing pressed; the runner wanders and the camera follows.\n"
+                                    "900 -\n")
+
+
+# --- Materials (the shaders' picture checks) -------------------------------------------------------------------
+
+def make_materials():
+    """Shaders, settings and blend modes (docs/shaders.md): pixel-art sprites
+    drawn through each of the test shaders, settings changed by a script
+    every few ticks, a shader that uses the time, an outline that turns and
+    one that is mirrored and grown, a multiply shadow and an add glow over
+    tiles. The GPU renderer runs the shaders on the graphics chip, the
+    classic renderer on the processor: the pictures must be the same."""
+    p = Project("materials", out=ROOT / "tests" / "data")
+    arrow = p.texture("arrow", "Arrow", turning_pixels_picture(), filter="nearest")
+    tiles = p.texture("tiles", "Tiles", camera_views_tiles(), filter="nearest")
+    spin = p.script("spin.luau", "Spin", OWN_SCRIPTS)
+    pulse = p.script("pulse.luau", "Pulse", OWN_SCRIPTS)
+    shaders = {key: p.shader(f"{key}.shader", name) for key, name in (
+        ("flash", "Flash"), ("outline", "Outline"), ("grey", "Grey"), ("swap", "Colour Swap"),
+        ("dissolve", "Dissolve"), ("shimmer", "Shimmer"), ("scanlines", "Scan Lines"))}
+
+    def sprite(key, name, at, shader=None, params=None, size=24, scripts=(), **extra):
+        s = {"texture": arrow, "size": [size, size], "layer": 1}
+        if shader:
+            s["shader"] = shaders[shader]
+        if params:
+            s["shaderParams"] = params
+        transform = {"position": at}
+        for field in ("rotation", "scale"):
+            if field in extra:
+                transform[field] = extra.pop(field)
+        s.update(extra)
+        components = {"Transform": transform, "Sprite": s}
+        if scripts:
+            components["Scripts"] = [{"script": sc, "properties": props} for sc, props in scripts]
+        return entity(p, key, name, components)
+
+    # Tiles under everything, so blend modes and see-through edges have something to lay over.
+    rows = [[(x + y) % 4 for x in range(20)] for y in range(12)]
+    E = [
+        entity(p, "camera", "Main Camera", {"Transform": {"position": [160, 90]}, "Camera": {"zoom": 1}}),
+        entity(p, "floor", "Floor", {"Transform": {"position": [0, 0]}, "Tilemap": {
+            "tileset": tiles, "tileSize": [16, 16], "tilesetColumns": 4, "solid": False, "layer": 0,
+            "rows": lib.tile_rows(rows)}}),
+        # Top row: one shader each.
+        sprite("plain", "Plain", [24, 30]),
+        sprite("flash", "Flash", [60, 30], "flash", ["amount=0.5", "tint=#ffe080"]),
+        sprite("outline", "Outline", [96, 30], "outline", ["edge=#ffff00"]),
+        sprite("grey", "Grey", [132, 30], "grey"),
+        sprite("swap", "Colour Swap", [168, 30], "swap", ["find=#e04040", "replace=#40c060", "near=0.3"]),
+        sprite("dissolve", "Dissolve", [204, 30], "dissolve", ["amount=0.35", "grain=2"]),
+        sprite("shimmer", "Shimmer", [240, 30], "shimmer", ["speed=0.75"]),
+        sprite("scanlines", "Scan Lines", [276, 30], "scanlines", ["dark=0.5"]),
+        # Middle row: settings changed by a script, an outline that turns, one mirrored and grown.
+        sprite("pulse-flash", "Pulsing Flash", [40, 90], "flash", ["tint=#ff4040"],
+               scripts=[(pulse, {"param": "amount", "seconds": 1.5})]),
+        sprite("pulse-dissolve", "Coming and Going", [90, 90], "dissolve", ["grain=3"],
+               scripts=[(pulse, {"param": "amount", "seconds": 3})]),
+        sprite("turning-outline", "Turning Outline", [150, 90], "outline", ["edge=#00ffff"], size=32,
+               scripts=[(spin, {"speed": 45})]),
+        sprite("grown-outline", "Grown Outline", [215, 95], "outline", ["edge=#ff80ff"], size=16, scale=[2, 2],
+               pivot=[0.5, 1], flipX=True),
+        sprite("tinted-grey", "Tinted Grey", [275, 90], "grey", ["amount=0.75"], tint="#a0c0ffff"),
+        # Bottom row: blend modes over the tiles.
+        sprite("shadow", "Shadow", [60, 150], size=40, blend="multiply", tint="#202040c0"),
+        sprite("glow", "Glow", [140, 150], size=40, blend="add", tint="#ff8020ff"),
+        sprite("shadow-outline", "Shadow Outline", [220, 150], "outline", ["edge=#000000"], size=32,
+               blend="multiply"),
+        entity(p, "label", "Label", {"Transform": {"position": [4, 4]},
+                                     "Text": {"text": "materials", "screen": True, "color": "#ffffff"}}),
+    ]
+    scene = p.scene("main", "Materials", {"backgroundColor": "#283040"}, E)
+    p.finish({
+        "format": "px.project", "formatVersion": 2, "id": p.id("project"), "name": "Test: Materials",
+        "description": "Pixel-art sprites through shaders (flash, outline, grey, colour swap, dissolve, shimmer, "
+                       "scan lines), settings changed by scripts, a turning outline and multiply and add blend "
+                       "modes: the shaders' picture checks (docs/shaders.md).",
+        "engineVersion": "0.43.0", "startScene": scene,
+        "settings": {"gameType": "topdown", "tickRate": 60,
+                     "display": {"virtualResolution": [320, 180], "scaling": "letterbox", "windowScale": 3},
+                     "scripting": {"apiVersion": 1}},
+        "input": {"actions": {"move_left": ["Left", "A"], "move_right": ["Right", "D"]}},
+    })
+    p.write("tests/full_run.input", "# Materials: nothing pressed; the shaders' settings change by themselves.\n"
                                     "900 -\n")
 
 
@@ -1291,6 +1391,7 @@ def main():
     make_turning_pixels()
     make_camera_views()
     make_layers()
+    make_materials()
     print(f"HD platformer: {gems} gems; isometric: {crystals} crystals")
 
 

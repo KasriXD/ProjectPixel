@@ -4,6 +4,7 @@
 #   core      - logging, errors, math, ids, file access, timing, key names
 #   crypto    - secure random numbers, hashing, password hashing, signatures
 #   assets    - asset ids, asset registry, image decoding
+#   shading   - the shader language: compiler, checks, the shader machine on the processor
 #   avatar    - players' avatars: the built-in catalog, looks, drawing a look
 #   scene     - entities, components, scenes
 #   physics   - collision world (kinematic AABB movement, triggers)
@@ -21,6 +22,7 @@
 add_subdirectory(core)
 add_subdirectory(crypto)
 add_subdirectory(assets)
+add_subdirectory(shading)
 add_subdirectory(avatar)
 add_subdirectory(scene)
 add_subdirectory(physics)

@@ -843,7 +843,7 @@ TEST_CASE("Client realm: authority-only API is absent; client scripts change onl
                                 // Events.toPlayer, Events.toAllPlayers, Events.onPlayer,
                                 // Chat.send, Chat.sendTo, Chat.onMessage, the PlayerAway and PlayerBack events
     CHECK(clientOnly == 3);     // Players.localPlayer, Events.toServer, Events.onServer
-    CHECK(ownOnClient == 6);    // destroy, setParent, set, emit, Tween.to, Tween.cancel
+    CHECK(ownOnClient == 7);    // destroy, setParent, set, emit, Tween.to, Tween.cancel, setShaderParam
 }
 
 TEST_CASE("Client realm: client scripts may change the layers (this device's picture), not add them") {

@@ -50,6 +50,9 @@ public:
     void setMarkers(std::vector<Marker> markers) { m_markers = std::move(markers); }
     // Module scripts require("…") can name (suggested inside the quotes).
     void setModules(std::vector<std::string> names) { m_source.modules = std::move(names); }
+    // A shader (docs/shaders.md) instead of a script: the shader language's
+    // names are suggested and explained.
+    void setShader(bool shader) { m_source.shader = shader; }
     [[nodiscard]] int cursorLine() const { return m_text.cursor().line + 1; }
     [[nodiscard]] int cursorColumn() const;
 

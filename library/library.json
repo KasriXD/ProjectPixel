@@ -536,6 +536,90 @@
         "topdown"
       ],
       "description": "Goes after the nearest player, around walls (top-down)"
+    },
+    {
+      "id": "8336d334-4c27-5c32-8f67-de5cd7970747",
+      "type": "shader",
+      "name": "Outline",
+      "path": "shaders/outline.shader",
+      "category": "Shaders",
+      "gameTypes": [
+        "platformer",
+        "topdown"
+      ],
+      "description": "A line of colour around the sprite's shape"
+    },
+    {
+      "id": "ec22d1c7-78db-5d6c-940c-8bc489a9a8c0",
+      "type": "shader",
+      "name": "Flash",
+      "path": "shaders/flash.shader",
+      "category": "Shaders",
+      "gameTypes": [
+        "platformer",
+        "topdown"
+      ],
+      "description": "Turns the sprite towards a colour (a script sets amount for a hit)"
+    },
+    {
+      "id": "74782c80-a16a-5055-8302-b73211054e63",
+      "type": "shader",
+      "name": "Shimmer",
+      "path": "shaders/shimmer.shader",
+      "category": "Shaders",
+      "gameTypes": [
+        "platformer",
+        "topdown"
+      ],
+      "description": "A band of light sweeps across the sprite again and again"
+    },
+    {
+      "id": "f602f6af-adae-5fb4-8c14-b0485a1d9ee9",
+      "type": "shader",
+      "name": "Grey",
+      "path": "shaders/grey.shader",
+      "category": "Shaders",
+      "gameTypes": [
+        "platformer",
+        "topdown"
+      ],
+      "description": "Takes the colour away (frozen, locked, out of reach)"
+    },
+    {
+      "id": "6a5018ba-0f39-5bd3-b51a-098b02c876f1",
+      "type": "shader",
+      "name": "Colour Swap",
+      "path": "shaders/swap.shader",
+      "category": "Shaders",
+      "gameTypes": [
+        "platformer",
+        "topdown"
+      ],
+      "description": "One colour of the picture becomes another (team colours)"
+    },
+    {
+      "id": "9dcbc2c7-70a8-5466-9732-9d66d63bed26",
+      "type": "shader",
+      "name": "Dissolve",
+      "path": "shaders/dissolve.shader",
+      "category": "Shaders",
+      "gameTypes": [
+        "platformer",
+        "topdown"
+      ],
+      "description": "The sprite breaks up into pieces as amount goes from 0 to 1"
+    },
+    {
+      "id": "ee115b58-527d-5b86-920f-6accf75bca92",
+      "type": "shader",
+      "name": "Scan Lines",
+      "path": "shaders/scanlines.shader",
+      "category": "Shaders",
+      "gameTypes": [
+        "platformer",
+        "topdown"
+      ],
+      "description": "Every other row a little darker, like an old screen"
     }
   ],
   "objects": [

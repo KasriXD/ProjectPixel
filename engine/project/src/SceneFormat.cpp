@@ -273,6 +273,9 @@ void readField(const FieldInfo& f, void* data, const Json& j, const std::string&
                     fail(detail::indexPath(path, i),
                          std::format("entries must be {} to {} characters", f.minLength, f.maxLength));
                 }
+                if (f.checkItem != nullptr) {
+                    if (const std::string why = f.checkItem(text); !why.empty()) fail(detail::indexPath(path, i), why);
+                }
                 if (std::find(list.begin(), list.end(), text) == list.end()) list.push_back(std::move(text));
             }
             break;

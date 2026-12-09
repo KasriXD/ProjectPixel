@@ -7,8 +7,10 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <unordered_set>
 #include <vector>
 
+struct SDL_GPUCommandBuffer;
 struct SDL_GPUDevice;
 struct SDL_GPUGraphicsPipeline;
 struct SDL_GPUSampler;
@@ -64,6 +66,12 @@ public:
     void endLights() override;
     [[nodiscard]] bool canLight() const override { return !m_lightingBroken; }
     void setClip(std::optional<Rect> area) override;
+    [[nodiscard]] render::TextureHandle createMaterialTexture(Vec2i size, assets::TextureFilter filter) override;
+    void updateTexture(render::TextureHandle texture, const assets::Image& image) override;
+    [[nodiscard]] bool bakesOnGpu() const override {
+        return m_materialPipeline != nullptr && m_halvePipeline != nullptr;
+    }
+    void bakeMaterial(const render::MaterialBake& bake) override;
 
     [[nodiscard]] SDL_Renderer* sdlRenderer() const override { return m_renderer; }
     [[nodiscard]] render::TextureHandle createRenderTarget(Vec2i size) override;
@@ -81,8 +89,11 @@ public:
     // Draw calls sent in the last frame (batches of quads), for tests and logs.
     [[nodiscard]] int lastFrameDrawCalls() const { return m_lastDrawCalls; }
 
-    // How pictures are laid over what is there; one pipeline each.
-    enum class Blend : std::uint8_t { Blend, Add, Mod, None };
+    // How pictures are laid over what is there; one pipeline each. Mod is the
+    // light map's (colour times what is there); Mul is SDL_BLENDMODE_MUL (the
+    // multiply blend mode, docs/shaders.md#blend-modes).
+    enum class Blend : std::uint8_t { Blend, Add, Mod, Mul, None };
+    static constexpr std::size_t kBlends = 5;
 
 private:
     GpuRenderer2D() = default;
@@ -97,6 +108,7 @@ private:
         Vec2i size{};
         bool nearest = true;
         bool target = false;
+        bool material = false;          // a shader's picture (docs/shaders.md)
         SDL_Texture* wrapper = nullptr; // the same texture for Dear ImGui (made when asked)
         // The smaller copies of a smooth picture (docs/high-resolution.md#mipmaps), smallest last.
         std::vector<SDL_GPUTexture*> levels;
@@ -139,6 +151,30 @@ private:
         Vec2i size{};
         std::optional<Color> clear; // cleared first (else what is there is kept)
         std::vector<Draw> draws;
+        int bake = -1; // a shader's picture made instead (an index into m_bakes)
+    };
+    // The material shader's uniforms: material.frag.glsl's two blocks, the
+    // steps (4 KiB, the most SDL's GPU interface gives a block) and the rest.
+    struct MaterialUniforms {
+        std::uint32_t code[256][4];
+        // The second block starts here.
+        float constants[64][4];
+        float params[8][4];
+        float frame[4];
+        float info[4];
+        float extent[4];
+    };
+    // A shader's picture to make: the material shader drawn over `target`.
+    struct Bake {
+        SDL_GPUTexture* target = nullptr;
+        Vec2i size{};
+        SDL_GPUTexture* source = nullptr;
+        std::uint32_t firstQuad = 0;
+        std::unique_ptr<MaterialUniforms> uniforms;
+        // A smooth picture's smaller copies, each made from the one before
+        // (halve.frag.glsl), with their sizes; their quads follow firstQuad's.
+        std::vector<SDL_GPUTexture*> levels;
+        std::vector<Vec2i> levelSizes;
     };
 
     [[nodiscard]] const Texture* lookup(render::TextureHandle texture) const;
@@ -157,8 +193,9 @@ private:
     [[nodiscard]] bool makeGlyphs();
     [[nodiscard]] bool makeLightTexture();
     [[nodiscard]] SDL_GPUGraphicsPipeline* pipeline(Blend blend, bool pixelArt) const {
-        return m_pipelines[static_cast<std::size_t>(blend) + (pixelArt ? 4u : 0u)];
+        return m_pipelines[static_cast<std::size_t>(blend) + (pixelArt ? kBlends : 0u)];
     }
+    void runBake(SDL_GPUCommandBuffer* commands, const Bake& bake);
     void releaseLater(SDL_GPUTexture* texture);
 
     SDL_GPUDevice* m_device = nullptr;
@@ -167,9 +204,20 @@ private:
     SDL_GPUShader* m_vertexShader = nullptr;
     SDL_GPUShader* m_fragmentShader = nullptr;
     SDL_GPUShader* m_pixelArtShader = nullptr;
+    SDL_GPUShader* m_materialShader = nullptr;
+    SDL_GPUShader* m_halveShader = nullptr;
     // One per way of laying pictures over each other (Blend), then the same
-    // four with the pixel-art shader.
-    std::array<SDL_GPUGraphicsPipeline*, 8> m_pipelines{};
+    // with the pixel-art shader.
+    std::array<SDL_GPUGraphicsPipeline*, kBlends * 2> m_pipelines{};
+    // The shader machine (materials); null where it could not be made (then
+    // shaders run on the processor, as in the classic renderer).
+    SDL_GPUGraphicsPipeline* m_materialPipeline = nullptr;
+    SDL_GPUGraphicsPipeline* m_halvePipeline = nullptr; // smaller copies of shaders' pictures
+    // Shaders' pictures to make before this frame's drawing (none of the
+    // drawing so far used their textures), and every bake's data.
+    std::vector<int> m_bakesFirst;
+    std::vector<Bake> m_bakes;
+    std::unordered_set<SDL_GPUTexture*> m_drawnMaterials; // material textures drawn since the last flush
     SDL_GPUSampler* m_nearest = nullptr;
     SDL_GPUSampler* m_linear = nullptr;
 

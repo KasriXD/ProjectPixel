@@ -1,6 +1,7 @@
 #include "Panels.hpp"
 #include "StudioApp.hpp"
 
+#include "px/editor/Library.hpp"
 #include "px/editor/Picking.hpp"
 #include "px/editor/Prefabs.hpp"
 
@@ -566,8 +567,12 @@ void HierarchyPanel::draw(StudioApp& app) {
                     std::memcpy(&item, payload->Data, sizeof(item));
                     if (item.kind == ui::LibraryPayload::Kind::Behaviour) {
                         app.attachLibraryScript(item.asset, e);
+                    } else if (item.kind == ui::LibraryPayload::Kind::Shader) {
+                        app.applyLibraryShader(item.asset, e);
                     } else {
-                        app.notify("Drop objects and images into the Scene view; behaviours go onto entities", true);
+                        app.notify("Drop objects and images into the Scene view; behaviours and shaders go onto "
+                                   "entities",
+                                   true);
                     }
                 }
                 if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(ui::kAssetPayload)) {
@@ -583,8 +588,16 @@ void HierarchyPanel::draw(StudioApp& app) {
                         }
                     } else if (entry != nullptr && entry->type == assets::AssetType::Prefab) {
                         placeUnder = std::make_pair(asset, info->id);
+                    } else if (entry != nullptr && entry->type == assets::AssetType::Shader) {
+                        if (auto set = editor::setSpriteShader(*app.document(), e, asset); !set) {
+                            app.notify(set.error().message, true);
+                        } else {
+                            app.select(e);
+                        }
                     } else if (entry != nullptr) {
-                        app.notify("Only scripts can be dropped onto entities here; drop images into the Scene view", true);
+                        app.notify("Only scripts and shaders can be dropped onto entities here; drop images into the "
+                                   "Scene view",
+                                   true);
                     }
                 }
                 ImGui::EndDragDropTarget();

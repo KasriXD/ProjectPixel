@@ -31,6 +31,7 @@ struct PackageReport {
     std::size_t sounds = 0; // re-encoded sounds
     double soundSeconds = 0.0;
     std::size_t fonts = 0;
+    std::size_t shaders = 0; // compiled (docs/shaders.md)
     std::size_t scenes = 0;
     std::size_t scripts = 0; // scripts and visual scripts
     std::size_t entities = 0; // in the start scene

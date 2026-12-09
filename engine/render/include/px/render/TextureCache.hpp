@@ -3,9 +3,13 @@
 #include "px/assets/AssetRegistry.hpp"
 #include "px/core/FileSystem.hpp"
 #include "px/render/Renderer2D.hpp"
+#include "px/shading/Shader.hpp"
 
 #include <cstdint>
 #include <map>
+#include <memory>
+#include <span>
+#include <string>
 #include <tuple>
 #include <unordered_map>
 #include <unordered_set>
@@ -29,6 +33,35 @@ struct TileSheet {
     // tilemap's tiles across the picture). Empty when the picture has no such tile.
     [[nodiscard]] Rect source(int index, int tilemapColumns) const;
 };
+
+// A sprite's picture through a shader (docs/shaders.md).
+struct MaterialRequest {
+    assets::AssetId texture;
+    Rect source;                         // the frame, in picture pixels (empty: the whole picture)
+    assets::AssetId shader;              // nil: the plain shader (a sprite with only the multiply blend mode)
+    std::span<const std::string> params; // the sprite's settings ("name=value")
+    bool premultiply = false;            // for the multiply blend mode
+    double time = 0.0;                   // seconds, for shaders that use `time`
+};
+
+// Where to draw that picture from: `texture` (kNoTexture: draw the sprite as
+// it is), `source` in it, and the frame grown by `margin` picture pixels on
+// every side (outlines and glows reach past the frame's edge).
+struct Material {
+    TextureHandle texture = kNoTexture;
+    Rect source{};
+    int margin = 0;
+    Vec2 frameSize{}; // picture pixels of the frame
+};
+
+// How much memory shaded pictures may use before those not drawn for a while
+// are let go, and how many machine steps the processor spends a scene on
+// pictures that change with the time (docs/shaders.md#how-fast).
+inline constexpr std::uint64_t kMaterialBytes = 64ull * 1024 * 1024;
+inline constexpr std::size_t kMaterialSlots = 2048;
+inline constexpr std::uint64_t kProcessorBakeSteps = 8'000'000;
+// The largest shaded picture (frame plus margins), in picture pixels a side.
+inline constexpr int kMaxMaterialSide = 4096;
 
 // The border around each tile of a smooth tileset, in picture pixels: enough
 // for the smaller copies down to an eighth (docs/high-resolution.md).
@@ -54,10 +87,33 @@ public:
     // A tileset for a tilemap with tiles of `tileSize` game pixels (see TileSheet).
     [[nodiscard]] TileSheet tiles(assets::AssetId id, Vec2 tileSize);
 
+    // The picture a sprite's shader makes (docs/shaders.md). Worked out once
+    // and kept: again only when the time changes and the shader uses it. The
+    // work goes through `drawing` (the renderer the sprite is drawn with), so
+    // it happens in order with the drawing; textures are made by this cache's
+    // renderer. Shaders that cannot be read or compiled are logged once and
+    // the sprite is drawn without them.
+    [[nodiscard]] Material material(const MaterialRequest& request, IRenderer2D& drawing);
+    // A shader asset compiled (nullptr: it has a problem, logged once). The
+    // nil id is the plain shader.
+    [[nodiscard]] std::shared_ptr<const shading::Program> shader(assets::AssetId id);
+    // Studio: the shader's text changed, compile it again on next use.
+    void forgetShader(assets::AssetId id);
+    // Studio's shader editor: use this text for the shader instead of its
+    // file, until forgetShader (clear() keeps it). Returns what compiling it
+    // found; text with a problem keeps the last version that worked.
+    shading::CompileResult previewShader(assets::AssetId id, std::string_view source);
+    // Called at the start of every scene drawn: lets go of shaded pictures not
+    // drawn for a while when over the budget, and starts the scene's work budget.
+    void beginScene();
+    // Shaded pictures kept, and how many were worked out in the last scene.
+    [[nodiscard]] std::size_t materialCount() const { return m_slots.size(); }
+    [[nodiscard]] int bakesLastScene() const { return m_bakesLastScene; }
+
     void clear();
     // The loaded textures' size in memory (4 bytes a pixel), for the
     // performance report and memory budget (docs/performance.md#memory).
-    [[nodiscard]] std::uint64_t bytes() const { return m_bytes; }
+    [[nodiscard]] std::uint64_t bytes() const { return m_bytes + m_materialBytes; }
 
 private:
     IRenderer2D& m_renderer;
@@ -74,6 +130,40 @@ private:
     TextureHandle m_missing = kNoTexture;
     TextureHandle m_white = kNoTexture;
     std::uint64_t m_bytes = 0;
+
+    // Shaded pictures: one per picture, frame, shader, settings and blend.
+    struct MaterialKey {
+        assets::AssetId texture;
+        int x = 0, y = 0, w = 0, h = 0;
+        std::uint64_t program = 0;
+        std::array<float, shading::kParamFloats> params{};
+        bool premultiply = false;
+        auto operator<=>(const MaterialKey&) const = default;
+    };
+    struct MaterialSlot {
+        TextureHandle texture = kNoTexture;
+        std::uint64_t bytes = 0;
+        bool baked = false;
+        double time = 0.0;           // when it was worked out (shaders that use the time)
+        std::uint64_t lastScene = 0; // the last scene it was drawn in
+        std::uint64_t bakedScene = 0;
+    };
+    [[nodiscard]] const assets::Image* pictureFor(assets::AssetId id);
+    void evictMaterials();
+
+    std::map<MaterialKey, MaterialSlot> m_slots;
+    std::map<assets::AssetId, std::shared_ptr<const shading::Program>> m_shaders;
+    std::map<assets::AssetId, bool> m_failedShaders;
+    // Studio's unsaved shader text (the last version that compiled); kept by clear().
+    std::map<assets::AssetId, std::shared_ptr<const shading::Program>> m_previews;
+    // Decoded pictures for shaders run on the processor (the classic renderer, browsers).
+    std::map<assets::AssetId, assets::Image> m_pictures;
+    std::uint64_t m_materialBytes = 0;
+    std::uint64_t m_scene = 0;
+    std::uint64_t m_sceneWork = 0;
+    int m_bakes = 0;
+    int m_bakesLastScene = 0;
+    std::map<std::pair<assets::AssetId, std::uint64_t>, bool> m_warned; // too-large pictures, logged once
 };
 
 } // namespace px::render

@@ -2,12 +2,13 @@
 
 #include "px/assets/Image.hpp"
 #include "px/audio/Sound.hpp"
-#include "px/project/Font.hpp"
 #include "px/core/Log.hpp"
+#include "px/project/Font.hpp"
 #include "px/project/Prefab.hpp"
-#include "px/scripting/Graph.hpp"
 #include "px/project/SceneFormat.hpp"
 #include "px/scene/ComponentInfo.hpp"
+#include "px/scripting/Graph.hpp"
+#include "px/shading/Shader.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -411,13 +412,18 @@ Result<assets::AssetId> EditorProject::importFile(const std::filesystem::path& s
             type = assets::AssetType::Script;
             folder = "scripts";
             extension = ".luau";
+        } else if (ext == ".shader") {
+            type = assets::AssetType::Shader;
+            folder = "shaders";
+            extension = ".shader";
         } else {
-            return makeError(ErrorCode::Unsupported,
-                             "Cannot import '{}': supported files are images (.png .jpg .bmp .tga), sounds (.wav "
-                             ".ogg .qoa), Luau scripts (.luau), visual scripts (.graph.json), scenes (.scene.json), "
-                             "prefabs (.prefab.json), animations (.anim.json), tilesets (.tileset.json) and fonts "
-                             "(.font.json, or .ttf and .otf with Import Font)",
-                             fileName);
+            return makeError(
+                ErrorCode::Unsupported,
+                "Cannot import '{}': supported files are images (.png .jpg .bmp .tga), sounds (.wav "
+                ".ogg .qoa), Luau scripts (.luau), visual scripts (.graph.json), scenes (.scene.json), "
+                "prefabs (.prefab.json), animations (.anim.json), tilesets (.tileset.json), shaders (.shader) and "
+                "fonts (.font.json, or .ttf and .otf with Import Font)",
+                fileName);
         }
     }
 
@@ -597,6 +603,13 @@ Result<assets::AssetId> EditorProject::addLibraryAsset(const project::LibraryAss
         }
         folder = "animations";
         extension = ".anim.json";
+    } else if (source.type == assets::AssetType::Shader) {
+        const std::string text(bytes->begin(), bytes->end());
+        if (const auto compiled = shading::compile(text); !compiled.ok()) {
+            return makeError(ErrorCode::InvalidData, "Library shader '{}': {}", source.name, compiled.error.describe());
+        }
+        folder = "shaders";
+        extension = ".shader";
     } else {
         return makeError(ErrorCode::Unsupported, "Library asset '{}' has an unsupported type", source.name);
     }
@@ -649,6 +662,33 @@ Result<assets::AssetId> EditorProject::createScript(std::string_view name, Scrip
         return saved.error();
     }
     m_scriptsStale = true;
+    return entry.id;
+}
+
+Result<assets::AssetId> EditorProject::createShader(std::string_view name) {
+    if (auto ok = checkName(name, "shader"); !ok) return ok.error();
+    auto path = uniquePath("shaders", toFileStem(name).empty() ? std::string("shader") : toFileStem(name), ".shader");
+    if (!path) return path.error();
+    const std::string text = std::format("-- {}: a shader changes how a sprite's picture looks (docs/shaders.md).\n"
+                                         "-- It runs for every pixel of the sprite: `color` starts as the picture's\n"
+                                         "-- colour there, and what it holds at the end is drawn.\n"
+                                         "\n"
+                                         "-- A param: each sprite can set it (Properties, under Sprite).\n"
+                                         "param strength = 0.5 from 0 to 1\n"
+                                         "param tint = #ffd040\n"
+                                         "\n"
+                                         "-- Turns the picture towards the tint colour.\n"
+                                         "color.rgb = mix(color.rgb, tint.rgb, strength)\n",
+                                         name);
+    if (auto written = m_files.writeText(path.value(), text); !written) return written.error();
+    assets::AssetEntry entry{assets::AssetId{Guid::generate()}, assets::AssetType::Shader,
+                             uniqueAssetName(name, assets::AssetType::Shader), path.value(),
+                             assets::TextureFilter::Nearest};
+    if (auto added = m_manifest.assets.add(entry); !added) return added.error();
+    if (auto saved = saveManifest(); !saved) {
+        (void)m_manifest.assets.remove(entry.id);
+        return saved.error();
+    }
     return entry.id;
 }
 
@@ -1088,7 +1128,7 @@ Status EditorProject::saveScene(assets::AssetId id, const scene::Scene& scene) {
 
 Result<std::string> EditorProject::readSource(assets::AssetId id) const {
     const auto* entry = m_manifest.assets.find(id);
-    if (entry == nullptr || !assets::isBehaviour(entry->type)) {
+    if (entry == nullptr || (!assets::isBehaviour(entry->type) && entry->type != assets::AssetType::Shader)) {
         return makeError(ErrorCode::NotFound, "Script {} is not part of the project", id.toString());
     }
     return m_files.readText(entry->path);

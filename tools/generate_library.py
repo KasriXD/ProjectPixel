@@ -11,6 +11,7 @@ Produces:
   library/art/*.png                 images (platformer art is shared with examples/platformer)
   library/scripts/*.luau            behaviours (the hand-written ones are not generated;
                                     coin, level_rules and moving_platform are copied from the example)
+  library/shaders/*.shader          ready-made shaders (hand-written, not generated)
   library/objects/*.entities.json   ready-made objects ("px.entities" documents, like Studio's clipboard)
   library/library.json              the index (format "px.library")
 
@@ -97,6 +98,17 @@ LIBRARY_SCRIPTS = {
     "shop": ("shop.luau", "Shop", "Offers something the game sells (Project Settings: Store) on touch"),
     "chaser": ("chaser.luau", "Chaser", "Goes after the nearest player, around walls (top-down)"),
 }
+# Ready-made shaders (docs/shaders.md), hand-written in library/shaders; the test
+# games and the top-down example use the same files.
+LIBRARY_SHADERS = {
+    "outline": ("outline.shader", "Outline", "A line of colour around the sprite's shape"),
+    "flash": ("flash.shader", "Flash", "Turns the sprite towards a colour (a script sets amount for a hit)"),
+    "shimmer": ("shimmer.shader", "Shimmer", "A band of light sweeps across the sprite again and again"),
+    "grey": ("grey.shader", "Grey", "Takes the colour away (frozen, locked, out of reach)"),
+    "swap": ("swap.shader", "Colour Swap", "One colour of the picture becomes another (team colours)"),
+    "dissolve": ("dissolve.shader", "Dissolve", "The sprite breaks up into pieces as amount goes from 0 to 1"),
+    "scanlines": ("scanlines.shader", "Scan Lines", "Every other row a little darker, like an old screen"),
+}
 
 TEX = {k: example.gid("asset/" + k) for k in SHARED_TEXTURES}
 TEX.update({k: lid("asset/texture/" + k) for k in LIBRARY_TEXTURES})
@@ -111,6 +123,7 @@ TOPDOWN_TILE_INFO = [{"tile": t, "collision": "none"} for t in (0, 1, 2, 3, 5, 6
 ]
 CLIP.update({"hero_" + k: lid("asset/animation/hero_" + k) for k in library_art.HERO_CLIPS})
 SCRIPT.update({k: lid("asset/script/" + k) for k in LIBRARY_SCRIPTS})
+SHADER = {k: lid("asset/shader/" + k) for k in LIBRARY_SHADERS}
 
 
 # --------------------------------------------------------------------------- components
@@ -410,6 +423,10 @@ def main():
         assert (LIB / "scripts" / file).exists(), f"library/scripts/{file} is missing"
         assets.append({"id": SCRIPT[key], "type": "script", "name": name, "path": "scripts/" + file,
                        "category": "Behaviours", "gameTypes": BOTH, "description": description})
+    for key, (file, name, description) in LIBRARY_SHADERS.items():
+        assert (LIB / "shaders" / file).exists(), f"library/shaders/{file} is missing"
+        assets.append({"id": SHADER[key], "type": "shader", "name": name, "path": "shaders/" + file,
+                       "category": "Shaders", "gameTypes": BOTH, "description": description})
 
     object_list = []
     for key, name, category, types, description, icon, entities in objects():

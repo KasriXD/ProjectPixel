@@ -8,4 +8,5 @@ px_add_module(scene
         src/Services.cpp
     DEPS
         px::core
-        px::assets)
+        px::assets
+        px::shading)

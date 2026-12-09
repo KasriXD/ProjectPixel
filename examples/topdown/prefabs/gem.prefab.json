@@ -21,7 +21,12 @@
           "layer": 5,
           "flipX": false,
           "flipY": false,
-          "visible": true
+          "visible": true,
+          "shader": "74782c80-a16a-5055-8302-b73211054e63",
+          "shaderParams": [
+            "speed=0.4",
+            "strength=0.3"
+          ]
         },
         "SpriteAnimation": {
           "frames": [

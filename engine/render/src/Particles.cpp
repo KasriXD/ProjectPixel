@@ -109,7 +109,7 @@ void ParticleSystem::draw(const Scene& scene, Entity entity, const ParticleEmitt
             if (image) draw.source = emitter.source;
             draw.dest = screen;
             draw.tint = color;
-            draw.additive = emitter.additive;
+            if (emitter.additive) draw.blend = BlendMode::Add;
             if (camera.turned()) draw.rotation = -camera.rotation;
             renderer.drawSprite(draw);
         } else {

@@ -26,6 +26,7 @@ struct SceneRenderStats {
     int particles = 0;     // particle emitters drawn
     int lights = 0;        // lights drawn (0 when the scene is not dark)
     bool lit = false;      // a Lighting component darkened the scene
+    int shaded = 0;        // sprites drawn through a shader (docs/shaders.md)
 };
 
 struct SceneRenderOptions {
@@ -44,7 +45,8 @@ struct SceneRenderOptions {
     const ParticleSystem* particles = nullptr;
     // Lighting (Lighting and Light components): off for editors that want to see everything.
     bool lighting = true;
-    // Seconds, for flickering lights and drifting layers (Layer::scroll).
+    // Seconds, for flickering lights, drifting layers (Layer::scroll) and
+    // shaders that use `time` (docs/shaders.md).
     double time = 0.0;
     // Layers' own views (docs/layers.md): parallax, zoom rate and repeated
     // copies, and with `layerDrift` drifting. Off, every layer is drawn where

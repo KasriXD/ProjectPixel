@@ -15,18 +15,20 @@
 #include "px/render/Renderer2D.hpp"
 #include "px/scene/ComponentInfo.hpp"
 #include "px/scripting/Graph.hpp"
+#include "px/shading/Shader.hpp"
 
+#include <array>
 #include <cstdint>
+#include <functional>
+#include <future>
 #include <map>
 #include <memory>
 #include <optional>
 #include <set>
-#include <tuple>
+#include <span>
 #include <string>
+#include <tuple>
 #include <vector>
-#include <functional>
-#include <future>
-#include <optional>
 
 // Studio's panels. Each draws one window with Dear ImGui and talks to the
 // editor model through StudioApp; UI-only state lives here.
@@ -95,6 +97,7 @@ private:
     bool drawField(StudioApp& app, scene::Scene& scene, const scene::ComponentInfo& info, const scene::FieldInfo& field,
                    void* component, bool readOnly);
     void drawTilemapTools(StudioApp& app, scene::Scene& scene, scene::Entity entity);
+    void drawShaderParams(StudioApp& app, const scene::FieldInfo& f, scene::Sprite& sprite);
     void drawScripts(StudioApp& app, scene::Scene& scene, scene::Entity entity);
     void drawAddComponent(StudioApp& app, scene::Entity entity);
     void previewAnimator(StudioApp& app, scene::Scene& scene, scene::Entity entity);
@@ -218,6 +221,8 @@ private:
     bool m_openNewAnimation = false;
     std::string m_newGraphName = "My Visual Script";
     bool m_openNewGraph = false;
+    std::string m_newShaderName = "Glow";
+    bool m_openNewShader = false;
     std::string m_importPath;
     bool m_openNewScript = false;
     bool m_openNewScene = false;
@@ -260,6 +265,61 @@ private:
     };
     std::vector<OpenScript> m_open;
     bool m_showApi = true;
+};
+
+// One param of a shader (docs/shaders.md#params) as a widget: a slider for a
+// param "from A to B", a colour picker for a colour, numbers otherwise.
+// Returns true when it changed `values` (the param's numbers).
+bool shaderParamWidget(const shading::Param& param, std::array<float, 4>& values);
+// The numbers a sprite's settings give a param (its starting value when unset).
+[[nodiscard]] std::array<float, 4> shaderParamValue(const shading::Param& param,
+                                                    const std::vector<std::string>& settings);
+
+// Edits one shader (docs/shaders.md#in-studio): its text, with problems
+// marked on their lines, the words of the language to pick from, and a live
+// preview: the shader on a picture next to the picture as it is, its params
+// as sliders. Sprites that use the shader change in the Scene view as you
+// type (the last version that works). Unsaved text is kept like a script's.
+class ShaderEditorPanel {
+public:
+    void draw(StudioApp& app);
+    void open(StudioApp& app, assets::AssetId shader);
+    // Unsaved text stays in the project (and in the scene); `quiet` when the project closes.
+    void close(StudioApp& app, bool quiet = false);
+    [[nodiscard]] bool isOpen() const { return m_open; }
+    [[nodiscard]] assets::AssetId shader() const { return m_id; }
+    [[nodiscard]] static const char* windowId() { return "###shader-editor"; }
+    [[nodiscard]] CodeEditorView* editor() { return m_view.get(); }
+    // What compiling the text found (the smoke test reads it).
+    [[nodiscard]] const shading::CompileResult& compiled() const { return m_compiled; }
+    // The preview: the picture shown, and its pixels as the renderer drew them (RGBA).
+    [[nodiscard]] assets::AssetId previewPicture() const { return m_picture; }
+    [[nodiscard]] std::vector<std::uint8_t> previewPixels(StudioApp& app, Vec2i& size);
+    void setPreviewSetting(std::string_view name, std::span<const float> values);
+
+private:
+    void drawPreview(StudioApp& app);
+    void drawLanguage(StudioApp& app, float height);
+    void pickPicture(StudioApp& app);
+    void textChanged(StudioApp& app);
+
+    assets::AssetId m_id;
+    std::unique_ptr<CodeEditorView> m_view;
+    std::string m_text; // as last given to the project
+    shading::CompileResult m_compiled;
+    bool m_open = false;
+    bool m_focus = false;
+    bool m_showLanguage = true;
+    std::string m_languageFilter;
+    std::uint64_t m_frame = 0;
+    // The preview.
+    assets::AssetId m_picture;
+    Rect m_frameRect;                    // the part of the picture (a sprite sheet's frame); empty = all
+    std::vector<std::string> m_settings; // the preview's param settings ("name=value")
+    double m_time = 0.0;
+    bool m_timeRuns = true;
+    render::TextureHandle m_target = render::kNoTexture;
+    Vec2i m_targetSize{};
 };
 
 // Edits one animation clip: frames picked from a sprite sheet on a grid,

@@ -343,6 +343,7 @@ StudioApp::Status StudioApp::initWindowAndUi() {
     m_scripts = std::make_unique<ScriptEditorPanel>();
     m_animationEditor = std::make_unique<AnimationEditorPanel>();
     m_tilesetEditor = std::make_unique<TilesetEditorPanel>();
+    m_shaderEditor = std::make_unique<ShaderEditorPanel>();
     m_graphEditor = std::make_unique<GraphEditorPanel>();
     m_platformPanel = std::make_unique<PlatformPanel>();
     m_projectSettings = std::make_unique<ProjectSettingsPanel>();
@@ -575,6 +576,7 @@ void StudioApp::closeProjectNow() {
     m_mixer->stopAll();
     m_document.reset();
     m_sounds.reset();
+    m_shaderEditor->close(*this, true); // before the textures it previews with
     m_fonts.reset();
     m_avatars.reset();
     m_textures.reset();
@@ -856,6 +858,8 @@ void StudioApp::openScript(assets::AssetId script, int line) {
 void StudioApp::openAnimation(assets::AssetId clip) { m_animationEditor->open(*this, clip); }
 
 void StudioApp::openTileset(assets::AssetId tileset) { m_tilesetEditor->open(*this, tileset); }
+
+void StudioApp::openShader(assets::AssetId shader) { m_shaderEditor->open(*this, shader); }
 
 void StudioApp::editTileProperties(assets::AssetId texture, Vec2 tileSize) {
     if (!m_project) return;
@@ -1152,6 +1156,18 @@ void StudioApp::attachLibraryScript(const assets::AssetId& script, scene::Entity
     const auto* entry = m_project->asset(script);
     notify(std::format("Added {} to {}", entry != nullptr ? entry->name : "the behaviour",
                        m_document->scene().get<scene::EntityInfo>(entity).name));
+}
+
+void StudioApp::applyLibraryShader(const assets::AssetId& shader, scene::Entity entity) {
+    if (!m_library || !m_project || !m_document || m_play) return;
+    if (auto applied = editor::applyLibraryShader(*m_project, *m_document, *m_library, shader, entity); !applied) {
+        notify(applied.error().message, true);
+        return;
+    }
+    assetsChanged();
+    const auto* entry = m_project->asset(shader);
+    notify(std::format("{} now draws with the {} shader", m_document->scene().get<scene::EntityInfo>(entity).name,
+                       entry != nullptr ? entry->name : "new"));
 }
 
 void StudioApp::placePrefab(const assets::AssetId& prefab, std::optional<Vec2> at, scene::Entity parent) {
@@ -1462,6 +1478,7 @@ void StudioApp::drawUi() {
         m_scripts->draw(*this);
         m_animationEditor->draw(*this);
         m_tilesetEditor->draw(*this);
+        m_shaderEditor->draw(*this);
         m_graphEditor->draw(*this);
         m_platformPanel->draw(*this);
         m_help.draw(*this);
@@ -1513,6 +1530,7 @@ void StudioApp::buildDefaultLayout(unsigned int dockspace) {
     for (const std::string& script : m_scripts->windowIds()) ImGui::DockBuilderDockWindow(script.c_str(), center);
     ImGui::DockBuilderDockWindow(AnimationEditorPanel::windowId(), center);
     ImGui::DockBuilderDockWindow(TilesetEditorPanel::windowId(), center);
+    ImGui::DockBuilderDockWindow(ShaderEditorPanel::windowId(), center);
     ImGui::DockBuilderDockWindow(GraphEditorPanel::windowId(), center);
     ImGui::DockBuilderDockWindow(kGuideWindow, center);
     ImGui::DockBuilderFinish(dockspace);
@@ -2669,9 +2687,66 @@ void StudioApp::runSmokeTest() {
             log::info("Smoke test: layers: the player on layer -10 'Far' (parallax 0.5) is drawn at {:.0f},{:.0f} "
                       "instead of {:.0f},{:.0f} and picked there; sent to the back",
                       drawnAt.x, drawnAt.y, edited.worldPosition(hero).x, edited.worldPosition(hero).y);
+            // Shaders (docs/shaders.md#in-studio), in memory only: the Toolbox's outline as an
+            // unsaved shader of the project, on the player (undone below), open in the shader editor.
+            if (!m_library) return fail("the starter library did not load: " + m_libraryError);
+            std::ifstream outlineFile(m_library->root() / "shaders" / "outline.shader", std::ios::binary);
+            const std::string outline((std::istreambuf_iterator<char>(outlineFile)), std::istreambuf_iterator<char>());
+            if (outline.empty()) return fail("the library has no outline shader");
+            m_smokeShader = assets::AssetId{Guid::generate()};
+            if (!m_project->manifestForEdit().assets.add(
+                    {m_smokeShader, assets::AssetType::Shader, "Smoke Outline", "shaders/smoke_outline.shader"})) {
+                return fail("could not add a shader in memory");
+            }
+            m_project->setScriptBuffer(m_smokeShader, outline);
+            if (auto set = editor::setSpriteShader(*m_document, hero, m_smokeShader); !set)
+                return fail(set.error().message);
+            m_document->beginEdit("Edge colour");
+            m_document->sceneForEdit().get<scene::Sprite>(hero).shaderParams = {"edge=#ff00ff"};
+            m_document->markChanged();
+            m_document->endEdit();
+            openShader(m_smokeShader);
+            if (!m_shaderEditor->isOpen()) return fail("the shader editor did not open");
             break;
         }
-        case 10:
+        case 10: {
+            // The shader editor drew its preview: the outline adds pixels around the picture.
+            const auto& compiled = m_shaderEditor->compiled();
+            if (!compiled.ok() || compiled.program->findParam("edge") == nullptr) {
+                return fail("the outline shader did not compile in the shader editor: " + compiled.error.describe());
+            }
+            Vec2i size;
+            const std::vector<std::uint8_t> pixels = m_shaderEditor->previewPixels(*this, size);
+            if (pixels.empty()) return fail("the shader editor's preview was not drawn");
+            int before = 0;
+            int after = 0;
+            int magenta = 0;
+            for (int y = 0; y < size.y; ++y) {
+                for (int x = 0; x < size.x; ++x) {
+                    const std::uint8_t* p = &pixels[static_cast<std::size_t>(y * size.x + x) * 4];
+                    const bool background = p[0] == 46 && p[1] == 52 && p[2] == 62;
+                    if (background) continue;
+                    (x < size.x / 2 ? before : after) += 1;
+                    if (x >= size.x / 2 && p[0] > 200 && p[1] < 60 && p[2] > 200) ++magenta;
+                }
+            }
+            if (after <= before || magenta == 0) {
+                return fail(std::format("the shader editor's preview shows no outline ({} pixels before, {} after, {} "
+                                        "in the edge colour)",
+                                        before, after, magenta));
+            }
+            log::info("Smoke test: the shader editor's preview: {} picture pixels as it is, {} with the outline ({} in "
+                      "the edge colour)",
+                      before, after, magenta);
+            // Typing: the shader language's words are suggested; a call without its values (min()) is a problem.
+            CodeEditorView* code = m_shaderEditor->editor();
+            code->text().moveToEnd(false);
+            code->typeText("\nlocal glow = mi");
+            const auto& offered = code->suggestions();
+            if (std::none_of(offered.begin(), offered.end(), [](const auto& c) { return c.label == "mix"; })) {
+                return fail("typing 'mi' in a shader did not suggest mix");
+            }
+            code->acceptSuggestion();
             while (m_document->canUndo()) m_document->undo();
             if (m_document->isDirty()) return fail("undoing every step did not restore the saved scene");
             tool = Tool::Select;
@@ -2692,6 +2767,26 @@ void StudioApp::runSmokeTest() {
             m_showGuide = false;
             m_document->select(m_document->scene().findByName("Player"));
             break;
+        }
+        case 11: {
+            // The broken text is marked on its line; the scene keeps the last shader that worked.
+            const auto& compiled = m_shaderEditor->compiled();
+            const int lastLine = m_shaderEditor->editor()->text().lineCount();
+            if (compiled.ok() || compiled.error.line != lastLine) {
+                return fail(std::format("a broken shader line was not found: {}", compiled.error.describe()));
+            }
+            if (!m_textures || m_textures->shader(m_smokeShader) == nullptr) {
+                return fail("a broken edit lost the last shader that worked");
+            }
+            log::info("Smoke test: the shader editor found '{}'", compiled.error.describe());
+            // Put back: nothing about the shader stays.
+            m_project->discardScriptBuffer(m_smokeShader);
+            m_shaderEditor->close(*this, true);
+            m_textures->forgetShader(m_smokeShader);
+            (void)m_project->manifestForEdit().assets.remove(m_smokeShader);
+            if (m_project->anyScriptBufferDirty()) return fail("the shader's text was left unsaved");
+            break;
+        }
         case 12:
             if (m_tutorial.step().id != editor::TutorialStepId::FirstPlay) {
                 return fail(std::format("the tutorial is at '{}', not 'Try it'", m_tutorial.step().title));

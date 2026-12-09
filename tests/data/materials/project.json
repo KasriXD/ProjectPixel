@@ -1,0 +1,109 @@
+{
+  "format": "px.project",
+  "formatVersion": 2,
+  "id": "b4a732ce-d69e-50f0-9498-ac4ce53f447e",
+  "name": "Test: Materials",
+  "description": "Pixel-art sprites through shaders (flash, outline, grey, colour swap, dissolve, shimmer, scan lines), settings changed by scripts, a turning outline and multiply and add blend modes: the shaders' picture checks (docs/shaders.md).",
+  "engineVersion": "0.43.0",
+  "startScene": "187419c4-522c-5b88-9589-19fe5f0bc05a",
+  "settings": {
+    "gameType": "topdown",
+    "tickRate": 60,
+    "display": {
+      "virtualResolution": [320, 180],
+      "scaling": "letterbox",
+      "windowScale": 3
+    },
+    "scripting": {
+      "apiVersion": 1
+    }
+  },
+  "input": {
+    "actions": {
+      "move_left": [
+        "Left",
+        "A"
+      ],
+      "move_right": [
+        "Right",
+        "D"
+      ]
+    }
+  },
+  "assets": [
+    {
+      "id": "7f05628d-bc88-5b54-a1f4-7db828b2607b",
+      "type": "texture",
+      "name": "Arrow",
+      "path": "assets/arrow.png",
+      "filter": "nearest"
+    },
+    {
+      "id": "ca1377b9-b5f1-5780-9541-44c58c808b7c",
+      "type": "texture",
+      "name": "Tiles",
+      "path": "assets/tiles.png",
+      "filter": "nearest"
+    },
+    {
+      "id": "32956a2e-b58d-5014-b802-390200fda490",
+      "type": "script",
+      "name": "Spin",
+      "path": "scripts/spin.luau"
+    },
+    {
+      "id": "1f2ebe12-0b47-5997-9b62-c8544824c0de",
+      "type": "script",
+      "name": "Pulse",
+      "path": "scripts/pulse.luau"
+    },
+    {
+      "id": "893f0a36-a018-5a42-8262-875c8978ad0d",
+      "type": "shader",
+      "name": "Flash",
+      "path": "shaders/flash.shader"
+    },
+    {
+      "id": "aa167d3f-9ae1-552c-a332-bb4ee23f52e6",
+      "type": "shader",
+      "name": "Outline",
+      "path": "shaders/outline.shader"
+    },
+    {
+      "id": "868f43f1-3b7f-5704-ad02-be6f475e01c2",
+      "type": "shader",
+      "name": "Grey",
+      "path": "shaders/grey.shader"
+    },
+    {
+      "id": "129d9761-fef6-5cab-ab0e-090c98b48aad",
+      "type": "shader",
+      "name": "Colour Swap",
+      "path": "shaders/swap.shader"
+    },
+    {
+      "id": "1078ba67-e883-5d53-8d96-3f8143a40274",
+      "type": "shader",
+      "name": "Dissolve",
+      "path": "shaders/dissolve.shader"
+    },
+    {
+      "id": "a7dd018a-9dea-5383-b8fb-ca11480fd77f",
+      "type": "shader",
+      "name": "Shimmer",
+      "path": "shaders/shimmer.shader"
+    },
+    {
+      "id": "56892c38-247d-5615-bbbc-cc7cabde772a",
+      "type": "shader",
+      "name": "Scan Lines",
+      "path": "shaders/scanlines.shader"
+    },
+    {
+      "id": "187419c4-522c-5b88-9589-19fe5f0bc05a",
+      "type": "scene",
+      "name": "Materials",
+      "path": "scenes/main.scene.json"
+    }
+  ]
+}

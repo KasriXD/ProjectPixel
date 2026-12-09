@@ -77,4 +77,14 @@ private:
 [[nodiscard]] Status attachLibraryScript(EditorProject& project, SceneDocument& document, const Library& library,
                                          const assets::AssetId& script, scene::Entity entity);
 
+// Gives a sprite a shader (docs/shaders.md) as one undo step; nil removes it.
+// The sprite's shader settings are cleared when the shader changes: they
+// were for the old one's params.
+[[nodiscard]] Status setSpriteShader(SceneDocument& document, scene::Entity entity, const assets::AssetId& shader);
+
+// Copies a library shader into the project (if needed) and gives it to the
+// entity's sprite.
+[[nodiscard]] Status applyLibraryShader(EditorProject& project, SceneDocument& document, const Library& library,
+                                        const assets::AssetId& shader, scene::Entity entity);
+
 } // namespace px::editor

@@ -7,6 +7,7 @@
 #include "px/project/SceneFormat.hpp"
 #include "px/runtime/GameLoader.hpp"
 #include "px/scene/Components.hpp"
+#include "px/shading/Shader.hpp"
 
 #include <nlohmann/json.hpp>
 #include <stb_image_write.h>
@@ -117,6 +118,21 @@ Result<PackageReport> checkPackage(project::Package& package, const PackageCheck
         ++report.fonts;
     }
 
+    // Shaders: they run on players' phones, so each must compile within the
+    // language's limits (docs/shaders.md#limits). Players' engines compile
+    // them again and draw a sprite without a broken one; this tells the
+    // creator before anyone plays.
+    for (const auto& entry : manifest->assets.entries()) {
+        if (entry.type != assets::AssetType::Shader) continue;
+        auto text = files->readText(entry.path);
+        if (!text) return text.error();
+        const shading::CompileResult compiled = shading::compile(text.value());
+        if (!compiled.ok()) {
+            return makeError(ErrorCode::InvalidData, "{}, {}", entry.path, compiled.error.describe());
+        }
+        ++report.shaders;
+    }
+
     // Every scene, not only the start scene.
     for (const auto& entry : manifest->assets.entries()) {
         if (entry.type != assets::AssetType::Scene) continue;
@@ -221,6 +237,7 @@ std::string reportToJson(const PackageReport& r) {
     j["sounds"] = r.sounds;
     j["soundSeconds"] = r.soundSeconds;
     j["fonts"] = r.fonts;
+    j["shaders"] = r.shaders;
     j["scenes"] = r.scenes;
     j["scripts"] = r.scripts;
     j["entities"] = r.entities;
@@ -245,6 +262,7 @@ Result<PackageReport> reportFromJson(std::string_view json) {
         r.sounds = j.value("sounds", std::size_t{0}); // reports from before sounds
         r.soundSeconds = j.value("soundSeconds", 0.0);
         r.fonts = j.value("fonts", std::size_t{0});
+        r.shaders = j.value("shaders", std::size_t{0}); // reports from before shaders
         r.scenes = j.at("scenes").get<std::size_t>();
         r.scripts = j.at("scripts").get<std::size_t>();
         r.entities = j.at("entities").get<std::size_t>();

@@ -92,6 +92,12 @@ def main():
         file, name, _ = lib.SHARED_SCRIPTS.get(key) or lib.LIBRARY_SCRIPTS[key]
         shutil.copyfile(lib.LIB / "scripts" / file, OUT / "scripts" / file)
         assets.append({"id": lib.SCRIPT[key], "type": "script", "name": name, "path": "scripts/" + file})
+    # Shaders from the library (docs/shaders.md): the key has an outline, the gems shimmer.
+    (OUT / "shaders").mkdir(parents=True, exist_ok=True)
+    for key in ("outline", "shimmer"):
+        file, name, _ = lib.LIBRARY_SHADERS[key]
+        shutil.copyfile(lib.LIB / "shaders" / file, OUT / "shaders" / file)
+        assets.append({"id": lib.SHADER[key], "type": "shader", "name": name, "path": "shaders/" + file})
     # What the tiles are (floors do not block, water is tagged): from the library.
     (OUT / "tilesets").mkdir(parents=True, exist_ok=True)
     shutil.copyfile(lib.LIB / "tilesets" / "topdown_tiles.tileset.json", OUT / "tilesets" / "topdown_tiles.tileset.json")
@@ -161,7 +167,9 @@ def main():
                            "Scripts": [{"script": S["sign"], "properties": {
                                "message": "Find the key, open the gate, take the stairs!"}}]}),
         e("key", "Gold Key", {"Transform": {"position": centre(2, 1)},
-                              "Sprite": sprite("key", [16, 16]), "BoxCollider": trigger((12, 8)),
+                              "Sprite": {**sprite("key", [16, 16]), "shader": lib.SHADER["outline"],
+                                         "shaderParams": ["edge=#fff6a0"]},
+                              "BoxCollider": trigger((12, 8)),
                               "Scripts": [{"script": S["key"], "properties": {"keyName": "gold", "sound": "Key"}}]}),
         e("gate", "Gate", {"Transform": {"position": centre(*GATE)}, "Sprite": sprite("lock_block", [16, 16], layer=2),
                            "BoxCollider": {"size": [16, 16]},
@@ -174,7 +182,8 @@ def main():
     ]
     def gem(position):
         return {"Transform": {"position": position},
-                "Sprite": sprite("gem", [16, 16], [0, 0, 16, 16]),
+                "Sprite": {**sprite("gem", [16, 16], [0, 0, 16, 16]), "shader": lib.SHADER["shimmer"],
+                           "shaderParams": ["speed=0.4", "strength=0.3"]},
                 "SpriteAnimation": {"frames": [[k * 16, 0, 16, 16] for k in range(4)], "framesPerSecond": 6},
                 "BoxCollider": trigger((10, 10)), "Tags": ["coin"],
                 "Scripts": [{"script": S["coin"], "properties": {"value": 5, "effect": "Sparkle", "sound": "Gem"}}]}

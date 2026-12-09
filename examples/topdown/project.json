@@ -4,7 +4,7 @@
   "id": "8d84fb05-499b-53f3-84b6-f87e60b72457",
   "name": "Example Top-down",
   "description": "Explore a little garden from above: collect the gems, find the gold key to open the gate and reach the stairs, and watch out for spike traps and the beetle. It is an example that comes with Project Pixel: open it in Studio to see how it is made.",
-  "engineVersion": "0.42.0",
+  "engineVersion": "0.43.0",
   "startScene": "b9f8e06c-3d0c-5b71-ba7e-438fe1ef1ccc",
   "settings": {
     "gameType": "topdown",
@@ -195,6 +195,18 @@
       "type": "script",
       "name": "Best Time",
       "path": "scripts/best_time.luau"
+    },
+    {
+      "id": "8336d334-4c27-5c32-8f67-de5cd7970747",
+      "type": "shader",
+      "name": "Outline",
+      "path": "shaders/outline.shader"
+    },
+    {
+      "id": "74782c80-a16a-5055-8302-b73211054e63",
+      "type": "shader",
+      "name": "Shimmer",
+      "path": "shaders/shimmer.shader"
     },
     {
       "id": "caebf187-f81d-5d28-8ae6-30929ea883c3",

@@ -25,7 +25,7 @@ the programs, play a game, make your first game and play together.
   double-click `Start website` in the download ([guide](docs/website.md)).
 - **Linux and macOS:** [Building](#building) below.
 
-## Current status (version 0.42.0)
+## Current status (version 0.43.0)
 
 Milestones 0 (engineering foundation), 1 (engine prototype), 2 (Luau
 scripting), 3 (Studio foundation), 4 (multiplayer prototype), 5 (visual
@@ -101,9 +101,11 @@ pixels and between the game's ticks, pixel art stays sharp while it does, and yo
 drawn as smoothly), 40 (cameras 2.0: zoom, turning, several cameras such as minimaps and split screens,
 shake, follow settings with look-ahead, a dead zone, smoothing and bounds, and the world shown closer on
 phones), 41 (layers and parallax: named drawing layers that move slower than the world, drift, repeat,
-are tinted, hidden or sorted by height, and draw order controls in Studio) and 42 (posts 2.0: replies,
+are tinted, hidden or sorted by height, and draw order controls in Studio), 42 (posts 2.0: replies,
 pictures checked and cleaned by the platform, links that open (asking before leaving the site),
-reactions, mentions and notifications) are complete. See
+reactions, mentions and notifications) and 43 (shaders: a small shader language that changes how sprites
+look, with params per sprite, blend modes and a shader editor with a live preview in Studio, the same picture on
+every graphics chip, the classic renderer and the browser) are complete. See
 [ROADMAP.md](ROADMAP.md) for detail.
 
 | Area | Status |
@@ -118,6 +120,7 @@ reactions, mentions and notifications) are complete. See
 | Smooth movement: positions, turns and sizes between pixels and between ticks (as smooth as the screen's refresh), pixel-art sprites kept sharp between screen pixels (the pixel-art shader in the GPU renderer, SDL's pixel-art mode in the classic one), turns the short way round, the own character online drawn between its predicted ticks; Project Settings > Movement, `--movement` | Implemented; the shooter test game uses it, the platformer is compared with it picture by picture in both renderers and on emulated phones. **Not yet tried on a real phone or a 120 Hz screen** ([guide](docs/smooth-movement.md)) |
 | Cameras 2.0: zoom and turning, several cameras in areas of the screen (minimaps, radars, split screens) with a background and a border, shake (`Camera.shake`, a player setting for less or none), follow settings (offset, dead zone, smoothing, look-ahead), bounds of their own, the world shown closer on phones and tablets (`worldZoom`), cameras replicated online; `Camera.main`, `Camera.getAll` | Implemented; three test games use them, a turned camera with a minimap is compared picture by picture in both renderers and on emulated phones. **Not yet tried on a real phone** ([guide](docs/cameras.md)) |
 | Layers and parallax: named drawing layers in a Layers service with parallax (far hills, a sky), drifting, endless repeating, a tint, hiding and sorting by height; draw order controls (bring to front, send to back, move to a layer); the Layers window, the eye and lock per layer and a parallax preview in Studio; `Layers.get`, `Layers.getAll`; layers replicated online | Implemented; the HD platformer's sun, hills and clouds use them, a layers scene is compared picture by picture in both renderers and on emulated phones. **Not yet tried on a real phone** ([guide](docs/layers.md)) |
+| Shaders: a small shader language (like the scripts' Luau) that changes how a sprite looks: outlines, flashes, shimmers, colour swaps, dissolving; params set per sprite and from scripts; blend modes (normal, add, multiply); the same picture on every graphics chip, the classic renderer and the browser; a shader editor with a live preview in Studio and seven ready-made shaders in the Toolbox; replicated online | Implemented; the top-down example's key and gems, the shooter's drones and the HD platformer's gems use shaders, and a shaders scene is compared picture by picture in both renderers and on emulated phones. **Not yet tried on a real phone or graphics chip** ([guide](docs/shaders.md)) |
 | High-resolution mode: a Smooth look beside the pixel-perfect one, pictures and fonts with more detail (sharp on phones and large screens), smaller copies of smooth pictures (mipmaps) for clean shrinking, clean edges between smooth tiles, movement by screen pixels; Studio's Look setting and a picture's Smooth and Detail | Implemented; the HD test game uses it, compared picture by picture with both renderers, also on a small phone's screen. **Not yet tried on a real phone or high-DPI monitor** ([guide](docs/high-resolution.md)) |
 | Test games: an HD platformer (smooth art at 1280 x 720, a smooth font), a top-down shooter (sprites turning to any angle, waves, multiplayer), a physics puzzle (crates to push and stack, pressure plates, a heavy block kicked by a piston, a bouncing ball) and an isometric island (diamond cells, a plateau with stairs, walking behind trees, hopping), generated like the examples | Implemented; played to the end in the tests, in a simulated network and on the emulated Android phone and simulated iPhone in CI. **Not yet played by a person** ([guide](docs/test-games.md)) |
 | Sound: effects and music from scripts (`Sound.play`, `entity:playSound`, `Sound.playMusic`, ...) and sound sources, heard from where they happen, mixed by the engine (32 voices, music and effects volumes), sent to each player in multiplayer; WAV, Ogg Vorbis and QOA, stored as QOA by the platform; volume settings in the player; listening in Studio | Implemented; the examples' playthroughs are mixed and checked in CI, the real player plays through SDL's disk driver, unit tests cover decoders (fuzzed), mixer, scripts and network. **Not yet heard by a person on a speaker** ([guide](docs/audio.md)) |

@@ -15,6 +15,7 @@ px_add_module(render
         src/SceneRenderer.cpp
         src/ShapeTextures.cpp
         src/Presentation.cpp
+        src/Renderer2D.cpp
         src/DeviceScreens.cpp
         src/FrameRecorder.cpp
         src/ScaledRenderer.cpp
@@ -24,6 +25,7 @@ px_add_module(render
     DEPS
         px::core
         px::assets
+        px::shading
         px::avatar
         px::scene
         px::project)

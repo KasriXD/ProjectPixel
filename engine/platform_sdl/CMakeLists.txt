@@ -44,7 +44,7 @@ if(WIN32 AND MSVC)
         set(_px_dxbc_headers)
         # (shader, Direct3D profile, C++ name): the shaders tools/build_shaders.py writes.
         foreach(_shader IN ITEMS "sprite.vert|vs_5_1|kSpriteVertDxbc" "sprite.frag|ps_5_1|kSpriteFragDxbc"
-                                 "pixelart.frag|ps_5_1|kPixelArtFragDxbc")
+                                 "pixelart.frag|ps_5_1|kPixelArtFragDxbc" "material.frag|ps_5_1|kMaterialFragDxbc" "halve.frag|ps_5_1|kHalveFragDxbc")
             string(REPLACE "|" ";" _parts "${_shader}")
             list(GET _parts 0 _file)
             list(GET _parts 1 _profile)

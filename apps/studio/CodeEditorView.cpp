@@ -869,7 +869,7 @@ void CodeEditorView::drawHover(const Layout& layout, bool hovered) {
     }
     if (inGutter || mouse.x > lineEnd) return;
     const Position at = positionAt(layout, mouse);
-    const Completion about = editor::code::describeAt(m_text, at);
+    const Completion about = editor::code::describeAt(m_text, at, m_source.shader);
     if (about.label.empty()) return;
     tooltip(nullptr, {}, about.detail, about.doc);
 }

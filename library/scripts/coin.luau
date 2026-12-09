@@ -10,6 +10,7 @@ local Coin = {
         value = 1, -- points awarded when collected
         effect = "", -- name of a prefab to spawn where the coin was (e.g. "Sparkle"); empty for none
         sound = "", -- name of a sound to play where the coin was (e.g. "Coin"); empty for none
+        vibration = 0.3, -- a short buzz on the player's phone or gamepad (0 to 1; 0 for none)
     },
 }
 
@@ -25,6 +26,9 @@ function Coin:TriggerEnter(other)
     end
     if self.sound ~= "" then
         Sound.playAt(self.sound, self.entity.position)
+    end
+    if self.vibration > 0 then
+        Input.vibrate(self.vibration, 0.04, other) -- docs/input-devices.md#vibration
     end
     self.entity:destroy()
 end

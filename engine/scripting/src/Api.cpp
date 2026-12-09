@@ -7,10 +7,11 @@
 
 #include "Internal.hpp"
 
-#include "px/scripting/ApiReference.hpp"
 #include "px/scene/ComponentInfo.hpp"
 #include "px/scene/Services.hpp"
+#include "px/scripting/ApiReference.hpp"
 #include "px/scripting/ScriptSystem.hpp"
+#include "px/shading/Shader.hpp"
 
 #include "px/core/Guid.hpp"
 
@@ -1708,6 +1709,10 @@ struct Bindings {
                         luaL_errorL(L, "%s: values must be text of 1 to %d bytes", name.c_str(),
                                     static_cast<int>(std::min<std::size_t>(f.maxLength, 100000)));
                     }
+                    if (f.checkItem != nullptr) {
+                        const std::string why = f.checkItem(std::string_view(text, length));
+                        if (!why.empty()) luaL_errorL(L, "%s: %s", name.c_str(), why.c_str());
+                    }
                     list.emplace_back(text, length);
                     lua_pop(L, 1);
                 }
@@ -1903,6 +1908,62 @@ struct Bindings {
         // A running total: each screen makes the particles it has not made yet.
         emitter.emitted = static_cast<int>((static_cast<long long>(emitter.emitted) + static_cast<long long>(count)) % 1000000000LL);
         return 0;
+    }
+
+    // A sprite's shader setting (docs/shaders.md#params): a number, a vector or text ("#ff8800", "1, 0.5").
+    static int entitySetShaderParam(lua_State* L) {
+        const scene::Entity e = checkLiveEntity(L, 1);
+        checkChangeable(L, e, "Entity:setShaderParam");
+        size_t nameLength = 0;
+        const char* name = luaL_checklstring(L, 2, &nameLength);
+        if (nameLength == 0 || nameLength > 32) luaL_argerrorL(L, 2, "a param name of 1 to 32 letters");
+        std::string text;
+        if (lua_type(L, 3) == LUA_TNUMBER) {
+            const float value = static_cast<float>(checkFinite(L, 3));
+            text = shading::formatSetting({name, nameLength}, std::span<const float>(&value, 1));
+        } else if (lua_isvector(L, 3)) {
+            const Vec2 v = checkVec2(L, 3);
+            const float values[2] = {v.x, v.y};
+            text = shading::formatSetting({name, nameLength}, values);
+        } else if (lua_type(L, 3) == LUA_TSTRING) {
+            text = std::string(name, nameLength) + "=" + lua_tostring(L, 3);
+        } else {
+            luaL_argerrorL(L, 3, "a number, a vector, or text like \"#ff8800\" or \"1, 0.5, 0\"");
+        }
+        if (text.size() > 200) luaL_argerrorL(L, 3, "the setting is longer than 200 letters");
+        if (const std::string why = shading::checkSetting(text); !why.empty()) luaL_errorL(L, "%s", why.c_str());
+        auto& sprite = need<scene::Sprite>(L, system(L), e, "Sprite");
+        const auto split = shading::splitSetting(text);
+        for (std::string& setting : sprite.shaderParams) {
+            const auto old = shading::splitSetting(setting);
+            if (old && old->name == split->name) {
+                setting = text;
+                return 0;
+            }
+        }
+        if (sprite.shaderParams.size() >= scene::kMaxShaderParams) {
+            luaL_errorL(L, "a sprite holds at most %d shader settings", static_cast<int>(scene::kMaxShaderParams));
+        }
+        sprite.shaderParams.push_back(std::move(text));
+        return 0;
+    }
+
+    static int entityGetShaderParam(lua_State* L) {
+        const scene::Entity e = checkLiveEntity(L, 1);
+        const char* name = luaL_checkstring(L, 2);
+        const auto& sprite = need<scene::Sprite>(L, system(L), e, "Sprite");
+        const auto value = shading::findSetting(sprite.shaderParams, name);
+        if (!value) {
+            lua_pushnil(L);
+            return 1;
+        }
+        const auto parsed = shading::parseValue(*value);
+        if (parsed && value->find(',') == std::string_view::npos && value->find('#') == std::string_view::npos) {
+            lua_pushnumber(L, (*parsed)[0]);
+        } else {
+            lua_pushlstring(L, value->data(), value->size());
+        }
+        return 1;
     }
 
     static int entityApplyImpulse(lua_State* L) {
@@ -2643,6 +2704,15 @@ const Binding kBindings[] = {
       "A burst of `count` particles (default 10, at most 500) from the entity's ParticleEmitter, even when it is "
       "not emitting: an explosion, a puff of dust, coins sparkling."},
      &Bindings::entityEmit},
+    {{"Entity", "setShaderParam", K::Method, A::OwnOnClient, "entity:setShaderParam(name: string, value: any)",
+      "Changes one of the sprite's shader settings (a `param` of its shader, docs/shaders.md#params): a number, "
+      "a vector, or text like \"#ff8800\" (a colour) or \"1, 0.5, 0\". E.g. "
+      "`entity:setShaderParam(\"flash\", 1)` when the player is hit."},
+     &Bindings::entitySetShaderParam},
+    {{"Entity", "getShaderParam", K::Method, A::Everywhere, "entity:getShaderParam(name: string): any",
+      "The sprite's shader setting with this name: a number, or the setting's text (\"#ff8800\", \"1, 0.5\"); "
+      "nil when the sprite does not set it (its shader's starting value is used).", false, true},
+     &Bindings::entityGetShaderParam},
     {{"Entity", "applyImpulse", K::Method, A::AuthorityOnly, "entity:applyImpulse(impulse: vector)",
       "Pushes a PhysicsBody (its velocity changes by impulse / mass) or a character's KinematicBody (by impulse: "
       "knock-back, launch pads). Y points down: Vec2(0, -300) throws it up."},

@@ -81,6 +81,8 @@ struct FieldInfo {
     std::size_t maxLength = std::numeric_limits<std::size_t>::max(); // strings / list items
     std::size_t minLength = 0;
     std::span<const std::string_view> choices; // String fields: the allowed values (empty: any text)
+    // StringList fields: what is wrong with one entry ("" when it is fine).
+    std::string (*checkItem)(std::string_view item) = nullptr;
 
     [[nodiscard]] bool isRuntime() const { return (flags & kFieldRuntime) != 0; }
     [[nodiscard]] bool isRequired() const { return (flags & kFieldRequired) != 0; }
@@ -106,6 +108,10 @@ struct FieldInfo {
     constexpr FieldInfo& withCount(std::size_t lo, std::size_t hi) { minCount = lo; maxCount = hi; return *this; }
     constexpr FieldInfo& withLength(std::size_t lo, std::size_t hi) { minLength = lo; maxLength = hi; return *this; }
     constexpr FieldInfo& withChoices(std::span<const std::string_view> c) { choices = c; return *this; }
+    constexpr FieldInfo& withItemCheck(std::string (*check)(std::string_view)) {
+        checkItem = check;
+        return *this;
+    }
     // Whether `value` is allowed by `choices`.
     [[nodiscard]] bool allows(std::string_view value) const {
         if (choices.empty()) return true;
@@ -154,6 +160,7 @@ inline constexpr std::size_t kMaxScriptProperties = 64;
 inline constexpr std::size_t kMaxScriptStringLength = 1000;
 inline constexpr std::size_t kMaxAnimationFrames = 1024;
 inline constexpr int kMaxTilemapDimension = 4096;
+inline constexpr std::size_t kMaxShaderParams = 16;
 
 // "must be one of: "a", "b"" for a String field with choices.
 [[nodiscard]] std::string describeChoices(const FieldInfo& f);

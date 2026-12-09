@@ -47,12 +47,14 @@ bool drawTile(StudioApp& app, const Tile& tile, float size, bool enabled) {
     const ImVec2 cursor = ImGui::GetCursorScreenPos();
     // A click inserts on release, so pressing a tile to drag it does not insert it as well.
     bool released = false;
+    const bool shader = tile.payload.kind == ui::LibraryPayload::Kind::Shader;
+    const bool goesOnto = shader || tile.payload.kind == ui::LibraryPayload::Kind::Behaviour;
     if (tile.icon.isNil()) {
         released = ImGui::InvisibleButton("icon", {size, size * 0.8f});
         ImDrawList* dl = ImGui::GetWindowDrawList();
         dl->AddRectFilled({cursor.x + 6, cursor.y + 4}, {cursor.x + size - 6, cursor.y + size * 0.8f - 4},
-                          IM_COL32(48, 70, 110, 255), 6.0f);
-        const char* glyph = "LUAU";
+                          shader ? IM_COL32(92, 56, 120, 255) : IM_COL32(48, 70, 110, 255), 6.0f);
+        const char* glyph = shader ? "SHADER" : "LUAU";
         const ImVec2 ts = ImGui::CalcTextSize(glyph);
         dl->AddText({cursor.x + (size - ts.x) * 0.5f, cursor.y + (size * 0.8f - ts.y) * 0.5f},
                     IM_COL32(230, 235, 245, 255), glyph);
@@ -84,9 +86,9 @@ bool drawTile(StudioApp& app, const Tile& tile, float size, bool enabled) {
     if (enabled && ImGui::BeginDragDropSource()) {
         ImGui::SetDragDropPayload(ui::kLibraryPayload, &tile.payload, sizeof(tile.payload));
         ImGui::TextUnformatted(tile.name.c_str());
-        ImGui::TextDisabled(tile.payload.kind == ui::LibraryPayload::Kind::Behaviour
-                                ? "Drop on an entity in the Scene view or Explorer"
-                                : "Drop in the Scene view");
+        ImGui::TextDisabled(shader     ? "Drop on a sprite in the Scene view or Explorer"
+                            : goesOnto ? "Drop on an entity in the Scene view or Explorer"
+                                       : "Drop in the Scene view");
         ImGui::EndDragDropSource();
     }
     // The name, on up to two lines under the icon.
@@ -111,14 +113,16 @@ bool drawTile(StudioApp& app, const Tile& tile, float size, bool enabled) {
     ImGui::EndGroup();
     ui::helpCard("what", tile.name,
                  std::format("{}\n\n{}", tile.description,
-                             tile.payload.kind == ui::LibraryPayload::Kind::Behaviour
+                             shader ? "A shader: click it to give it to the selected sprite, or drag it onto one. "
+                                      "Its settings are then in Properties, under Sprite."
+                             : goesOnto
                                  ? "A behaviour: click it to add it to the selected entity, or drag it onto one."
                                  : "Click it to add it in the middle of the view, or drag it into the Scene view. "
                                    "Select it there to change it in Properties."));
     if (hovered) {
-        const char* how = tile.payload.kind == ui::LibraryPayload::Kind::Behaviour
-                              ? "Click to add it to the selected entity, or drag it onto one."
-                              : "Click to add it in the middle of the view, or drag it into the Scene view.";
+        const char* how = shader     ? "Click to give it to the selected sprite, or drag it onto one."
+                          : goesOnto ? "Click to add it to the selected entity, or drag it onto one."
+                                     : "Click to add it in the middle of the view, or drag it into the Scene view.";
         ui::tooltip(std::format("{}\n{}\n\n{}", tile.name, tile.description, enabled ? how : "Stop playing to add things."));
     }
     ImGui::PopID();
@@ -141,6 +145,7 @@ void drawTiles(StudioApp& app, const std::vector<Tile>& tiles, bool enabled) {
             case ui::LibraryPayload::Kind::Object: app.insertLibraryObject(static_cast<std::size_t>(p.object)); break;
             case ui::LibraryPayload::Kind::Image: app.insertLibraryImage(p.asset); break;
             case ui::LibraryPayload::Kind::Behaviour: app.attachLibraryScript(p.asset, app.primarySelection()); break;
+            case ui::LibraryPayload::Kind::Shader: app.applyLibraryShader(p.asset, app.primarySelection()); break;
         }
     }
 }
@@ -218,9 +223,12 @@ void ToolboxPanel::draw(StudioApp& app) {
     // Plain images and behaviours.
     std::vector<Tile> images;
     std::vector<Tile> behaviours;
+    std::vector<Tile> shaders;
     for (const auto& a : manifest.assets) {
-        if (a.entry.type == assets::AssetType::Animation) continue; // come with the objects that use them
-        if (!matches(a.entry.name, a.description, a.fits(type))) continue;
+        // Animations and tilesets come with the objects and images that use them.
+        if (a.entry.type == assets::AssetType::Animation || a.entry.type == assets::AssetType::Tileset) continue;
+        // The category counts too: "shader" finds every shader.
+        if (!matches(a.entry.name, a.description + " " + a.category, a.fits(type))) continue;
         Tile tile{a.entry.name, a.description, {}, {}, {}};
         tile.payload.asset = a.entry.id;
         if (a.entry.type == assets::AssetType::Texture) {
@@ -231,6 +239,9 @@ void ToolboxPanel::draw(StudioApp& app) {
                                                  : "An image: becomes a sprite of its size.";
             }
             images.push_back(std::move(tile));
+        } else if (a.entry.type == assets::AssetType::Shader) {
+            tile.payload.kind = ui::LibraryPayload::Kind::Shader;
+            shaders.push_back(std::move(tile));
         } else {
             tile.payload.kind = ui::LibraryPayload::Kind::Behaviour;
             behaviours.push_back(std::move(tile));
@@ -239,6 +250,7 @@ void ToolboxPanel::draw(StudioApp& app) {
     if (!m_category.empty()) {
         images.clear();
         behaviours.clear();
+        shaders.clear();
     }
     if (!images.empty()) {
         anything = true;
@@ -247,6 +259,10 @@ void ToolboxPanel::draw(StudioApp& app) {
     if (!behaviours.empty()) {
         anything = true;
         if (ImGui::CollapsingHeader("Behaviours (scripts)")) drawTiles(app, behaviours, enabled);
+    }
+    if (!shaders.empty()) {
+        anything = true;
+        if (ImGui::CollapsingHeader("Shaders (how sprites look)")) drawTiles(app, shaders, enabled);
     }
     if (!anything) ImGui::TextDisabled("Nothing matches \"%s\".", m_filter.c_str());
     ImGui::EndChild();

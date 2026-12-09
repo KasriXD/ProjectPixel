@@ -47,6 +47,14 @@ public:
     void setClip(std::optional<Rect> area) override {
         m_target.setClip(area ? std::optional<Rect>(toGame(*area)) : std::nullopt);
     }
+    [[nodiscard]] TextureHandle createMaterialTexture(Vec2i size, assets::TextureFilter filter) override {
+        return m_target.createMaterialTexture(size, filter);
+    }
+    void updateTexture(TextureHandle texture, const assets::Image& image) override {
+        m_target.updateTexture(texture, image);
+    }
+    [[nodiscard]] bool bakesOnGpu() const override { return m_target.bakesOnGpu(); }
+    void bakeMaterial(const MaterialBake& bake) override { m_target.bakeMaterial(bake); }
 
 private:
     IRenderer2D& m_target;

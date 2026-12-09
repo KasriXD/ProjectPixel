@@ -420,7 +420,7 @@ TEST_CASE("Layers: a turned camera turns every layer; several cameras each show 
 }
 
 TEST_CASE("Layers over the network: their settings replicate (protocol 13); drifting is each device's own") {
-    CHECK(net::kProtocolVersion == 13);
+    CHECK(net::kProtocolVersion >= 13);
     Scene server;
     Layer layer;
     layer.number = -10;

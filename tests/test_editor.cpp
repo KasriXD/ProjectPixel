@@ -10,13 +10,14 @@
 #include "px/editor/Picking.hpp"
 #include "px/editor/PlayMode.hpp"
 #include "px/editor/SceneDocument.hpp"
-#include "px/scene/Services.hpp"
 #include "px/editor/Templates.hpp"
-#include "px/project/Template.hpp"
 #include "px/editor/Tutorial.hpp"
 #include "px/project/SceneFormat.hpp"
+#include "px/project/Template.hpp"
 #include "px/runtime/GameLoader.hpp"
 #include "px/scene/ComponentInfo.hpp"
+#include "px/scene/Services.hpp"
+#include "px/shading/Shader.hpp"
 
 #include <filesystem>
 #include <fstream>
@@ -516,6 +517,36 @@ TEST_CASE("Editor: script buffers, describe and errors") {
     CHECK(info->behaviour.properties[0].first == "hp");
 }
 
+TEST_CASE("Editor: new shaders, and unsaved shader text kept like a script's") {
+    TempFolder temp;
+    auto project = must(EditorProject::create(temp.path() / "p", "P"));
+    const auto id = must(project->createShader("Soft Glow"));
+    const auto* entry = project->asset(id);
+    REQUIRE(entry != nullptr);
+    CHECK(entry->type == assets::AssetType::Shader);
+    CHECK(entry->path == "shaders/soft_glow.shader");
+    const std::string text = must(project->scriptText(id));
+    const auto compiled = shading::compile(text);
+    REQUIRE(compiled.ok());
+    REQUIRE(compiled.program->params.size() == 2);
+    CHECK(compiled.program->params[0].name == "strength");
+    CHECK(compiled.program->params[1].width == 4);
+
+    project->setScriptBuffer(id, "color.r = 1\n");
+    CHECK(project->scriptBufferDirty(id));
+    CHECK(project->anyScriptBufferDirty());
+    CHECK(project->scriptInfo(id) == nullptr); // not a script: never compiled as Luau
+    CHECK(contains(must(project->files().readText("shaders/soft_glow.shader")), "param strength"));
+    must(project->saveAllScripts());
+    CHECK_FALSE(project->anyScriptBufferDirty());
+    CHECK(must(project->files().readText("shaders/soft_glow.shader")) == "color.r = 1\n");
+
+    // It reloads with the project.
+    auto again = must(EditorProject::open(temp.path() / "p"));
+    REQUIRE(again->asset(id) != nullptr);
+    CHECK(again->asset(id)->type == assets::AssetType::Shader);
+}
+
 TEST_CASE("Editor: saving refuses scenes that would not load") {
     TempFolder temp;
     auto project = must(EditorProject::create(temp.path() / "p", "P"));
@@ -957,6 +988,53 @@ TEST_CASE("Library: images become sprites or tilemaps; behaviours attach") {
     CHECK(project->asset(hazard) != nullptr);
 }
 
+TEST_CASE("Library: shaders go onto sprites, with undo") {
+    const Library library = must(Library::load(kLibrary));
+    TempFolder temp;
+    auto project = must(EditorProject::create(temp.path() / "p", "P", ofType(project::GameType::TopDown)));
+    SceneDocument doc(project->manifest().startScene, must(project->loadScene(project->manifest().startScene)));
+    assets::AssetId tree;
+    assets::AssetId outline;
+    assets::AssetId flash;
+    int shaders = 0;
+    for (const auto& a : library.manifest().assets) {
+        if (a.entry.name == "Tree") tree = a.entry.id;
+        if (a.entry.type != assets::AssetType::Shader) continue;
+        ++shaders;
+        CHECK(a.category == "Shaders");
+        if (a.entry.name == "Outline") outline = a.entry.id;
+        if (a.entry.name == "Flash") flash = a.entry.id;
+    }
+    CHECK(shaders >= 7);
+    REQUIRE_FALSE(outline.isNil());
+    const Entity treeEntity = must(insertLibraryImage(*project, doc, library, tree, {50, 50}));
+    must(applyLibraryShader(*project, doc, library, outline, treeEntity));
+    const auto* entry = project->asset(outline);
+    REQUIRE(entry != nullptr);
+    CHECK(entry->type == assets::AssetType::Shader);
+    CHECK(entry->path == "shaders/outline.shader");
+    CHECK(doc.scene().get<Sprite>(treeEntity).shader == outline);
+
+    // Another shader: the old one's settings go.
+    doc.beginEdit("Set");
+    doc.sceneForEdit().get<Sprite>(treeEntity).shaderParams = {"edge=#ff0000"};
+    doc.endEdit();
+    must(applyLibraryShader(*project, doc, library, flash, treeEntity));
+    CHECK(doc.scene().get<Sprite>(treeEntity).shader == flash);
+    CHECK(doc.scene().get<Sprite>(treeEntity).shaderParams.empty());
+    doc.undo();
+    CHECK(doc.scene().get<Sprite>(treeEntity).shader == outline);
+    CHECK(doc.scene().get<Sprite>(treeEntity).shaderParams.size() == 1);
+
+    // Only sprites have shaders.
+    const Entity empty = doc.createEntity(EntityPreset::Empty, "Empty", kNullEntity, {0, 0});
+    auto refused = applyLibraryShader(*project, doc, library, outline, empty);
+    REQUIRE_FALSE(refused.ok());
+    CHECK(contains(refused.error().message, "has no sprite"));
+    must(setSpriteShader(doc, treeEntity, {}));
+    CHECK(doc.scene().get<Sprite>(treeEntity).shader.isNil());
+}
+
 TEST_CASE("Library: broken library files are reported clearly") {
     TempFolder temp;
     std::filesystem::create_directories(temp.path() / "objects");
@@ -970,6 +1048,14 @@ TEST_CASE("Library: broken library files are reported clearly") {
     writeFile(temp.path() / "library.json", head + R"({"id": "aaaaaaaa-0000-4000-8000-000000000001",
         "type": "scene", "name": "S", "path": "s.scene.json"}]})");
     CHECK(contains(Library::load(temp.path()).error().message, "cannot be in a library"));
+
+    std::filesystem::create_directories(temp.path() / "shaders");
+    writeFile(temp.path() / "shaders" / "bad.shader", "color.rgb = nope\n");
+    writeFile(temp.path() / "library.json", head + R"({"id": "aaaaaaaa-0000-4000-8000-000000000001",
+        "type": "shader", "name": "Bad", "path": "shaders/bad.shader"}]})");
+    auto badShader = Library::load(temp.path());
+    REQUIRE_FALSE(badShader.ok());
+    CHECK(contains(badShader.error().message, "Library shader 'Bad': line 1"));
 
     writeFile(temp.path() / "library.json", head + R"(], "objects": [{"id": "aaaaaaaa-0000-4000-8000-000000000002",
         "name": "X", "gameTypes": ["racing"], "path": "objects/x.entities.json"}]})");

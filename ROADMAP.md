@@ -84,8 +84,13 @@ at most 1600 pixels, turned upright, with the place and camera removed),
 write links that open (another website asks first), react with six
 reactions and mention people with @ (suggested while typing), who get a
 notification; a new website starts with an example community that shows
-it all.
-Next: Milestone 43 (Shaders).
+it all. Milestone 43 (shaders) adds a small shader language that changes
+how a sprite looks (outlines, flashes, shimmers, colour swaps,
+dissolving), with settings per sprite and from scripts, blend modes (add
+for glows, multiply for shadows) and a shader editor with a live preview
+in Studio; the same picture on every graphics chip, the classic renderer
+and the browser.
+Next: Milestone 44 (Screen effects).
 
 ## Blockers and open items
 
@@ -2379,6 +2384,82 @@ check then passed on all four phones (234 pages and views). CI: branch
 run 48220139758 and main run 48223649540: all 15 jobs green; v0.42.0
 released.
 
+## Milestone 43: Shaders (**Done**)
+
+A small shader language that works the same on every graphics chip, the
+classic renderer and the browser, shaders and blend modes per sprite, and
+shader editing in Studio ([ADR 0068](docs/adr/0068-shaders.md); guide:
+[shaders.md](docs/shaders.md)). Projects without shaders stay byte for
+byte the same and draw the same pictures.
+
+- [x] **The language** (`engine/shading`): like the scripts' Luau (`local`,
+      `if`, `for` with fixed numbers, numbers, vectors and colours, `.rgb`
+      parts), given values (`color`, `uv`, `pixel`, `size`, `texel`,
+      `time`, `pi`), 34 functions (`sample`, `mix`, `smoothstep`,
+      `luminance`, `random`, `noise`...), `param` (per sprite, with a
+      range for a slider) and `margin` (room for outlines and glows).
+      Mistakes are told with their line in plain words.
+- [x] **Safe on players' phones**: compiled to at most 256 steps for a tiny
+      machine, no endless loops (64 rounds at most, unrolled), no NaN or
+      infinity on any chip (values kept in range, dividing by 0 gives 0),
+      `sample()` reads only the sprite's own frame; 16 params, 64 KiB.
+      Publishing refuses a broken shader; players' engines draw a sprite
+      with a broken one without it and log why.
+- [x] **Every GPU**: one shader of our own (`material.frag.glsl`) runs any
+      program on Vulkan, Direct3D 12 and Metal, with the same arithmetic as
+      the processor's machine, so no compiler is needed on the device.
+      **The classic renderer and browsers** run the same machine on the
+      processor and show the same picture. Log line "Shaders: worked out
+      on the graphics chip" / "... on the processor".
+- [x] **Materials per sprite**: Sprite `shader`, `shaderParams`
+      (`"name=value"`) and `blend`, written only when set; each frame and
+      param set worked out once and kept (64 MiB, the oldest let go),
+      shaders with `time` again as time moves (on the processor within 8
+      million steps a frame); smooth pictures get their smaller copies on
+      the GPU too; margins grow the sprite around its pivot.
+- [x] **Blend modes**: normal, add (glows, fire) and multiply (shadows,
+      tinted glass), with or without a shader, in both renderers.
+- [x] **Scripts and multiplayer**: `entity:setShaderParam`,
+      `getShaderParam`, `set("Sprite", "shader" / "blend", ...)`; client
+      scripts may change their own sprites'; protocol 14 replicates them.
+- [x] **Studio**: + New > Shader..., the **shader editor** (code with the
+      language's words and suggestions, mistakes on their line, a live
+      before/after preview of any picture with params and time to try, a
+      searchable word list; unsaved changes shown in the scene at once,
+      and the last version that worked kept on screen during a mistake),
+      Inspector rows for each param (sliders, colours, back to the
+      shader's value) and Blend, shaders dropped onto sprites, an Assets
+      filter, seven ready-made shaders in the Toolbox (Outline, Flash,
+      Shimmer, Grey, Colour Swap, Dissolve, Scan Lines). Smoke test: a
+      shader edited in memory, its preview's pixels read, a mistake that
+      keeps the last version.
+- [x] **Example and test games**: the top-down example's key has an
+      outline and its gems shimmer; the shooter's drones flash when hit;
+      the HD platformer's gems shimmer; `tests/data/materials` (every
+      library shader, scripts changing params, a turning outline, blend
+      modes) is a picture check (`gpu_pictures_materials`, ctest now
+      **44**) and the 10th scene of both phone picture checks. The test
+      games also got the library's newer coin and hazard scripts (a buzz
+      on pick-up and on a hit).
+- [x] Tests: `test_shaders.cpp` (language, limits, safe arithmetic,
+      mistakes, the machine's step names against the GPU shader),
+      `test_materials.cpp` (baking, time, margins, multiply, broken
+      shaders, the frame recorder, the processor budget, previews), the
+      editor, library and code editor tests, scripting and network cases.
+- [x] Guide with a screenshot, ADR 0068, the project format, the component
+      and scripting references, Studio's guide.
+
+Verified: all 44 tests (`ctest`), ASan+UBSan (all 44) and the Windows
+build with MinGW. Under Xvfb with real input: in Studio, the key's
+Inspector showed the Outline shader, its edge colour and Blend; Edit
+Shader opened the editor with the key before and after; a typing mistake
+was marked on its line while the scene kept the outline; Ctrl+Z put the
+text back; the Toolbox's Grey shader clicked onto the selected key turned
+it grey with an `amount` slider. In the player, the top-down example's
+gems shimmered (four screenshots, the band moving) on the GPU renderer,
+and the materials scene looked the same with the classic renderer
+("worked out on the processor") as with the GPU renderer.
+
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
 
 The founder's goal: Project Pixel can make **every kind of 2D game, and some
@@ -2488,7 +2569,7 @@ engine ones.
     are plain sprites in the world: no parallax.
 42. (**Done**) **(W) Communities: posts 2.0**: replies, pictures, links that open,
     reactions, mentions.
-43. **Shaders**: a small shader language that works on every GPU, materials
+43. (**Done**) **Shaders**: a small shader language that works on every GPU, materials
     per sprite, blend modes, editing shaders in Studio.
 44. **Screen effects**: glow, colour grading, blur, distortion, retro screen,
     several at once, previewed in Studio.

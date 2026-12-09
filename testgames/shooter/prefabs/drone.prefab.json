@@ -21,7 +21,8 @@
           "layer": 12,
           "flipX": false,
           "flipY": false,
-          "visible": true
+          "visible": true,
+          "shader": "84b0e5db-b7e0-557b-bdec-af989b3797d4"
         },
         "BoxCollider": {
           "size": [48, 48],

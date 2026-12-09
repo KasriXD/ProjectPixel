@@ -67,8 +67,8 @@ LibraryManifest readLibrary(Json& root) {
             const auto type = assets::assetTypeFromName(typeName);
             if (!type || *type == assets::AssetType::Scene || *type == assets::AssetType::Prefab) {
                 fail(detail::childPath(itemPath, "type"),
-                     std::format("'{}' cannot be in a library; use \"texture\", \"script\", \"animation\" or "
-                                 "\"tileset\"",
+                     std::format("'{}' cannot be in a library; use \"texture\", \"script\", \"animation\", "
+                                 "\"tileset\" or \"shader\"",
                                  typeName));
             }
             asset.entry.type = *type;

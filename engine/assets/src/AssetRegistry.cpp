@@ -15,6 +15,7 @@ std::string_view assetTypeName(AssetType type) noexcept {
         case AssetType::Graph: return "graph";
         case AssetType::Sound: return "sound";
         case AssetType::Font: return "font";
+        case AssetType::Shader: return "shader";
     }
     return "unknown";
 }
@@ -29,6 +30,7 @@ std::optional<AssetType> assetTypeFromName(std::string_view name) noexcept {
     if (name == "graph") return AssetType::Graph;
     if (name == "sound") return AssetType::Sound;
     if (name == "font") return AssetType::Font;
+    if (name == "shader") return AssetType::Shader;
     return std::nullopt;
 }
 

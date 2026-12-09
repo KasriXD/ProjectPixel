@@ -39,6 +39,8 @@ SHADERS = [
     ("sprite.vert.glsl", "SpriteVert"),
     ("sprite.frag.glsl", "SpriteFrag"),
     ("pixelart.frag.glsl", "PixelArtFrag"),
+    ("material.frag.glsl", "MaterialFrag"),
+    ("halve.frag.glsl", "HalveFrag"),
 ]
 
 
@@ -94,7 +96,9 @@ def main() -> int:
         for name, stem in SHADERS:
             spv = Path(tmp) / (name + ".spv")
             run(["glslangValidator", "-V", "--target-env", "vulkan1.0", "-o", str(spv), str(SOURCES / name)])
-            msl = subprocess.run(["spirv-cross", str(spv), "--msl", "--msl-version", "20000"], capture_output=True,
+            msl = subprocess.run(["spirv-cross", str(spv), "--msl", "--msl-version", "20000",
+                                  # Metal buffer numbers = the GLSL bindings = SDL's uniform slots.
+                                  "--msl-decoration-binding"], capture_output=True,
                                  text=True, check=True).stdout
             hlsl = subprocess.run(["spirv-cross", str(spv), "--hlsl", "--shader-model", "51"], capture_output=True,
                                   text=True, check=True).stdout

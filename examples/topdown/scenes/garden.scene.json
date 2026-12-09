@@ -178,7 +178,11 @@
           "layer": 5,
           "flipX": false,
           "flipY": false,
-          "visible": true
+          "visible": true,
+          "shader": "8336d334-4c27-5c32-8f67-de5cd7970747",
+          "shaderParams": [
+            "edge=#fff6a0"
+          ]
         },
         "BoxCollider": {
           "size": [12, 8],
@@ -294,7 +298,12 @@
           "layer": 5,
           "flipX": false,
           "flipY": false,
-          "visible": true
+          "visible": true,
+          "shader": "74782c80-a16a-5055-8302-b73211054e63",
+          "shaderParams": [
+            "speed=0.4",
+            "strength=0.3"
+          ]
         },
         "SpriteAnimation": {
           "frames": [
@@ -350,7 +359,12 @@
           "layer": 5,
           "flipX": false,
           "flipY": false,
-          "visible": true
+          "visible": true,
+          "shader": "74782c80-a16a-5055-8302-b73211054e63",
+          "shaderParams": [
+            "speed=0.4",
+            "strength=0.3"
+          ]
         },
         "SpriteAnimation": {
           "frames": [
@@ -406,7 +420,12 @@
           "layer": 5,
           "flipX": false,
           "flipY": false,
-          "visible": true
+          "visible": true,
+          "shader": "74782c80-a16a-5055-8302-b73211054e63",
+          "shaderParams": [
+            "speed=0.4",
+            "strength=0.3"
+          ]
         },
         "SpriteAnimation": {
           "frames": [
@@ -462,7 +481,12 @@
           "layer": 5,
           "flipX": false,
           "flipY": false,
-          "visible": true
+          "visible": true,
+          "shader": "74782c80-a16a-5055-8302-b73211054e63",
+          "shaderParams": [
+            "speed=0.4",
+            "strength=0.3"
+          ]
         },
         "SpriteAnimation": {
           "frames": [
@@ -518,7 +542,12 @@
           "layer": 5,
           "flipX": false,
           "flipY": false,
-          "visible": true
+          "visible": true,
+          "shader": "74782c80-a16a-5055-8302-b73211054e63",
+          "shaderParams": [
+            "speed=0.4",
+            "strength=0.3"
+          ]
         },
         "SpriteAnimation": {
           "frames": [

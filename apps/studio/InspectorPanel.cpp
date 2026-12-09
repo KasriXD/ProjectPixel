@@ -549,6 +549,7 @@ void InspectorPanel::drawAddComponent(StudioApp& app, Entity entity) {
             ui::LibraryPayload item;
             std::memcpy(&item, payload->Data, sizeof(item));
             if (item.kind == ui::LibraryPayload::Kind::Behaviour) app.attachLibraryScript(item.asset, entity);
+            if (item.kind == ui::LibraryPayload::Kind::Shader) app.applyLibraryShader(item.asset, entity);
         }
         if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(ui::kAssetPayload)) {
             assets::AssetId asset;
@@ -670,7 +671,11 @@ void InspectorPanel::drawComponent(StudioApp& app, Scene& scene, Entity entity, 
             if (f.kind == FieldKind::TileGrid || f.kind == FieldKind::ScriptList) continue;
             if (f.isRuntime() && !playing) continue;
             ImGui::PushID(f.name.data());
-            drawField(app, scene, info, f, data, f.isRuntime());
+            if (info.name == "Sprite" && f.name == "shaderParams") {
+                drawShaderParams(app, f, *static_cast<Sprite*>(data));
+            } else {
+                drawField(app, scene, info, f, data, f.isRuntime());
+            }
             ImGui::PopID();
         }
         ImGui::EndTable();
@@ -854,7 +859,10 @@ bool InspectorPanel::drawField(StudioApp& app, Scene& scene, const ComponentInfo
                 }
                 ImGui::EndCombo();
             }
+            // A sprite's shader settings belong to its shader: another one starts without them.
+            const bool shaderField = info.name == "Sprite" && f.name == "shader";
             changed = m_edit.commit(picked, undoLabel, [&] {
+                if (shaderField && f.ref<assets::AssetId>(data) != v) static_cast<Sprite*>(data)->shaderParams.clear();
                 f.ref<assets::AssetId>(data) = v;
                 if (info.name == "Animator" && !readOnly) previewAnimator(app, scene, m_entity);
             });
@@ -864,12 +872,21 @@ bool InspectorPanel::drawField(StudioApp& app, Scene& scene, const ComponentInfo
                     std::memcpy(&dropped, payload->Data, sizeof(dropped));
                     const auto* d = project != nullptr ? project->asset(dropped) : nullptr;
                     if (d != nullptr && d->type == f.assetType) {
-                        changed = m_edit.commit(true, undoLabel, [&] { f.ref<assets::AssetId>(data) = dropped; });
+                        changed = m_edit.commit(true, undoLabel, [&] {
+                            if (shaderField && f.ref<assets::AssetId>(data) != dropped) {
+                                static_cast<Sprite*>(data)->shaderParams.clear();
+                            }
+                            f.ref<assets::AssetId>(data) = dropped;
+                        });
                     } else {
                         app.notify(std::format("{} needs a {} asset", label, assets::assetTypeName(f.assetType)), true);
                     }
                 }
                 ImGui::EndDragDropTarget();
+            }
+            if (shaderField && !f.ref<assets::AssetId>(data).isNil() && entry != nullptr) {
+                if (ImGui::SmallButton("Edit Shader")) app.openShader(f.ref<assets::AssetId>(data));
+                ui::tooltip("Open the shader in the shader editor, with a preview");
             }
             if (f.assetType == assets::AssetType::Texture && !f.ref<assets::AssetId>(data).isNil()) {
                 const float h = ImGui::GetFontSize() * 3.0f;
@@ -971,6 +988,77 @@ bool InspectorPanel::drawField(StudioApp& app, Scene& scene, const ComponentInfo
     }
     ImGui::EndDisabled();
     return changed;
+}
+
+// The sprite's shader settings, a row per param of its shader (docs/shaders.md#params):
+// sliders, colour pickers or numbers; right-click one to go back to the shader's value.
+void InspectorPanel::drawShaderParams(StudioApp& app, const FieldInfo& f, Sprite& sprite) {
+    const auto showProblem = [&](const char* text) {
+        fieldLabel("Shader Params", f.description);
+        ImGui::TableSetColumnIndex(1);
+        ImGui::PushTextWrapPos(0.0f);
+        ImGui::TextColored(ui::kDimColor, "%s", text);
+        ImGui::PopTextWrapPos();
+    };
+    if (sprite.shader.isNil()) {
+        if (sprite.shaderParams.empty()) return;
+        showProblem("Settings for a shader, but the sprite has none.");
+        if (ImGui::SmallButton("Remove them")) {
+            m_edit.commit(true, "Edit Sprite Shader Params", [&] { sprite.shaderParams.clear(); });
+        }
+        return;
+    }
+    const auto program = app.textures() != nullptr ? app.textures()->shader(sprite.shader) : nullptr;
+    if (program == nullptr) {
+        showProblem("The shader has a problem, so the sprite is drawn without it. Edit Shader shows where.");
+        return;
+    }
+    for (const shading::Param& param : program->params) {
+        const bool set = shading::findSetting(sprite.shaderParams, param.name).has_value();
+        std::string about = std::format("A param of the shader (line {}).", param.line);
+        if (param.ranged) about += std::format(" From {:g} to {:g}.", param.from, param.to);
+        about += set ? " Right-click to go back to the shader's value." : " This sprite uses the shader's value.";
+        fieldLabel(param.name, about, set);
+        ImGui::TableSetColumnIndex(1);
+        ImGui::PushID(param.name.c_str());
+        auto values = shaderParamValue(param, sprite.shaderParams);
+        const bool edited = shaderParamWidget(param, values);
+        m_edit.commit(edited, std::format("Edit Sprite {}", param.name), [&] {
+            shading::setSetting(sprite.shaderParams, param.name,
+                                std::span<const float>(values.data(), static_cast<std::size_t>(param.width)));
+        });
+        if (set && ImGui::BeginPopupContextItem("reset")) {
+            if (ImGui::MenuItem("Back to the Shader's Value")) {
+                m_edit.commit(true, std::format("Reset Sprite {}", param.name), [&] {
+                    std::erase_if(sprite.shaderParams, [&](const std::string& s) {
+                        const auto split = shading::splitSetting(s);
+                        return split && split->name == param.name;
+                    });
+                });
+                m_edit.close();
+            }
+            ImGui::EndPopup();
+        }
+        ImGui::PopID();
+    }
+    // Settings that name no param of the shader (it was changed since).
+    for (std::size_t i = 0; i < sprite.shaderParams.size(); ++i) {
+        const auto split = shading::splitSetting(sprite.shaderParams[i]);
+        if (split && program->findParam(split->name) != nullptr) continue;
+        fieldLabel("(not used)", "A setting for a param the shader does not have (any more).");
+        ImGui::TableSetColumnIndex(1);
+        ImGui::PushID(static_cast<int>(i));
+        if (ImGui::SmallButton(std::format("{}  x", sprite.shaderParams[i]).c_str())) {
+            m_edit.commit(true, "Edit Sprite Shader Params", [&] {
+                sprite.shaderParams.erase(sprite.shaderParams.begin() + static_cast<std::ptrdiff_t>(i));
+            });
+            m_edit.close();
+            ImGui::PopID();
+            break;
+        }
+        ui::tooltip("Remove it");
+        ImGui::PopID();
+    }
 }
 
 void InspectorPanel::drawTilemapTools(StudioApp& app, Scene& scene, Entity entity) {

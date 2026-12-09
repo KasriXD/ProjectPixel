@@ -40,8 +40,9 @@ function Drone:hit()
         return
     end
     self.hp -= 1
+    -- A white flash through the drone's shader (docs/shaders.md#from-a-script).
     self.flash = 0.08
-    self.entity:set("Sprite", "tint", "#ffffff80")
+    self.entity:setShaderParam("amount", 0.8)
     if self.hp <= 0 then
         Game.addScore(self.points)
         self:explode()
@@ -55,7 +56,7 @@ function Drone:Tick(dt)
     if self.flash > 0 then
         self.flash -= dt
         if self.flash <= 0 then
-            self.entity:set("Sprite", "tint", "#ffffff")
+            self.entity:setShaderParam("amount", 0)
         end
     end
     local target, best = nil, math.huge

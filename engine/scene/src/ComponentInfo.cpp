@@ -1,5 +1,7 @@
 #include "px/scene/ComponentInfo.hpp"
 
+#include "px/shading/Shader.hpp"
+
 #include <algorithm>
 #include <cctype>
 #include <format>
@@ -119,6 +121,22 @@ struct Tables {
         field<&Sprite::flipX>("flipX", "Mirror horizontally."),
         field<&Sprite::flipY>("flipY", "Mirror vertically."),
         field<&Sprite::visible>("visible", "Whether the sprite is drawn."),
+        field<&Sprite::shader>("shader", "A shader that changes how the picture looks: outlines, flashes, waves, "
+                                         "colour swaps (docs/shaders.md). None = drawn as it is.")
+            .ofAsset(assets::AssetType::Shader)
+            .withFlags(kFieldOptional | kFieldWrittenIfChanged),
+        field<&Sprite::shaderParams>("shaderParams", "The shader's params for this sprite, as name=value "
+                                                     "(\"strength=0.5\", \"edge=#ffcc00\"); params not listed "
+                                                     "keep the shader's starting values.")
+            .withFlags(kFieldWrittenIfChanged)
+            .withCount(0, kMaxShaderParams)
+            .withLength(3, 200)
+            .withItemCheck(&shading::checkSetting),
+        field<&Sprite::blend>("blend", "How the picture is laid over what is behind it: \"normal\" covers it, "
+                                       "\"add\" adds its colours (glows, fire), \"multiply\" darkens by them "
+                                       "(shadows, tinted glass).")
+            .withChoices(blendModes)
+            .withFlags(kFieldWrittenIfChanged),
     };
     std::vector<FieldInfo> spriteAnimation{
         field<&SpriteAnimation::frames>("frames", "Frames as texel rectangles [x, y, w, h] of the sprite's image, "
@@ -447,6 +465,7 @@ struct Tables {
     std::vector<std::string_view> anchors{"top-left", "top",    "top-right",   "left",  "center",
                                           "right",    "bottom-left", "bottom", "bottom-right"};
     std::vector<std::string_view> aligns{"left", "center", "right"};
+    std::vector<std::string_view> blendModes{"normal", "add", "multiply"};
     std::vector<FieldInfo> text{
         field<&Text::text>("text", "What it says (UTF-8; a new line starts a new line).")
             .withLength(0, kMaxTextLength)
@@ -920,6 +939,12 @@ std::vector<ComponentProblem> validateEntity(const Scene& scene, Entity entity, 
                                            std::format("entries must be {} to {} characters", f.minLength,
                                                        f.maxLength)});
                             break;
+                        }
+                        if (f.checkItem != nullptr) {
+                            if (std::string why = f.checkItem(s); !why.empty()) {
+                                out.push_back({std::string(c.name), std::string(f.name), std::move(why)});
+                                break;
+                            }
                         }
                     }
                     break;

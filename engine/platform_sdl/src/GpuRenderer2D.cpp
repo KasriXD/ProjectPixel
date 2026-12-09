@@ -19,6 +19,7 @@
 // Windows SDK's fxc while building (engine/platform_sdl/CMakeLists.txt).
 namespace px::platform::shaders {
 using BYTE = unsigned char;
+#include "material_frag_dxbc.h"
 #include "pixelart_frag_dxbc.h"
 #include "sprite_frag_dxbc.h"
 #include "sprite_vert_dxbc.h"
@@ -38,18 +39,20 @@ SDL_GPUShaderFormat ourFormats() {
     return formats;
 }
 
-enum class Shader { Vertex, Sprite, PixelArt };
+enum class Shader { Vertex, Sprite, PixelArt, Material, Halve };
 
-template <std::size_t V, std::size_t S, std::size_t P>
+template <std::size_t V, std::size_t S, std::size_t P, std::size_t M, std::size_t H>
 std::pair<const unsigned char*, std::size_t> pick(Shader shader, const unsigned char (&vertex)[V],
-                                                  const unsigned char (&sprite)[S],
-                                                  const unsigned char (&pixelArt)[P]) {
+                                                  const unsigned char (&sprite)[S], const unsigned char (&pixelArt)[P],
+                                                  const unsigned char (&material)[M], const unsigned char (&halve)[H]) {
     switch (shader) {
     case Shader::Vertex: return {vertex, V};
     case Shader::Sprite: return {sprite, S};
-    case Shader::PixelArt: break;
+    case Shader::PixelArt: return {pixelArt, P};
+    case Shader::Material: return {material, M};
+    case Shader::Halve: break;
     }
-    return {pixelArt, P};
+    return {halve, H};
 }
 
 SDL_GPUShader* makeShader(SDL_GPUDevice* device, Shader shader) {
@@ -58,25 +61,30 @@ SDL_GPUShader* makeShader(SDL_GPUDevice* device, Shader shader) {
     SDL_GPUShaderCreateInfo info{};
     info.stage = vertex ? SDL_GPU_SHADERSTAGE_VERTEX : SDL_GPU_SHADERSTAGE_FRAGMENT;
     info.num_samplers = vertex ? 0 : 1;
-    // The vertex shader's drawing area; the pixel-art shader's picture size.
-    info.num_uniform_buffers = shader == Shader::Sprite ? 0 : 1;
+    // The vertex shader's drawing area; the pixel-art shader's picture size;
+    // the material shader's steps and settings; the halving shader's sizes.
+    info.num_uniform_buffers = shader == Shader::Sprite ? 0 : shader == Shader::Material ? 2 : 1;
     if ((formats & SDL_GPU_SHADERFORMAT_SPIRV) != 0) {
         info.format = SDL_GPU_SHADERFORMAT_SPIRV;
         std::tie(info.code, info.code_size) =
-            pick(shader, shaders::kSpriteVertSpirv, shaders::kSpriteFragSpirv, shaders::kPixelArtFragSpirv);
+            pick(shader, shaders::kSpriteVertSpirv, shaders::kSpriteFragSpirv, shaders::kPixelArtFragSpirv,
+                 shaders::kMaterialFragSpirv, shaders::kHalveFragSpirv);
         info.entrypoint = "main";
 #if PX_GPU_DXBC
     } else if ((formats & SDL_GPU_SHADERFORMAT_DXBC) != 0) {
         info.format = SDL_GPU_SHADERFORMAT_DXBC;
         std::tie(info.code, info.code_size) =
-            pick(shader, shaders::kSpriteVertDxbc, shaders::kSpriteFragDxbc, shaders::kPixelArtFragDxbc);
+            pick(shader, shaders::kSpriteVertDxbc, shaders::kSpriteFragDxbc, shaders::kPixelArtFragDxbc,
+                 shaders::kMaterialFragDxbc, shaders::kHalveFragDxbc);
         info.entrypoint = "main";
 #endif
     } else if ((formats & SDL_GPU_SHADERFORMAT_MSL) != 0) {
         info.format = SDL_GPU_SHADERFORMAT_MSL;
-        const char* text = vertex                     ? shaders::kSpriteVertMsl
-                           : shader == Shader::Sprite ? shaders::kSpriteFragMsl
-                                                      : shaders::kPixelArtFragMsl;
+        const char* text = vertex                       ? shaders::kSpriteVertMsl
+                           : shader == Shader::Sprite   ? shaders::kSpriteFragMsl
+                           : shader == Shader::PixelArt ? shaders::kPixelArtFragMsl
+                           : shader == Shader::Material ? shaders::kMaterialFragMsl
+                                                        : shaders::kHalveFragMsl;
         info.code = reinterpret_cast<const Uint8*>(text);
         info.code_size = std::strlen(text);
         info.entrypoint = "main0"; // spirv-cross names Metal's entry point so
@@ -115,6 +123,13 @@ SDL_GPUColorTargetBlendState blendState(GpuRenderer2D::Blend blend) {
         s.enable_blend = true;
         s.src_color_blendfactor = SDL_GPU_BLENDFACTOR_DST_COLOR;
         s.dst_color_blendfactor = SDL_GPU_BLENDFACTOR_ZERO;
+        s.src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ZERO;
+        s.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
+        break;
+    case GpuRenderer2D::Blend::Mul:
+        s.enable_blend = true;
+        s.src_color_blendfactor = SDL_GPU_BLENDFACTOR_DST_COLOR;
+        s.dst_color_blendfactor = SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA;
         s.src_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ZERO;
         s.dst_alpha_blendfactor = SDL_GPU_BLENDFACTOR_ONE;
         break;
@@ -179,6 +194,8 @@ bool GpuRenderer2D::init(SDL_GPUDevice* device, SDL_Renderer* renderer, bool pre
     m_vertexShader = makeShader(device, Shader::Vertex);
     m_fragmentShader = makeShader(device, Shader::Sprite);
     m_pixelArtShader = makeShader(device, Shader::PixelArt);
+    m_materialShader = makeShader(device, Shader::Material);
+    m_halveShader = makeShader(device, Shader::Halve);
     if (m_vertexShader == nullptr || m_fragmentShader == nullptr || m_pixelArtShader == nullptr) {
         why = std::format("shaders: {}", SDL_GetError());
         return false;
@@ -191,14 +208,25 @@ bool GpuRenderer2D::init(SDL_GPUDevice* device, SDL_Renderer* renderer, bool pre
     attributes[0] = {0, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2, 0};
     attributes[1] = {1, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT2, 8};
     attributes[2] = {2, 0, SDL_GPU_VERTEXELEMENTFORMAT_FLOAT4, 16};
-    for (std::size_t i = 0; i < m_pipelines.size(); ++i) {
-        const auto blend = static_cast<Blend>(i % 4);
+    for (std::size_t i = 0; i <= m_pipelines.size() + 1; ++i) {
+        // The last two: the shader machine and the smaller copies of its
+        // pictures, each writing its pixels as they are.
+        const bool halve = i == m_pipelines.size() + 1;
+        const bool material = i == m_pipelines.size();
+        const auto blend = material || halve ? Blend::None : static_cast<Blend>(i % kBlends);
         SDL_GPUColorTargetDescription target{};
         target.format = kFormat;
         target.blend_state = blendState(blend);
         SDL_GPUGraphicsPipelineCreateInfo info{};
         info.vertex_shader = m_vertexShader;
-        info.fragment_shader = i < 4 ? m_fragmentShader : m_pixelArtShader;
+        info.fragment_shader = halve      ? m_halveShader
+                               : material ? m_materialShader
+                                          : (i < kBlends ? m_fragmentShader : m_pixelArtShader);
+        if (info.fragment_shader == nullptr) {
+            log::warn("GPU renderer: shaders (materials) run on the processor: no material shader ({})",
+                      SDL_GetError());
+            break;
+        }
         info.vertex_input_state.vertex_buffer_descriptions = &buffer;
         info.vertex_input_state.num_vertex_buffers = 1;
         info.vertex_input_state.vertex_attributes = attributes;
@@ -210,7 +238,17 @@ bool GpuRenderer2D::init(SDL_GPUDevice* device, SDL_Renderer* renderer, bool pre
         info.rasterizer_state.enable_depth_clip = true; // no depth clamping asked for (createDevice)
         info.target_info.color_target_descriptions = &target;
         info.target_info.num_color_targets = 1;
-        m_pipelines[i] = SDL_CreateGPUGraphicsPipeline(device, &info);
+        SDL_GPUGraphicsPipeline* made = SDL_CreateGPUGraphicsPipeline(device, &info);
+        if (material || halve) {
+            // Without them, shaders run on the processor as in the classic renderer.
+            if (made == nullptr) {
+                log::warn("GPU renderer: shaders (materials) run on the processor: {}", SDL_GetError());
+                break;
+            }
+            (halve ? m_halvePipeline : m_materialPipeline) = made;
+            continue;
+        }
+        m_pipelines[i] = made;
         if (m_pipelines[i] == nullptr) {
             why = std::format("pipeline: {}", SDL_GetError());
             return false;
@@ -262,6 +300,10 @@ GpuRenderer2D::~GpuRenderer2D() {
     for (SDL_GPUGraphicsPipeline* p : m_pipelines) {
         if (p != nullptr) SDL_ReleaseGPUGraphicsPipeline(m_device, p);
     }
+    if (m_materialPipeline != nullptr) SDL_ReleaseGPUGraphicsPipeline(m_device, m_materialPipeline);
+    if (m_materialShader != nullptr) SDL_ReleaseGPUShader(m_device, m_materialShader);
+    if (m_halvePipeline != nullptr) SDL_ReleaseGPUGraphicsPipeline(m_device, m_halvePipeline);
+    if (m_halveShader != nullptr) SDL_ReleaseGPUShader(m_device, m_halveShader);
     if (m_nearest != nullptr) SDL_ReleaseGPUSampler(m_device, m_nearest);
     if (m_linear != nullptr) SDL_ReleaseGPUSampler(m_device, m_linear);
     if (m_vertexShader != nullptr) SDL_ReleaseGPUShader(m_device, m_vertexShader);
@@ -391,6 +433,194 @@ render::TextureHandle GpuRenderer2D::createTexture(const assets::Image& image, a
         }
     }
     return store(t);
+}
+
+render::TextureHandle GpuRenderer2D::createMaterialTexture(Vec2i size, assets::TextureFilter filter) {
+    // A shader's picture (docs/shaders.md): drawn into by the material shader,
+    // then drawn like any picture. A smooth one has its smaller copies
+    // (mipmaps) too, made from it each time, as the classic renderer makes them.
+    const Vec2i real{std::max(1, size.x), std::max(1, size.y)};
+    SDL_GPUTexture* gpu = makeTexture(real, true, "material");
+    if (gpu == nullptr) return render::kNoTexture;
+    Texture t;
+    t.gpu = gpu;
+    t.size = real;
+    t.nearest = filter == assets::TextureFilter::Nearest;
+    t.material = true;
+    if (!t.nearest) {
+        for (const Vec2i levelSize : assets::mipLevelSizes(real)) {
+            SDL_GPUTexture* copy = makeTexture(levelSize, true, "material (smaller copy)");
+            if (copy == nullptr) break; // drawn from the copies made so far
+            t.levels.push_back(copy);
+            t.levelSizes.push_back(levelSize);
+        }
+    }
+    return store(t);
+}
+
+void GpuRenderer2D::updateTexture(render::TextureHandle texture, const assets::Image& image) {
+    const Texture* t = lookup(texture);
+    if (t == nullptr || t->size != Vec2i{image.width, image.height} ||
+        image.pixels.size() < static_cast<std::size_t>(image.width) * static_cast<std::size_t>(image.height) * 4) {
+        return;
+    }
+    // Drawing already recorded with the old pixels is sent first.
+    if (m_drawnMaterials.contains(t->gpu)) flush();
+    if (!upload(t->gpu, t->size, image.pixels.data())) {
+        log::error("GPU texture update ({}x{}) failed: {}", image.width, image.height, SDL_GetError());
+    }
+    if (t->levels.empty()) return;
+    const std::vector<assets::Image> copies = assets::makeMipLevels(image, static_cast<int>(t->levels.size()) + 1);
+    for (std::size_t i = 0; i < t->levels.size() && i < copies.size(); ++i) {
+        upload(t->levels[i], t->levelSizes[i], copies[i].pixels.data());
+    }
+}
+
+void GpuRenderer2D::bakeMaterial(const render::MaterialBake& bake) {
+    if (!bakesOnGpu()) {
+        render::IRenderer2D::bakeMaterial(bake); // on the processor (needs the picture's pixels)
+        return;
+    }
+    const Texture* target = lookup(bake.target);
+    const Texture* source = lookup(bake.source);
+    if (target == nullptr || source == nullptr || !target->material || bake.program == nullptr) return;
+    const shading::Program& program = *bake.program;
+    const shading::BakeSettings& s = bake.settings;
+    if (program.code.size() > 256 || program.constants.size() > 64 || s.frame.w <= 0 || s.frame.h <= 0) return;
+    auto u = std::make_unique<MaterialUniforms>();
+    std::memset(u.get(), 0, sizeof(MaterialUniforms));
+    for (std::size_t i = 0; i < program.code.size(); ++i) {
+        for (std::size_t j = 0; j < 4; ++j)
+            u->code[i][j] = program.code[i][j];
+    }
+    for (std::size_t i = 0; i < program.constants.size(); ++i) {
+        for (std::size_t j = 0; j < 4; ++j)
+            u->constants[i][j] = program.constants[i][j];
+    }
+    for (std::size_t i = 0; i < 8; ++i) {
+        for (std::size_t j = 0; j < 4; ++j)
+            u->params[i][j] = s.params[i * 4 + j];
+    }
+    u->frame[0] = static_cast<float>(s.frame.x);
+    u->frame[1] = static_cast<float>(s.frame.y);
+    u->frame[2] = static_cast<float>(s.frame.w);
+    u->frame[3] = static_cast<float>(s.frame.h);
+    u->info[0] = s.time;
+    u->info[1] = static_cast<float>(program.margin);
+    u->info[2] = static_cast<float>(program.code.size());
+    u->info[3] = static_cast<float>((s.smooth ? 1 : 0) | (s.premultiply ? 2 : 0));
+    // As the processor works them out (shading::bake): 1 / size in floats.
+    u->extent[0] = 1.0f / static_cast<float>(s.frame.w);
+    u->extent[1] = 1.0f / static_cast<float>(s.frame.h);
+    u->extent[2] = static_cast<float>(source->size.x);
+    u->extent[3] = static_cast<float>(source->size.y);
+
+    Bake b;
+    b.target = target->gpu;
+    b.size = target->size;
+    b.source = source->gpu;
+    b.uniforms = std::move(u);
+    // One quad over the whole texture; its picture coordinates are the
+    // texture's own pixels, so each pixel knows which one it is.
+    b.firstQuad = static_cast<std::uint32_t>(m_vertices.size() / 4);
+    const float w = static_cast<float>(target->size.x);
+    const float h = static_cast<float>(target->size.y);
+    m_vertices.push_back({0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f});
+    m_vertices.push_back({w, 0.0f, w, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f});
+    m_vertices.push_back({w, h, w, h, 1.0f, 1.0f, 1.0f, 1.0f});
+    m_vertices.push_back({0.0f, h, 0.0f, h, 1.0f, 1.0f, 1.0f, 1.0f});
+    // And one over each smaller copy, in its own pixels.
+    b.levels = target->levels;
+    b.levelSizes = target->levelSizes;
+    for (const Vec2i levelSize : target->levelSizes) {
+        const float lw = static_cast<float>(levelSize.x);
+        const float lh = static_cast<float>(levelSize.y);
+        m_vertices.push_back({0.0f, 0.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f});
+        m_vertices.push_back({lw, 0.0f, lw, 0.0f, 1.0f, 1.0f, 1.0f, 1.0f});
+        m_vertices.push_back({lw, lh, lw, lh, 1.0f, 1.0f, 1.0f, 1.0f});
+        m_vertices.push_back({0.0f, lh, 0.0f, lh, 1.0f, 1.0f, 1.0f, 1.0f});
+    }
+    const int index = static_cast<int>(m_bakes.size());
+    const bool drawnAlready = m_drawnMaterials.contains(target->gpu);
+    m_bakes.push_back(std::move(b));
+    if (!drawnAlready) {
+        // Nothing drawn so far this frame uses the texture: made before all
+        // of it, so the frame's drawing stays in one pass (phones' graphics
+        // chips are slow to stop and start one).
+        m_bakesFirst.push_back(index);
+        return;
+    }
+    // Drawing before this used the old picture: made here, in order.
+    Pass pass;
+    pass.target = target->gpu;
+    pass.size = target->size;
+    pass.bake = index;
+    m_passes.push_back(std::move(pass));
+}
+
+void GpuRenderer2D::runBake(SDL_GPUCommandBuffer* commands, const Bake& bake) {
+    SDL_GPUColorTargetInfo target{};
+    target.texture = bake.target;
+    target.load_op = SDL_GPU_LOADOP_CLEAR;
+    target.store_op = SDL_GPU_STOREOP_STORE;
+    target.clear_color = {0.0f, 0.0f, 0.0f, 0.0f};
+    SDL_GPURenderPass* render = SDL_BeginGPURenderPass(commands, &target, 1, nullptr);
+    if (render == nullptr) return;
+    const SDL_GPUBufferBinding vertices{m_vertexBuffer, 0};
+    SDL_BindGPUVertexBuffers(render, 0, &vertices, 1);
+    const SDL_GPUBufferBinding indices{m_indexBuffer, 0};
+    SDL_BindGPUIndexBuffer(render, &indices, SDL_GPU_INDEXELEMENTSIZE_32BIT);
+    SDL_BindGPUGraphicsPipeline(render, m_materialPipeline);
+    const SDL_GPUViewport viewport{0.0f, 0.0f, static_cast<float>(bake.size.x), static_cast<float>(bake.size.y),
+                                   0.0f, 1.0f};
+    SDL_SetGPUViewport(render, &viewport);
+    const SDL_Rect scissor{0, 0, bake.size.x, bake.size.y};
+    SDL_SetGPUScissor(render, &scissor);
+    const float transform[4] = {2.0f / static_cast<float>(std::max(1, bake.size.x)),
+                                -2.0f / static_cast<float>(std::max(1, bake.size.y)), -1.0f, 1.0f};
+    SDL_PushGPUVertexUniformData(commands, 0, transform, sizeof(transform));
+    static_assert(sizeof(MaterialUniforms::code) == 4096, "the steps fill one block");
+    SDL_PushGPUFragmentUniformData(commands, 0, bake.uniforms->code, sizeof(MaterialUniforms::code));
+    SDL_PushGPUFragmentUniformData(commands, 1, bake.uniforms->constants,
+                                   sizeof(MaterialUniforms) - sizeof(MaterialUniforms::code));
+    const SDL_GPUTextureSamplerBinding picture{bake.source, m_nearest};
+    SDL_BindGPUFragmentSamplers(render, 0, &picture, 1);
+    SDL_DrawGPUIndexedPrimitives(render, 6, 1, bake.firstQuad * 6, 0, 0);
+    ++m_drawCalls;
+    SDL_EndGPURenderPass(render);
+
+    // The smaller copies, each from the one before (halve.frag.glsl).
+    SDL_GPUTexture* larger = bake.target;
+    Vec2i largerSize = bake.size;
+    for (std::size_t i = 0; i < bake.levels.size(); ++i) {
+        const Vec2i size = bake.levelSizes[i];
+        SDL_GPUColorTargetInfo level{};
+        level.texture = bake.levels[i];
+        level.load_op = SDL_GPU_LOADOP_CLEAR;
+        level.store_op = SDL_GPU_STOREOP_STORE;
+        level.clear_color = {0.0f, 0.0f, 0.0f, 0.0f};
+        SDL_GPURenderPass* pass = SDL_BeginGPURenderPass(commands, &level, 1, nullptr);
+        if (pass == nullptr) return;
+        SDL_BindGPUVertexBuffers(pass, 0, &vertices, 1);
+        SDL_BindGPUIndexBuffer(pass, &indices, SDL_GPU_INDEXELEMENTSIZE_32BIT);
+        SDL_BindGPUGraphicsPipeline(pass, m_halvePipeline);
+        const SDL_GPUViewport levelView{0.0f, 0.0f, static_cast<float>(size.x), static_cast<float>(size.y), 0.0f, 1.0f};
+        SDL_SetGPUViewport(pass, &levelView);
+        const SDL_Rect levelScissor{0, 0, size.x, size.y};
+        SDL_SetGPUScissor(pass, &levelScissor);
+        const float levelTransform[4] = {2.0f / static_cast<float>(size.x), -2.0f / static_cast<float>(size.y), -1.0f,
+                                         1.0f};
+        SDL_PushGPUVertexUniformData(commands, 0, levelTransform, sizeof(levelTransform));
+        const std::int32_t sizes[4] = {largerSize.x, largerSize.y, size.x, size.y};
+        SDL_PushGPUFragmentUniformData(commands, 0, sizes, sizeof(sizes));
+        const SDL_GPUTextureSamplerBinding from{larger, m_nearest};
+        SDL_BindGPUFragmentSamplers(pass, 0, &from, 1);
+        SDL_DrawGPUIndexedPrimitives(pass, 6, 1, (bake.firstQuad + 1 + static_cast<std::uint32_t>(i)) * 6, 0, 0);
+        ++m_drawCalls;
+        SDL_EndGPURenderPass(pass);
+        larger = bake.levels[i];
+        largerSize = size;
+    }
 }
 
 render::TextureHandle GpuRenderer2D::createRenderTarget(Vec2i size) {
@@ -633,7 +863,10 @@ void GpuRenderer2D::drawSprite(const render::SpriteDraw& draw) {
     const float u1 = (src.x + src.w) / tw;
     const float v1 = (src.y + src.h) / th;
     const std::array<Vec2, 4> uvs{Vec2{u0, v0}, Vec2{u1, v0}, Vec2{u1, v1}, Vec2{u0, v1}};
-    const Blend blend = draw.additive ? Blend::Add : Blend::Blend;
+    const Blend blend = draw.blend == render::BlendMode::Add        ? Blend::Add
+                        : draw.blend == render::BlendMode::Multiply ? Blend::Mul
+                                                                    : Blend::Blend;
+    if (t->material) m_drawnMaterials.insert(t->gpu);
     // Pixel art drawn between screen pixels, turned or scaled: SDL's pixel-art
     // mode, as the classic renderer does it (SdlRenderer2D::drawSprite).
     const Sampling sampling = !t->nearest         ? Sampling::Linear
@@ -865,7 +1098,7 @@ void GpuRenderer2D::endLights() {
 }
 
 void GpuRenderer2D::flush() {
-    if (m_passes.empty()) {
+    if (m_passes.empty() && m_bakesFirst.empty()) {
         for (SDL_GPUTexture* t : m_releaseAfterFlush)
             SDL_ReleaseGPUTexture(m_device, t);
         m_releaseAfterFlush.clear();
@@ -876,6 +1109,9 @@ void GpuRenderer2D::flush() {
         log::error("GPU renderer: no command buffer ({})", SDL_GetError());
         m_passes.clear();
         m_vertices.clear();
+        m_bakes.clear();
+        m_bakesFirst.clear();
+        m_drawnMaterials.clear();
         return;
     }
     const auto quads = static_cast<std::uint32_t>(m_vertices.size() / 4);
@@ -906,6 +1142,9 @@ void GpuRenderer2D::flush() {
             m_indexCapacity = 0;
             m_passes.clear();
             m_vertices.clear();
+            m_bakes.clear();
+            m_bakesFirst.clear();
+            m_drawnMaterials.clear();
             return;
         }
         const auto vertexBytes = static_cast<Uint32>(m_vertices.size() * sizeof(Vertex));
@@ -923,6 +1162,9 @@ void GpuRenderer2D::flush() {
             SDL_CancelGPUCommandBuffer(commands);
             m_passes.clear();
             m_vertices.clear();
+            m_bakes.clear();
+            m_bakesFirst.clear();
+            m_drawnMaterials.clear();
             return;
         }
         std::memcpy(mapped, m_vertices.data(), vertexBytes);
@@ -952,7 +1194,14 @@ void GpuRenderer2D::flush() {
         SDL_EndGPUCopyPass(copy);
         SDL_ReleaseGPUTransferBuffer(m_device, transfer);
     }
+    // Shaders' pictures first (docs/shaders.md), then the drawing in order.
+    for (const int index : m_bakesFirst)
+        runBake(commands, m_bakes[static_cast<std::size_t>(index)]);
     for (const Pass& pass : m_passes) {
+        if (pass.bake >= 0) {
+            runBake(commands, m_bakes[static_cast<std::size_t>(pass.bake)]);
+            continue;
+        }
         if (pass.target == nullptr || (pass.draws.empty() && !pass.clear)) continue;
         SDL_GPUColorTargetInfo target{};
         target.texture = pass.target;
@@ -1016,6 +1265,9 @@ void GpuRenderer2D::flush() {
     if (!SDL_SubmitGPUCommandBuffer(commands)) log::error("GPU renderer: drawing not sent ({})", SDL_GetError());
     m_passes.clear();
     m_vertices.clear();
+    m_bakes.clear();
+    m_bakesFirst.clear();
+    m_drawnMaterials.clear();
     for (SDL_GPUTexture* t : m_releaseAfterFlush)
         SDL_ReleaseGPUTexture(m_device, t);
     m_releaseAfterFlush.clear();

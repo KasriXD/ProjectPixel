@@ -61,6 +61,12 @@ struct Sprite {
     bool flipX = false;
     bool flipY = false;
     bool visible = true;
+    // A material (docs/shaders.md): a shader asset that changes how the
+    // picture looks, its params ("name=value"), and how it is laid over what
+    // is behind it ("normal", "add" or "multiply").
+    assets::AssetId shader;
+    std::vector<std::string> shaderParams;
+    std::string blend = "normal";
 };
 
 // Frame-based animation that drives Sprite::source.
