@@ -565,6 +565,12 @@ changing; never claim a result that was not tested** (say "untested" or
     did not play 240 ticks); passed when re-run and locally. Watch it.
   - The two-finger **pinch** to resize touch controls was never driven with
     real input (Xvfb and `adb shell input` have one pointer).
+  - `net_reconnect_localhost` flaked once on macOS CI (M43 main run): the
+    server never noticed the bot's 20 s silence. ENet checks a timeout only
+    when a resend's waiting time runs out, and that time doubles each try,
+    so on a slow runner the first check can come after 20 s. Re-run passed.
+    If it happens again: a game-level "silent for N s" check in GameServer
+    (clients send input every tick) would make it exact.
   - Once, a full ASan run reported `unit_tests` failed (output lost); two
     reruns passed. Watch for a flaky test under load.
   - The touch pause button (top right) can overlap a game's own top-right

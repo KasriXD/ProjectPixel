@@ -2458,7 +2458,22 @@ text back; the Toolbox's Grey shader clicked onto the selected key turned
 it grey with an `amount` slider. In the player, the top-down example's
 gems shimmered (four screenshots, the band moving) on the GPU renderer,
 and the materials scene looked the same with the classic renderer
-("worked out on the processor") as with the GPU renderer.
+("worked out on the processor") as with the GPU renderer. CI found three
+things, all fixed: MSVC refused the shader machine's Metal text (one
+string literal over 16380 bytes; now written in pieces) and missed the
+mipmap shader's Direct3D header; and on the Android emulator the
+materials scene differed between all three renderers (SDL's own Vulkan
+and OpenGL ES too) in two sprites drawn at 2.5 times their picture and
+an outline turned to 225 degrees, where screen pixels fell on the edges
+between picture pixels (found with a new "Where" line in the picture
+comparison): the scene now draws everything at twice its picture and
+turns by quarter turns, and is then the same in every pixel on the
+emulated phone with the GPU renderer (shaders worked out on its
+SwiftShader graphics), SDL's Vulkan and OpenGL ES. CI: branch run
+48263093883: all 15 jobs green; main run 48267585898: all 15 jobs green
+after re-running two (the container image's package download failed, and
+on macOS the older `net_reconnect_localhost` test flaked: the server
+noticed the bot's silence too late; both passed when re-run).
 
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
 
