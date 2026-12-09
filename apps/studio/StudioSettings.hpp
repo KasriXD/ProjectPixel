@@ -16,6 +16,7 @@ struct StudioSettings {
     bool showGrid = true;
     bool showColliders = true;
     bool showLighting = true; // darkness and lights (Lighting) in the editor's view too
+    bool showParallax = false; // the editor's view moves layers by their parallax (docs/layers.md#in-studio)
     bool clearConsoleOnPlay = true;
     // Test Multiplayer's server shows up on the network and gives the game to
     // phones that join (docs/studio.md#testing-on-a-phone).

@@ -27,6 +27,7 @@ add_executable(px_studio
     CodeEditorView.cpp
     ProjectSettingsPanel.cpp
     TouchControlsPanel.cpp
+    LayersPanel.cpp
     ToolboxPanel.cpp
     MultiplayerTest.cpp
     RendererCompare.cpp

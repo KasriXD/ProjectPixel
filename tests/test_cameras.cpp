@@ -506,7 +506,7 @@ return Rules
 }
 
 TEST_CASE("Cameras over the network: settings and shakes replicate (protocol 12)") {
-    CHECK(net::kProtocolVersion == 12);
+    CHECK(net::kProtocolVersion >= 12);
     Scene server;
     Camera cam;
     const Entity e = addCamera(server, "Camera", cam);

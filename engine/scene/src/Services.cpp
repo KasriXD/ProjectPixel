@@ -16,6 +16,8 @@ constexpr std::array<ServiceInfo, kServiceCount> kServices = {{
     {ServiceKind::World, "world", "World", "The level: everything in it is drawn and simulated.", serviceId(1)},
     {ServiceKind::Atmosphere, "atmosphere", "Atmosphere", "The background colour and the darkness of the level.",
      serviceId(2)},
+    {ServiceKind::Layers, "layers", "Layers",
+     "The drawing layers: names and settings for layer numbers (parallax, repeating, hiding, sorting).", serviceId(12)},
     {ServiceKind::LoadsFirst, "loadsFirst", "Loads First",
      "The loading screen, and client scripts that run first on each player's computer while the game loads.",
      serviceId(9)},
@@ -24,17 +26,14 @@ constexpr std::array<ServiceInfo, kServiceCount> kServices = {{
      "copies them there with World.spawn.",
      serviceId(3)},
     {ServiceKind::ServerScripts, "serverScripts", "Server Scripts",
-     "Scripts that run on the server when the game starts, and module scripts; never sent to players.",
-     serviceId(4)},
+     "Scripts that run on the server when the game starts, and module scripts; never sent to players.", serviceId(4)},
     {ServiceKind::ServerVault, "serverVault", "Server Vault",
      "Objects and module scripts only the server has; not in the world until a script copies them there.",
      serviceId(5)},
     {ServiceKind::PlayerScreen, "playerScreen", "Player Screen",
-     "Each player's own screen: texts, panels, bars and buttons, and the client scripts that run them.",
-     serviceId(10)},
+     "Each player's own screen: texts, panels, bars and buttons, and the client scripts that run them.", serviceId(10)},
     {ServiceKind::PlayerSetup, "playerSetup", "Player Setup",
-     "Client scripts that run on each player's computer when they join, and module scripts for them.",
-     serviceId(11)},
+     "Client scripts that run on each player's computer when they join, and module scripts for them.", serviceId(11)},
     {ServiceKind::Audio, "audio", "Audio", "The music that plays from the start.", serviceId(6)},
     {ServiceKind::Teams, "teams", "Teams", "The teams players are put on when they join.", serviceId(7)},
     {ServiceKind::Chat, "chat", "Chat", "Text chat in the game: what players may say, and the quick phrases.",
@@ -176,6 +175,11 @@ bool takes(const Scene& scene, ServiceKind service, Entity e, std::string* why) 
             return refuse(std::format("{} holds screen items (texts, panels, bars, buttons), scripts and folders: "
                                       "'{}' has a {}",
                                       serviceInfo(service).label, nameOf(scene, e), other));
+        case ServiceKind::Layers:
+            if (scene.tryGet<Layer>(e) != nullptr && onlyComponents(scene, e, {"Layer"}, &other)) return true;
+            return refuse(std::format("Layers holds layers (an item with a Layer and nothing else): '{}' {}",
+                                      nameOf(scene, e),
+                                      other.empty() ? std::string("has no Layer") : std::format("has a {}", other)));
         case ServiceKind::Teams:
             if (scene.tryGet<Team>(e) != nullptr && onlyComponents(scene, e, {"Team"}, &other)) return true;
             return refuse(std::format("Teams holds teams (an item with a Team and nothing else): '{}' {}",
@@ -223,6 +227,10 @@ bool canHold(const Scene& scene, ServiceKind service, Entity entity, std::string
         if (why != nullptr) *why = "a team holds nothing";
         return false;
     }
+    if (service == ServiceKind::Layers && scene.hasChildren(entity)) {
+        if (why != nullptr) *why = "a layer holds nothing (the things on a layer stay in the World)";
+        return false;
+    }
     for (const Entity e : scene.subtree(entity)) {
         if (!takes(scene, service, e, why)) return false;
     }
@@ -230,6 +238,14 @@ bool canHold(const Scene& scene, ServiceKind service, Entity entity, std::string
         for (const Entity e : scene.subtree(entity)) {
             if (scene.tryGet<Team>(e) != nullptr) {
                 if (why != nullptr) *why = std::format("'{}' is a team: teams go in Teams", nameOf(scene, e));
+                return false;
+            }
+        }
+    }
+    if (service != ServiceKind::Layers) {
+        for (const Entity e : scene.subtree(entity)) {
+            if (scene.tryGet<Layer>(e) != nullptr) {
+                if (why != nullptr) *why = std::format("'{}' is a layer: layers go in Layers", nameOf(scene, e));
                 return false;
             }
         }
@@ -275,6 +291,10 @@ std::vector<PlaceProblem> placeProblems(const Scene& scene) {
                         out.push_back({child, std::format("a team holds nothing: '{}' is inside a team",
                                                           nameOf(scene, child))});
                     }
+                    if (*kind == ServiceKind::Layers && scene.parent(child) != e) {
+                        out.push_back({child, std::format("a layer holds nothing: '{}' is inside a layer",
+                                                          nameOf(scene, child))});
+                    }
                 }
             }
         }
@@ -290,6 +310,12 @@ std::vector<PlaceProblem> placeProblems(const Scene& scene) {
                     out.push_back({e, std::format("two teams are called '{}'; rename one", name)});
                 }
                 teamNames.push_back(name);
+            }
+        }
+        if (scene.tryGet<Layer>(e) != nullptr) {
+            const Entity parent = scene.parent(e);
+            if (parent.isNull() || serviceKindOf(scene, parent) != ServiceKind::Layers) {
+                out.push_back({e, std::format("'{}' has a Layer: layers go in Layers", nameOf(scene, e))});
             }
         }
         if (scene.tryGet<ModuleScript>(e) != nullptr) {

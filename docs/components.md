@@ -365,11 +365,11 @@ Runtime: `emitted` (Particles asked for by entity:emit so far.)
 
 ## Service
 
-*General.* Marks one of the scene's services: World, Atmosphere, Loads First, Shared, Server Scripts, Server Vault, Player Screen, Player Setup, Audio, Teams and Chat (docs/game-structure.md). Studio keeps them; they cannot be added, moved or removed.
+*General.* Marks one of the scene's services: World, Atmosphere, Layers, Loads First, Shared, Server Scripts, Server Vault, Player Screen, Player Setup, Audio, Teams and Chat (docs/game-structure.md). Studio keeps them; they cannot be added, moved or removed.
 
 | Field | Type | Default | Allowed values | Description |
 |---|---|---|---|---|
-| `kind` | text | required | `world`, `atmosphere`, `loadsFirst`, `shared`, `serverScripts`, `serverVault`, `playerScreen`, `playerSetup`, `audio`, `teams`, `chat` | Which service this is. |
+| `kind` | text | required | `world`, `atmosphere`, `layers`, `loadsFirst`, `shared`, `serverScripts`, `serverVault`, `playerScreen`, `playerSetup`, `audio`, `teams`, `chat` | Which service this is. |
 
 ## ModuleScript
 
@@ -378,6 +378,22 @@ Runtime: `emitted` (Particles asked for by entity:emit so far.)
 | Field | Type | Default | Allowed values | Description |
 |---|---|---|---|---|
 | `script` | asset | required | a script asset | The Luau file whose code this module runs. Other scripts get what it returns with require("<this entity's name>"). |
+
+## Layer
+
+*Rendering.* A drawing layer, in the Layers service: a name and settings for a layer number (parallax, repeating, drifting, hiding, tint, sorting by height; docs/layers.md). The entity's name is the layer's name.
+
+| Field | Type | Default | Allowed values | Description |
+|---|---|---|---|---|
+| `number` | integer | 0 | must be between -1e+05 and 1e+05 | Which layer these settings are for: the `layer` number of the sprites, tilemaps, texts and effects on it. |
+| `parallax` | vector | [1, 1] | must be between -10 and 10 | How far the layer moves with the camera, sideways and up or down: 1 with the world, 0.5 half as far (far away), 0 not at all (it stays on the screen, like a sky), 1.5 further (in front). |
+| `anchor` | vector | [0, 0] |  | Where the camera's middle is when the layer looks exactly as placed (world units). |
+| `zoomRate` | number | 1 | must be between 0 and 4 | How much a camera's zoom reaches the layer: 1 fully, 0.5 half as much (a camera at 4x shows it at 2x), 0 not at all. |
+| `scroll` | vector | [0, 0] | must be between -1e+05 and 1e+05 | World units a second the layer drifts by itself, like clouds (with `repeat`, for ever). |
+| `repeat` | vector | [0, 0] | must be between 0 and 1e+05 | Repeats the layer's pictures every this many world units, sideways and up or down, across the whole view (0: once). Put them between the anchor and one repeat from it. |
+| `visible` | boolean | true |  | Drawn. Scripts can hide a layer, like a roof when the player walks in. |
+| `tint` | colour | #ffffff |  | Multiplies the colours of everything on the layer: a blue-grey makes far layers look further away; see-through fades it. |
+| `sortByY` | boolean | false |  | Things lower on the screen are drawn in front of things higher up (top-down games); tilemaps by rows of tiles. |
 
 ## Team
 

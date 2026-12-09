@@ -90,6 +90,12 @@ void HierarchyPanel::drawCreateItems(StudioApp& app, Entity parent, ServiceKind 
         ui::tooltip("A team players can be on. Its name is the team's name; pick its colour in Properties.");
         return;
     }
+    if (where == ServiceKind::Layers) {
+        if (ImGui::MenuItem("Layer")) createUnder(app, editor::EntityPreset::Layer, parent);
+        ui::tooltip("A name and settings for a layer number: parallax, repeating, drifting, hiding, tint, "
+                    "sorting by height. Pick its number and settings in Properties.");
+        return;
+    }
     if (where == ServiceKind::ServerScripts) {
         if (ImGui::MenuItem("Script...")) askScriptName(parent, false, scene);
         ui::tooltip("A script that runs on the server when the game starts. Players never get it.");
@@ -137,6 +143,7 @@ void HierarchyPanel::drawServiceMenu(StudioApp& app, Entity service, ServiceKind
         case ServiceKind::PlayerScreen:
         case ServiceKind::PlayerSetup:
         case ServiceKind::Teams:
+        case ServiceKind::Layers:
             if (ImGui::BeginMenu("Create", editable)) {
                 drawCreateItems(app, kind == ServiceKind::World ? kNullEntity : service, kind);
                 ImGui::EndMenu();
@@ -162,6 +169,50 @@ void HierarchyPanel::drawServiceMenu(StudioApp& app, Entity service, ServiceKind
         case ServiceKind::Audio: ImGui::TextDisabled("Choose the music in Properties."); break;
         case ServiceKind::Chat: ImGui::TextDisabled("Its settings are in Properties."); break;
     }
+}
+
+void HierarchyPanel::drawOrderMenus(StudioApp& app, Entity entity) {
+    auto* doc = app.document();
+    const bool editable = !app.playing();
+    const Scene& scene = *app.activeScene();
+    const auto* button = scene.tryGet<Button>(entity);
+    const auto* text = scene.tryGet<Text>(entity);
+    const auto* panel = scene.tryGet<Panel>(entity);
+    const auto* bar = scene.tryGet<Bar>(entity);
+    std::optional<int> layer = drawLayerOf(scene, entity);
+    if (!layer && button != nullptr) layer = button->layer;
+    if (!layer && text != nullptr) layer = text->layer;
+    if (!layer && panel != nullptr) layer = panel->layer;
+    if (!layer && bar != nullptr) layer = bar->layer;
+    if (!layer) return; // draws nothing
+    using Move = editor::SceneDocument::OrderMove;
+    if (ImGui::BeginMenu("Order", editable)) {
+        if (ImGui::MenuItem("Bring to Front", "Ctrl+Shift+]")) doc->moveInDrawOrder(entity, Move::ToFront);
+        if (ImGui::MenuItem("Bring Forward", "Ctrl+]")) doc->moveInDrawOrder(entity, Move::Forward);
+        if (ImGui::MenuItem("Send Backward", "Ctrl+[")) doc->moveInDrawOrder(entity, Move::Backward);
+        if (ImGui::MenuItem("Send to Back", "Ctrl+Shift+[")) doc->moveInDrawOrder(entity, Move::ToBack);
+        ImGui::EndMenu();
+    }
+    ui::tooltip("On one layer, things are drawn in the Explorer's order: later ones cover earlier ones. This moves "
+                "it among the entities next to it (docs/layers.md#draw-order).");
+    if (ImGui::BeginMenu("Move to Layer", editable)) {
+        const auto looks = layerLooks(scene);
+        for (const int number : layersInUse(scene)) {
+            const LayerLook* look = findLayer(looks, number);
+            const std::string label = look != nullptr
+                                          ? std::format("{}  {}", number, scene.get<EntityInfo>(look->entity).name)
+                                          : std::format("{}", number);
+            if (ImGui::MenuItem(label.c_str(), nullptr, *layer == number)) doc->setSelectionLayer(number);
+        }
+        ImGui::Separator();
+        if (ImGui::MenuItem("One Layer Up")) doc->setSelectionLayer(*layer + 1);
+        ui::tooltip(std::format("Layer {}: drawn over layer {}", *layer + 1, *layer));
+        if (ImGui::MenuItem("One Layer Down")) doc->setSelectionLayer(*layer - 1);
+        ui::tooltip(std::format("Layer {}: drawn under layer {}", *layer - 1, *layer));
+        ImGui::EndMenu();
+    }
+    ui::tooltip("Higher layers are drawn over lower ones. Named layers (View > Layers) can have parallax, drift, "
+                "repeat and a tint (docs/layers.md).");
 }
 
 void HierarchyPanel::drawEntityMenu(StudioApp& app, Entity entity) {
@@ -213,6 +264,7 @@ void HierarchyPanel::drawEntityMenu(StudioApp& app, Entity entity) {
         if (auto moved = doc->setParent(entity, kNullEntity); !moved) app.notify(moved.error().message, true);
     }
     ui::tooltip("Puts it in the level, at the top (out of its group or service)");
+    drawOrderMenus(app, entity);
     ImGui::Separator();
     if (ImGui::MenuItem("Save As Prefab...", nullptr, false, editable)) app.requestSaveAsPrefab(entity);
     ui::tooltip("Saves this entity and its children as a prefab asset: copies can be placed in any scene and "

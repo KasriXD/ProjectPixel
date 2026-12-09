@@ -379,14 +379,24 @@ follows that device's own character there, and a shake is worked out from
 the game's time, so it looks the same everywhere. A client script's changes
 and shakes stay on its own device.
 
+### Layers
+
+Layers' settings (the Layer items in the Layers service) replicate too
+(protocol 13): a server script that hides a layer or changes its parallax
+or tint changes it for every player ([layers](layers.md)). A layer that
+drifts (`scroll`) drifts by each device's own game time, so the clouds of
+two players may be at slightly different places. A client script may
+change layers for its own device only.
+
 ### Protocol
 
 Messages start with a type byte; numbers are little-endian, most are
-variable-length (`net/Bytes.hpp`). Protocol version 12 (`net/Protocol.hpp`;
+variable-length (`net/Bytes.hpp`). Protocol version 13 (`net/Protocol.hpp`;
 version 3 is the [encrypted](#encryption) one, version 4 adds sounds and
 music, 6 the store, 7 client scripts' messages, 8 chat, 9 getting the game
 from the server, 10 coming back after a lost connection, 11 analog movement
-and vibration, 12 cameras' settings and shakes replicated):
+and vibration, 12 cameras' settings and shakes replicated, 13 layers
+replicated):
 
 | Message | Direction | Delivery | Content |
 |---|---|---|---|

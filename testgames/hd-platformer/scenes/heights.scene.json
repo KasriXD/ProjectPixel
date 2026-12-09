@@ -88,81 +88,12 @@
       }
     },
     {
-      "id": "de0b94a6-cebe-580c-847a-1b924c4768fd",
+      "id": "ee39eb75-8781-5474-92ae-bacbe5f5c53b",
       "name": "Hills",
       "parent": "2bdcc356-ab8c-56d4-82ba-fae0042a3d60",
       "components": {
         "Transform": {
           "position": [512, 436],
-          "rotation": 0,
-          "scale": [1, 1]
-        },
-        "Sprite": {
-          "texture": "39f7929a-981c-5495-b85b-5301c4657680",
-          "source": [0, 0, 0, 0],
-          "size": [1024, 360],
-          "pivot": [0.5, 0.5],
-          "tint": "#ffffff",
-          "layer": -30,
-          "flipX": false,
-          "flipY": false,
-          "visible": true
-        }
-      }
-    },
-    {
-      "id": "7b30b17d-0f78-59d0-9c3e-57ee64a1e4b5",
-      "name": "Hills",
-      "parent": "2bdcc356-ab8c-56d4-82ba-fae0042a3d60",
-      "components": {
-        "Transform": {
-          "position": [1536, 436],
-          "rotation": 0,
-          "scale": [1, 1]
-        },
-        "Sprite": {
-          "texture": "39f7929a-981c-5495-b85b-5301c4657680",
-          "source": [0, 0, 0, 0],
-          "size": [1024, 360],
-          "pivot": [0.5, 0.5],
-          "tint": "#ffffff",
-          "layer": -30,
-          "flipX": false,
-          "flipY": false,
-          "visible": true
-        }
-      }
-    },
-    {
-      "id": "f2377969-9b3c-5fa4-b66e-c7c2cf621439",
-      "name": "Hills",
-      "parent": "2bdcc356-ab8c-56d4-82ba-fae0042a3d60",
-      "components": {
-        "Transform": {
-          "position": [2560, 436],
-          "rotation": 0,
-          "scale": [1, 1]
-        },
-        "Sprite": {
-          "texture": "39f7929a-981c-5495-b85b-5301c4657680",
-          "source": [0, 0, 0, 0],
-          "size": [1024, 360],
-          "pivot": [0.5, 0.5],
-          "tint": "#ffffff",
-          "layer": -30,
-          "flipX": false,
-          "flipY": false,
-          "visible": true
-        }
-      }
-    },
-    {
-      "id": "abe1416c-2e50-5b0a-89fb-426429c47141",
-      "name": "Hills",
-      "parent": "2bdcc356-ab8c-56d4-82ba-fae0042a3d60",
-      "components": {
-        "Transform": {
-          "position": [3584, 436],
           "rotation": 0,
           "scale": [1, 1]
         },
@@ -199,15 +130,7 @@
           "flipX": false,
           "flipY": false,
           "visible": true
-        },
-        "Scripts": [
-          {
-            "script": "baad4f7b-624a-5720-90d4-116cf8010971",
-            "properties": {
-              "speed": 14
-            }
-          }
-        ]
+        }
       }
     },
     {
@@ -216,7 +139,7 @@
       "parent": "2bdcc356-ab8c-56d4-82ba-fae0042a3d60",
       "components": {
         "Transform": {
-          "position": [1400, 200],
+          "position": [1000, 200],
           "rotation": 0,
           "scale": [1, 1]
         },
@@ -230,15 +153,7 @@
           "flipX": false,
           "flipY": false,
           "visible": true
-        },
-        "Scripts": [
-          {
-            "script": "baad4f7b-624a-5720-90d4-116cf8010971",
-            "properties": {
-              "speed": 9
-            }
-          }
-        ]
+        }
       }
     },
     {
@@ -247,7 +162,7 @@
       "parent": "2bdcc356-ab8c-56d4-82ba-fae0042a3d60",
       "components": {
         "Transform": {
-          "position": [2300, 90],
+          "position": [1650, 90],
           "rotation": 0,
           "scale": [1, 1]
         },
@@ -261,46 +176,7 @@
           "flipX": false,
           "flipY": false,
           "visible": true
-        },
-        "Scripts": [
-          {
-            "script": "baad4f7b-624a-5720-90d4-116cf8010971",
-            "properties": {
-              "speed": 12
-            }
-          }
-        ]
-      }
-    },
-    {
-      "id": "e9f33cc2-da52-5553-8f56-6f9812eb59ef",
-      "name": "Cloud",
-      "parent": "2bdcc356-ab8c-56d4-82ba-fae0042a3d60",
-      "components": {
-        "Transform": {
-          "position": [3300, 170],
-          "rotation": 0,
-          "scale": [1, 1]
-        },
-        "Sprite": {
-          "texture": "e7a98073-9001-5443-ad39-44b162f168c0",
-          "source": [0, 0, 0, 0],
-          "size": [256, 112],
-          "pivot": [0.5, 0.5],
-          "tint": "#ffffff",
-          "layer": -20,
-          "flipX": false,
-          "flipY": false,
-          "visible": true
-        },
-        "Scripts": [
-          {
-            "script": "baad4f7b-624a-5720-90d4-116cf8010971",
-            "properties": {
-              "speed": 10
-            }
-          }
-        ]
+        }
       }
     },
     {
@@ -1341,6 +1217,54 @@
       "components": {
         "Service": {
           "kind": "atmosphere"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-00000000000c",
+      "name": "Layers",
+      "components": {
+        "Service": {
+          "kind": "layers"
+        }
+      }
+    },
+    {
+      "id": "8d7dd54d-f3db-527c-9c3b-2b3ea36d87df",
+      "name": "Sky",
+      "parent": "50585345-5256-4943-4500-00000000000c",
+      "components": {
+        "Layer": {
+          "number": -40,
+          "parallax": [0.05, 0.05],
+          "anchor": [640, 360]
+        }
+      }
+    },
+    {
+      "id": "db004c84-1275-502c-bec4-b6420d8e47eb",
+      "name": "Far Hills",
+      "parent": "50585345-5256-4943-4500-00000000000c",
+      "components": {
+        "Layer": {
+          "number": -30,
+          "parallax": [0.3, 1],
+          "anchor": [640, 360],
+          "repeat": [1024, 0]
+        }
+      }
+    },
+    {
+      "id": "7ceac29d-d937-5121-b5af-a3f43f04cf8a",
+      "name": "Clouds",
+      "parent": "50585345-5256-4943-4500-00000000000c",
+      "components": {
+        "Layer": {
+          "number": -20,
+          "parallax": [0.5, 0.8],
+          "anchor": [640, 360],
+          "scroll": [-14, 0],
+          "repeat": [2100, 0]
         }
       }
     },

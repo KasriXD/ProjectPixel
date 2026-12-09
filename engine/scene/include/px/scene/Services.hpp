@@ -21,6 +21,8 @@
 //  World          the level: every top-level entity that is not a service is
 //                 in the World (the World entity itself has no children)
 //  Atmosphere     the background colour and the darkness (a Lighting component)
+//  Layers         the drawing layers: a name and settings (parallax, repeating,
+//                 hiding, ...) for layer numbers (docs/layers.md)
 //  Loads First    the loading screen and the client scripts that run first, on
 //                 each player's computer, while the game loads
 //  Shared         objects and module scripts for the server and the players'
@@ -46,6 +48,7 @@ namespace px::scene {
 enum class ServiceKind : std::uint8_t {
     World,
     Atmosphere,
+    Layers,
     LoadsFirst,
     Shared,
     ServerScripts,
@@ -56,7 +59,7 @@ enum class ServiceKind : std::uint8_t {
     Teams,
     Chat
 };
-inline constexpr std::size_t kServiceCount = 11;
+inline constexpr std::size_t kServiceCount = 12;
 
 struct ServiceInfo {
     ServiceKind kind;
@@ -138,8 +141,8 @@ private:
 // Vault take anything but services; Server Scripts and Player Setup only
 // scripts, module scripts and folders; Player Screen and Loads First screen
 // items (texts, panels, bars, buttons), scripts, module scripts and folders;
-// Teams only teams (an entity with a Team and nothing else); the others
-// nothing. `why` explains a refusal.
+// Teams only teams (an entity with a Team and nothing else), Layers only
+// layers (an entity with a Layer and nothing else); the others nothing. `why` explains a refusal.
 [[nodiscard]] bool canHold(const Scene& scene, ServiceKind service, Entity entity, std::string* why = nullptr);
 
 // A rule of the game tree that the scene breaks.
@@ -152,7 +155,8 @@ struct PlaceProblem {
 // World entity or in a service that holds nothing, things in a service that
 // it does not take (canHold), module scripts without a name, two module
 // scripts with the same name, a module script entity with other components,
-// a Team outside Teams, teams without a name or with the same name.
+// a Team outside Teams, teams without a name or with the same name, a Layer
+// outside Layers.
 [[nodiscard]] std::vector<PlaceProblem> placeProblems(const Scene& scene);
 
 // The scene's module scripts: name -> script, in hierarchy order. Fails when

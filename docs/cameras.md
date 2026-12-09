@@ -161,6 +161,9 @@ pixel art seen through a turned or zoomed camera keeps sharp pixels.
   [GPU renderer's picture checks](gpu-renderer.md#picture-checks), on
   computers and phones.
 
+Layers can move slower or faster than the world under every camera
+(parallax backgrounds): see [layers](layers.md).
+
 ## Limits
 
 - Each camera draws the world again: two cameras cost about twice the

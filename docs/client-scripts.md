@@ -28,7 +28,8 @@ online:
 
 - **Client scripts see the level** (the World): players, positions, texts,
   anything the server sends. They **change only their own items**: what is
-  in Loads First, Player Setup and Player Screen. Setting a position,
+  in Loads First, Player Setup and Player Screen (and the layers in Layers,
+  for their own screen only: [layers](layers.md#scripts)). Setting a position,
   destroying, tweening or `set` on anything else stops with an error: *client
   scripts change only their own items ... ask the server's scripts with
   Events.toServer*.

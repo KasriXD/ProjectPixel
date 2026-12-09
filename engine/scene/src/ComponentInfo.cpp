@@ -364,9 +364,9 @@ struct Tables {
             .withFlags(kFieldRuntime),
         field<&Animator::time>("time", "Seconds into the current clip.").withFlags(kFieldRuntime),
     };
-    std::vector<std::string_view> serviceKinds{"world",        "atmosphere",  "loadsFirst",  "shared",
-                                               "serverScripts", "serverVault", "playerScreen", "playerSetup",
-                                               "audio",        "teams",       "chat"};
+    std::vector<std::string_view> serviceKinds{"world",       "atmosphere",    "layers",      "loadsFirst",
+                                               "shared",      "serverScripts", "serverVault", "playerScreen",
+                                               "playerSetup", "audio",         "teams",       "chat"};
     std::vector<FieldInfo> service{
         field<&Service::kind>("kind", "Which service this is.").withChoices(serviceKinds).withFlags(kFieldRequired),
     };
@@ -375,6 +375,45 @@ struct Tables {
                                                "it returns with require(\"<this entity's name>\").")
             .ofAsset(assets::AssetType::Script)
             .withFlags(kFieldRequired),
+    };
+    std::vector<FieldInfo> layer{
+        field<&Layer::number>("number", "Which layer these settings are for: the `layer` number of the sprites, "
+                                        "tilemaps, texts and effects on it.")
+            .withRange(-100000.0, 100000.0)
+            .withStep(1.0f),
+        field<&Layer::parallax>("parallax", "How far the layer moves with the camera, sideways and up or down: 1 "
+                                            "with the world, 0.5 half as far (far away), 0 not at all (it stays "
+                                            "on the screen, like a sky), 1.5 further (in front).")
+            .withRange(-10.0, 10.0)
+            .withStep(0.05f)
+            .withFlags(kFieldWrittenIfChanged),
+        field<&Layer::anchor>("anchor", "Where the camera's middle is when the layer looks exactly as placed "
+                                        "(world units).")
+            .withFlags(kFieldWrittenIfChanged),
+        field<&Layer::zoomRate>("zoomRate", "How much a camera's zoom reaches the layer: 1 fully, 0.5 half as much "
+                                            "(a camera at 4x shows it at 2x), 0 not at all.")
+            .withRange(0.0, 4.0)
+            .withStep(0.05f)
+            .withFlags(kFieldWrittenIfChanged),
+        field<&Layer::scroll>("scroll", "World units a second the layer drifts by itself, like clouds (with "
+                                        "`repeat`, for ever).")
+            .withRange(-100000.0, 100000.0)
+            .withStep(1.0f)
+            .withFlags(kFieldWrittenIfChanged),
+        field<&Layer::repeat>("repeat", "Repeats the layer's pictures every this many world units, sideways and "
+                                        "up or down, across the whole view (0: once). Put them between the "
+                                        "anchor and one repeat from it.")
+            .withRange(0.0, 100000.0)
+            .withStep(1.0f)
+            .withFlags(kFieldWrittenIfChanged),
+        field<&Layer::visible>("visible", "Drawn. Scripts can hide a layer, like a roof when the player walks in.")
+            .withFlags(kFieldWrittenIfChanged),
+        field<&Layer::tint>("tint", "Multiplies the colours of everything on the layer: a blue-grey makes far "
+                                    "layers look further away; see-through fades it.")
+            .withFlags(kFieldWrittenIfChanged),
+        field<&Layer::sortByY>("sortByY", "Things lower on the screen are drawn in front of things higher up "
+                                          "(top-down games); tilemaps by rows of tiles.")
+            .withFlags(kFieldWrittenIfChanged),
     };
     std::vector<FieldInfo> team{
         field<&Team::color>("color", "The team's colour: name tags and lists show it."),
@@ -667,15 +706,21 @@ struct Tables {
                                       "Marks a copy of a prefab. Studio updates it when the prefab changes; "
                                       "removing it unlinks the copy.",
                                       prefabInstance),
-            component<Service>("Service", "General",
-                               "Marks one of the scene's services: World, Atmosphere, Loads First, Shared, Server "
-                               "Scripts, Server Vault, Player Screen, Player Setup, Audio, Teams and Chat "
-                               "(docs/game-structure.md). Studio keeps them; they cannot be added, moved or removed.",
-                               service),
+            component<Service>(
+                "Service", "General",
+                "Marks one of the scene's services: World, Atmosphere, Layers, Loads First, Shared, Server "
+                "Scripts, Server Vault, Player Screen, Player Setup, Audio, Teams and Chat "
+                "(docs/game-structure.md). Studio keeps them; they cannot be added, moved or removed.",
+                service),
             component<ModuleScript>("ModuleScript", "Scripting",
                                     "Code that scripts share: require(\"Name\") runs the module's script once and "
                                     "gives every script what it returned. Name is this entity's name.",
                                     moduleScript),
+            component<Layer>("Layer", "Rendering",
+                             "A drawing layer, in the Layers service: a name and settings for a layer number "
+                             "(parallax, repeating, drifting, hiding, tint, sorting by height; docs/layers.md). "
+                             "The entity's name is the layer's name.",
+                             layer),
             component<Team>("Team", "Gameplay",
                             "A team of players, in the Teams service; the entity's name is the team's name "
                             "(docs/teams.md).",

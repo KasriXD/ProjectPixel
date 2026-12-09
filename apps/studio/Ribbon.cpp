@@ -615,6 +615,16 @@ void Ribbon::drawView(StudioApp& app) {
                       true, s.showLighting)) {
             s.showLighting = !s.showLighting;
         }
+        if (bigButton(app, "layers", "Parallax",
+                      "Show each layer moved by its parallax as the view moves, as the "
+                      "game does (docs/layers.md)",
+                      {}, true, s.showParallax)) {
+            s.showParallax = !s.showParallax;
+        }
+        if (bigButton(app, "layers", "Layers", "The layers the scene draws on: show, hide, lock and name them", {},
+                      true, app.showLayers)) {
+            app.showLayers = !app.showLayers;
+        }
         if (bigButton(app, "frame", "Frame", "Move the view to show the selected entities", "F",
                       app.document() != nullptr)) {
             app.frameSelection();

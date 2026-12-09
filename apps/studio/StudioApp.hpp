@@ -59,6 +59,7 @@ class GraphEditorPanel;
 class PlatformPanel;
 class ProjectSettingsPanel;
 class TouchControlsPanel;
+class LayersPanel;
 class ToolboxPanel;
 
 struct StudioOptions {
@@ -163,6 +164,10 @@ public:
     bool gameCameraInPlay = true;   // viewport shows the game camera while playing
     bool showProjectSettings = false;
     bool showTouchControls = false;
+    bool showLayers = false; // View > Layers (docs/layers.md#in-studio)
+    // Layers hidden or locked in the Scene view while editing (not saved: the game draws them all).
+    std::vector<int> hiddenLayers;
+    std::vector<int> lockedLayers;
     bool showRendererCompare = false; // Test > Compare Renderers (docs/gpu-renderer.md#in-studio)
     bool showDemoWindow = false;
     bool entityShortcuts = false;   // the focused panel wants Delete, Ctrl+D, Ctrl+C/V
@@ -409,6 +414,7 @@ private:
     std::shared_ptr<const project::TilesetLibrary> m_tilesets; // cache; reset when tilesets change
     std::unique_ptr<ProjectSettingsPanel> m_projectSettings;
     std::unique_ptr<TouchControlsPanel> m_touchControls;
+    std::unique_ptr<LayersPanel> m_layers;
     std::unique_ptr<ToolboxPanel> m_toolbox;
 
     struct Toast {

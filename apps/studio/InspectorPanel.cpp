@@ -1,11 +1,12 @@
 #include "Panels.hpp"
 #include "StudioApp.hpp"
 
-#include "px/editor/Markdown.hpp"
 #include "px/core/Utf8.hpp"
+#include "px/editor/Markdown.hpp"
 #include "px/editor/Picking.hpp"
 #include "px/editor/Prefabs.hpp"
 #include "px/scene/ComponentInfo.hpp"
+#include "px/scene/Layers.hpp"
 
 #include <imgui.h>
 #include <imgui_stdlib.h>
@@ -360,6 +361,28 @@ void InspectorPanel::drawService(StudioApp& app, Scene& scene, Entity entity, Se
             count(held);
             newButtons(true);
             break;
+        case ServiceKind::Layers: {
+            const auto looks = scene::layerLooks(scene);
+            if (looks.empty()) {
+                note("No named layers: everything is drawn by its layer number, lowest first. Add a layer to "
+                     "give a number a name and settings: parallax for backgrounds, repeating and drifting, "
+                     "hiding, a tint, sorting by height. View > Layers shows every layer.");
+            } else {
+                note("Each layer gives a layer number a name and settings; the sprites, tilemaps and texts with "
+                     "that number are on it. View > Layers shows them all, and hides or locks them while you edit.");
+                for (const auto& l : looks) {
+                    const auto& named = scene.get<scene::EntityInfo>(l.entity);
+                    ImGui::BulletText("%d  %s%s", l.layer.number, named.name.c_str(),
+                                      l.layer.parallax != Vec2{1.0f, 1.0f} ? "  (parallax)" : "");
+                }
+            }
+            ImGui::BeginDisabled(app.playing());
+            if (ImGui::Button("New Layer") && app.document() != nullptr) {
+                (void)app.document()->createEntity(editor::EntityPreset::Layer);
+            }
+            ImGui::EndDisabled();
+            break;
+        }
         case ServiceKind::Teams: {
             const auto list = scene::teams(scene);
             if (list.empty()) {
@@ -386,11 +409,16 @@ void InspectorPanel::drawService(StudioApp& app, Scene& scene, Entity entity, Se
     }
     ImGui::Spacing();
     const bool clientGuide = isClientService(kind) || kind == ServiceKind::Teams;
-    const char* guide = kind == ServiceKind::Chat ? "chat" : clientGuide ? "client-scripts" : "game-structure";
+    const char* guide = kind == ServiceKind::Chat     ? "chat"
+                        : kind == ServiceKind::Layers ? "layers"
+                        : clientGuide                 ? "client-scripts"
+                                                      : "game-structure";
     if (ImGui::SmallButton("Open the guide")) app.openGuide(guide);
     ui::tooltip(kind == ServiceKind::Chat ? "Chat in games, its settings and safety, explained (docs/chat.md)"
-                : clientGuide             ? "Client scripts, the player's screen and teams, explained (docs/client-scripts.md)"
-                                          : "The services, module scripts and require, explained (docs/game-structure.md)");
+                : kind == ServiceKind::Layers
+                    ? "Layers, parallax and what is drawn in front, explained (docs/layers.md)"
+                : clientGuide ? "Client scripts, the player's screen and teams, explained (docs/client-scripts.md)"
+                              : "The services, module scripts and require, explained (docs/game-structure.md)");
 }
 
 void InspectorPanel::drawEntity(StudioApp& app, Scene& scene, Entity entity) {
@@ -687,6 +715,39 @@ bool InspectorPanel::drawField(StudioApp& app, Scene& scene, const ComponentInfo
             int v = f.ref<int>(data);
             const int lo = f.range.min == -kUnbounded ? 0 : static_cast<int>(f.range.min) + (f.range.minExclusive ? 1 : 0);
             const int hi = f.range.max == kUnbounded ? 0 : static_cast<int>(f.range.max);
+            if (f.name == "layer" && info.name != "Button") {
+                // A drawing layer: its number with its name, and the named layers to pick from (docs/layers.md).
+                const auto looks = scene::layerLooks(scene);
+                const scene::LayerLook* named = scene::findLayer(looks, v);
+                std::string format = "%d";
+                if (named != nullptr) {
+                    std::string name = scene.get<EntityInfo>(named->entity).name;
+                    std::string escaped;
+                    for (const char c : name)
+                        escaped += c == '%' ? std::string("%%") : std::string(1, c);
+                    format += "  " + escaped;
+                }
+                const float button = ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x;
+                ImGui::SetNextItemWidth(std::max(40.0f, ImGui::CalcItemWidth() - button));
+                bool edited = ImGui::DragInt("##v", &v, 0.2f, lo, hi, format.c_str(), clampFlags(f.range));
+                ImGui::SameLine(0.0f, ImGui::GetStyle().ItemInnerSpacing.x);
+                if (ImGui::BeginCombo("##layers", nullptr,
+                                      ImGuiComboFlags_NoPreview | ImGuiComboFlags_PopupAlignLeft)) {
+                    for (const scene::LayerLook& look : looks) {
+                        const std::string choice =
+                            std::format("{}  {}", look.layer.number, scene.get<EntityInfo>(look.entity).name);
+                        if (ImGui::Selectable(choice.c_str(), look.layer.number == v) && look.layer.number != v) {
+                            v = look.layer.number;
+                            edited = true;
+                        }
+                    }
+                    if (looks.empty()) ImGui::TextDisabled("No named layers yet (View > Layers)");
+                    ImGui::EndCombo();
+                }
+                ui::tooltip("The named layers (View > Layers): higher numbers are drawn over lower ones");
+                changed = m_edit.commit(edited, undoLabel, [&] { f.ref<int>(data) = v; });
+                break;
+            }
             changed = m_edit.commit(ImGui::DragInt("##v", &v, 0.2f, lo, hi, "%d", clampFlags(f.range)), undoLabel,
                                     [&] { f.ref<int>(data) = v; });
             break;

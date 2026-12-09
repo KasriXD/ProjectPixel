@@ -1,0 +1,618 @@
+{
+  "format": "px.scene",
+  "formatVersion": 5,
+  "name": "Layers",
+  "settings": {
+    "backgroundColor": "#88b0d8"
+  },
+  "entities": [
+    {
+      "id": "3f5c66e4-634d-509b-9b0c-78b71004cd18",
+      "name": "Main Camera",
+      "components": {
+        "Transform": {
+          "position": [480, 130],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Camera": {
+          "follow": "bf671dbf-44d9-5588-a799-312d84f2597a",
+          "zoom": 1,
+          "clampToBounds": false,
+          "offset": [0, -40]
+        }
+      }
+    },
+    {
+      "id": "c6662d4f-f937-5969-a755-ccbdb5e96531",
+      "name": "Mountains",
+      "components": {
+        "Transform": {
+          "position": [0, 32],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Tilemap": {
+          "tileset": "f8f65f76-abbc-59cf-b88d-0a5ca7b6ca53",
+          "tileSize": [16, 16],
+          "tilesetColumns": 4,
+          "solid": false,
+          "layer": -20,
+          "tint": "#ffffff",
+          "rows": [
+            ". . . . . 1 . . . . . . . . . 1 . . . .",
+            ". . . . 1 1 1 . . . . . . . 1 1 1 . . .",
+            ". . . 1 1 1 1 1 . . . . . 1 1 1 1 1 . .",
+            ". . 1 1 1 1 1 1 1 . . . 1 1 1 1 1 1 1 .",
+            ". 1 1 1 1 1 1 1 1 1 . 1 1 1 1 1 1 1 1 1",
+            "1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1 1"
+          ]
+        }
+      }
+    },
+    {
+      "id": "ef39b587-707e-59d4-909e-b2404ca186e0",
+      "name": "Lamp",
+      "components": {
+        "Transform": {
+          "position": [400, 70],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "09222bb3-70d6-52f0-bbd8-ad366efef282",
+          "source": [0, 0, 0, 0],
+          "size": [8, 8],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": -20,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "Light": {
+          "color": "#90c8ff",
+          "radius": 40,
+          "intensity": 1,
+          "offset": [0, 0],
+          "flicker": 0,
+          "enabled": true
+        }
+      }
+    },
+    {
+      "id": "05150e12-7116-5cac-b386-ff36b3f609d9",
+      "name": "Ground",
+      "components": {
+        "Transform": {
+          "position": [0, 128],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Tilemap": {
+          "tileset": "f8f65f76-abbc-59cf-b88d-0a5ca7b6ca53",
+          "tileSize": [16, 16],
+          "tilesetColumns": 4,
+          "solid": false,
+          "layer": 0,
+          "tint": "#ffffff",
+          "rows": [
+            "1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0",
+            "0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 1",
+            "0 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0",
+            "3 3 3 3 0 0 3 3 3 3 0 0 3 3 3 3 0 0 3 3 3 3 0 0 3 3 3 3 0 0 3 3 3 3 1 0 3 3 3 3 0 0 3 3 3 3 0 1 3 3 3 3 0 0 3 3 3 3 0 0",
+            "0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0",
+            "0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0",
+            "0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0",
+            "3 3 3 3 0 0 3 3 3 3 1 0 3 3 3 3 0 0 3 3 3 3 0 1 3 3 3 3 0 0 3 3 3 3 0 0 3 3 3 3 0 0 3 3 3 3 0 0 3 3 3 3 0 0 3 3 3 3 0 0",
+            "0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0 0 0 0 0 0 0 0 0 0 1 0 0 0"
+          ]
+        }
+      }
+    },
+    {
+      "id": "317b07da-7338-5290-864e-a7b1ab7a8613",
+      "name": "Cloud",
+      "components": {
+        "Transform": {
+          "position": [340, 50],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "09222bb3-70d6-52f0-bbd8-ad366efef282",
+          "source": [0, 0, 0, 0],
+          "size": [16, 16],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffffc0",
+          "layer": -10,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        }
+      }
+    },
+    {
+      "id": "bc66c419-8be7-5e35-9eb0-fe155d607cbc",
+      "name": "Cloud",
+      "components": {
+        "Transform": {
+          "position": [410, 64],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "09222bb3-70d6-52f0-bbd8-ad366efef282",
+          "source": [0, 0, 0, 0],
+          "size": [16, 16],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffffc0",
+          "layer": -10,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        }
+      }
+    },
+    {
+      "id": "1d806c60-b533-54bc-aa15-c819229a4538",
+      "name": "Cloud",
+      "components": {
+        "Transform": {
+          "position": [480, 50],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "09222bb3-70d6-52f0-bbd8-ad366efef282",
+          "source": [0, 0, 0, 0],
+          "size": [16, 16],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffffc0",
+          "layer": -10,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        }
+      }
+    },
+    {
+      "id": "4d411d6b-30a0-5ae2-9531-e1edcce3fa41",
+      "name": "Cloud",
+      "components": {
+        "Transform": {
+          "position": [550, 64],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "09222bb3-70d6-52f0-bbd8-ad366efef282",
+          "source": [0, 0, 0, 0],
+          "size": [16, 16],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffffc0",
+          "layer": -10,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        }
+      }
+    },
+    {
+      "id": "37e057ae-3885-5f48-9eb4-acd513f45edd",
+      "name": "Post",
+      "components": {
+        "Transform": {
+          "position": [100, 160],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "09222bb3-70d6-52f0-bbd8-ad366efef282",
+          "source": [0, 0, 0, 0],
+          "size": [12, 24],
+          "pivot": [0.5, 1],
+          "tint": "#ffffff",
+          "layer": 0,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        }
+      }
+    },
+    {
+      "id": "9cdf68da-fcec-5803-b58e-d21e9d9f0daa",
+      "name": "Post",
+      "components": {
+        "Transform": {
+          "position": [250, 180],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "09222bb3-70d6-52f0-bbd8-ad366efef282",
+          "source": [0, 0, 0, 0],
+          "size": [12, 24],
+          "pivot": [0.5, 1],
+          "tint": "#ffffff",
+          "layer": 0,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        }
+      }
+    },
+    {
+      "id": "dcadd2b8-bc67-5895-82a7-4a81d6e321b7",
+      "name": "Post",
+      "components": {
+        "Transform": {
+          "position": [400, 200],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "09222bb3-70d6-52f0-bbd8-ad366efef282",
+          "source": [0, 0, 0, 0],
+          "size": [12, 24],
+          "pivot": [0.5, 1],
+          "tint": "#ffffff",
+          "layer": 0,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        }
+      }
+    },
+    {
+      "id": "1a937e9e-4a20-5aa5-a850-1b7f06e18c04",
+      "name": "Post",
+      "components": {
+        "Transform": {
+          "position": [550, 160],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "09222bb3-70d6-52f0-bbd8-ad366efef282",
+          "source": [0, 0, 0, 0],
+          "size": [12, 24],
+          "pivot": [0.5, 1],
+          "tint": "#ffffff",
+          "layer": 0,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        }
+      }
+    },
+    {
+      "id": "5ead0830-fb2d-5296-bd54-0a5d113b87a4",
+      "name": "Post",
+      "components": {
+        "Transform": {
+          "position": [700, 180],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "09222bb3-70d6-52f0-bbd8-ad366efef282",
+          "source": [0, 0, 0, 0],
+          "size": [12, 24],
+          "pivot": [0.5, 1],
+          "tint": "#ffffff",
+          "layer": 0,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        }
+      }
+    },
+    {
+      "id": "ecbbfeda-1f37-592b-a6ad-64fb933f4c38",
+      "name": "Post",
+      "components": {
+        "Transform": {
+          "position": [850, 200],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "09222bb3-70d6-52f0-bbd8-ad366efef282",
+          "source": [0, 0, 0, 0],
+          "size": [12, 24],
+          "pivot": [0.5, 1],
+          "tint": "#ffffff",
+          "layer": 0,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        }
+      }
+    },
+    {
+      "id": "bf671dbf-44d9-5588-a799-312d84f2597a",
+      "name": "Runner",
+      "components": {
+        "Transform": {
+          "position": [480, 170],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "09222bb3-70d6-52f0-bbd8-ad366efef282",
+          "source": [0, 0, 0, 0],
+          "size": [16, 16],
+          "pivot": [0.5, 1],
+          "tint": "#ffffff",
+          "layer": 0,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "Scripts": [
+          {
+            "script": "cda4bbfc-d624-5763-9a4e-cd3f32e2b239",
+            "properties": {
+              "width": 260,
+              "height": 30,
+              "seconds": 8
+            }
+          }
+        ],
+        "Light": {
+          "color": "#ffe6b0",
+          "radius": 60,
+          "intensity": 1,
+          "offset": [0, 0],
+          "flicker": 0,
+          "enabled": true
+        }
+      }
+    },
+    {
+      "id": "bb5b2367-64dc-5c96-8a27-f77cc3f66219",
+      "name": "Bush",
+      "components": {
+        "Transform": {
+          "position": [420, 208],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "09222bb3-70d6-52f0-bbd8-ad366efef282",
+          "source": [0, 0, 0, 0],
+          "size": [40, 20],
+          "pivot": [0.5, 0.5],
+          "tint": "#305028",
+          "layer": 20,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        }
+      }
+    },
+    {
+      "id": "87013233-54ad-5ba8-adcf-06ef6f5327bd",
+      "name": "Ghost",
+      "components": {
+        "Transform": {
+          "position": [480, 150],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "09222bb3-70d6-52f0-bbd8-ad366efef282",
+          "source": [0, 0, 0, 0],
+          "size": [64, 64],
+          "pivot": [0.5, 0.5],
+          "tint": "#ff00ff",
+          "layer": 30,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        }
+      }
+    },
+    {
+      "id": "4a5dac47-9bab-5374-8222-cc4ad1a60def",
+      "name": "Label",
+      "components": {
+        "Transform": {
+          "position": [4, 4],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Text": {
+          "text": "layers",
+          "scale": 1,
+          "color": "#ffffff",
+          "anchor": "top-left",
+          "align": "left",
+          "wrapWidth": 0,
+          "lineSpacing": 0,
+          "shadow": "#00000000",
+          "background": "#00000000",
+          "padding": 2,
+          "layer": 100,
+          "screen": true,
+          "visible": true
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000001",
+      "name": "World",
+      "components": {
+        "Service": {
+          "kind": "world"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000002",
+      "name": "Atmosphere",
+      "components": {
+        "Lighting": {
+          "ambient": "#c0c0e0",
+          "enabled": true
+        },
+        "Service": {
+          "kind": "atmosphere"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-00000000000c",
+      "name": "Layers",
+      "components": {
+        "Service": {
+          "kind": "layers"
+        }
+      }
+    },
+    {
+      "id": "a473f9a0-77c5-546f-ad26-436666f456fe",
+      "name": "Mountains",
+      "parent": "50585345-5256-4943-4500-00000000000c",
+      "components": {
+        "Layer": {
+          "number": -20,
+          "parallax": [0.3, 0.3],
+          "anchor": [480, 130],
+          "repeat": [320, 0],
+          "tint": "#8090c8"
+        }
+      }
+    },
+    {
+      "id": "2c479b19-add2-58fa-8039-8d466df946a6",
+      "name": "Clouds",
+      "parent": "50585345-5256-4943-4500-00000000000c",
+      "components": {
+        "Layer": {
+          "number": -10,
+          "parallax": [0.6, 0.6],
+          "anchor": [480, 130],
+          "scroll": [-8, 0],
+          "repeat": [280, 0]
+        }
+      }
+    },
+    {
+      "id": "fc4a3682-2798-571e-9374-0e5d9b8d07ee",
+      "name": "Ground",
+      "parent": "50585345-5256-4943-4500-00000000000c",
+      "components": {
+        "Layer": {
+          "number": 0,
+          "sortByY": true
+        }
+      }
+    },
+    {
+      "id": "0f73df30-5d96-59e2-a67b-bc6b859d9066",
+      "name": "Near",
+      "parent": "50585345-5256-4943-4500-00000000000c",
+      "components": {
+        "Layer": {
+          "number": 20,
+          "parallax": [1.5, 1],
+          "anchor": [480, 130]
+        }
+      }
+    },
+    {
+      "id": "32913f43-5dec-5429-afec-f01b5136dc15",
+      "name": "Hidden",
+      "parent": "50585345-5256-4943-4500-00000000000c",
+      "components": {
+        "Layer": {
+          "number": 30,
+          "visible": false
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000009",
+      "name": "Loads First",
+      "components": {
+        "Service": {
+          "kind": "loadsFirst"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000003",
+      "name": "Shared",
+      "components": {
+        "Service": {
+          "kind": "shared"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000004",
+      "name": "Server Scripts",
+      "components": {
+        "Service": {
+          "kind": "serverScripts"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000005",
+      "name": "Server Vault",
+      "components": {
+        "Service": {
+          "kind": "serverVault"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-00000000000a",
+      "name": "Player Screen",
+      "components": {
+        "Service": {
+          "kind": "playerScreen"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-00000000000b",
+      "name": "Player Setup",
+      "components": {
+        "Service": {
+          "kind": "playerSetup"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000006",
+      "name": "Audio",
+      "components": {
+        "Service": {
+          "kind": "audio"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000007",
+      "name": "Teams",
+      "components": {
+        "Service": {
+          "kind": "teams"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000008",
+      "name": "Chat",
+      "components": {
+        "Service": {
+          "kind": "chat"
+        }
+      }
+    }
+  ]
+}

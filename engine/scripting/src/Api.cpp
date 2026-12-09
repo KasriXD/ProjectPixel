@@ -726,6 +726,59 @@ struct Bindings {
 
     // --- Teams (docs/teams.md) -------------------------------------------------------------
 
+    // --- Layers ----------------------------------------------------------------------
+
+    // The Layer items in the Layers service, in the tree's order (docs/layers.md).
+    static std::vector<scene::Entity> layerItems(ScriptSystem& s) {
+        std::vector<scene::Entity> out;
+        const scene::Entity service = scene::findService(s.m_scene, scene::ServiceKind::Layers);
+        if (service.isNull()) return out;
+        for (const scene::Entity e : s.m_scene.children(service)) {
+            if (s.m_scene.tryGet<scene::Layer>(e) != nullptr) out.push_back(e);
+        }
+        return out;
+    }
+    static int layersGet(lua_State* L) {
+        ScriptSystem& s = system(L);
+        scene::Entity found = scene::kNullEntity;
+        if (lua_type(L, 1) == LUA_TNUMBER) {
+            const double number = lua_tonumber(L, 1);
+            if (!(std::floor(number) == number && std::abs(number) <= 100000.0)) {
+                luaL_errorL(L, "Layers.get: a layer number is a whole number from -100000 to 100000");
+            }
+            for (const scene::Entity e : layerItems(s)) {
+                if (s.m_scene.get<scene::Layer>(e).number == static_cast<int>(number)) {
+                    found = e;
+                    break;
+                }
+            }
+        } else {
+            const std::string_view name = luaL_checkstring(L, 1);
+            for (const scene::Entity e : layerItems(s)) {
+                if (s.m_scene.get<scene::EntityInfo>(e).name == name) {
+                    found = e;
+                    break;
+                }
+            }
+        }
+        if (found.isNull()) {
+            lua_pushnil(L);
+        } else {
+            s.pushEntity(L, found);
+        }
+        return 1;
+    }
+    static int layersGetAll(lua_State* L) {
+        ScriptSystem& s = system(L);
+        lua_createtable(L, 0, 0);
+        int n = 0;
+        for (const scene::Entity e : layerItems(s)) {
+            s.pushEntity(L, e);
+            lua_rawseti(L, -2, ++n);
+        }
+        return 1;
+    }
+
     static int teamsGetAll(lua_State* L) {
         const auto list = scene::teams(system(L).m_scene);
         lua_createtable(L, static_cast<int>(list.size()), 0);
@@ -1689,9 +1742,10 @@ struct Bindings {
     }
 
     // Components scripts may not add or remove: they change who plays and what runs.
+    // Layers are made in Studio's Layers service (docs/layers.md): a Layer anywhere else would be wrong.
     static bool lockedComponent(std::string_view name) {
         return name == "Scripts" || name == "Player" || name == "PrefabInstance" || name == "Service" ||
-               name == "ModuleScript";
+               name == "ModuleScript" || name == "Layer";
     }
     // The Atmosphere service (World.atmosphere) takes and loses only its darkness.
     static void checkServiceComponent(lua_State* L, ScriptSystem& s, scene::Entity e, std::string_view component,
@@ -2359,6 +2413,17 @@ const Binding kBindings[] = {
       true},
      &Bindings::playersLocalPlayer},
 
+    // Layers: drawing layers and parallax (docs/layers.md).
+    {{"Layers", "get", K::Function, A::Everywhere, "Layers.get(layer: string | number): Entity?",
+      "The layer with this name or number (its Layer item in the Layers service; the first one), or nil. Change "
+      "how it looks with entity:set, e.g. `Layers.get(\"Clouds\"):set(\"Layer\", \"scroll\", Vec2(-20, 0))`, "
+      "or tween \"Layer.tint\" to fade it. Client scripts may change layers too, for this device only.",
+      false, true},
+     &Bindings::layersGet},
+    {{"Layers", "getAll", K::Function, A::Everywhere, "Layers.getAll(): {Entity}",
+      "Every layer (the Layer items in the Layers service), in the order of the tree.", false, true},
+     &Bindings::layersGetAll},
+
     // Teams (docs/teams.md).
     {{"Teams", "getAll", K::Function, A::Everywhere, "Teams.getAll(): {string}",
       "The names of the teams in Teams, in order.", false, true},
@@ -2652,8 +2717,8 @@ void Bindings::registerApi(lua_State* L, ScriptSystem& s) {
     };
 
     // Globals and library tables.
-    for (const char* group : {"Game", "World", "Input", "Camera", "Players", "Teams", "Data", "Leaderboard", "Store",
-                              "Sound", "Events", "Chat", "Tween", "Physics"}) {
+    for (const char* group : {"Game", "World", "Input", "Camera", "Layers", "Players", "Teams", "Data", "Leaderboard",
+                              "Store", "Sound", "Events", "Chat", "Tween", "Physics"}) {
         lua_createtable(L, 0, 8);
         for (const Binding& b : kBindings) {
             if (b.info.group != group || b.function == nullptr || !available(b)) continue;
@@ -2884,8 +2949,9 @@ std::string generateApiReferenceMarkdown() {
           "First, Player Setup, Player Screen: [client-scripts.md](client-scripts.md)); **all (client: own "
           "items)** means client scripts may use it only on their own items. *Pure* members have no side "
           "effects (data nodes in visual scripting).\n";
-    const char* groups[] = {"Lifecycle",   "Globals", "Game",  "World",  "Input", "Camera",  "Players", "Teams", "Data",
-                            "Leaderboard", "Store",   "Sound", "Events", "Chat",  "Physics", "Tween",   "Entity"};
+    const char* groups[] = {"Lifecycle", "Globals", "Game",  "World",   "Input",       "Camera",
+                            "Layers",    "Players", "Teams", "Data",    "Leaderboard", "Store",
+                            "Sound",     "Events",  "Chat",  "Physics", "Tween",       "Entity"};
     const char* intro[] = {
         "Functions a behaviour table may define. The engine calls them; see the lifecycle rules in scripting.md.",
         "Global functions.",
@@ -2894,6 +2960,9 @@ std::string generateApiReferenceMarkdown() {
         "Input actions defined in the project's `input.actions`.",
         "The views of the game: the main camera, all of them, shakes (docs/cameras.md). A camera's settings (zoom, "
         "rotation, area, follow settings) are its Camera component's fields: `entity:set(\"Camera\", \"zoom\", 2)`.",
+        "Drawing layers (docs/layers.md): the Layer items in the Layers service, by name or number. A layer's "
+        "settings (parallax, drifting, repeating, tint, hidden) are its Layer component's fields: "
+        "`Layers.get(\"Hills\"):set(\"Layer\", \"parallax\", Vec2(0.3, 0.3))`.",
         "The people playing. Each has a character: a copy of the scene's Player entity in multiplayer, the "
         "scene's Player entity when playing alone.",
         "Teams of players: the teams in the Teams service, by name (docs/teams.md). A character's team is "

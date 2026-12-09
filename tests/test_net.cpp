@@ -61,6 +61,16 @@ Scene replicationScene() {
     text.screen = true;
     scene.set(label, text);
     scene.set(label, AudioSource{assets::AssetId{Guid(5, 5)}});
+    // A layer's settings replicate too (protocol 13), so the fuzzing reaches them.
+    const Entity clouds = scene.createEntity("Clouds");
+    Layer layer;
+    layer.number = -10;
+    layer.parallax = {0.5f, 0.25f};
+    layer.scroll = {-12.0f, 0.0f};
+    layer.repeat = {640.0f, 0.0f};
+    layer.tint = {200, 210, 255, 255};
+    layer.sortByY = true;
+    scene.set(clouds, layer);
     return scene;
 }
 

@@ -44,8 +44,15 @@ struct SceneRenderOptions {
     const ParticleSystem* particles = nullptr;
     // Lighting (Lighting and Light components): off for editors that want to see everything.
     bool lighting = true;
-    // Seconds, for flickering lights.
+    // Seconds, for flickering lights and drifting layers (Layer::scroll).
     double time = 0.0;
+    // Layers' own views (docs/layers.md): parallax, zoom rate and repeated
+    // copies, and with `layerDrift` drifting. Off, every layer is drawn where
+    // it is placed (Studio's editing view, unless its Parallax preview is on).
+    bool layerViews = true;
+    bool layerDrift = true;
+    // Layer numbers not drawn (Studio's Layers panel hides layers this way).
+    std::vector<int> hiddenLayers;
     // The mouse or finger over the game's screen (screen pixels), for buttons' hover and
     // pressed looks; `pointerDown` while it is pressed.
     std::optional<Vec2> pointer;
@@ -72,10 +79,13 @@ struct SceneRenderOptions {
                                                     float shake = 1.0f);
 
 // Draws tilemaps, sprites, avatars, particles and world texts ordered by layer
-// (stable within a layer: tilemaps, then the rest in hierarchy order), culling
-// anything outside the camera view; then the darkness and lights of a
-// Lighting component; then panels and bars in the world (never darkened);
-// then the screen (texts, panels, bars, buttons) by layer.
+// (stable within a layer: tilemaps, then the rest in hierarchy order; by
+// height on a layer sorted by height), each layer through its own view of the
+// camera (Layer items in the Layers service: parallax, zoom rate, drifting,
+// repeating, tint, hidden; docs/layers.md), culling anything outside the
+// view; then the darkness and lights of a Lighting component; then panels and
+// bars in the world (never darkened); then the screen (texts, panels, bars,
+// buttons) by layer.
 SceneRenderStats renderScene(const scene::Scene& scene, const Camera2D& camera, IRenderer2D& renderer,
                              TextureCache& textures, const SceneRenderOptions& options = {});
 // The same through several cameras (camerasForScene): each draws the world,

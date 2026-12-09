@@ -23,7 +23,9 @@ would, and show what it cannot do yet (docs/test-games.md):
 
 It also writes tests/data/turning-pixels, a small pixel-art scene of turning,
 growing and sliding sprites with smooth movement, for the picture checks of
-the pixel-art shader (docs/smooth-movement.md#pixel-art).
+the pixel-art shader (docs/smooth-movement.md#pixel-art); tests/data/camera-views,
+for the cameras' (docs/cameras.md); and tests/data/layers, parallax layers,
+a layer sorted by height and a hidden one, for the layers' (docs/layers.md).
 
 The art is drawn by tools/testgames/art.py; the scripts written for the
 test games are in tools/testgames/scripts/, the rest come from the starter
@@ -155,6 +157,10 @@ class Project:
         for src in sorted((HERE / "testgames" / "inputs").glob(self.key + "-*.input")):
             self.write("tests/" + src.name[len(self.key) + 1:], src.read_text())
         print(f"Wrote {self.dir.relative_to(ROOT)} ({len(self.assets)} assets)")
+
+
+# The Layers service's fixed id (scene::serviceId), for scenes that name their layers.
+LAYERS_SERVICE = "50585345-5256-4943-4500-00000000000c"
 
 
 def entity(p, key, name, components, parent=None):
@@ -294,11 +300,6 @@ def make_hd_platformer():
                        ("Theme", "theme.ogg")):
         p.sound(name, sounds / file)
     font = p.font("hud", "HUD Font", 36, detail=D)
-    # Clouds drift with the platformer example's visual script.
-    (p.dir / "graphs").mkdir(exist_ok=True)
-    shutil.copyfile(ROOT / "examples" / "platformer" / "graphs" / "drift.graph.json", p.dir / "graphs" / "drift.graph.json")
-    drift = p.id("graph/drift")
-    p.assets.append({"id": drift, "type": "graph", "name": "Drift", "path": "graphs/drift.graph.json"})
 
     def gem_components(position):
         return {"Transform": {"position": position},
@@ -327,19 +328,19 @@ def make_hd_platformer():
                                                              "smoothing": 0.12}}))
     E.append(entity(p, "level", "Level", {"Transform": {"position": [0, 0]}, "Tilemap": {
         "tileset": tex["tiles"], "tileSize": [T, T], "tilesetColumns": 4, "solid": True, "layer": 0, "rows": tiles}}))
-    # Far away: the sun, hills and drifting clouds (they scroll with the level:
-    # no parallax yet, Milestone 41).
+    # Far away (docs/layers.md): the sun, the hills and the clouds are on
+    # named layers (in the Layers service, below) that move slower than the
+    # level: parallax. One picture of hills repeats; the clouds drift and repeat.
     E.append(entity(p, "scenery", "Scenery", {}))
     E.append(entity(p, "sun", "Sun", {"Transform": {"position": [900, 150]},
                                       "Sprite": {"texture": tex["sun"], "size": [192, 192], "layer": -40}}, "scenery"))
-    for i in range(4):
-        E.append(entity(p, f"hills/{i}", "Hills", {
-            "Transform": {"position": [512 + i * 1024, 9 * T - 180 + 40]},
-            "Sprite": {"texture": tex["hills"], "size": [1024, 360], "layer": -30}}, "scenery"))
-    for i, (x, y, speed) in enumerate(((300, 120, 14), (1400, 200, 9), (2300, 90, 12), (3300, 170, 10))):
+    E.append(entity(p, "hills", "Hills", {
+        "Transform": {"position": [512, 9 * T - 180 + 40]},
+        "Sprite": {"texture": tex["hills"], "size": [1024, 360], "layer": -30}}, "scenery"))
+    for i, (x, y) in enumerate(((300, 120), (1000, 200), (1650, 90))):
         E.append(entity(p, f"cloud/{i}", "Cloud", {
-            "Transform": {"position": [x, y]}, "Sprite": {"texture": tex["cloud"], "size": [256, 112], "layer": -20},
-            "Scripts": [{"script": drift, "properties": {"speed": speed}}]}, "scenery"))
+            "Transform": {"position": [x, y]}, "Sprite": {"texture": tex["cloud"], "size": [256, 112], "layer": -20}},
+                        "scenery"))
     E.append(entity(p, "gems", "Gems", {}))
     E.append(entity(p, "hazards", "Hazards", {}))
     spawn = None
@@ -416,13 +417,24 @@ def make_hd_platformer():
                                  "maxFallSpeed": 1800},
         "Player": {},
         "Scripts": [{"script": S["player_sounds"], "properties": {"jump": "Jump"}}]}))
+    # The layers (docs/layers.md), measured from where the camera starts
+    # (anchor): the sun hardly moves, the hills move at 0.3 of the level's
+    # speed sideways (and with it up and down, so they never leave the
+    # ground) and repeat every 1024, the clouds at half of it, drifting left.
+    E.append({"id": LAYERS_SERVICE, "name": "Layers", "components": {"Service": {"kind": "layers"}}})
+    for key, name, layer in (
+            ("sky", "Sky", {"number": -40, "parallax": [0.05, 0.05], "anchor": [640, 360]}),
+            ("hills", "Far Hills", {"number": -30, "parallax": [0.3, 1], "anchor": [640, 360], "repeat": [1024, 0]}),
+            ("clouds", "Clouds", {"number": -20, "parallax": [0.5, 0.8], "anchor": [640, 360], "scroll": [-14, 0],
+                                  "repeat": [2100, 0]})):
+        E.append({"id": p.id("layer/" + key), "name": name, "parent": LAYERS_SERVICE, "components": {"Layer": layer}})
     scene = p.scene("heights", "Sunset Heights", {"backgroundColor": "#f6c7a0", "killPlaneY": height * T + 120}, E)
     p.finish({
         "format": "px.project", "formatVersion": 2, "id": p.id("project"), "name": "Test: HD Platformer",
         "description": "A test game: a smooth, high-resolution platformer (1280 x 720, the smooth look with 2x "
                        "soft-edged art, a smooth font, slopes, one-way planks, a turning saw). It checks the engine with something unlike "
                        "pixel art; what it cannot do yet is listed in docs/test-games.md.",
-        "engineVersion": "0.40.0", "startScene": scene,
+        "engineVersion": "0.41.0", "startScene": scene,
         "settings": {"gameType": "platformer", "tickRate": 60,
                      "display": {"virtualResolution": [1280, 720], "scaling": "letterbox", "windowScale": 1,
                                  "fit": "expand", "orientation": "landscape", "look": "smooth",
@@ -561,7 +573,7 @@ def make_shooter():
                        "drones that turn as they fly, spinning blades, bullets turned the way they fly), in smooth "
                        "art at 960 x 540, with smooth movement (positions, turns and sizes between pixels and between "
                        "ticks). What it cannot do yet is listed in docs/test-games.md.",
-        "engineVersion": "0.40.0", "startScene": scene,
+        "engineVersion": "0.41.0", "startScene": scene,
         "settings": {"gameType": "topdown", "tickRate": 60,
                      "display": {"virtualResolution": [960, 540], "scaling": "letterbox", "windowScale": 1,
                                  "fit": "expand", "orientation": "landscape", "movement": "smooth"},
@@ -792,7 +804,7 @@ def make_physics_puzzle():
         "description": "A test game: a physics puzzle (crates to push and stack, pressure plates that open gates, "
                        "a heavy steel block kicked into an acid pit, a bouncing ball), in smooth art at 960 x 540. "
                        "What it cannot do yet is listed in docs/test-games.md.",
-        "engineVersion": "0.40.0", "startScene": scene,
+        "engineVersion": "0.41.0", "startScene": scene,
         "settings": {"gameType": "platformer", "tickRate": 60,
                      "display": {"virtualResolution": [960, 540], "scaling": "letterbox", "windowScale": 1,
                                  "fit": "expand", "orientation": "landscape"},
@@ -984,7 +996,7 @@ def make_isometric():
         "description": "A test game: an isometric island (diamond cells, a raised plateau with stairs, trees to walk "
                        "behind, a bridge, six crystals and a portal), in smooth art at 960 x 540. Depth and height "
                        "are done by its scripts; what it cannot do yet is listed in docs/test-games.md.",
-        "engineVersion": "0.40.0", "startScene": scene,
+        "engineVersion": "0.41.0", "startScene": scene,
         "settings": {"gameType": "topdown", "tickRate": 60,
                      "display": {"virtualResolution": [960, 540], "scaling": "letterbox", "windowScale": 1,
                                  "fit": "expand", "orientation": "landscape"},
@@ -1069,7 +1081,7 @@ def make_turning_pixels():
         "format": "px.project", "formatVersion": 2, "id": p.id("project"), "name": "Test: Turning Pixels",
         "description": "Pixel-art sprites turned, grown by odd amounts and sliding between pixels, with smooth "
                        "movement: the picture checks of the pixel-art shader (docs/smooth-movement.md#pixel-art).",
-        "engineVersion": "0.40.0", "startScene": scene,
+        "engineVersion": "0.41.0", "startScene": scene,
         "settings": {"gameType": "topdown", "tickRate": 60,
                      "display": {"virtualResolution": [320, 180], "scaling": "letterbox", "windowScale": 3,
                                  "movement": "smooth"},
@@ -1175,7 +1187,7 @@ def make_camera_views():
         "format": "px.project", "formatVersion": 2, "id": p.id("project"), "name": "Test: Camera Views",
         "description": "A turned, zoomed, shaking camera that follows with look-ahead, and a minimap camera in "
                        "a corner, with lights: the cameras' picture checks (docs/cameras.md).",
-        "engineVersion": "0.40.0", "startScene": scene,
+        "engineVersion": "0.41.0", "startScene": scene,
         "settings": {"gameType": "topdown", "tickRate": 60,
                      "display": {"virtualResolution": [320, 180], "scaling": "letterbox", "windowScale": 3},
                      "scripting": {"apiVersion": 1}},
@@ -1186,6 +1198,91 @@ def make_camera_views():
                                     "900 -\n")
 
 
+def make_layers():
+    """Layers and parallax (docs/layers.md): a pixel-art valley seen through a
+    camera that follows a wandering runner: far mountains (a third of the
+    speed, repeating, tinted blue), drifting clouds (repeating), the ground
+    sorted by height (the runner walks in front of and behind the posts and
+    the fence), a near layer moving faster than the world, a lamp on the far
+    layer, and a hidden layer that must not show."""
+    p = Project("layers", out=ROOT / "tests" / "data")
+    arrow = p.texture("arrow", "Arrow", turning_pixels_picture(), filter="nearest")
+    tiles = p.texture("tiles", "Tiles", camera_views_tiles(), filter="nearest")
+    wander = p.script("wander.luau", "Wander", OWN_SCRIPTS)
+    width = 60  # tiles of 16: the valley is 960 wide
+    # Mountains: a strip of stone peaks 20 tiles wide, repeated by its layer.
+    mountains = []
+    for y in range(6):
+        mountains.append([1 if y >= 5 - (5 - abs(x % 10 - 5)) else None for x in range(20)])
+    # The ground: grass, with a fence (bricks) across rows 3 and 7 to walk in front of and behind.
+    ground = []
+    for y in range(9):
+        ground.append([3 if y in (3, 7) and x % 6 < 4 else (1 if (x * 3 + y * 5) % 13 == 0 else 0)
+                       for x in range(width)])
+    runner_id = p.id("entity/runner")
+    E = [
+        entity(p, "camera", "Main Camera", {
+            "Transform": {"position": [480, 130]},
+            "Camera": {"follow": runner_id, "zoom": 1, "clampToBounds": False, "offset": [0, -40]}}),
+        entity(p, "mountains", "Mountains", {"Transform": {"position": [0, 32]}, "Tilemap": {
+            "tileset": tiles, "tileSize": [16, 16], "tilesetColumns": 4, "solid": False, "layer": -20,
+            "rows": lib.tile_rows(mountains)}}),
+        entity(p, "lamp", "Lamp", {"Transform": {"position": [400, 70]},
+                                   "Sprite": {"texture": arrow, "size": [8, 8], "layer": -20},
+                                   "Light": {"radius": 40, "color": "#90c8ff"}}),
+        entity(p, "ground", "Ground", {"Transform": {"position": [0, 128]}, "Tilemap": {
+            "tileset": tiles, "tileSize": [16, 16], "tilesetColumns": 4, "solid": False, "layer": 0,
+            "rows": lib.tile_rows(ground)}}),
+    ]
+    for i in range(4):
+        E.append(entity(p, f"cloud/{i}", "Cloud", {"Transform": {"position": [340 + i * 70, 50 + (i % 2) * 14]},
+                                                    "Sprite": {"texture": arrow, "size": [16, 16], "layer": -10,
+                                                               "tint": "#ffffffc0"}}))
+    for i in range(6):
+        E.append(entity(p, f"post/{i}", "Post", {"Transform": {"position": [100 + i * 150, 160 + (i % 3) * 20]},
+                                                  "Sprite": {"texture": arrow, "size": [12, 24], "pivot": [0.5, 1],
+                                                             "layer": 0}}))
+    E += [
+        entity(p, "runner", "Runner", {
+            "Transform": {"position": [480, 170]},
+            "Sprite": {"texture": arrow, "size": [16, 16], "pivot": [0.5, 1], "layer": 0},
+            "Light": {"radius": 60, "color": "#ffe6b0"},
+            "Scripts": [{"script": wander, "properties": {"width": 260, "height": 30, "seconds": 8}}]}),
+        entity(p, "bush", "Bush", {"Transform": {"position": [420, 208]},
+                                   "Sprite": {"texture": arrow, "size": [40, 20], "layer": 20, "tint": "#305028"}}),
+        entity(p, "ghost", "Ghost", {"Transform": {"position": [480, 150]},
+                                     "Sprite": {"texture": arrow, "size": [64, 64], "layer": 30, "tint": "#ff00ff"}}),
+        entity(p, "label", "Label", {"Transform": {"position": [4, 4]},
+                                     "Text": {"text": "layers", "screen": True, "color": "#ffffff"}}),
+        {"id": "50585345-5256-4943-4500-000000000002", "name": "Atmosphere",
+         "components": {"Service": {"kind": "atmosphere"}, "Lighting": {"ambient": "#c0c0e0"}}},
+        {"id": LAYERS_SERVICE, "name": "Layers", "components": {"Service": {"kind": "layers"}}},
+    ]
+    for key, name, layer in (
+            ("mountains", "Mountains", {"number": -20, "parallax": [0.3, 0.3], "anchor": [480, 130],
+                                        "repeat": [320, 0], "tint": "#8090c8"}),
+            ("clouds", "Clouds", {"number": -10, "parallax": [0.6, 0.6], "anchor": [480, 130], "scroll": [-8, 0],
+                                  "repeat": [280, 0]}),
+            ("ground", "Ground", {"number": 0, "sortByY": True}),
+            ("near", "Near", {"number": 20, "parallax": [1.5, 1], "anchor": [480, 130]}),
+            ("hidden", "Hidden", {"number": 30, "visible": False})):
+        E.append({"id": p.id("layer/" + key), "name": name, "parent": LAYERS_SERVICE, "components": {"Layer": layer}})
+    scene = p.scene("main", "Layers", {"backgroundColor": "#88b0d8"}, E)
+    p.finish({
+        "format": "px.project", "formatVersion": 2, "id": p.id("project"), "name": "Test: Layers",
+        "description": "Parallax layers (far mountains, drifting clouds, a near bush), a ground layer sorted by "
+                       "height and a hidden layer, seen through a camera following a wandering runner: the "
+                       "layers' picture checks (docs/layers.md).",
+        "engineVersion": "0.41.0", "startScene": scene,
+        "settings": {"gameType": "topdown", "tickRate": 60,
+                     "display": {"virtualResolution": [320, 180], "scaling": "letterbox", "windowScale": 3},
+                     "scripting": {"apiVersion": 1}},
+        "input": {"actions": {"move_left": ["Left", "A"], "move_right": ["Right", "D"]}},
+    })
+    p.write("tests/full_run.input", "# Layers: nothing pressed; the runner wanders and the camera follows.\n"
+                                    "900 -\n")
+
+
 def main():
     gems = make_hd_platformer()
     make_shooter()
@@ -1193,6 +1290,7 @@ def main():
     crystals = make_isometric()
     make_turning_pixels()
     make_camera_views()
+    make_layers()
     print(f"HD platformer: {gems} gems; isometric: {crystals} crystals")
 
 

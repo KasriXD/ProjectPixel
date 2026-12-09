@@ -1,9 +1,11 @@
 #include "px/render/SceneRenderer.hpp"
 
 #include "px/avatar/Avatar.hpp"
+#include "px/scene/Layers.hpp"
 #include "px/scene/Services.hpp"
 
 #include <algorithm>
+#include <climits>
 #include <cmath>
 #include <vector>
 
@@ -37,17 +39,19 @@ Rect snapRect(const Rect& r, float snap = 1.0f) {
     return {left, top, round(r.right()) - left, round(r.bottom()) - top};
 }
 
+// Rows `rowFirst` to `rowLast` of the map (a layer sorted by height draws it a row at a time).
 void drawTilemap(const Tilemap& map, const Transform& t, const Camera2D& camera, IRenderer2D& renderer,
-                 TextureCache& textures, SceneRenderStats& stats) {
+                 TextureCache& textures, SceneRenderStats& stats, int rowFirst = 0, int rowLast = INT_MAX) {
     if (map.width <= 0 || map.height <= 0 || map.tileSize.x <= 0.0f || map.tileSize.y <= 0.0f) return;
     // Smooth tilesets come with a border around each tile (TileSheet).
     const TileSheet sheet = textures.tiles(map.tileset, map.tileSize);
 
     const Rect view = camera.visibleWorldRect();
     const int x0 = std::max(0, static_cast<int>(std::floor((view.left() - t.position.x) / map.tileSize.x)));
-    const int y0 = std::max(0, static_cast<int>(std::floor((view.top() - t.position.y) / map.tileSize.y)));
+    const int y0 = std::max({0, rowFirst, static_cast<int>(std::floor((view.top() - t.position.y) / map.tileSize.y))});
     const int x1 = std::min(map.width - 1, static_cast<int>(std::floor((view.right() - t.position.x) / map.tileSize.x)));
-    const int y1 = std::min(map.height - 1, static_cast<int>(std::floor((view.bottom() - t.position.y) / map.tileSize.y)));
+    const int y1 = std::min(
+        {map.height - 1, rowLast, static_cast<int>(std::floor((view.bottom() - t.position.y) / map.tileSize.y))});
 
     for (int y = y0; y <= y1; ++y) {
         for (int x = x0; x <= x1; ++x) {
@@ -152,6 +156,135 @@ void drawAvatar(const Avatar& a, const Transform& t, const Camera2D& camera, IRe
     draw.flipX = (direction == avatar::Direction::Left) != (t.scale.x < 0.0f);
     renderer.drawSprite(draw);
     ++stats.avatars;
+}
+
+// A layer's tint (Layer::tint): every colour drawn through it is multiplied by the tint.
+class TintedRenderer final : public IRenderer2D {
+public:
+    TintedRenderer(IRenderer2D& target, Color tint) : m_target(target), m_tint(tint) {}
+
+    [[nodiscard]] TextureHandle createTexture(const assets::Image& image, assets::TextureFilter filter) override {
+        return m_target.createTexture(image, filter);
+    }
+    void destroyTexture(TextureHandle texture) override { m_target.destroyTexture(texture); }
+    [[nodiscard]] Vec2i textureSize(TextureHandle texture) const override { return m_target.textureSize(texture); }
+    void beginFrame(Color clearColor) override { m_target.beginFrame(clearColor); }
+    void endFrame() override { m_target.endFrame(); }
+    void drawSprite(const SpriteDraw& draw) override {
+        SpriteDraw tinted = draw;
+        tinted.tint = times(draw.tint);
+        m_target.drawSprite(tinted);
+    }
+    void fillRect(const Rect& rect, Color color) override { m_target.fillRect(rect, times(color)); }
+    void fillRectAdditive(const Rect& rect, Color color) override { m_target.fillRectAdditive(rect, times(color)); }
+    void drawRect(const Rect& rect, Color color) override { m_target.drawRect(rect, times(color)); }
+    void drawDebugText(Vec2 position, std::string_view text, Color color) override {
+        m_target.drawDebugText(position, text, times(color));
+    }
+    void drawDebugTextScaled(Vec2 position, std::string_view text, Color color, float scale) override {
+        m_target.drawDebugTextScaled(position, text, times(color), scale);
+    }
+    bool beginLights(Vec2 size, Color ambient) override { return m_target.beginLights(size, ambient); }
+    void drawLight(Vec2 centre, float radius, Color color) override { m_target.drawLight(centre, radius, color); }
+    void endLights() override { m_target.endLights(); }
+    [[nodiscard]] bool canLight() const override { return m_target.canLight(); }
+    void setClip(std::optional<Rect> area) override { m_target.setClip(area); }
+
+private:
+    // Rounded to the nearest step; white keeps a colour exactly.
+    [[nodiscard]] Color times(Color c) const {
+        const auto mul = [](std::uint8_t a, std::uint8_t b) {
+            return static_cast<std::uint8_t>((static_cast<unsigned>(a) * b + 127u) / 255u);
+        };
+        return {mul(c.r, m_tint.r), mul(c.g, m_tint.g), mul(c.b, m_tint.b), mul(c.a, m_tint.a)};
+    }
+
+    IRenderer2D& m_target;
+    Color m_tint;
+};
+
+// One thing drawn: an item, or one row of a tilemap on a layer sorted by height.
+struct DrawOp {
+    const DrawItem* item = nullptr;
+    int row = -1; // -1: the whole tilemap
+};
+
+// The things on one layer, in drawing order, with the layer's settings (none: a plain layer).
+struct LayerGroup {
+    int number = 0;
+    const LayerLook* look = nullptr;
+    std::vector<DrawOp> ops;
+};
+
+bool hiddenLayer(const LayerLook* look, int number, const SceneRenderOptions& options) {
+    if (look != nullptr && !look->layer.visible) return true;
+    return std::find(options.hiddenLayers.begin(), options.hiddenLayers.end(), number) != options.hiddenLayers.end();
+}
+
+// Splits items sorted by layer into layers, leaving out hidden ones. A layer
+// sorted by height (Layer::sortByY) draws what stands higher on the screen
+// first: sprites, avatars, texts, effects and panels by their position, a
+// tilemap row by row by the bottom of each row (things standing on a row's
+// bottom edge are drawn over it).
+std::vector<LayerGroup> groupByLayer(const Scene& scene, const std::vector<DrawItem>& items,
+                                     std::span<const LayerLook> looks, const SceneRenderOptions& options) {
+    std::vector<LayerGroup> groups;
+    for (std::size_t i = 0; i < items.size();) {
+        const int number = items[i].layer;
+        std::size_t end = i;
+        while (end < items.size() && items[end].layer == number)
+            ++end;
+        const LayerLook* look = findLayer(looks, number);
+        if (!hiddenLayer(look, number, options)) {
+            LayerGroup group{number, look, {}};
+            if (look != nullptr && look->layer.sortByY) {
+                std::vector<std::pair<float, DrawOp>> keyed;
+                for (std::size_t k = i; k < end; ++k) {
+                    const DrawItem& item = items[k];
+                    if (const Tilemap* map = item.tilemap) {
+                        for (int row = 0; row < map->height; ++row) {
+                            keyed.push_back({item.world.position.y + static_cast<float>(row + 1) * map->tileSize.y,
+                                             DrawOp{&item, row}});
+                        }
+                    } else {
+                        const float y = item.sprite != nullptr || item.avatar != nullptr
+                                            ? item.world.position.y
+                                            : scene.worldPosition(item.entity).y;
+                        keyed.push_back({y, DrawOp{&item, -1}});
+                    }
+                }
+                std::stable_sort(keyed.begin(), keyed.end(),
+                                 [](const auto& a, const auto& b) { return a.first < b.first; });
+                group.ops.reserve(keyed.size());
+                for (const auto& [y, op] : keyed)
+                    group.ops.push_back(op);
+            } else {
+                group.ops.reserve(end - i);
+                for (std::size_t k = i; k < end; ++k)
+                    group.ops.push_back({&items[k], -1});
+            }
+            groups.push_back(std::move(group));
+        }
+        i = end;
+    }
+    return groups;
+}
+
+// How a camera shows a layer: its own view (parallax, zoom rate, drifting),
+// and the copies of a repeating layer, each as a view moved the other way.
+struct LayerCameras {
+    Camera2D view;
+    std::vector<Vec2> copies;
+};
+
+LayerCameras layerCameras(const LayerLook* look, const Camera2D& camera, const SceneRenderOptions& options) {
+    LayerCameras out{camera, {Vec2{}}};
+    if (look == nullptr || !options.layerViews) return out;
+    const LayerView v = layerView(look->layer, camera.center, camera.zoom, options.layerDrift ? options.time : 0.0);
+    out.view.center = v.center;
+    out.view.zoom = v.zoom;
+    out.copies = layerCopies(look->layer, out.view.visibleWorldRect());
+    return out;
 }
 
 } // namespace
@@ -421,23 +554,35 @@ void drawLighting(const Scene& scene, const Camera2D& camera, IRenderer2D& rende
     // screen: its area is clipped, docs/cameras.md).
     if (!renderer.beginLights(camera.offset + camera.viewport, lighting->ambient)) return;
     stats.lit = true;
-    const Rect view = camera.visibleWorldRect();
+    const std::vector<LayerLook> looks = layerLooks(scene);
     for (const Entity e : scene.entities()) {
         const auto* light = scene.tryGet<Light>(e);
         if (light == nullptr || !light->enabled || light->radius <= 0.0f || light->intensity <= 0.0f) continue;
         if (!world.inWorld(e)) continue;
         if (scene.tryGet<Transform>(e) == nullptr) continue;
+        // A light on a sprite, tilemap, text or effect moves with its layer
+        // (docs/layers.md); one on its own is in the plain world.
+        const std::optional<int> number = drawLayerOf(scene, e);
+        const LayerLook* look = number ? findLayer(looks, *number) : nullptr;
+        if (number && hiddenLayer(look, *number, options)) continue;
+        const LayerCameras views = layerCameras(look, camera, options);
         const Vec2 centre = scene.worldPosition(e) + light->offset;
-        const Rect reach = Rect::fromCenter(centre, {light->radius * 2.0f, light->radius * 2.0f});
-        if (!reach.intersects(view)) continue;
         const auto* info = scene.tryGet<EntityInfo>(e);
         const float strength = light->intensity * flickerOf(*light, info != nullptr ? info->id : Guid{}, options.time);
         // Strengths over 1: the same light again (the map adds up).
         const int passes = std::clamp(static_cast<int>(std::ceil(strength)), 1, 8);
         Color c = light->color;
         c.a = static_cast<std::uint8_t>(std::clamp(std::lround(255.0f * strength / static_cast<float>(passes)), 0L, 255L));
-        for (int i = 0; i < passes; ++i) renderer.drawLight(camera.worldToScreen(centre), light->radius * camera.zoom, c);
-        ++stats.lights;
+        bool drawn = false;
+        for (const Vec2 copy : views.copies) {
+            const Rect reach = Rect::fromCenter(centre + copy, {light->radius * 2.0f, light->radius * 2.0f});
+            if (!reach.intersects(views.view.visibleWorldRect())) continue;
+            for (int i = 0; i < passes; ++i) {
+                renderer.drawLight(views.view.worldToScreen(centre + copy), light->radius * views.view.zoom, c);
+            }
+            drawn = true;
+        }
+        if (drawn) ++stats.lights;
     }
     renderer.endLights();
 }
@@ -521,32 +666,57 @@ SceneRenderStats renderScene(const Scene& scene, std::span<const Camera2D> camer
     std::stable_sort(items.begin(), items.end(), byLayer);
     std::stable_sort(screen.begin(), screen.end(), byLayer);
     std::stable_sort(overlay.begin(), overlay.end(), byLayer);
+    // The world's layers with their settings from the Layers service (docs/layers.md).
+    const std::vector<LayerLook> looks = layerLooks(scene);
+    const std::vector<LayerGroup> groups = groupByLayer(scene, items, looks, options);
+    const std::vector<LayerGroup> overlayGroups = groupByLayer(scene, overlay, looks, options);
 
     SceneRenderStats stats;
+    const auto drawOp = [&](const DrawOp& op, const Camera2D& camera, IRenderer2D& target) {
+        const DrawItem& item = *op.item;
+        if (item.tilemap != nullptr) {
+            if (op.row < 0) {
+                drawTilemap(*item.tilemap, item.world, camera, target, textures, stats);
+            } else {
+                drawTilemap(*item.tilemap, item.world, camera, target, textures, stats, op.row, op.row);
+            }
+        } else if (item.sprite != nullptr) {
+            drawSprite(*item.sprite, item.world, camera, target, textures, stats);
+        } else if (item.text != nullptr) {
+            drawText(scene, item, camera, target, options, stats);
+        } else if (item.avatar != nullptr) {
+            drawAvatar(*item.avatar, item.world, camera, target, *options.avatars, stats);
+        } else if (item.emitter != nullptr) {
+            options.particles->draw(scene, item.entity, *item.emitter, camera, target, textures);
+            ++stats.particles;
+        } else {
+            drawUi(scene, item, camera, target, textures, options, stats);
+        }
+    };
+    // Each layer through its own view of the camera, once per copy when it repeats, in its tint.
+    const auto drawGroups = [&](const std::vector<LayerGroup>& list, const Camera2D& camera) {
+        for (const LayerGroup& group : list) {
+            const LayerCameras views = layerCameras(group.look, camera, options);
+            const bool tinted = group.look != nullptr && group.look->layer.tint != colors::white;
+            TintedRenderer tint(renderer, tinted ? group.look->layer.tint : colors::white);
+            IRenderer2D& target = tinted ? static_cast<IRenderer2D&>(tint) : renderer;
+            for (const Vec2 copy : views.copies) {
+                Camera2D view = views.view;
+                view.center = views.view.center - copy;
+                for (const DrawOp& op : group.ops)
+                    drawOp(op, view, target);
+            }
+        }
+    };
+
     // Each camera draws the world in its area, by its order (docs/cameras.md).
     for (const Camera2D& camera : cameras) {
         const bool whole = camera.offset == Vec2{} && camera.viewport == screenSize;
         if (!whole) renderer.setClip(camera.area());
         if (camera.background.a > 0) renderer.fillRect(camera.area(), camera.background);
-        for (const DrawItem& item : items) {
-            if (item.tilemap != nullptr) {
-                drawTilemap(*item.tilemap, item.world, camera, renderer, textures, stats);
-            } else if (item.sprite != nullptr) {
-                drawSprite(*item.sprite, item.world, camera, renderer, textures, stats);
-            } else if (item.text != nullptr) {
-                drawText(scene, item, camera, renderer, options, stats);
-            } else if (item.avatar != nullptr) {
-                drawAvatar(*item.avatar, item.world, camera, renderer, *options.avatars, stats);
-            } else if (item.emitter != nullptr) {
-                options.particles->draw(scene, item.entity, *item.emitter, camera, renderer, textures);
-                ++stats.particles;
-            } else {
-                drawUi(scene, item, camera, renderer, textures, options, stats);
-            }
-        }
+        drawGroups(groups, camera);
         if (options.lighting) drawLighting(scene, camera, renderer, options, stats);
-        for (const DrawItem& item : overlay)
-            drawUi(scene, item, camera, renderer, textures, options, stats);
+        drawGroups(overlayGroups, camera);
         if (camera.border.a > 0 && camera.borderWidth > 0.0f) {
             // Its frame, inside the area: top, bottom, left, right.
             const Rect a = camera.area();

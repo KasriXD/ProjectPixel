@@ -19,21 +19,22 @@ class EditorProject;
 
 // Starting points for new entities (Studio's "Create" menu).
 enum class EntityPreset {
-    Empty,      // Transform only
-    Group,      // no components: organises children, which keep their own positions
-    Sprite,     // Transform + Sprite
-    Tilemap,    // Transform + Tilemap (20 x 10 empty tiles)
-    SolidBlock, // Transform + Sprite (if a texture is given) + solid BoxCollider
-    Trigger,    // Transform + trigger BoxCollider
-    Player,     // a ready-to-play platformer character
+    Empty,         // Transform only
+    Group,         // no components: organises children, which keep their own positions
+    Sprite,        // Transform + Sprite
+    Tilemap,       // Transform + Tilemap (20 x 10 empty tiles)
+    SolidBlock,    // Transform + Sprite (if a texture is given) + solid BoxCollider
+    Trigger,       // Transform + trigger BoxCollider
+    Player,        // a ready-to-play platformer character
     TopDownPlayer, // a ready-to-play top-down character
-    Camera,     // Transform + Camera (follows the player if there is one)
-    Text,       // Transform + Text (the asset given is its font)
-    SoundSource, // Transform + AudioSource (the asset given is its sound)
-    Panel,      // Transform + Panel (a box on the screen)
-    Bar,        // Transform + Bar
-    Button,     // Transform + Button (on the screen)
-    Team,       // a Team, always in the Teams service, named after a free colour
+    Camera,        // Transform + Camera (follows the player if there is one)
+    Text,          // Transform + Text (the asset given is its font)
+    SoundSource,   // Transform + AudioSource (the asset given is its sound)
+    Panel,         // Transform + Panel (a box on the screen)
+    Bar,           // Transform + Bar
+    Button,        // Transform + Button (on the screen)
+    Team,          // a Team, always in the Teams service, named after a free colour
+    Layer,         // a Layer, always in the Layers service, for a number no layer has yet
 };
 [[nodiscard]] std::string_view presetName(EntityPreset preset);
 
@@ -150,6 +151,20 @@ public:
     // Bucket fill: replaces the tile at (x, y) and every cell connected to it
     // (left, right, up, down) holding the same tile. Returns how many changed.
     int floodFillTiles(scene::Entity entity, int x, int y, int tile);
+
+    // Draw order (docs/layers.md#draw-order): on one layer things are drawn
+    // in the tree's order, so moving an entity among its siblings changes what
+    // covers what. Forward/Backward swap it with the next/previous sibling;
+    // ToFront/ToBack make it the last/first. False when it cannot move.
+    enum class OrderMove { Forward, Backward, ToFront, ToBack };
+    bool moveInDrawOrder(scene::Entity entity, OrderMove move);
+    // Puts the selected entities' drawings (Sprite, Avatar, Tilemap,
+    // ParticleEmitter, Text, Panel, Bar, Button) on layer `number`. Returns
+    // how many entities changed.
+    int setSelectionLayer(int number);
+    // Gives layer `number` a name and settings: a Layer item for it in
+    // Layers, selected (the existing one when it has one; null without Layers).
+    scene::Entity nameLayer(int number, std::string name = {});
 
     // If `player` is a Player, cameras that follow nothing start following it.
     // Call inside a transaction.

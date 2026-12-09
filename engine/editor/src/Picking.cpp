@@ -44,6 +44,43 @@ Rect handleRect(Vec2 position, float handleSize) {
 
 } // namespace
 
+LayerViews LayerViews::of(const Scene& scene, bool preview, Vec2 center, float zoom, std::vector<int> skipped) {
+    LayerViews out;
+    out.skipped = std::move(skipped);
+    out.preview = preview;
+    out.center = center;
+    out.zoom = zoom;
+    out.looks = layerLooks(scene);
+    return out;
+}
+
+const Layer* LayerViews::layerOf(const Scene& scene, Entity entity) const {
+    const std::optional<int> number = drawLayerOf(scene, entity);
+    if (!number) return nullptr;
+    const LayerLook* look = findLayer(looks, *number);
+    return look != nullptr ? &look->layer : nullptr;
+}
+
+bool LayerViews::skips(const Scene& scene, Entity entity) const {
+    const std::optional<int> number = drawLayerOf(scene, entity);
+    if (!number) return false;
+    if (std::find(skipped.begin(), skipped.end(), *number) != skipped.end()) return true;
+    const Layer* layer = layerOf(scene, entity);
+    return layer != nullptr && !layer->visible;
+}
+
+Vec2 LayerViews::toEntity(const Scene& scene, Entity entity, Vec2 point) const {
+    const Layer* layer = preview ? layerOf(scene, entity) : nullptr;
+    if (layer == nullptr) return point;
+    return toLayer(layerView(*layer, center, zoom, 0.0), center, zoom, point);
+}
+
+Vec2 LayerViews::fromEntity(const Scene& scene, Entity entity, Vec2 point) const {
+    const Layer* layer = preview ? layerOf(scene, entity) : nullptr;
+    if (layer == nullptr) return point;
+    return fromLayer(layerView(*layer, center, zoom, 0.0), center, zoom, point);
+}
+
 Rect entityBounds(const Scene& scene, Entity entity, float handleSize) {
     if (scene.tryGet<Transform>(entity) == nullptr) return {};
     const Transform world = scene.worldTransform(entity);
@@ -68,7 +105,7 @@ Rect entityBounds(const Scene& scene, Entity entity, float handleSize) {
     return bounds;
 }
 
-std::vector<Entity> pickAll(const Scene& scene, Vec2 point, float handleSize) {
+std::vector<Entity> pickAll(const Scene& scene, Vec2 viewPoint, float handleSize, const LayerViews* views) {
     struct Hit {
         Entity entity;
         int tier;  // 2 = sprite, 1 = collider/handle, 0 = tile
@@ -81,6 +118,8 @@ std::vector<Entity> pickAll(const Scene& scene, Vec2 point, float handleSize) {
     for (std::size_t i = 0; i < entities.size(); ++i) {
         const Entity e = entities[i];
         if (scene.tryGet<Transform>(e) == nullptr || !level.inWorld(e)) continue;
+        if (views != nullptr && views->skips(scene, e)) continue;
+        const Vec2 point = views != nullptr ? views->toEntity(scene, e, viewPoint) : viewPoint;
         const Transform world = scene.worldTransform(e);
         const auto* sprite = scene.tryGet<Sprite>(e);
         if (sprite != nullptr && spriteContains(*sprite, world, point)) {
@@ -116,16 +155,25 @@ std::vector<Entity> pickAll(const Scene& scene, Vec2 point, float handleSize) {
     return out;
 }
 
-Entity pick(const Scene& scene, Vec2 point, float handleSize) {
-    const auto hits = pickAll(scene, point, handleSize);
+Entity pick(const Scene& scene, Vec2 point, float handleSize, const LayerViews* views) {
+    const auto hits = pickAll(scene, point, handleSize, views);
     return hits.empty() ? kNullEntity : hits.front();
 }
 
-std::vector<Entity> entitiesInside(const Scene& scene, const Rect& rect, float handleSize) {
+std::vector<Entity> entitiesInside(const Scene& scene, const Rect& viewRect, float handleSize,
+                                   const LayerViews* views) {
     std::vector<Entity> out;
     const scene::WorldFilter world(scene);
     for (const Entity e : scene.entities()) {
         if (!world.inWorld(e)) continue;
+        if (views != nullptr && views->skips(scene, e)) continue;
+        Rect rect = viewRect;
+        if (views != nullptr) {
+            // A layer's view only moves and scales: the corners say where the rectangle is in it.
+            const Vec2 a = views->toEntity(scene, e, {viewRect.left(), viewRect.top()});
+            const Vec2 b = views->toEntity(scene, e, {viewRect.right(), viewRect.bottom()});
+            rect = {std::min(a.x, b.x), std::min(a.y, b.y), std::abs(b.x - a.x), std::abs(b.y - a.y)};
+        }
         const Rect b = entityBounds(scene, e, handleSize);
         if (b.empty()) continue;
         if (b.left() >= rect.left() && b.right() <= rect.right() && b.top() >= rect.top() &&

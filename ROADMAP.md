@@ -5,7 +5,7 @@ Status key: **Done** (implemented and verified), **Partial**, **Planned**.
 
 ## Current focus
 
-Milestones 0-40 are done. Milestone 29 (every screen shape) draws every
+Milestones 0-41 are done. Milestone 29 (every screen shape) draws every
 game **inside the screen's safe area** (away from notches, rounded corners
 and home bars), lets a game **show more of the world** on screens shaped
 unlike it (`"fit": "expand"`: a 320 x 180 game is 400 x 180 on a 20:9
@@ -72,8 +72,14 @@ background and a border); games can show the world closer on phones and
 tablets, players can turn shaking down or off, and cameras' settings
 replicate online. The HD platformer looks ahead and is 1.5x closer on
 phones, the shooter has a radar and shakes, the isometric island's camera
-stays over the island.
-Next: Milestone 41 (Layers and parallax).
+stays over the island. Milestone 41 (layers and parallax) gives drawing
+layers names and settings: far layers move slower than the world
+(parallax), drift by themselves, repeat for ever sideways, can be tinted,
+hidden or sorted by height (top-down games), and Studio has a Layers
+window, a parallax preview and draw-order commands (bring to front, send
+to back, move to a layer). The HD platformer's sun, hills and clouds use
+them.
+Next: Milestone 42 ((W) Communities: posts 2.0).
 
 ## Blockers and open items
 
@@ -2212,6 +2218,78 @@ the browser job after one re-run (the website's phone check flaked again:
 "iPhone 14 Pro upright: #login did not open"; it passed on the re-run and
 on the branch); v0.40.0 released.
 
+## Milestone 41: Layers and parallax (**Done**)
+
+Drawing layers get names and settings of their own: parallax, drifting,
+repeating, a tint, hiding and sorting by height, with draw-order tools in
+Studio ([ADR 0066](docs/adr/0066-layers.md); guide:
+[layers.md](docs/layers.md)). A layer without settings is drawn exactly
+as before, and old scene files load and save unchanged.
+
+- [x] **Layer items in a Layers service** (the twelfth service, after
+      Atmosphere): an item's name is the layer's name; its `Layer`
+      component has `number`, `parallax`, `anchor`, `zoomRate`, `scroll`,
+      `repeat`, `visible`, `tint` and `sortByY`, written only when
+      changed; checked on load (layers only in Layers, nothing else on
+      them, no children).
+- [x] **Drawing**: each layer through its own view of every camera
+      (parallax from the anchor, drifting by the drawing time, the zoom by
+      its rate; turning, areas, shake and the world zoom on phones
+      included; blended between ticks with the camera); repeat copies that
+      cover the view (at most 256); a tint that multiplies colours (exact
+      for white); hidden layers skipped with their lights; sorting by
+      height with tilemaps split into rows; lights follow their layer.
+      Both renderers draw the same calls.
+- [x] **Scripts and multiplayer**: `Layers.get(name or number)`,
+      `Layers.getAll()`; layers changed with `entity:set` and tweens;
+      client scripts may change layers for their own device; Layer items
+      replicate (protocol 13); drifting is each device's own.
+- [x] **Studio**: the Layers window (View > Layers, the View tab): every
+      layer in use, front first, with an eye and a lock per layer, its
+      name (or "Name it"), how many things are on it (click to select
+      them), its parallax, New Layer, Show and unlock all; a parallax
+      preview in the Scene view (toolbar, View menu, View tab; saved),
+      where clicks, drags, box selection and tile painting follow what is
+      seen; the Explorer's Order menu (Bring to Front / Forward / Send
+      Backward / to Back, Ctrl+(Shift+)] and [) and Move to Layer (layers
+      in use by name, One Layer Up / Down); the Inspector's `layer` field
+      shows names with a list of named layers; Layer in the Layers
+      service's create menu; the smoke test puts the player on a far
+      layer, picks it through the preview, checks a locked layer is not
+      picked and sends it to the back.
+- [x] **The test games and an example**: the HD platformer's sun (Sky,
+      parallax 0.05), hills (Far Hills, 0.3 sideways, repeating every
+      1024; the hills picture now tiles) and clouds (drifting 14 a second,
+      repeating) are on layers; its drift script is gone. A new
+      picture-check scene, `tests/data/layers` (a pixel game: tinted
+      repeating mountains with a lamp light, drifting clouds, a fence
+      sorted by height, a bush in front, a hidden layer).
+- [x] Tests: `tests/test_layers.cpp` (the service and looks, saving only
+      changes and load checks, the view maths, repeat copies, drawing
+      with parallax, zoom rate, copies, tint and hiding, sorting by height,
+      lights, turned and several cameras, protocol 13 replication, server
+      scripts with the guide's examples), the client realm test, the
+      network sample scene; `gpu_pictures_layers` (43 ctest tests now);
+      the Android and iOS picture checks play the layers scene.
+- [x] Guide with a screenshot, ADR 0066; docs for the project format,
+      game structure, Studio, scripting, client scripts, multiplayer,
+      cameras, the GPU picture checks and the test games.
+
+Verified: all 43 tests (`ctest`), ASan+UBSan (all 43) and the Windows
+build with MinGW. `gpu_pictures_layers` is exact against SDL's Vulkan
+renderer (lavapipe) at the start, after the route and on an iPhone 14
+Pro's screen; every earlier picture, the HD platformer's with its new
+layers included, stays within its allowance. Real input under Xvfb: the
+layers scene drifted its clouds and moved its tinted mountains slower than
+the ground; the HD platformer, run with the arrow keys, scrolled the
+ground a long way while the hills moved a third as far and the sun hardly
+at all. Studio (a copy of the HD platformer): View > Layers listed every
+layer in use (Clouds -20 with parallax 0.50, 0.80; "Name it" for unnamed
+numbers); with Parallax preview on, panning the Scene view 920 units moved
+the gems fully, the hills a little and the sun not visibly; the eye hid
+the clouds; the Explorer's Move to Layer listed "-40 Sky" and "-30 Far
+Hills", Order > Bring to Front moved the Level and Ctrl+Z put it back.
+
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
 
 The founder's goal: Project Pixel can make **every kind of 2D game, and some
@@ -2315,7 +2393,7 @@ engine ones.
     the isometric island has none, so its camera shows the sea past the
     edges. (All three done in M40: `worldZoom` per kind of screen,
     `lookAhead`, a camera's own `bounds`.)
-41. **Layers and parallax**: drawing layers, parallax backgrounds, draw-order
+41. (**Done**) **Layers and parallax**: drawing layers, parallax backgrounds, draw-order
     control, with Studio tools.
     *From the test games (M34):* the HD platformer's hills, sun and clouds
     are plain sprites in the world: no parallax.
@@ -2327,6 +2405,9 @@ engine ones.
     several at once, previewed in Studio.
 45. **Lighting: soft light and shadows**: soft lights, shadow-casting
     objects, shadows.
+    *From M41:* layers the darkness does not cover (a sky or a lit window
+    that stays bright when the Atmosphere's Lighting darkens the level):
+    today the darkness covers every layer.
 46. **Lighting: normal maps and colour**: lighting that follows the shape of
     a drawing, coloured light at high resolution.
 47. **Fonts**: normal font files (TTF/OTF) at any size; every writing system

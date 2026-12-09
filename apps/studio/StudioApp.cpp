@@ -347,6 +347,7 @@ StudioApp::Status StudioApp::initWindowAndUi() {
     m_platformPanel = std::make_unique<PlatformPanel>();
     m_projectSettings = std::make_unique<ProjectSettingsPanel>();
     m_touchControls = std::make_unique<TouchControlsPanel>();
+    m_layers = std::make_unique<LayersPanel>();
     m_toolbox = std::make_unique<ToolboxPanel>();
     if (m_options.resetLayout) m_layoutBuilt = false;
     return Status::Continue;
@@ -1468,6 +1469,7 @@ void StudioApp::drawUi() {
         drawTutorial();
         if (showProjectSettings) m_projectSettings->draw(*this, showProjectSettings);
         if (showTouchControls) m_touchControls->draw(*this, showTouchControls);
+        if (showLayers) m_layers->draw(*this, showLayers);
         if (showRendererCompare) drawRendererComparison();
         if (showDemoWindow) ImGui::ShowDemoWindow(&showDemoWindow);
     }
@@ -1635,6 +1637,8 @@ void StudioApp::drawMenuBar() {
         ImGui::MenuItem("Grid", nullptr, &m_settings.showGrid);
         ImGui::MenuItem("Colliders", nullptr, &m_settings.showColliders);
         ImGui::MenuItem("Lighting", nullptr, &m_settings.showLighting);
+        ImGui::MenuItem("Parallax Preview", nullptr, &m_settings.showParallax);
+        ui::tooltip("Show each layer moved by its parallax as the view moves, as the game does (docs/layers.md)");
         ImGui::MenuItem("Snap To Grid", nullptr, &m_settings.snapToGrid);
         if (ImGui::MenuItem("Frame Selection", "F", false, haveDoc)) m_viewport->frameSelection(*this);
         ImGui::SeparatorText("Panels");
@@ -1643,6 +1647,8 @@ void StudioApp::drawMenuBar() {
         ImGui::MenuItem("Toolbox", nullptr, &m_settings.showToolbox);
         ImGui::MenuItem("Assets", nullptr, &m_settings.showAssets);
         ImGui::MenuItem("Output", nullptr, &m_settings.showOutput);
+        ImGui::MenuItem("Layers", nullptr, &showLayers);
+        ui::tooltip("The layers the scene draws on: show, hide, lock, name them (docs/layers.md)");
         if (ImGui::MenuItem("Help Panel", "F1", &m_settings.showHelp)) saveSettings();
         ui::tooltip("Explains whatever the mouse is over, at length");
         ImGui::SeparatorText("Window");
@@ -1964,6 +1970,21 @@ void StudioApp::handleShortcuts() {
     if (!entityShortcuts) return;
     if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_D, ImGuiInputFlags_RouteGlobal)) m_document->duplicateSelection();
     if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_G, ImGuiInputFlags_RouteGlobal)) m_document->groupSelection();
+    // Draw order on its layer (docs/layers.md#draw-order).
+    using Move = editor::SceneDocument::OrderMove;
+    const scene::Entity ordered = m_document->primarySelection();
+    if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_RightBracket, ImGuiInputFlags_RouteGlobal)) {
+        m_document->moveInDrawOrder(ordered, Move::Forward);
+    }
+    if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_LeftBracket, ImGuiInputFlags_RouteGlobal)) {
+        m_document->moveInDrawOrder(ordered, Move::Backward);
+    }
+    if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_RightBracket, ImGuiInputFlags_RouteGlobal)) {
+        m_document->moveInDrawOrder(ordered, Move::ToFront);
+    }
+    if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_LeftBracket, ImGuiInputFlags_RouteGlobal)) {
+        m_document->moveInDrawOrder(ordered, Move::ToBack);
+    }
     if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiMod_Shift | ImGuiKey_G, ImGuiInputFlags_RouteGlobal)) {
         if (auto done = m_document->ungroup(m_document->primarySelection()); !done) notify(done.error().message, true);
     }
@@ -2608,6 +2629,46 @@ void StudioApp::runSmokeTest() {
                 made->size.y != static_cast<float>(size.y) / 2.0f) {
                 return fail("a sprite of a picture with 2x detail is not half the picture's size");
             }
+            // Layers and parallax (docs/layers.md), undone below: the player on a named far layer at half
+            // parallax, picked where the Parallax preview draws it, then sent to the back of the drawing order.
+            const scene::Entity hero = m_document->scene().findByName("Player");
+            if (hero.isNull() || m_document->scene().tryGet<scene::Sprite>(hero) == nullptr) {
+                return fail("the example's Player has no sprite");
+            }
+            const scene::Entity far = m_document->nameLayer(-10, "Far");
+            if (far.isNull()) return fail("a layer could not be named");
+            m_document->beginEdit("Far parallax");
+            m_document->sceneForEdit().get<scene::Layer>(far).parallax = {0.5f, 0.5f};
+            m_document->markChanged();
+            m_document->endEdit();
+            m_document->select(hero);
+            if (m_document->setSelectionLayer(-10) != 1) return fail("Move to Layer did not move the player");
+            const scene::Scene& edited = m_document->scene();
+            const Vec2 center = m_viewport->viewCenter() + Vec2{200.0f, 0.0f};
+            const auto views = editor::LayerViews::of(edited, true, center, 2.0f);
+            const Vec2 drawnAt = views.fromEntity(edited, hero, edited.worldPosition(hero));
+            const auto hits = editor::pickAll(edited, drawnAt, 4.0f, &views);
+            if (std::find(hits.begin(), hits.end(), hero) == hits.end()) {
+                return fail("the player was not picked where the Parallax preview draws it");
+            }
+            const auto plain = editor::LayerViews::of(edited, false, center, 2.0f, {-10});
+            const auto lockedHits = editor::pickAll(edited, edited.worldPosition(hero), 4.0f, &plain);
+            if (std::find(lockedHits.begin(), lockedHits.end(), hero) != lockedHits.end()) {
+                return fail("a locked layer was picked");
+            }
+            const auto before = m_document->scene().children(scene::kNullEntity);
+            const auto heroAt = std::find(before.begin(), before.end(), hero) - before.begin();
+            if (heroAt > 0 && !m_document->moveInDrawOrder(hero, editor::SceneDocument::OrderMove::ToBack)) {
+                return fail("Send to Back did nothing");
+            }
+            if (m_document->scene().children(scene::kNullEntity).front() != hero) {
+                return fail("Send to Back did not put the player first");
+            }
+            showLayers = true;
+            m_settings.showParallax = true;
+            log::info("Smoke test: layers: the player on layer -10 'Far' (parallax 0.5) is drawn at {:.0f},{:.0f} "
+                      "instead of {:.0f},{:.0f} and picked there; sent to the back",
+                      drawnAt.x, drawnAt.y, edited.worldPosition(hero).x, edited.worldPosition(hero).y);
             break;
         }
         case 10:
@@ -2616,6 +2677,9 @@ void StudioApp::runSmokeTest() {
             tool = Tool::Select;
             showProjectSettings = false;
             showTouchControls = false;
+            showLayers = false;
+            m_settings.showParallax = false;
+            if (!scene::layerLooks(m_document->scene()).empty()) return fail("undo left a layer behind");
             m_touchControls->reload(); // the change above is discarded
             if (const auto* jump = m_project->manifest().settings.touch.find("jump"); jump != nullptr && jump->at.x >= 0.0f) {
                 return fail("Touch Controls saved by itself");

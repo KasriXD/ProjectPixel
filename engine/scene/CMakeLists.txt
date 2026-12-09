@@ -2,6 +2,7 @@ px_add_module(scene
     SOURCES
         src/ComponentInfo.cpp
         src/Components.cpp
+        src/Layers.cpp
         src/Registry.cpp
         src/Scene.cpp
         src/Services.cpp

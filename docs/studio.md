@@ -176,7 +176,7 @@ open.
 
 | Panel | What it does |
 |---|---|
-| **Explorer** | The game tree of the open scene ([game structure](game-structure.md)): the **services** World (the level's entities), Atmosphere, Loads First, Shared, Server Scripts, Server Vault, Player Screen, Player Setup, Audio, Teams and Chat, each with its icon, and what each holds. Drag an entity onto another to make it a child (hold Shift to place it before that entity instead), onto a service to move it there (World: into the level), or onto the empty area below to put it in the World. Right-click an entity for create, rename (F2), duplicate, group, copy, paste as child, delete; right-click a service for what it can hold (*Script...* and *Module Script...* in Server Scripts, objects, folders and module scripts in Shared and Server Vault, *Client Script...* and Text, Panel, Bar and Button in Player Screen and Loads First, *Client Script...* in Player Setup, *Team* in Teams; [client scripts](client-scripts.md)). Double-click a script or module script to open it. Services cannot be deleted, renamed or moved. The search box filters by name. Entities with problems are shown in red. |
+| **Explorer** | The game tree of the open scene ([game structure](game-structure.md)): the **services** World (the level's entities), Atmosphere, Layers, Loads First, Shared, Server Scripts, Server Vault, Player Screen, Player Setup, Audio, Teams and Chat, each with its icon, and what each holds. Drag an entity onto another to make it a child (hold Shift to place it before that entity instead), onto a service to move it there (World: into the level), or onto the empty area below to put it in the World. Right-click an entity for create, rename (F2), duplicate, group, copy, paste as child, delete; right-click a service for what it can hold (*Script...* and *Module Script...* in Server Scripts, objects, folders and module scripts in Shared and Server Vault, *Client Script...* and Text, Panel, Bar and Button in Player Screen and Loads First, *Client Script...* in Player Setup, *Team* in Teams, *Layer* in Layers; [client scripts](client-scripts.md)). Double-click a script or module script to open it. Services cannot be deleted, renamed or moved. The search box filters by name. Entities with problems are shown in red. |
 | **Scene** | The viewport. Select, move, paint tiles; shows colliders, every camera's view (turned, zoomed and in its area of the screen; a selected camera's dead zone and bounds too: [cameras](cameras.md#in-studio)) and the grid. Right-click a thing for the same menu as in the Explorer; right-click empty space to create something there or paste. While playing it shows the running game. |
 | **Properties** | The selected entity's name, components and scripts. Every field of every component can be edited; hover a field's name for its description. Numbers are kept within their allowed range. For a service, its settings: the kill plane (World), the background and darkness (Atmosphere), the music (Audio), the teams and a *New Team* button (Teams), what players may say in the chat and the quick phrases (Chat, [chat](chat.md)), and buttons for new scripts (Server Scripts, Shared, Server Vault, and client scripts in Player Screen, Player Setup and Loads First). A Player's *Team* is picked from the scene's teams. Scripts on the player's own items are checked as client scripts, and the API panel's help says where each function works. A module script shows the `require` line scripts use. |
 | **Toolbox** | Ready-made things for every project, even an empty one: heroes (the **Avatar Hero** shows each player as their own avatar, [avatars.md](avatars.md)), ground and walls, coins, gems, keys and locked blocks, spikes, enemies (the **Hunting Beetle** finds its way to the player), springs, moving platforms and pushable crates, checkpoints, exits, signs, **Effects** (Torch, Darkness, Sparkles, [effects.md](effects.md)), **UI** (Health Bar, Button, [game-ui.md](game-ui.md)), scenery, plus images, tilesets and behaviours. Click an item to put it in the middle of the view, or drag it to a spot in the Scene view; drop a behaviour on an entity. The files it needs are copied into the project the first time. Only items for the project's kind of game are shown unless *All game types* is ticked; the search box filters by name. |
@@ -185,6 +185,14 @@ open.
 | **Script** | The code editor for `.luau` files: colours, suggestions while typing, errors at their line, find and replace, and the API beside it ([below](#the-script-editor)). |
 | **Project Settings** | Name, start scene, virtual resolution, the **Look** (pixel art or smooth high resolution, with a button that makes every picture match: [high-resolution games](high-resolution.md#choosing-the-look)), **Movement** (by whole game pixels, or smooth: between pixels and ticks, pixel art kept sharp; it follows the look until chosen: [smooth movement](smooth-movement.md)), how phones are held (sideways, upright, either way) and other screen shapes (borders, or show more of the world: [input-devices.md](input-devices.md#screen-shapes)), the **World zoom on phones and tablets** (the world shown closer on small screens: [cameras](cameras.md#phones)), background colour, input actions and keys, the **Store**: what the game sells for Pixels ([store.md](store.md)), and **Budgets for cheap phones**: a check of how much players download and how much memory the pictures take ([performance.md](performance.md#budgets)) (File > Project Settings). In **Play**, purchases are tests: a window asks, nothing is charged. |
 | **Touch Controls** | Where the joystick and the buttons go on phones and tablets, which buttons there are, their labels and sizes in millimetres: drag them in a preview of the game's screen (File > Touch Controls, or *Touch* in the ribbon's Project group; [input-devices.md](input-devices.md#your-layout)). |
+
+**Layers** (*View > Layers*, or the View tab) lists every drawing layer in
+use, front first: hide a layer or lock it so clicks do not pick what is on
+it while you edit, name it, select everything on it, or add a new one.
+**Parallax** (the Scene view's toolbar, *View > Parallax Preview* or the
+View tab) shows each layer moved by its parallax as you move the view, as
+the game will look from there; clicks and drags still pick what you see
+([layers](layers.md#in-studio)).
 
 **Lights** (next to the grid options, or *View > Lighting*) shows or hides the
 darkness of a Lighting component while you edit; particles play in the Scene
@@ -299,7 +307,9 @@ in `px-player` and `px-headless`.)
    into a new group, or drag entities onto a group in Explorer. Children keep
    their place on screen when they are re-parented and move with their parent
    afterwards. *Ungroup* (Ctrl+Shift+G) takes them out again and removes the
-   group.
+   group. To draw something in front of or behind its neighbours, right-click
+   it and use *Order* (Bring to Front, Bring Forward, Send Backward, Send to
+   Back) or *Move to Layer* ([layers](layers.md#draw-order)).
 5. **Paint tiles**: select a Tilemap, pick a tile in its palette in Properties,
    choose the Paint tool (3) and drag in the Scene view. Right-drag or the
    Erase tool (4) erases; Rectangle (5) fills a rectangle, Fill (6) bucket-fills;
@@ -596,6 +606,7 @@ exist in the target scene.
 | F5, F6, F7 | Play/Stop, Pause, Step |
 | F1 | Show or hide the Help panel |
 | Ctrl+G, Ctrl+Shift+G | Group the selection, ungroup |
+| Ctrl+], Ctrl+[ | Bring forward, send backward (draw order); with Shift: to the front, to the back |
 | 1 to 6 | Select, Move View, Paint, Erase, Rectangle, Fill (Scene view) |
 | W, A, S, D | Move the Scene view (Shift: faster) |
 

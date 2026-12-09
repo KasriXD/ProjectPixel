@@ -1,0 +1,61 @@
+{
+  "format": "px.project",
+  "formatVersion": 2,
+  "id": "db4db0be-3a17-5d73-bda1-69b5bab239cf",
+  "name": "Test: Layers",
+  "description": "Parallax layers (far mountains, drifting clouds, a near bush), a ground layer sorted by height and a hidden layer, seen through a camera following a wandering runner: the layers' picture checks (docs/layers.md).",
+  "engineVersion": "0.41.0",
+  "startScene": "8938fd4d-7041-544a-9cea-d72fa2ed0537",
+  "settings": {
+    "gameType": "topdown",
+    "tickRate": 60,
+    "display": {
+      "virtualResolution": [320, 180],
+      "scaling": "letterbox",
+      "windowScale": 3
+    },
+    "scripting": {
+      "apiVersion": 1
+    }
+  },
+  "input": {
+    "actions": {
+      "move_left": [
+        "Left",
+        "A"
+      ],
+      "move_right": [
+        "Right",
+        "D"
+      ]
+    }
+  },
+  "assets": [
+    {
+      "id": "09222bb3-70d6-52f0-bbd8-ad366efef282",
+      "type": "texture",
+      "name": "Arrow",
+      "path": "assets/arrow.png",
+      "filter": "nearest"
+    },
+    {
+      "id": "f8f65f76-abbc-59cf-b88d-0a5ca7b6ca53",
+      "type": "texture",
+      "name": "Tiles",
+      "path": "assets/tiles.png",
+      "filter": "nearest"
+    },
+    {
+      "id": "cda4bbfc-d624-5763-9a4e-cd3f32e2b239",
+      "type": "script",
+      "name": "Wander",
+      "path": "scripts/wander.luau"
+    },
+    {
+      "id": "8938fd4d-7041-544a-9cea-d72fa2ed0537",
+      "type": "scene",
+      "name": "Layers",
+      "path": "scenes/main.scene.json"
+    }
+  ]
+}

@@ -300,6 +300,24 @@ struct Team {
     bool autoAssign = true; // players who join go to the auto-assign team with the fewest players
 };
 
+// A drawing layer (docs/layers.md): an item in the Layers service that gives
+// a layer number (the `layer` of sprites, tilemaps, texts, ...) a name and
+// settings. The entity's name is the layer's name. Parallax: the layer moves
+// `parallax` times as far as the camera (0: it stays on the screen, like a
+// sky; 0.5: half as far, far away; 1: with the world; above 1: in front),
+// and looks exactly as placed when the camera's middle is at `anchor`.
+struct Layer {
+    int number = 0;             // the layer number these settings are for
+    Vec2 parallax{1.0f, 1.0f};  // how far it moves with the camera, sideways and up or down
+    Vec2 anchor{};              // where the camera's middle is when the layer looks as placed
+    float zoomRate = 1.0f;      // how much a camera's zoom reaches it (0: not at all, 1: fully)
+    Vec2 scroll{};              // world units a second it drifts by itself (clouds)
+    Vec2 repeat{};              // repeats its pictures every this many world units (0: once)
+    bool visible = true;        // drawn
+    Color tint = colors::white; // multiplies the colours of everything on it
+    bool sortByY = false;       // lower on the screen in front (top-down games); tilemaps by rows
+};
+
 // Plays a sound from the entity while `playing` is true: the loop of a
 // waterfall, a machine's hum, the music of a place (docs/audio.md).
 // Positional sounds are heard from where the entity is (louder on screen,

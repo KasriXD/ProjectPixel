@@ -11,6 +11,7 @@ add_executable(px_tests
     test_high_resolution.cpp
     test_smooth_movement.cpp
     test_cameras.cpp
+    test_layers.cpp
     test_scripting.cpp
     test_editor.cpp
     test_markdown.cpp
@@ -174,11 +175,13 @@ if(PX_BUILD_CLIENT AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
     # pixel-art mode (docs/smooth-movement.md#pixel-art), judged like smooth art.
     # Camera Views (tests/data, the same generator) is a pixel game seen through
     # a turned, zoomed, shaking camera with a minimap camera in a corner and
-    # lights (docs/cameras.md): exact, as every pixel game.
+    # lights (docs/cameras.md): exact, as every pixel game. Layers (the same
+    # generator) draws parallax layers (repeating, drifting, tinted), a layer
+    # sorted by height and a hidden one (docs/layers.md): exact.
     foreach(game "${PX_EXAMPLES_DIR}/platformer;0;" "${PX_EXAMPLES_DIR}/topdown;0;" "${PX_TESTGAMES_DIR}/hd-platformer;1;"
                  "${PX_TESTGAMES_DIR}/shooter;1;" "${PX_TESTGAMES_DIR}/physics-puzzle;1;"
                  "${PX_TESTGAMES_DIR}/isometric;1;" "${CMAKE_CURRENT_SOURCE_DIR}/data/turning-pixels;1;smooth"
-                 "${CMAKE_CURRENT_SOURCE_DIR}/data/camera-views;0;;8")
+                 "${CMAKE_CURRENT_SOURCE_DIR}/data/camera-views;0;;8" "${CMAKE_CURRENT_SOURCE_DIR}/data/layers;0;")
         list(GET game 0 folder)
         list(GET game 1 smooth)
         list(GET game 2 movement)

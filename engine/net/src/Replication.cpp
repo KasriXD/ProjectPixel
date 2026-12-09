@@ -232,6 +232,8 @@ std::vector<ReplicatedComponent> buildReplicated() {
         {"Bar", {}, false},
         {"Button", {}, false},
         {"Light", {}, false},
+        // Layers: how each layer looks (docs/layers.md); drifting is worked out on each device.
+        {"Layer", {}, false},
         // Scripts run only on the server.
     };
     std::vector<ReplicatedComponent> out;

@@ -1,6 +1,6 @@
 # Architecture
 
-This describes the system **as it exists now** (v0.40.0). Planned parts are
+This describes the system **as it exists now** (v0.41.0). Planned parts are
 marked as such. Decisions and their alternatives are recorded in
 [docs/adr/](docs/adr/).
 
@@ -66,7 +66,7 @@ not link SDL.
 | `core` | Logging with sinks, `Result`/`Error`, math (`Vec2`, `Rect`), `Color`, `Guid`, sandboxed file access (`IFileSystem`), `FixedStepClock`, frame pacing, limiting and statistics (`FramePacer`, `FrameLimiter`, `FrameStats`), the process's memory (`processMemory`), platform-independent `Key` names, the process sandbox (`Sandbox`: seccomp and Landlock on Linux, ADR 0031) | std only |
 | `assets` | `AssetId` (GUID), `AssetRegistry` (with each picture's filtering and detail), image decoding with size limits, PNG writing, mipmaps (`Mipmaps`: smaller copies of smooth pictures and which one to draw, [ADR 0063](docs/adr/0063-high-resolution-mode.md)) | core, stb_image, stb_image_write |
 | `avatar` | 2D avatars ([docs/avatars.md](docs/avatars.md), [ADR 0038](docs/adr/0038-avatars-and-pixels.md)): the item catalog and art atlas compiled in (made by `tools/make_avatar_items.py`), looks as text (`parseLook`, `normalizeLook`), putting a look's sheet together with its outline, poses and frames | core, assets, nlohmann/json (private) |
-| `scene` | Generational entity handles, sparse-set component storage (`Registry`), built-in components, `Scene` (identity, lookup, parent/child hierarchy, world transforms), component descriptors (`ComponentInfo`: fields, ranges, requirements, validation) | core, assets |
+| `scene` | Generational entity handles, sparse-set component storage (`Registry`), built-in components, `Scene` (identity, lookup, parent/child hierarchy, world transforms), component descriptors (`ComponentInfo`: fields, ranges, requirements, validation), drawing layers (`Layers.hpp`: the Layers service's looks, a layer's view by its parallax, repeat copies, [docs/layers.md](docs/layers.md)) | core, assets |
 | `physics` | `CollisionWorld`: solid grids and boxes with shapes (solid, one-way, slopes) filed in spatial buckets, swept per-axis AABB movement with contact flags and ground snapping, raycasts; `findPath` (A* on a grid over the world, [docs/physics.md](docs/physics.md)) | core |
 | `project` | Project manifest and scene file formats: parsing, validation, migration, canonical serialization (generic over component descriptors); `px.entities` clipboard documents; prefabs (instantiating, copying, three-way update of copies), animation clips, tilesets and bitmap fonts (`px.font`); game packages (`*.pxpkg`); the starter library manifest (`px.library`); budgets for cheap phones (`checkBudgets`: download, texture memory, texture size, [docs/performance.md](docs/performance.md)) | core, assets, scene, nlohmann/json (private) |
 | `scripting` | `ScriptLibrary` (compiles Luau and visual scripts at load), `ScriptVm` (sandbox, memory and CPU limits), `ScriptSystem` (Script instances, lifecycle, events), gameplay API bindings and their machine-readable reference, visual scripts (`Graph`: node catalog generated from the API reference, compiler to Luau) | core, assets, scene, Luau (private), nlohmann/json (private) |
@@ -154,8 +154,8 @@ Applications compose modules:
   `editor::code` (no UI, unit tested); Studio's `CodeEditorView` draws them
   ([ADR 0046](docs/adr/0046-own-code-editor.md)).
 
-**Game tree.** Every scene has eleven service entities (World, Atmosphere,
-Loads First, Shared, Server Scripts, Server Vault, Player Screen, Player
+**Game tree.** Every scene has twelve service entities (World, Atmosphere,
+Layers, Loads First, Shared, Server Scripts, Server Vault, Player Screen, Player
 Setup, Audio, Teams, Chat; `scene/Services.hpp`). The World's entities are
 the scene's ordinary top-level ones; when a game starts,
 `runtime::takeStorage` takes what Shared and Server Vault hold out of the
@@ -258,7 +258,7 @@ loading talks to `IFileSystem`.
 4. Sound: `GameAudio::update` follows the scene (entity sounds, AudioSource
    components, music, the camera as listener); SDL's audio thread asks the
    `Mixer` for samples on its own.
-5. Render: `cameraForScene` → `renderScene` (layer-sorted, culled, pixel-
+5. Render: `cameraForScene` → `renderScene` (grouped by layer, each layer through its own view: parallax, repeats, tint, sorting by height; culled, pixel-
    snapped draw calls, texts with `FontCache`) → HUD (objective and messages set by scripts, script
    errors) → `SdlRenderer2D` → SDL scales the virtual resolution to the window.
 

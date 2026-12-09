@@ -846,6 +846,48 @@ TEST_CASE("Client realm: authority-only API is absent; client scripts change onl
     CHECK(ownOnClient == 6);    // destroy, setParent, set, emit, Tween.to, Tween.cancel
 }
 
+TEST_CASE("Client realm: client scripts may change the layers (this device's picture), not add them") {
+    Scene scene;
+    scene::ensureServices(scene);
+    const Entity clouds = scene.createEntity("Clouds", scene::findService(scene, scene::ServiceKind::Layers));
+    Layer layer;
+    layer.number = -10;
+    scene.set(clouds, layer);
+    const Entity thing = scene.createEntity("Thing");
+    scene.set(thing, Transform{});
+    const Entity label = scene.createEntity("Label", scene::findService(scene, scene::ServiceKind::PlayerScreen));
+    scene.set(label, Transform{});
+    auto library = std::make_shared<scripting::ScriptLibrary>();
+    const assets::AssetId id{Guid(7, 9)};
+    REQUIRE(library
+                ->add(id, "scripts/client.luau", R"lua(
+        local C = {}
+        function C:Start()
+            local clouds = Layers.get("Clouds")
+            print(clouds == Layers.get(-10), #Layers.getAll(), Layers.get(3) == nil, Layers.get("Nope") == nil)
+            clouds:set("Layer", "scroll", Vec2(-20, 0))
+            Tween.to(clouds, {["Layer.tint"] = "#808080"}, 1)
+            print(pcall(function() World.find("Thing"):addComponent("Layer") end))
+            print(pcall(function() Layers.get(1.5) end))
+        end
+        return C
+    )lua")
+                .ok());
+    scene.set(label, Scripts{{AttachedScript{id, {}}}});
+    FakeHost host;
+    scripting::ScriptSystemOptions options;
+    options.realm = scripting::Realm::Client;
+    auto client = scripting::ScriptSystem::create(scene, library, host, options);
+    REQUIRE(client.ok());
+    client.value()->start();
+    REQUIRE(host.logs.size() == 3);
+    CHECK(host.logs[0] == "true\t1\ttrue\ttrue");
+    CHECK(contains(host.logs[1], "false"));
+    CHECK(contains(host.logs[2], "whole number"));
+    CHECK(need(scene.tryGet<Layer>(clouds)).scroll == Vec2{-20.0f, 0.0f});
+    CHECK(scene.tryGet<Layer>(thing) == nullptr);
+}
+
 TEST_CASE("math.random is deterministic per session seed") {
     const auto sequence = [](std::uint64_t seed) {
         LogCapture capture;

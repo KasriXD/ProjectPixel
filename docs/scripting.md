@@ -404,6 +404,18 @@ Camera.main():set("Camera", "zoom", 1.5)
 Camera.shake(6, 0.35)
 ```
 
+## Layers
+
+`Layers.get("Clouds")` (or a layer number) finds a layer's item in the
+Layers service, `Layers.getAll()` lists them. Parallax, drifting,
+repeating, the tint and hiding are Layer fields, changed with `entity:set`
+or a tween: [layers.md](layers.md#scripts).
+
+```lua
+Layers.get("Roof"):set("Layer", "visible", false)
+Tween.to(Layers.get("Sky"), {["Layer.tint"] = "#ff9a5c"}, 3)
+```
+
 ## Sound and text
 
 `Sound.play`, `Sound.playAt`, `entity:playSound`, `Sound.playFor` and the

@@ -85,6 +85,15 @@ The views of the game: the main camera, all of them, shakes (docs/cameras.md). A
 | `Camera.getAll(): {Entity}` | function, pure | all | Every camera in the world, enabled or not, in the scene's order: turn one on and the others off to switch views. |
 | `Camera.shake(strength: number, seconds: number?, camera: Entity?)` | function | all | Shakes the view `strength` world units (0 to 1000) for `seconds` (default 0.4, at most 10), fading out; every enabled camera, or only `camera`. A weaker shake than the one going on is not noticed. On the server every player sees it; in client scripts only this device. Players can make shakes weaker or turn them off in the menu (docs/cameras.md#shake). |
 
+## Layers
+
+Drawing layers (docs/layers.md): the Layer items in the Layers service, by name or number. A layer's settings (parallax, drifting, repeating, tint, hidden) are its Layer component's fields: `Layers.get("Hills"):set("Layer", "parallax", Vec2(0.3, 0.3))`.
+
+| Member | Kind | Available in | Description |
+|---|---|---|---|
+| `Layers.get(layer: string | number): Entity?` | function, pure | all | The layer with this name or number (its Layer item in the Layers service; the first one), or nil. Change how it looks with entity:set, e.g. `Layers.get("Clouds"):set("Layer", "scroll", Vec2(-20, 0))`, or tween "Layer.tint" to fade it. Client scripts may change layers too, for this device only. |
+| `Layers.getAll(): {Entity}` | function, pure | all | Every layer (the Layer items in the Layers service), in the order of the tree. |
+
 ## Players
 
 The people playing. Each has a character: a copy of the scene's Player entity in multiplayer, the scene's Player entity when playing alone.

@@ -180,7 +180,7 @@ texture asset with their letters.
 }
 ```
 
-(The other services, Atmosphere, Loads First, Server Scripts, Server Vault,
+(The other services, Atmosphere, Layers, Loads First, Server Scripts, Server Vault,
 Player Screen, Player Setup, Audio, Teams and Chat, are written the same
 way; the example is shortened.)
 
@@ -193,14 +193,14 @@ way; the example is shortened.)
 | `settings.musicVolume` | no | its volume, 0 to 1 (default 1; written with `music`) |
 | `entities` | yes | at most 100 000 entities, see below |
 
-**Services** ([game-structure.md](game-structure.md)). Every scene has eleven
+**Services** ([game-structure.md](game-structure.md)). Every scene has twelve
 top-level entities with a `Service` component, written after the other
 top-level entities, in this order and with these fixed ids: World (`…-000000000001`),
-Atmosphere (2), Loads First (9), Shared (3), Server Scripts (4), Server Vault
+Atmosphere (2), Layers (12), Loads First (9), Shared (3), Server Scripts (4), Server Vault
 (5), Player Screen (10), Player Setup (11), Audio (6), Teams (7) and Chat
 (8), each `50585345-5256-4943-4500-0000000000NN` (the number in hexadecimal:
-9 is `09`, 10 is `0a`, 11 is `0b`). Their `kind`s are `world`, `atmosphere`,
-`loadsFirst`, `shared`, `serverScripts`, `serverVault`, `playerScreen`,
+9 is `09`, 10 is `0a`, 11 is `0b`, 12 is `0c`). Their `kind`s are `world`, `atmosphere`,
+`layers`, `loadsFirst`, `shared`, `serverScripts`, `serverVault`, `playerScreen`,
 `playerSetup`, `audio`, `teams` and `chat`. The loader adds missing ones and
 puts them in order, and refuses a scene that breaks the tree's rules:
 
@@ -217,6 +217,18 @@ puts them in order, and refuses a scene that breaks the tree's rules:
 - Teams holds only teams: children with a `Team` component and nothing else,
   each with a name of its own; a `Team` anywhere else is refused
   ([teams.md](teams.md));
+- Layers holds only layers: children with a `Layer` component and nothing
+  else, with no children of their own; a `Layer` anywhere else is refused.
+  Its fields other than `number` are written only when changed; if two
+  have the same `number`, the first counts ([layers.md](layers.md)):
+
+  ```json
+  {
+    "id": "…", "name": "Far Hills",
+    "parent": "50585345-5256-4943-4500-00000000000c",
+    "components": { "Layer": { "number": -30, "parallax": [0.3, 1], "anchor": [640, 360], "repeat": [1024, 0] } }
+  }
+  ```
 - a `ModuleScript` entity has no other component and a name, unique among the
   scene's module scripts (`require` finds them by name).
 

@@ -35,6 +35,7 @@ std::string defaultName(EntityPreset preset) {
         case EntityPreset::Bar: return "Bar";
         case EntityPreset::Button: return "Button";
         case EntityPreset::Team: return "Team";
+        case EntityPreset::Layer: return "Layer";
     }
     return "Entity";
 }
@@ -108,6 +109,7 @@ std::string_view presetName(EntityPreset preset) {
         case EntityPreset::Bar: return "Bar";
         case EntityPreset::Button: return "Button";
         case EntityPreset::Team: return "Team";
+        case EntityPreset::Layer: return "Layer";
     }
     return "Entity";
 }
@@ -337,13 +339,26 @@ Entity SceneDocument::createEntity(EntityPreset preset, std::string name, Entity
             }
         }
     }
+    int layerNumber = 0;
+    if (preset == EntityPreset::Layer) {
+        // Layers live in Layers; a new one takes the first number above the named ones (0 for the first).
+        parent = scene::findService(m_scene, scene::ServiceKind::Layers);
+        if (parent.isNull()) return kNullEntity;
+        bool any = false;
+        for (const Entity child : m_scene.children(parent)) {
+            if (const auto* l = m_scene.tryGet<Layer>(child)) {
+                layerNumber = any ? std::max(layerNumber, l->number + 10) : l->number + 10;
+                any = true;
+            }
+        }
+    }
     parent = worldAsTop(m_scene, parent);
     const Entity e = m_scene.createEntity(uniqueName(name.empty() ? defaultName(preset) : name), parent);
     if (e.isNull()) return e;
     // Screen items in Player Screen or Loads First go near the top-left corner of the screen.
     const scene::ServiceKind where = serviceUnder(m_scene, parent);
     const bool onScreen = where == scene::ServiceKind::PlayerScreen || where == scene::ServiceKind::LoadsFirst;
-    if (preset != EntityPreset::Group && preset != EntityPreset::Team) {
+    if (preset != EntityPreset::Group && preset != EntityPreset::Team && preset != EntityPreset::Layer) {
         Transform t;
         t.position = onScreen ? Vec2{8.0f, 8.0f} : position;
         m_scene.set(e, t);
@@ -454,6 +469,12 @@ Entity SceneDocument::createEntity(EntityPreset preset, std::string name, Entity
             m_scene.set(e, team);
             break;
         }
+        case EntityPreset::Layer: {
+            Layer layer;
+            layer.number = layerNumber;
+            m_scene.set(e, layer);
+            break;
+        }
     }
     // A service that cannot hold it (a sprite asked for in Server Scripts): it goes into the World.
     if (!parent.isNull() && !scene::canHold(m_scene, serviceUnder(m_scene, parent), e)) {
@@ -468,7 +489,8 @@ Entity SceneDocument::createScriptItem(assets::AssetId script, std::string name,
     parent = worldAsTop(m_scene, parent);
     const auto where = serviceUnder(m_scene, parent);
     if (where == scene::ServiceKind::Atmosphere || where == scene::ServiceKind::Audio ||
-        where == scene::ServiceKind::Teams || where == scene::ServiceKind::Chat) {
+        where == scene::ServiceKind::Teams || where == scene::ServiceKind::Layers ||
+        where == scene::ServiceKind::Chat) {
         return kNullEntity;
     }
     AutoEdit edit(*this, module ? "Create Module Script" : "Create Script");
@@ -491,6 +513,91 @@ void SceneDocument::rename(Entity entity, std::string name) {
     AutoEdit edit(*this, "Rename");
     info->name = std::move(name);
     markChanged();
+}
+
+bool SceneDocument::moveInDrawOrder(Entity entity, OrderMove move) {
+    if (!m_scene.isAlive(entity) || scene::isService(m_scene, entity)) return false;
+    const Entity parent = m_scene.parent(entity);
+    const std::vector<Entity> siblings = m_scene.children(parent);
+    const auto at = std::find(siblings.begin(), siblings.end(), entity);
+    if (at == siblings.end()) return false;
+    const auto index = static_cast<std::size_t>(at - siblings.begin());
+    // At the top level the services come after the World's entities: entities stay before them.
+    std::size_t end = siblings.size();
+    if (parent.isNull()) {
+        end = static_cast<std::size_t>(
+            std::find_if(siblings.begin(), siblings.end(), [&](Entity e) { return scene::isService(m_scene, e); }) -
+            siblings.begin());
+    }
+    Entity before = kNullEntity; // the sibling it goes in front of
+    switch (move) {
+    case OrderMove::Forward:
+        if (index + 1 >= end) return false;
+        before = index + 2 < siblings.size() ? siblings[index + 2] : kNullEntity;
+        break;
+    case OrderMove::Backward:
+        if (index == 0) return false;
+        before = siblings[index - 1];
+        break;
+    case OrderMove::ToFront:
+        if (index + 1 >= end) return false;
+        before = end < siblings.size() ? siblings[end] : kNullEntity;
+        break;
+    case OrderMove::ToBack:
+        if (index == 0) return false;
+        before = siblings.front();
+        break;
+    }
+    AutoEdit edit(*this, move == OrderMove::Forward    ? "Bring Forward"
+                         : move == OrderMove::Backward ? "Send Backward"
+                         : move == OrderMove::ToFront  ? "Bring to Front"
+                                                       : "Send to Back");
+    if (!m_scene.setParent(entity, parent, before, true).ok()) return false;
+    markChanged();
+    return true;
+}
+
+int SceneDocument::setSelectionLayer(int number) {
+    int changed = 0;
+    AutoEdit edit(*this, "Move to Layer");
+    for (const Entity e : selection()) {
+        bool any = false;
+        const auto put = [&](int& layer) {
+            if (layer != number) {
+                layer = number;
+                any = true;
+            }
+        };
+        if (auto* s = m_scene.tryGet<Sprite>(e)) put(s->layer);
+        if (auto* a = m_scene.tryGet<Avatar>(e)) put(a->layer);
+        if (auto* m = m_scene.tryGet<Tilemap>(e)) put(m->layer);
+        if (auto* p = m_scene.tryGet<ParticleEmitter>(e)) put(p->layer);
+        if (auto* x = m_scene.tryGet<Text>(e)) put(x->layer);
+        if (auto* p = m_scene.tryGet<Panel>(e)) put(p->layer);
+        if (auto* b = m_scene.tryGet<Bar>(e)) put(b->layer);
+        if (auto* b = m_scene.tryGet<Button>(e)) put(b->layer);
+        if (any) ++changed;
+    }
+    if (changed > 0) markChanged();
+    return changed;
+}
+
+Entity SceneDocument::nameLayer(int number, std::string name) {
+    const Entity service = scene::findService(m_scene, scene::ServiceKind::Layers);
+    if (service.isNull()) return kNullEntity;
+    for (const Entity child : m_scene.children(service)) {
+        if (const auto* l = m_scene.tryGet<Layer>(child); l != nullptr && l->number == number) {
+            select(child);
+            return child;
+        }
+    }
+    AutoEdit edit(*this, "Name Layer");
+    const Entity e = createEntity(EntityPreset::Layer, std::move(name));
+    if (e.isNull()) return e;
+    m_scene.get<Layer>(e).number = number;
+    markChanged();
+    select(e);
+    return e;
 }
 
 void SceneDocument::deleteSelection() {

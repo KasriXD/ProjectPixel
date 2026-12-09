@@ -93,6 +93,13 @@ ImVec2 ViewportPanel::worldToScreen(Vec2 world, ImVec2 origin) const {
     return {origin.x + p.x / m_dpi, origin.y + p.y / m_dpi};
 }
 
+editor::LayerViews ViewportPanel::layerViews(StudioApp& app, const Scene& scene) const {
+    std::vector<int> skipped = app.hiddenLayers;
+    skipped.insert(skipped.end(), app.lockedLayers.begin(), app.lockedLayers.end());
+    return editor::LayerViews::of(scene, app.settings().showParallax, m_camera.center, m_camera.zoom,
+                                  std::move(skipped));
+}
+
 void ViewportPanel::ensureTarget(StudioApp& app, Vec2i size, render::TextureHandle& target, Vec2i& current) {
     size.x = std::clamp(size.x, 1, 8192);
     size.y = std::clamp(size.y, 1, 8192);
@@ -200,6 +207,10 @@ void ViewportPanel::drawToolbar(StudioApp& app) {
         ImGui::Checkbox("Lights", &s.showLighting);
         ui::tooltip("Show the darkness and lights of a Lighting component while editing (games always show them)");
         ImGui::SameLine();
+        ImGui::Checkbox("Parallax", &s.showParallax);
+        ui::tooltip("Show each layer moved by its parallax as the view moves, as the game does; layers are "
+                    "listed in View > Layers (docs/layers.md)");
+        ImGui::SameLine();
         ImGui::TextDisabled("%.0f%%", m_camera.zoom / m_dpi * 100.0f);
         ui::tooltip("Zoom (mouse wheel). F frames the selection.");
         ImGui::SameLine();
@@ -270,6 +281,11 @@ void ViewportPanel::drawSceneView(StudioApp& app, ImVec2 size) {
         drawing.particles = &m_sceneParticles;
         drawing.time = m_effectsTime;
         drawing.lighting = app.playing() || app.settings().showLighting;
+        // Layers (docs/layers.md#in-studio): their own views only with the Parallax preview, drifting only
+        // while the game runs, and the layers hidden in View > Layers left out.
+        drawing.layerViews = app.settings().showParallax;
+        drawing.layerDrift = app.playing();
+        drawing.hiddenLayers = app.hiddenLayers;
         if (const auto* project = app.project()) {
             const Vec2i res = project->manifest().settings.display.virtualResolution;
             render::Camera2D game = render::cameraForScene(scene, {static_cast<float>(res.x), static_cast<float>(res.y)});
@@ -721,7 +737,8 @@ void ViewportPanel::handleDrop(StudioApp& app, ImVec2 origin) {
 
 void ViewportPanel::openContextMenu(StudioApp& app, Scene& scene, Vec2 world) {
     const float handle = 8.0f * m_dpi / m_camera.zoom;
-    const Entity target = editor::pick(scene, world, handle);
+    const editor::LayerViews views = layerViews(app, scene);
+    const Entity target = editor::pick(scene, world, handle, &views);
     m_menuWorld = world;
     m_menuEntity = target.isNull() ? Guid{} : scene.get<EntityInfo>(target).id;
     // Like the Explorer: right-clicking something outside the selection selects it.
@@ -850,13 +867,16 @@ void ViewportPanel::handleInput(StudioApp& app, Scene& scene, ImVec2 origin, ImV
         return;
     }
 
+    const editor::LayerViews views = layerViews(app, scene);
     // Tile painting.
     if (isTileTool(app.tool) && !playing && doc != nullptr) {
         const Entity map = selectedTilemap(app);
+        // The cell under the mouse where the tilemap's layer is drawn (Parallax preview).
+        const Vec2 cellPoint = map.isNull() ? world : views.toEntity(scene, map, world);
         const bool leftPress = m_hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
         const bool rightPress = m_hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Right);
         if (!map.isNull() && (leftPress || rightPress)) {
-            const editor::TileCoord cell = editor::tileAt(scene, map, world);
+            const editor::TileCoord cell = editor::tileAt(scene, map, cellPoint);
             const int tile = rightPress || app.tool == Tool::Erase ? -1 : app.paintTile;
             if (leftPress && io.KeyAlt) {
                 const auto* tm = scene.tryGet<Tilemap>(map);
@@ -883,7 +903,7 @@ void ViewportPanel::handleInput(StudioApp& app, Scene& scene, ImVec2 origin, ImV
         if (m_drag == Drag::Paint) {
             const bool down = ImGui::IsMouseDown(ImGuiMouseButton_Left) || ImGui::IsMouseDown(ImGuiMouseButton_Right);
             if (down && !map.isNull()) {
-                const editor::TileCoord cell = editor::tileAt(scene, map, world);
+                const editor::TileCoord cell = editor::tileAt(scene, map, cellPoint);
                 if (cell.x != m_lastPaintX || cell.y != m_lastPaintY) {
                     forEachCellOnLine(m_lastPaintX, m_lastPaintY, cell.x, cell.y, [&](int x, int y) {
                         doc->setTile(map, x, y, m_painted ? -1 : app.paintTile);
@@ -900,7 +920,7 @@ void ViewportPanel::handleInput(StudioApp& app, Scene& scene, ImVec2 origin, ImV
             const bool down = ImGui::IsMouseDown(ImGuiMouseButton_Left) || ImGui::IsMouseDown(ImGuiMouseButton_Right);
             if (!down) {
                 if (!map.isNull()) {
-                    const editor::TileCoord cell = editor::tileAt(scene, map, world);
+                    const editor::TileCoord cell = editor::tileAt(scene, map, cellPoint);
                     doc->fillTiles(map, m_rectStartX, m_rectStartY, cell.x, cell.y, m_painted ? -1 : app.paintTile);
                 }
                 m_drag = Drag::None;
@@ -914,7 +934,7 @@ void ViewportPanel::handleInput(StudioApp& app, Scene& scene, ImVec2 origin, ImV
     // Selection and moving.
     const float handle = 10.0f * m_dpi / m_camera.zoom;
     if (m_hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Left) && app.tool == Tool::Select) {
-        const auto hits = editor::pickAll(scene, world, handle);
+        const auto hits = editor::pickAll(scene, world, handle, &views);
         Entity hit = hits.empty() ? kNullEntity : hits.front();
         // Clicking the same spot again cycles through what is under the mouse.
         const ImVec2 last = worldToScreen(m_lastClickWorld, origin);
@@ -952,7 +972,9 @@ void ViewportPanel::handleInput(StudioApp& app, Scene& scene, ImVec2 origin, ImV
                 if (!playing && doc != nullptr) doc->beginEdit("Move");
             }
             if (m_painted) {
-                Vec2 delta = world - m_dragStartWorld;
+                // With the Parallax preview, the move in the layer's own world of what was clicked.
+                const Entity grabbed = app.primarySelection();
+                Vec2 delta = views.toEntity(scene, grabbed, world) - views.toEntity(scene, grabbed, m_dragStartWorld);
                 // Snapping moves by whole grid steps, so entities keep their
                 // place within a cell (sprites centred on tiles stay centred).
                 if (app.settings().snapToGrid && !io.KeyAlt) delta = editor::snapToGrid(delta, app.settings().gridSize);
@@ -977,7 +999,7 @@ void ViewportPanel::handleInput(StudioApp& app, Scene& scene, ImVec2 origin, ImV
         const Vec2 a = screenToWorld(m_dragStartScreen, origin);
         const Rect rect{std::min(a.x, world.x), std::min(a.y, world.y), std::abs(world.x - a.x), std::abs(world.y - a.y)};
         if (rect.w > 1.0f || rect.h > 1.0f) {
-            const auto inside = editor::entitiesInside(scene, rect, handle);
+            const auto inside = editor::entitiesInside(scene, rect, handle, &views);
             if (io.KeyShift || io.KeyCtrl) {
                 for (const Entity e : inside) app.select(e, editor::SelectMode::Add);
             } else if (doc != nullptr) {
@@ -1022,6 +1044,13 @@ void ViewportPanel::drawOverlays(StudioApp& app, Scene& scene, ImVec2 origin, Im
 
     const auto screenRect = [&](const Rect& r) {
         return std::pair{worldToScreen(r.position(), origin), worldToScreen({r.right(), r.bottom()}, origin)};
+    };
+    // An entity's rectangle where its layer is drawn (the Parallax preview moves and scales layers).
+    const editor::LayerViews views = layerViews(app, scene);
+    const auto layerRect = [&](Entity e, const Rect& r) {
+        const Vec2 a = views.fromEntity(scene, e, r.position());
+        const Vec2 b = views.fromEntity(scene, e, {r.right(), r.bottom()});
+        return std::pair{worldToScreen(a, origin), worldToScreen(b, origin)};
     };
 
     // Kill plane.
@@ -1102,18 +1131,18 @@ void ViewportPanel::drawOverlays(StudioApp& app, Scene& scene, ImVec2 origin, Im
     const float handle = 10.0f * m_dpi / m_camera.zoom;
     const Vec2 mouseWorld = screenToWorld(ImGui::GetMousePos(), origin);
     if (m_hovered && app.tool == Tool::Select && m_drag == Drag::None) {
-        const Entity hover = editor::pick(scene, mouseWorld, handle);
+        const Entity hover = editor::pick(scene, mouseWorld, handle, &views);
         if (!hover.isNull()) {
-            const auto [a, b] = screenRect(editor::entityBounds(scene, hover, handle));
+            const auto [a, b] = layerRect(hover, editor::entityBounds(scene, hover, handle));
             dl->AddRect(a, b, color(255, 255, 255, 110));
         }
     }
     for (const Entity e : app.selection()) {
         const Rect bounds = editor::entityBounds(scene, e, handle);
         if (bounds.empty()) continue;
-        const auto [a, b] = screenRect(bounds);
+        const auto [a, b] = layerRect(e, bounds);
         dl->AddRect({a.x - 1, a.y - 1}, {b.x + 1, b.y + 1}, color(80, 170, 255, 255), 0.0f, 2.0f);
-        const ImVec2 p = worldToScreen(scene.worldPosition(e), origin);
+        const ImVec2 p = worldToScreen(views.fromEntity(scene, e, scene.worldPosition(e)), origin);
         dl->AddLine({p.x - 5, p.y}, {p.x + 5, p.y}, color(80, 170, 255, 255));
         dl->AddLine({p.x, p.y - 5}, {p.x, p.y + 5}, color(80, 170, 255, 255));
     }
@@ -1133,7 +1162,7 @@ void ViewportPanel::drawOverlays(StudioApp& app, Scene& scene, ImVec2 origin, Im
                         if (info.isDefault()) continue;
                         const Rect r{o.x + static_cast<float>(x) * tm->tileSize.x, o.y + static_cast<float>(y) * tm->tileSize.y,
                                      tm->tileSize.x, tm->tileSize.y};
-                        const auto [a, b] = screenRect(r);
+                        const auto [a, b] = layerRect(map, r);
                         ui::drawTileMarker(dl, a, b, info);
                     }
                 }
@@ -1141,7 +1170,7 @@ void ViewportPanel::drawOverlays(StudioApp& app, Scene& scene, ImVec2 origin, Im
         }
         if (m_drag == Drag::TileRect && !map.isNull()) {
             const auto* tm = scene.tryGet<Tilemap>(map);
-            const editor::TileCoord cell = editor::tileAt(scene, map, mouseWorld);
+            const editor::TileCoord cell = editor::tileAt(scene, map, views.toEntity(scene, map, mouseWorld));
             const Vec2 o = scene.worldPosition(map);
             const int x0 = std::clamp(std::min(m_rectStartX, cell.x), 0, tm->width - 1);
             const int x1 = std::clamp(std::max(m_rectStartX, cell.x), 0, tm->width - 1);
@@ -1149,7 +1178,7 @@ void ViewportPanel::drawOverlays(StudioApp& app, Scene& scene, ImVec2 origin, Im
             const int y1 = std::clamp(std::max(m_rectStartY, cell.y), 0, tm->height - 1);
             const Rect r{o.x + static_cast<float>(x0) * tm->tileSize.x, o.y + static_cast<float>(y0) * tm->tileSize.y,
                          static_cast<float>(x1 - x0 + 1) * tm->tileSize.x, static_cast<float>(y1 - y0 + 1) * tm->tileSize.y};
-            const auto [a, b] = screenRect(r);
+            const auto [a, b] = layerRect(map, r);
             dl->AddRectFilled(a, b, m_painted ? color(255, 90, 90, 50) : color(255, 220, 60, 50));
             dl->AddRect(a, b, m_painted ? color(255, 90, 90) : color(255, 220, 60), 0.0f, 2.0f);
         }
@@ -1157,17 +1186,17 @@ void ViewportPanel::drawOverlays(StudioApp& app, Scene& scene, ImVec2 origin, Im
             dl->AddText({origin.x + 10.0f, origin.y + 10.0f}, color(255, 200, 120),
                         "Select a tilemap (Explorer) to paint tiles. Its palette is in Properties.");
         } else if (m_hovered) {
-            const editor::TileCoord cell = editor::tileAt(scene, map, mouseWorld);
+            const editor::TileCoord cell = editor::tileAt(scene, map, views.toEntity(scene, map, mouseWorld));
             if (cell.inside) {
                 const auto* tm = scene.tryGet<Tilemap>(map);
                 const Vec2 o = scene.worldPosition(map);
                 const Rect r{o.x + static_cast<float>(cell.x) * tm->tileSize.x, o.y + static_cast<float>(cell.y) * tm->tileSize.y,
                              tm->tileSize.x, tm->tileSize.y};
-                const auto [a, b] = screenRect(r);
+                const auto [a, b] = layerRect(map, r);
                 dl->AddRect(a, b, app.tool == Tool::Erase ? color(255, 90, 90) : color(255, 220, 60), 0.0f, 2.0f);
             }
             const auto* tm = scene.tryGet<Tilemap>(map);
-            const auto [a, b] = screenRect(tm->worldBounds(scene.worldPosition(map)));
+            const auto [a, b] = layerRect(map, tm->worldBounds(scene.worldPosition(map)));
             dl->AddRect(a, b, color(255, 220, 60, 80));
         }
     }

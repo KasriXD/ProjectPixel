@@ -234,6 +234,15 @@
       }
     },
     {
+      "id": "50585345-5256-4943-4500-00000000000c",
+      "name": "Layers",
+      "components": {
+        "Service": {
+          "kind": "layers"
+        }
+      }
+    },
+    {
       "id": "50585345-5256-4943-4500-000000000009",
       "name": "Loads First",
       "components": {

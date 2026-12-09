@@ -5,15 +5,16 @@
 
 #include "px/assets/AssetId.hpp"
 #include "px/core/Guid.hpp"
+#include "px/editor/Picking.hpp"
 #include "px/project/Animation.hpp"
 #include "px/project/Budgets.hpp"
 #include "px/project/Project.hpp"
 #include "px/project/Tileset.hpp"
-#include "px/scripting/Graph.hpp"
-#include "px/render/Particles.hpp"
 #include "px/render/Camera2D.hpp"
+#include "px/render/Particles.hpp"
 #include "px/render/Renderer2D.hpp"
 #include "px/scene/ComponentInfo.hpp"
+#include "px/scripting/Graph.hpp"
 
 #include <cstdint>
 #include <map>
@@ -54,6 +55,8 @@ public:
     void draw(StudioApp& app);
     // The menu of an entity (right-click in the Explorer or the Scene view).
     void drawEntityMenu(StudioApp& app, scene::Entity entity);
+    // Order (Bring Forward...) and Move to Layer, for what draws something (docs/layers.md#draw-order).
+    void drawOrderMenus(StudioApp& app, scene::Entity entity);
     // Asks for the name of a new script or module script under `parent`.
     void askScriptName(scene::Entity parent, bool module, const scene::Scene& scene);
     // Opens the tree down to the entity (its service and groups) on the next frame.
@@ -137,6 +140,9 @@ private:
     void handleDrop(StudioApp& app, ImVec2 origin);
     [[nodiscard]] Vec2 screenToWorld(ImVec2 screen, ImVec2 origin) const;
     [[nodiscard]] ImVec2 worldToScreen(Vec2 world, ImVec2 origin) const;
+    // How the editor's view shows layers now: the hidden and locked ones, and
+    // each layer's own view with the Parallax preview on (docs/layers.md#in-studio).
+    [[nodiscard]] editor::LayerViews layerViews(StudioApp& app, const scene::Scene& scene) const;
     void ensureTarget(StudioApp& app, Vec2i size, render::TextureHandle& target, Vec2i& current);
 
     render::Camera2D m_camera;   // editor camera (framebuffer pixels)
@@ -463,6 +469,12 @@ private:
 
 // Where the touch controls go on phones and tablets, and which buttons there
 // are (docs/input-devices.md#your-layout): a preview to drag them in.
+// View > Layers (docs/layers.md#in-studio).
+class LayersPanel {
+public:
+    void draw(StudioApp& app, bool& open);
+};
+
 class TouchControlsPanel {
 public:
     void draw(StudioApp& app, bool& open);

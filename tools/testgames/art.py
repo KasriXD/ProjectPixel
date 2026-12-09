@@ -321,7 +321,9 @@ def make_hills(w=1024, h=360, seed=1):
         pts = [(0, h)]
         phase = rnd.uniform(0, 6)
         for x in range(0, w + 16, 16):
-            y = base + math.sin(x / 140 + phase) * amp * 0.6 + math.sin(x / 57 + phase * 2) * amp * 0.25
+            # Whole waves across the picture: its right edge meets its left, so it can repeat (docs/layers.md).
+            a = 2 * math.pi * x / w
+            y = base + math.sin(a + phase) * amp * 0.6 + math.sin(a * 3 + phase * 2) * amp * 0.25
             pts.append((x, y))
         pts.append((w, h))
         c.poly(pts, colour)

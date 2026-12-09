@@ -85,8 +85,10 @@ Every change to Project Pixel is tested by playing both examples, the
 four [test games](test-games.md) and a small pixel-art scene with
 [smooth movement](smooth-movement.md#pixel-art) (`tests/data/turning-pixels`:
 sprites turned, grown by odd amounts and sliding between pixels, drawn with
-the pixel-art shader) with each renderer and comparing the pictures
-(`ctest -R gpu_pictures`):
+the pixel-art shader), a camera scene (`tests/data/camera-views`,
+[cameras](cameras.md#examples)) and a layers scene (`tests/data/layers`:
+parallax, repeating and tinted layers, [layers](layers.md#examples)) with
+each renderer and comparing the pictures (`ctest -R gpu_pictures`):
 
 - **at the start** (frame 120), **along the game's recorded route** (frame
   900: moving platforms, rotating turrets, particles, lights, the HUD) and
@@ -127,8 +129,9 @@ The pictures, and a picture of where they differ (in red), are saved in
 ### On phones
 
 - **On the emulated Android phone** (`tools/android/picture_check.sh`, in
-  the Android emulator job) both examples, the four test games and the
-  turning pixel-art scene (with `--movement smooth`) are put on the phone and played along their routes to frame 300 three times: with
+  the Android emulator job) both examples, the four test games, the
+  turning pixel-art scene (with `--movement smooth`), the camera scene and
+  the layers scene are put on the phone and played along their routes to frame 300 three times: with
   the GPU renderer (Vulkan), with SDL's classic renderer on Vulkan, and with
   the classic renderer older phones fall back to (SDL's OpenGL ES renderer,
   the player's `--render-driver opengles2`). The pictures are taken back to

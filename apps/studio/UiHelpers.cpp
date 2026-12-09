@@ -160,6 +160,7 @@ const char* entityIcon(const scene::Scene& scene, scene::Entity e) {
     if (const auto kind = serviceKindOf(scene, e)) return serviceIcon(*kind);
     if (scene.tryGet<ModuleScript>(e) != nullptr) return "module";
     if (scene.tryGet<Team>(e) != nullptr) return "team";
+    if (scene.tryGet<Layer>(e) != nullptr) return "layers";
     // The most telling component first.
     if (scene.tryGet<Player>(e) != nullptr) return scene.tryGet<Avatar>(e) != nullptr ? "avatar" : "player";
     if (scene.tryGet<Camera>(e) != nullptr) return "camera";
@@ -184,6 +185,7 @@ const char* serviceIcon(scene::ServiceKind kind) {
     switch (kind) {
         case scene::ServiceKind::World: return "world";
         case scene::ServiceKind::Atmosphere: return "atmosphere";
+        case scene::ServiceKind::Layers: return "layers";
         case scene::ServiceKind::Shared: return "shared";
         case scene::ServiceKind::ServerScripts: return "server";
         case scene::ServiceKind::ServerVault: return "vault";
