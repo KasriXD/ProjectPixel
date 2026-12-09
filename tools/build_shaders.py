@@ -75,7 +75,21 @@ def byte_array(name: str, data: bytes) -> str:
 def text_literal(name: str, text: str) -> str:
     if ")PXSHADER" in text:
         sys.exit("shader text contains the raw string's end marker")
-    return f'inline constexpr char {name}[] = R"PXSHADER(\n{text})PXSHADER";\n'
+    # MSVC takes at most 16380 bytes in one string literal (error C2026), so
+    # a long text is written as several, split between lines; the compiler
+    # joins them (up to 65535 bytes in all).
+    pieces = []
+    piece = "\n"
+    for line in text.splitlines(keepends=True):
+        if len(piece.encode("utf-8")) + len(line.encode("utf-8")) > 8000:
+            pieces.append(piece)
+            piece = ""
+        piece += line
+    pieces.append(piece)
+    if len(text.encode("utf-8")) > 60000:
+        sys.exit(f"{name} is too long for MSVC's string literals")
+    body = "\n    ".join(f'R"PXSHADER({p})PXSHADER"' for p in pieces)
+    return f"inline constexpr char {name}[] = {body};\n"
 
 
 def main() -> int:

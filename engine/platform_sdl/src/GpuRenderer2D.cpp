@@ -19,6 +19,7 @@
 // Windows SDK's fxc while building (engine/platform_sdl/CMakeLists.txt).
 namespace px::platform::shaders {
 using BYTE = unsigned char;
+#include "halve_frag_dxbc.h"
 #include "material_frag_dxbc.h"
 #include "pixelart_frag_dxbc.h"
 #include "sprite_frag_dxbc.h"

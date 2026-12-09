@@ -2515,7 +2515,8 @@ float _noise2(thread const float& x, thread const float& y)
     float fy = spvFSub(y, fy0);
     float param = fx0;
     int ix = wholeOf(param);
-    float param_1 = fy0;
+)PXSHADER"
+    R"PXSHADER(    float param_1 = fy0;
     int iy = wholeOf(param_1);
     int param_2 = ix;
     int param_3 = iy;
@@ -2801,7 +2802,8 @@ fragment main0_out main0(main0_in in [[stage_in]], constant Steps& program [[buf
             case 40u:
             {
                 v = float4(spvFAdd(spvFAdd(spvFAdd(spvFMul(a.x, b.x), spvFMul(a.y, b.y)), spvFMul(a.z, b.z)), spvFMul(a.w, b.w)));
-                break;
+)PXSHADER"
+    R"PXSHADER(                break;
             }
             case 41u:
             {

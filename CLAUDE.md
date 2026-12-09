@@ -6,7 +6,7 @@ the code and CI fit together, and what was learned the hard way. **Read it
 all before doing anything.** Then read the parts of `ROADMAP.md`,
 `ARCHITECTURE.md`, `CONTRIBUTING.md` and `docs/` that the task touches.
 
-Last updated: 2026-12-09, after Milestone 42 (v0.42.0). **Next: Milestone 43.**
+Last updated: 2026-12-09, after Milestone 43 (v0.43.0). **Next: Milestone 44.**
 Update this file whenever a rule, a habit or the state changes (at least
 the "Where we are" section after every milestone).
 
@@ -109,9 +109,9 @@ changing; never claim a result that was not tested** (say "untested" or
 
 ## 5. Where we are (update after every milestone)
 
-- **Version 0.42.0.** Milestones 0-42 are done. Next: **Milestone 43,
-  "Shaders"** (a small shader language for every GPU, materials per
-  sprite, blend modes, editing shaders in Studio: read its line in
+- **Version 0.43.0.** Milestones 0-43 are done. Next: **Milestone 44,
+  "Screen effects"** (glow, colour grading, blur, distortion, retro
+  screen, several at once, previewed in Studio: read its line in
   ROADMAP.md and any notes under it). The four test games are permanent
   checks, also on phones (rule 4).
 - **The real-iPhone test app (TestFlight) waits for launch**: it needs a
@@ -119,6 +119,58 @@ changing; never claim a result that was not tested** (say "untested" or
   (his decision, 2026-12-06). The Android test app is the CI artifact
   `android-apk`.
 - Recent milestones, so you know what exists:
+  - **43 Shaders** (ADR 0068, docs/shaders.md): `engine/shading`
+    (`px::shading`, deps core only): `compile()` -> `CompileResult`
+    (`Program{code, constants, params, margin, usesTime, hash}`; error
+    `describe()` = "line N: ..."), Luau-like language (`local`, `if`,
+    fixed `for` unrolled <= 64 rounds, vec2-4, swizzles, `#rrggbb[aa]`,
+    values color/uv/pixel/size/texel/time/pi, 34 functions incl.
+    sample/random/noise, `param x = v [from A to B]`, `margin N` <= 32),
+    <= 256 steps (`Op` enum, no jumps: if = `Select`), safe arithmetic
+    (clamped to 1e18, /0 = 0, angles wrapped, integer hash), `bake()` on
+    the processor (`Machine.cpp`, `-ffp-contract=off`), `bakeCost`,
+    settings helpers (`splitSetting`, `parseValue`, `checkSetting`,
+    `paramValues`, `findSetting`, `setSetting`), `builtInFunctions/
+    Values/keywords` for Studio. GPU: `material.frag.glsl` runs any
+    program (two uniform blocks: SDL's 4 KiB limit), `precise`, same
+    step order as Machine.cpp (`test_gpu_shaders` compares the step
+    names); `halve.frag.glsl` makes mipmaps of smooth shaded pictures.
+    `IRenderer2D`: `createMaterialTexture`, `bakesOnGpu()`,
+    `bakeMaterial(MaterialBake)`, `SpriteDraw::blend` (`BlendMode`
+    Normal/Add/Multiply: classic = SDL_BLENDMODE_ADD/MUL, GPU pipelines);
+    FrameRecorder/ScaledRenderer pass bakes in order.
+    `TextureCache::material(MaterialRequest)` -> `Material` (slot per
+    picture+frame+program hash+param values+premultiply; 64 MiB / 2048
+    slots, evicts unused > 8 scenes; processor budget 8M steps a scene
+    for time-based rebakes; > 4096 a side = drawn plain with a warning),
+    `shader(id)` (m_previews, then m_shaders, then the file; a broken
+    one logs once and the sprite is drawn without it), `previewShader`
+    (Studio's unsaved text; kept by `clear()`), `forgetShader`. Sprite
+    fields `shader` (asset type `shader`, `.shader` files), `shaderParams`
+    (<= 16 "name=value", `kMaxShaderParams`), `blend`; multiply uses a
+    premultiplied bake. Log "Shaders: worked out on the graphics chip" /
+    "... on the processor (the classic renderer draws their pictures)"
+    (both phone picture checks read it). Scripts
+    `entity:setShaderParam/getShaderParam` (OwnOnClient), `set("Sprite",
+    "shader"|"blend", ...)`; **protocol 14**. PackageCheck compiles every
+    shader (publishing refuses a broken one). Studio:
+    `ShaderEditorPanel.cpp` (code via `CodeEditorView::setShader`,
+    `CompletionSource::shader`, live before/after preview into a render
+    target, preview params, time, word list; shader text kept in
+    `EditorProject` script buffers: `readSource`/`setScriptBuffer`/
+    `saveScript` accept shaders, `scriptInfo` is nullptr for them),
+    `EditorProject::createShader`, `editor::setSpriteShader`,
+    `applyLibraryShader`, Inspector `drawShaderParams`, Assets filter and
+    "+ New > Shader...", Toolbox "Shaders" (library/shaders: outline,
+    flash, shimmer, grey, swap, dissolve, scanlines; `LIBRARY_SHADERS` in
+    tools/generate_library.py); smoke test cases 9-11. Example: top-down
+    key Outline, gems Shimmer (**its generator is stale**: the committed
+    example was edited by JSON + `--resave`, don't regenerate it);
+    shooter drones Flash, HD platformer gems Shimmer;
+    `tests/data/materials` (`make_materials` in generate_test_games.py)
+    = `gpu_pictures_materials` (ctest now **44**), 10th game of both phone
+    picture checks (Android category 4). Test games also got the
+    library's coin/hazard scripts with vibration.
   - **42 (W) Communities: posts 2.0** (ADR 0067, docs/website.md
     #replies-pictures-and-reactions, #pictures-in-posts, #mentions):
     database version 10 (`migrateTo10`: `posts.reply_to`,
@@ -478,15 +530,14 @@ changing; never claim a result that was not tested** (say "untested" or
     side (top-down example uses it); `settings.display.orientation` per
     game (Android `setRequestedOrientation` via JNI, iOS hint +
     `requestGeometryUpdate`); `px-player --window-size WxH --safe-area L,T,R,B`.
-- **Pointers for Milestone 43 (Shaders):** read docs/gpu-renderer.md,
-  ADRs 0061-0064 (the GPU renderer, phones, high resolution, the
-  pixel-art shader) and `engine/platform_sdl/shaders/` +
-  `tools/build_shaders.py` first. Both renderers must keep drawing the
-  same pictures where shaders are not used (the `gpu_pictures_*` checks);
-  the classic renderer and browsers have no custom shaders, so decide and
-  document what they show instead. Shaders written by creators run on
-  players' phones: they must be checked and limited (no endless loops,
-  no reading outside the picture).
+- **Pointers for Milestone 44 (Screen effects):** read docs/shaders.md,
+  ADR 0068 and docs/gpu-renderer.md first. Screen effects work on the
+  whole drawn frame (not one sprite's picture), so baking per picture
+  does not fit: decide how the classic renderer and browsers show them
+  (the processor is too slow for a full-screen blur every frame on a
+  phone) and document it. Reuse the shader language and its safety
+  limits if creators write their own effects. Both renderers must keep
+  drawing the same pictures where effects are not used.
 - **Known open issues** (keep honest about them):
   - Nothing has been tried on a **real phone**, gamepad or Mac yet (see the
     "Blockers and open items" table at the top of ROADMAP.md).
@@ -536,6 +587,13 @@ changing; never claim a result that was not tested** (say "untested" or
     real iPhone (HEIC turned into JPEG by Safari) is untried; pictures
     are files on the platform's own disk (a CDN or cache waits for
     launch); notifications arrive with the 15-second poll only.
+  - Shaders are proven equal in both renderers on lavapipe, the macOS
+    and Windows CI runners and the Android emulator only, never on a real
+    graphics chip (a real chip's sin/exp/division may differ in the last
+    digit: a colour step, or a threshold flipping for a pixel); their
+    speed on real phones is unmeasured; shaders with `time` and params
+    changed smoothly every tick re-bake every frame; only sprites take
+    shaders (not tilemaps, texts, particles); `time` is a 32-bit float.
   - Smooth movement is untried on a real phone or a 120 Hz screen;
     pictures are drawn up to one tick behind; pixel-art sampling can mix
     in a pixel of the next frame at a sprite sheet frame's edge when
@@ -565,7 +623,7 @@ changing; never claim a result that was not tested** (say "untested" or
    line for anything a phone check must see.
 5. **ADR**: a new `docs/adr/00NN-name.md` (copy the style of the last one:
    Context, Decision, Consequences) and a line in `docs/adr/README.md`.
-   The last one is **0067**.
+   The last one is **0068**.
 6. **Version**: the minor version is the milestone number (Milestone 30 =
    `0.30.0`). Change it in:
    - `CMakeLists.txt` (`project(... VERSION x.y.z)`),
@@ -595,7 +653,7 @@ changing; never claim a result that was not tested** (say "untested" or
 
 All of these, every time:
 
-1. **All tests**: `cd build/dev && ctest -j4` (43 tests; `unit_tests` is
+1. **All tests**: `cd build/dev && ctest -j4` (44 tests; `unit_tests` is
    `build/dev/tests/px_tests`, run a subset with `-tc="Name*"`).
 2. **ASan+UBSan**: `cmake --preset asan` once, then
    `timeout 590 cmake --build build/asan -j2` (repeat until "no work to
@@ -687,6 +745,7 @@ Read `ARCHITECTURE.md` for the full module table. In short:
 |---|---|
 | `engine/core` | logging, `Result`/`Status`/`makeError`, math (`Vec2`, `Vec2i`, `Rect` with `contains`), `Color`, `Guid`, file systems, `FixedStepClock`, `Key`, sandbox |
 | `engine/assets` | asset ids, registry, image decoding |
+| `engine/shading` | the shader language: compiler, the shader machine on the processor (docs/shaders.md) |
 | `engine/scene` | entities, components (`Components.hpp`), component descriptors (`ComponentInfo.cpp`) |
 | `engine/physics` | collision world, swept AABB movement, raycasts, A* |
 | `engine/project` | project.json (`ProjectFormat.cpp`), scenes, prefabs, packages, touch layouts, display settings |
@@ -694,7 +753,7 @@ Read `ARCHITECTURE.md` for the full module table. In short:
 | `engine/runtime` | `GameSession` (implements `IScriptHost`), input (`Input.hpp`: actions, `InputFrame`), movement (`Movement.cpp`), `TouchControls`, client scripts (`ClientScripts`) |
 | `engine/render` | `IRenderer2D`, cameras, text, scene rendering, particles, lighting, `ShapeTextures` (smooth circles), `Presentation` |
 | `engine/platform_sdl` | `SdlPlatform` (window, input, fingers, gamepads, vibration, presentation, orientation), `SdlRenderer2D`, `SdlAudio`, `IosHaptics.mm` |
-| `engine/net` | protocol (`Protocol.hpp`, `kProtocolVersion` = **13**), `GameServer`, `GameClient`, replication, encryption, LAN (`Lan.cpp`), game sharing |
+| `engine/net` | protocol (`Protocol.hpp`, `kProtocolVersion` = **14**), `GameServer`, `GameClient`, replication, encryption, LAN (`Lan.cpp`), game sharing |
 | `engine/online` | the platform client, package checks, stores |
 | `engine/editor` | Studio's model without UI (`EditorProject`, `SceneDocument` with undo, library) |
 | `apps/player` | `PlayerApp.cpp` (the game: input, HUD, menu, touch controls), `PlayerChat.cpp`, `PlayerTouchLayout.cpp`, `PlayerSettings`, `Launcher.cpp` (ImGui launcher sharing the window), `main.cpp` |
@@ -750,7 +809,7 @@ Regenerated references (tests fail when stale):
 
 ## 11. Environment notes and lessons learned
 
-- Work in `/home/claude/projectpixel`. A new container may not have the
+- Work in the repository checkout (it has been `/home/claude/projectpixel` and `/home/user/ProjectPixel`). A new container may not have the
   build folders: configure with `cmake --preset dev` (and `asan`, and the
   MinGW command above). Builds are slow: use `timeout 590` and repeat.
 - Python edit scripts with `assert old in text` before replacing are a safe

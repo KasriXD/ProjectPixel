@@ -7,7 +7,9 @@
 #include <cmath>
 #include <cstdint>
 #include <format>
+#include <ostream>
 #include <string>
+#include <string_view>
 #include <vector>
 
 using namespace px::shading;
