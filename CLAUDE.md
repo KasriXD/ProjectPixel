@@ -6,7 +6,7 @@ the code and CI fit together, and what was learned the hard way. **Read it
 all before doing anything.** Then read the parts of `ROADMAP.md`,
 `ARCHITECTURE.md`, `CONTRIBUTING.md` and `docs/` that the task touches.
 
-Last updated: 2026-12-09, after Milestone 41 (v0.41.0). **Next: Milestone 42.**
+Last updated: 2026-12-09, after Milestone 42 (v0.42.0). **Next: Milestone 43.**
 Update this file whenever a rule, a habit or the state changes (at least
 the "Where we are" section after every milestone).
 
@@ -109,15 +109,58 @@ changing; never claim a result that was not tested** (say "untested" or
 
 ## 5. Where we are (update after every milestone)
 
-- **Version 0.41.0.** Milestones 0-41 are done. Next: **Milestone 42,
-  "(W) Communities: posts 2.0"** (a website milestone: read its line in
-  ROADMAP.md and any notes under it). The four test games are permanent checks,
-  also on phones (rule 4).
+- **Version 0.42.0.** Milestones 0-42 are done. Next: **Milestone 43,
+  "Shaders"** (a small shader language for every GPU, materials per
+  sprite, blend modes, editing shaders in Studio: read its line in
+  ROADMAP.md and any notes under it). The four test games are permanent
+  checks, also on phones (rule 4).
 - **The real-iPhone test app (TestFlight) waits for launch**: it needs a
   paid Apple Developer account, and he has an iPhone 14 Pro and no Mac
   (his decision, 2026-12-06). The Android test app is the CI artifact
   `android-apk`.
 - Recent milestones, so you know what exists:
+  - **42 (W) Communities: posts 2.0** (ADR 0067, docs/website.md
+    #replies-pictures-and-reactions, #pictures-in-posts, #mentions):
+    database version 10 (`migrateTo10`: `posts.reply_to`,
+    `post_reactions`, `pictures`, `notifications`,
+    `users.mention_policy`, `content_reports.pictures`). Server in
+    `services/platform/src/Communities.cpp`: replies one level
+    (`replyTo`; members may reply in moderators-only communities), the
+    wall gives `replyCount` + newest 3 `replies`, `GET .../posts/{id}`
+    (a thread, `after`, `focus` for a reply), `erasePosts` (cascades
+    replies, reactions, notifications, pin; used by delete, reports,
+    account deletion), reactions (6 kinds, PUT/DELETE, who reacted),
+    pictures (`POST /api/v1/pictures` raw body <= 8 MiB, 20 waiting, 30
+    an hour; `storePostPicture` runs `px-headless --check-picture`
+    in the sandbox via `Context::checkPicture`; engine/online
+    `PostPicture.hpp` `makePostPicture`: PNG/JPEG, 4..6144 px, EXIF
+    orientation, <= 1600 (whole factors nearest, else alpha-weighted
+    box), JPEG q88 for opaque > 256 colours else PNG; stored by hash in
+    `<data>/pictures/<hh>/`, backed up/restored/referenced in
+    Operations.cpp; waiting ones removed after 24 h by
+    `collectWaitingPictures`; open reports keep them), mentions (real
+    accounts, <= 10), links (<= 5, counted by the server),
+    notifications (`/me/notifications`, `/seen`; count in
+    `/me/social` `notifications`; none across blocks or from hidden
+    communities; reply+mention = one "reply"), `mentionPolicy` in
+    PATCH /me. `--examples` also makes the "Project Pixel Examples"
+    community (`publishExampleCommunity`: pinned post with a picture and
+    `#game=1`, a reply). Website (play.js): `richText` (links built as
+    DOM, `leaveTo` asks "Leave Project Pixel?"), `postItem`,
+    `reactionBar(p, extra)` (extra buttons survive redraws: Reply),
+    `composer` (uploads as pictures are picked, `#post-picture-input`),
+    `mentionSuggestions`, the post page `#post=c/p`
+    (`#post-thread-panel`, `#post-thread`, `loadPostThread`; the
+    messages page already owns `#thread`/`loadThread`), the picture
+    dialog (pixel art by whole steps), `#notifications` page and badge,
+    settings "Who can mention you". The phone menu uses a top border
+    (not padding) for the notch so it can scroll. Tests:
+    `tests/test_posts.cpp`, example community in `test_website.cpp`,
+    post pictures in the backup test (`test_operations.cpp`);
+    `website_test.js` and `phone_test.js` (thread, notifications, a
+    picture, reacting, who reacted, a reply, leaving) extended.
+    Lesson: a range-for over `call(...).body[...]` uses a destroyed
+    temporary (ASan caught it): keep the answer in a variable.
   - **41 Layers and parallax** (ADR 0066, docs/layers.md): a **Layers
     service** (12th service, `serviceId(12)`, kind `layers`, after
     Atmosphere) holds **Layer items** (only a `Layer` component; the
@@ -435,13 +478,15 @@ changing; never claim a result that was not tested** (say "untested" or
     side (top-down example uses it); `settings.display.orientation` per
     game (Android `setRequestedOrientation` via JNI, iOS hint +
     `requestGeometryUpdate`); `px-player --window-size WxH --safe-area L,T,R,B`.
-- **Pointers for Milestone 42:** a website milestone (W): read
-  docs/website.md (#communities), ADR 0057 (website on phones) and the
-  communities code in `services/platform` (server, `web/`) first. Every
-  page change must pass `tools/browser/phone_test.sh build/dev OUT` (4
-  phones) and the website tests; uploads (pictures) must be checked and
-  limited; nothing that costs money (no paid image hosting). The game
-  engine is untouched, so the picture checks should not change.
+- **Pointers for Milestone 43 (Shaders):** read docs/gpu-renderer.md,
+  ADRs 0061-0064 (the GPU renderer, phones, high resolution, the
+  pixel-art shader) and `engine/platform_sdl/shaders/` +
+  `tools/build_shaders.py` first. Both renderers must keep drawing the
+  same pictures where shaders are not used (the `gpu_pictures_*` checks);
+  the classic renderer and browsers have no custom shaders, so decide and
+  document what they show instead. Shaders written by creators run on
+  players' phones: they must be checked and limited (no endless loops,
+  no reading outside the picture).
 - **Known open issues** (keep honest about them):
   - Nothing has been tried on a **real phone**, gamepad or Mac yet (see the
     "Blockers and open items" table at the top of ROADMAP.md).
@@ -487,6 +532,10 @@ changing; never claim a result that was not tested** (say "untested" or
   - Layers are untried on a real phone; collisions, clicks and scripts
     use placed positions, not where a parallax layer draws things; the
     darkness covers every layer (a per-layer unlit setting is M45's).
+  - Posts 2.0 is checked in emulated Chromium only; picking photos on a
+    real iPhone (HEIC turned into JPEG by Safari) is untried; pictures
+    are files on the platform's own disk (a CDN or cache waits for
+    launch); notifications arrive with the 15-second poll only.
   - Smooth movement is untried on a real phone or a 120 Hz screen;
     pictures are drawn up to one tick behind; pixel-art sampling can mix
     in a pixel of the next frame at a sprite sheet frame's edge when
@@ -516,7 +565,7 @@ changing; never claim a result that was not tested** (say "untested" or
    line for anything a phone check must see.
 5. **ADR**: a new `docs/adr/00NN-name.md` (copy the style of the last one:
    Context, Decision, Consequences) and a line in `docs/adr/README.md`.
-   The last one is **0066**.
+   The last one is **0067**.
 6. **Version**: the minor version is the milestone number (Milestone 30 =
    `0.30.0`). Change it in:
    - `CMakeLists.txt` (`project(... VERSION x.y.z)`),

@@ -2361,7 +2361,23 @@ itself.
 - [x] Guide with a screenshot, ADR 0067; the HTTP API, backups and
       account data in the docs.
 
-Verified: (filled in after the CI run).
+Verified: all 43 tests (`ctest`), ASan+UBSan (all 43; it caught a test
+that looped over a temporary's answer, fixed) and the Windows build with
+MinGW. In headless Chromium at computer and phone sizes: a picture was
+added and checked, `@Ki` suggested Kind, the post showed the picture
+(1440 wide, made smaller), the mention as a link and the web address with
+a mark; the address asked "Leave Project Pixel?" first; Kind's reply lit
+the Notifications badge, opening it showed the reply highlighted on the
+post's page; Love and a reply were added there (the website test, desktop
+and phone). Screenshots looked at: the wall with replies and reactions,
+a post's page with a pixel-art reply, the notifications, the example
+community, and on an iPhone 14 Pro the picture view, the reactions, who
+reacted, the leaving dialog. The phone check found two real problems,
+both fixed: the phone menu (one item longer) scrolled under the Dynamic
+Island, and a post's Reply button vanished after reacting. The phone
+check then passed on all four phones (234 pages and views). CI: branch
+run 48220139758 and main run 48223649540: all 15 jobs green; v0.42.0
+released.
 
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
 
