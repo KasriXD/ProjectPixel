@@ -2545,7 +2545,22 @@ Effects service; games without effects draw the same pictures as before.
       structure, Studio's guide, player settings, the component and
       scripting references.
 
-Verified: (to be filled in).
+Verified: all 45 tests (`ctest`), ASan+UBSan (all 45; the effects
+picture check is skipped there for want of a GPU) and the Windows build
+with MinGW. Under Xvfb with real input: the player's SCREEN EFFECTS
+ON/OFF menu row switched the effects and was kept in settings.txt; in
+Studio, the Toolbox's Screen Effects section (now unfolded while
+searching, a fix found here) added looks, and the Explorer's Order menu
+moved "Old TV" to run first; the effects scene showed all six effects with
+the classic renderer as with the GPU renderer, and Studio's smoke test saw
+both effects in both renderers. CI found three things, all fixed: the
+effects picture check timed out on lavapipe (a big table inside the
+shader was copied for every pixel: now a uniform block, and the checks
+work effects out for the kept frame only), and on the macOS runner Metal's
+fast maths put up to 150 pixels one colour step apart (now allowed there
+only: `METAL_STEPS`). Work-branch runs 48311428885 and 48352931681 found
+those; run 48357943459 passed all 15 jobs, and the main run 48569276369
+passed all 15 jobs and released v0.44.0.
 
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
 
