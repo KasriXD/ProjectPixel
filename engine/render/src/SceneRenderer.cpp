@@ -53,8 +53,23 @@ Rect snapRect(const Rect& r, float snap = 1.0f) {
 // what is behind it. Glows and darkening (add and multiply) hide nothing.
 class NormalsRenderer final : public IRenderer2D {
 public:
-    explicit NormalsRenderer(IRenderer2D& target) : m_target(target) {}
-    void drawNormals(const SpriteDraw& draw) { m_target.drawSprite(draw); }
+    // `marks`: where things with normal maps were drawn (screen pixels), so
+    // lights are shaded only there: elsewhere shading changes nothing.
+    NormalsRenderer(IRenderer2D& target, std::vector<Rect>* marks) : m_target(target), m_marks(marks) {}
+    void drawNormals(const SpriteDraw& draw) {
+        m_target.drawSprite(draw);
+        if (m_marks == nullptr) return;
+        if (draw.rotation == 0.0f) {
+            m_marks->push_back(draw.dest);
+        } else {
+            // Turned: the square its corners stay inside, around the pivot.
+            const Vec2 pivot{draw.dest.x + draw.dest.w * draw.pivot.x, draw.dest.y + draw.dest.h * draw.pivot.y};
+            const float ax = std::max(draw.dest.w * draw.pivot.x, draw.dest.w * (1.0f - draw.pivot.x));
+            const float ay = std::max(draw.dest.h * draw.pivot.y, draw.dest.h * (1.0f - draw.pivot.y));
+            const float far = std::sqrt(ax * ax + ay * ay);
+            m_marks->push_back({pivot.x - far, pivot.y - far, far * 2.0f, far * 2.0f});
+        }
+    }
 
     [[nodiscard]] TextureHandle createTexture(const assets::Image& image, assets::TextureFilter filter) override {
         return m_target.createTexture(image, filter);
@@ -97,6 +112,7 @@ public:
 
 private:
     IRenderer2D& m_target;
+    std::vector<Rect>* m_marks = nullptr;
 };
 
 // Rows `rowFirst` to `rowLast` of the map (a layer sorted by height draws it
@@ -949,6 +965,81 @@ struct LightInCell {
     std::vector<SpriteDraw> selfShadows; // pictures darkened over it
     Vec2 cell{};                         // where in the cells' picture
     std::optional<LightShade> shade;     // normal maps shade it (docs/lighting.md#normal-maps)
+    std::vector<Rect> shadeParts;        // ... in these parts of its area (on the light map)
+};
+
+// Squares of the light map where something with a normal map was drawn:
+// only there can shading change a light (elsewhere its factor is exactly 1).
+class NormalMarks {
+public:
+    static constexpr int kSquare = 16; // light-map pixels
+
+    NormalMarks(Vec2 mapSize, const std::vector<Rect>& drawn, float detail)
+        : m_across(std::max(1, static_cast<int>(std::ceil(mapSize.x / kSquare)))),
+          m_down(std::max(1, static_cast<int>(std::ceil(mapSize.y / kSquare)))),
+          m_marked(static_cast<std::size_t>(m_across) * static_cast<std::size_t>(m_down), false) {
+        for (const Rect& r : drawn) {
+            // A pixel more all round: filtered pictures reach a little past their rectangles.
+            const int x0 = std::max(0, static_cast<int>(std::floor((r.x * detail - 1.0f) / kSquare)));
+            const int y0 = std::max(0, static_cast<int>(std::floor((r.y * detail - 1.0f) / kSquare)));
+            const int x1 = std::min(m_across - 1, static_cast<int>(std::floor((r.right() * detail + 1.0f) / kSquare)));
+            const int y1 = std::min(m_down - 1, static_cast<int>(std::floor((r.bottom() * detail + 1.0f) / kSquare)));
+            for (int y = y0; y <= y1; ++y) {
+                for (int x = x0; x <= x1; ++x)
+                    m_marked[static_cast<std::size_t>(y * m_across + x)] = true;
+            }
+        }
+    }
+
+    // The parts of `area` (whole light-map pixels) over marked squares: runs
+    // of squares along each row of them, joined with the rows below when
+    // they line up.
+    [[nodiscard]] std::vector<Rect> parts(const Rect& area) const {
+        std::vector<Rect> out;
+        if (area.empty()) return out;
+        const int x0 = std::max(0, static_cast<int>(std::floor(area.x / kSquare)));
+        const int y0 = std::max(0, static_cast<int>(std::floor(area.y / kSquare)));
+        const int x1 = std::min(m_across - 1, static_cast<int>(std::floor((area.right() - 1.0f) / kSquare)));
+        const int y1 = std::min(m_down - 1, static_cast<int>(std::floor((area.bottom() - 1.0f) / kSquare)));
+        std::vector<Rect> above; // the runs of the row before, still growing down
+        for (int y = y0; y <= y1; ++y) {
+            std::vector<Rect> row;
+            for (int x = x0; x <= x1; ++x) {
+                if (!m_marked[static_cast<std::size_t>(y * m_across + x)]) continue;
+                int end = x;
+                while (end + 1 <= x1 && m_marked[static_cast<std::size_t>(y * m_across + end + 1)])
+                    ++end;
+                const float left = std::max(area.x, static_cast<float>(x * kSquare));
+                const float right = std::min(area.right(), static_cast<float>((end + 1) * kSquare));
+                const float top = std::max(area.y, static_cast<float>(y * kSquare));
+                const float bottom = std::min(area.bottom(), static_cast<float>((y + 1) * kSquare));
+                if (right > left && bottom > top) row.push_back({left, top, right - left, bottom - top});
+                x = end;
+            }
+            std::vector<Rect> next;
+            for (Rect& r : row) {
+                const auto same = std::find_if(above.begin(), above.end(), [&](const Rect& a) {
+                    return a.x == r.x && a.w == r.w && a.bottom() == r.y;
+                });
+                if (same != above.end()) {
+                    r = {same->x, same->y, same->w, r.bottom() - same->y};
+                    above.erase(same);
+                }
+                next.push_back(r);
+            }
+            for (const Rect& a : above)
+                out.push_back(a); // ended
+            above = std::move(next);
+        }
+        for (const Rect& a : above)
+            out.push_back(a);
+        return out;
+    }
+
+private:
+    int m_across;
+    int m_down;
+    std::vector<bool> m_marked;
 };
 
 void drawLightPlainly(IRenderer2D& renderer, const LightInCell& light, TextureHandle picture) {
@@ -1041,8 +1132,15 @@ void drawLightCells(IRenderer2D& renderer, TextureCache& textures, std::vector<L
                 d.dest.y += shift.y;
                 renderer.drawSprite(d);
             }
-            // Then by the way each pixel faces (normal maps).
-            if (light.shade) renderer.shadeLightCell(cell, light.area.position(), *light.shade);
+            // Then by the way each pixel faces (normal maps), where something has one.
+            if (light.shade) {
+                for (const Rect& part : light.shadeParts) {
+                    LightShade shade = *light.shade;
+                    const Vec2 from = part.position() - light.area.position();
+                    if (!shade.sun) shade.at -= from;
+                    renderer.shadeLightCell({cell.x + from.x, cell.y + from.y, part.w, part.h}, part.position(), shade);
+                }
+            }
             renderer.setClip(std::nullopt);
         }
         renderer.endLightCells();
@@ -1135,7 +1233,7 @@ std::uint64_t normalShadePixels() {
 // picture when something in it has a normal map.
 bool lightScene(const Scene& scene, const Camera2D& camera, IRenderer2D& renderer, TextureCache* textures,
                 const SceneRenderOptions& options, SceneRenderStats& stats, bool keep,
-                const std::function<void(IRenderer2D&)>* normals) {
+                const std::function<void(IRenderer2D&, std::vector<Rect>&)>* normals) {
     const Lighting* lighting = sceneLighting(scene);
     if (lighting == nullptr) return false;
     // The light map reaches the view's far corner (a camera in part of the
@@ -1150,12 +1248,14 @@ bool lightScene(const Scene& scene, const Camera2D& camera, IRenderer2D& rendere
     const Vec2 mapSize = gameSize * detail;
     // The normal picture (docs/lighting.md#normal-maps): the world again, in game pixels.
     bool shadeNormals = false;
+    std::vector<Rect> normalsDrawn;
     if (normals != nullptr && *normals && textures != nullptr && renderer.canShadeNormals() &&
         renderer.beginNormals()) {
-        (*normals)(renderer);
+        (*normals)(renderer, normalsDrawn);
         renderer.endNormals();
-        shadeNormals = true;
+        shadeNormals = !normalsDrawn.empty();
     }
+    const NormalMarks marks(mapSize, normalsDrawn, detail);
     std::uint64_t shadeLeft = normalShadePixels();
     const WorldFilter world(scene);
     const std::vector<LayerLook> looks = layerLooks(scene);
@@ -1354,9 +1454,13 @@ bool lightScene(const Scene& scene, const Camera2D& camera, IRenderer2D& rendere
                 }
             }
             // Normal maps: every light is shaded in a cell, while the scene's share lasts.
-            if (shadeNormals && !area.empty()) {
-                const auto pixels = static_cast<std::uint64_t>(area.w) * static_cast<std::uint64_t>(area.h);
+            std::vector<Rect> parts = shadeNormals ? marks.parts(area) : std::vector<Rect>{};
+            if (!parts.empty()) {
+                std::uint64_t pixels = 0;
+                for (const Rect& p : parts)
+                    pixels += static_cast<std::uint64_t>(p.w) * static_cast<std::uint64_t>(p.h);
                 if (pixels <= shadeLeft) {
+                    run.shadeParts = std::move(parts);
                     shadeLeft -= pixels;
                     if (sun) {
                         run.shade = sunShade(ahead, light->elevation);
@@ -1622,10 +1726,10 @@ SceneRenderStats renderScene(const Scene& scene, std::span<const Camera2D> camer
 
     // Each camera draws the world in its area, by its order (docs/cameras.md).
     for (const Camera2D& camera : cameras) {
-        std::function<void(IRenderer2D&)> normalsDrawing;
+        std::function<void(IRenderer2D&, std::vector<Rect>&)> normalsDrawing;
         if (anyNormals) {
-            normalsDrawing = [&](IRenderer2D& target) {
-                NormalsRenderer normals(target);
+            normalsDrawing = [&](IRenderer2D& target, std::vector<Rect>& marks) {
+                NormalsRenderer normals(target, &marks);
                 drawGroupsTo(groups, camera, normals, &normals);
             };
         }
