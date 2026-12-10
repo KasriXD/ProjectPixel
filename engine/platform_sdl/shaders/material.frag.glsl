@@ -156,9 +156,58 @@ vec4 fetch(uint word) {
     return vec4(v[swizzle & 3u], v[(swizzle >> 2) & 3u], v[(swizzle >> 4) & 3u], v[(swizzle >> 6) & 3u]);
 }
 
+float keepOne(float v) {
+    precise float kept = clamp(v, -1e18, 1e18);
+    return abs(kept) < 1.17549435e-38 ? 0.0 : kept;
+}
+
+// The normal maps' shading program (engine/render/src/NormalLighting.cpp),
+// flag 4: the 32 steps the engine compiles it to, written out here in the
+// same order with the same arithmetic and each value kept as a step keeps
+// it, so the result is the same as running the steps; reading the steps one
+// by one is slow on graphics chips that are programs (SwiftShader on the
+// Android emulator, lavapipe). Light: params[0] (x, y, height, 1 for the
+// sun), the sun's direction: params[1].
+float normalShade(vec4 c, vec2 pixel) {
+    vec4 light = m.params[0];
+    vec4 sun = m.params[1];
+    precise float nx = keepOne(keepOne(c.x * 2.0) - 1.0);
+    precise float ny = keepOne(1.0 - keepOne(c.y * 2.0));
+    precise float nz = keepOne(keepOne(c.z * 2.0) - 1.0);
+    precise float tx = keepOne(light.x - pixel.x);
+    precise float ty = keepOne(light.y - pixel.y);
+    precise float tz = keepOne(light.z);
+    // Sums worked out into precise values first: never fused.
+    precise float mx = tx + (sun.x - tx) * light.w;
+    precise float my = ty + (sun.y - ty) * light.w;
+    precise float mz = tz + (sun.z - tz) * light.w;
+    tx = keepOne(mx);
+    ty = keepOne(my);
+    tz = keepOne(mz);
+    precise float d1 = (nx * tx + ny * ty) + nz * tz;
+    precise float facing = keepOne(d1);
+    facing = keepOne(max(facing, 0.0));
+    precise float d2 = (nx * nx + ny * ny) + nz * nz;
+    precise float nn = keepOne(d2);
+    nn = keepOne(nn > 0.0 ? sqrt(nn) : 0.0);
+    precise float d3 = (tx * tx + ty * ty) + tz * tz;
+    precise float tt = keepOne(d3);
+    tt = keepOne(tt > 0.0 ? sqrt(tt) : 0.0);
+    precise float lengths = keepOne(nn * tt);
+    lengths = keepOne(max(lengths, 0.000001));
+    precise float f = keepOne(lengths == 0.0 ? 0.0 : facing / lengths);
+    return c.z < 0.25 ? 1.0 : f;
+}
+
 void main() {
     precise vec2 pixel = floor(inUv) - vec2(m.info.y) + vec2(0.5);
     precise vec2 uv = pixel * m.extent.xy;
+    if ((uint(m.info.w) & 4u) != 0u) {
+        float f = normalShade(sampleAt(uv), pixel);
+        precise float shade = floor(clamp(f, 0.0, 1.0) * 255.0 + 0.5) / 255.0;
+        outColor = vec4(shade, shade, shade, 1.0) * inColor;
+        return;
+    }
     r[0] = sampleAt(uv);
     r[1] = vec4(uv, pixel);
     r[2] = vec4(m.frame.zw, m.extent.xy);

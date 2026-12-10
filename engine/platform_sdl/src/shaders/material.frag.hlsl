@@ -52,54 +52,54 @@ float byteValue(float t)
 float4 texelAt(int x, int y)
 {
     int4 f = int4(m_frame);
-    bool _125 = x < f.x;
-    bool _134;
-    if (!_125)
+    bool _133 = x < f.x;
+    bool _142;
+    if (!_133)
     {
-        _134 = y < f.y;
+        _142 = y < f.y;
     }
     else
     {
-        _134 = _125;
+        _142 = _133;
     }
-    bool _146;
-    if (!_134)
+    bool _154;
+    if (!_142)
     {
-        _146 = x >= (f.x + f.z);
+        _154 = x >= (f.x + f.z);
     }
     else
     {
-        _146 = _134;
+        _154 = _142;
     }
-    bool _158;
-    if (!_146)
+    bool _166;
+    if (!_154)
     {
-        _158 = y >= (f.y + f.w);
+        _166 = y >= (f.y + f.w);
     }
     else
     {
-        _158 = _146;
+        _166 = _154;
     }
-    bool _164 = (_158 || (x < 0)) || (y < 0);
-    bool _174;
-    if (!_164)
+    bool _172 = (_166 || (x < 0)) || (y < 0);
+    bool _182;
+    if (!_172)
     {
-        _174 = x >= int(m_extent.z);
+        _182 = x >= int(m_extent.z);
     }
     else
     {
-        _174 = _164;
+        _182 = _172;
     }
-    bool _183;
-    if (!_174)
+    bool _191;
+    if (!_182)
     {
-        _183 = y >= int(m_extent.w);
+        _191 = y >= int(m_extent.w);
     }
     else
     {
-        _183 = _174;
+        _191 = _182;
     }
-    if (_183)
+    if (_191)
     {
         return 0.0f.xxxx;
     }
@@ -113,21 +113,21 @@ float4 texelAt(int x, int y)
 
 float4 mixv(float4 a, float4 b, float t)
 {
-    precise float4 _224 = b - a;
-    precise float4 _226 = _224 * t;
-    precise float4 _227 = a + _226;
-    float4 v = _227;
+    precise float4 _232 = b - a;
+    precise float4 _234 = _232 * t;
+    precise float4 _235 = a + _234;
+    float4 v = _235;
     return v;
 }
 
 float4 sampleAt(float2 p)
 {
-    precise float _249 = p.x * m_frame.z;
-    precise float _250 = m_frame.x + _249;
-    float tx = _250;
-    precise float _258 = p.y * m_frame.w;
-    precise float _259 = m_frame.y + _258;
-    float ty = _259;
+    precise float _257 = p.x * m_frame.z;
+    precise float _258 = m_frame.x + _257;
+    float tx = _258;
+    precise float _266 = p.y * m_frame.w;
+    precise float _267 = m_frame.y + _266;
+    float ty = _267;
     if ((uint(m_info.w) & 1u) == 0u)
     {
         float param = tx;
@@ -136,16 +136,16 @@ float4 sampleAt(float2 p)
         int param_3 = wholeOf(param_1);
         return texelAt(param_2, param_3);
     }
-    precise float _279 = tx - 0.5f;
-    float sx = _279;
-    precise float _282 = ty - 0.5f;
-    float sy = _282;
+    precise float _287 = tx - 0.5f;
+    float sx = _287;
+    precise float _290 = ty - 0.5f;
+    float sy = _290;
     float x0 = floor(sx);
     float y0 = floor(sy);
-    precise float _292 = sx - x0;
-    float fx = _292;
-    precise float _296 = sy - y0;
-    float fy = _296;
+    precise float _300 = sx - x0;
+    float fx = _300;
+    precise float _304 = sy - y0;
+    float fy = _304;
     float param_4 = x0;
     int ix = wholeOf(param_4);
     float param_5 = y0;
@@ -172,6 +172,125 @@ float4 sampleAt(float2 p)
     float4 param_21 = mixv(param_17, param_18, param_19);
     float param_22 = fy;
     return mixv(param_20, param_21, param_22);
+}
+
+float keepOne(float v)
+{
+    float kept = clamp(v, -999999984306749440.0f, 999999984306749440.0f);
+    return (abs(kept) < 1.1754943508222875079687365372222e-38f) ? 0.0f : kept;
+}
+
+float normalShade(float4 c, float2 pixel)
+{
+    float4 light = m_params[0];
+    float4 sun = m_params[1];
+    precise float _626 = c.x * 2.0f;
+    float param = _626;
+    precise float _629 = keepOne(param) - 1.0f;
+    float param_1 = _629;
+    float nx = keepOne(param_1);
+    precise float _635 = c.y * 2.0f;
+    float param_2 = _635;
+    precise float _638 = 1.0f - keepOne(param_2);
+    float param_3 = _638;
+    float ny = keepOne(param_3);
+    precise float _644 = c.z * 2.0f;
+    float param_4 = _644;
+    precise float _647 = keepOne(param_4) - 1.0f;
+    float param_5 = _647;
+    float nz = keepOne(param_5);
+    precise float _655 = light.x - pixel.x;
+    float param_6 = _655;
+    float tx = keepOne(param_6);
+    precise float _663 = light.y - pixel.y;
+    float param_7 = _663;
+    float ty = keepOne(param_7);
+    float param_8 = light.z;
+    float tz = keepOne(param_8);
+    precise float _676 = sun.x - tx;
+    precise float _679 = _676 * light.w;
+    precise float _680 = tx + _679;
+    float mx = _680;
+    precise float _686 = sun.y - ty;
+    precise float _689 = _686 * light.w;
+    precise float _690 = ty + _689;
+    float my = _690;
+    precise float _696 = sun.z - tz;
+    precise float _699 = _696 * light.w;
+    precise float _700 = tz + _699;
+    float mz = _700;
+    float param_9 = mx;
+    tx = keepOne(param_9);
+    float param_10 = my;
+    ty = keepOne(param_10);
+    float param_11 = mz;
+    tz = keepOne(param_11);
+    precise float _713 = nx * tx;
+    precise float _716 = ny * ty;
+    precise float _717 = _713 + _716;
+    precise float _720 = nz * tz;
+    precise float _721 = _717 + _720;
+    float d1 = _721;
+    float param_12 = d1;
+    float facing = keepOne(param_12);
+    float param_13 = max(facing, 0.0f);
+    facing = keepOne(param_13);
+    precise float _733 = nx * nx;
+    precise float _736 = ny * ny;
+    precise float _737 = _733 + _736;
+    precise float _740 = nz * nz;
+    precise float _741 = _737 + _740;
+    float d2 = _741;
+    float param_14 = d2;
+    float nn = keepOne(param_14);
+    float _748;
+    if (nn > 0.0f)
+    {
+        _748 = sqrt(nn);
+    }
+    else
+    {
+        _748 = 0.0f;
+    }
+    float param_15 = _748;
+    nn = keepOne(param_15);
+    precise float _760 = tx * tx;
+    precise float _763 = ty * ty;
+    precise float _764 = _760 + _763;
+    precise float _767 = tz * tz;
+    precise float _768 = _764 + _767;
+    float d3 = _768;
+    float param_16 = d3;
+    float tt = keepOne(param_16);
+    float _775;
+    if (tt > 0.0f)
+    {
+        _775 = sqrt(tt);
+    }
+    else
+    {
+        _775 = 0.0f;
+    }
+    float param_17 = _775;
+    tt = keepOne(param_17);
+    precise float _787 = nn * tt;
+    float param_18 = _787;
+    float lengths = keepOne(param_18);
+    float param_19 = max(lengths, 9.9999999747524270787835121154785e-07f);
+    lengths = keepOne(param_19);
+    float _798;
+    if (lengths == 0.0f)
+    {
+        _798 = 0.0f;
+    }
+    else
+    {
+        precise float _804 = facing / lengths;
+        _798 = _804;
+    }
+    float param_20 = _798;
+    float f = keepOne(param_20);
+    return (c.z < 0.25f) ? 1.0f : f;
 }
 
 float4 fetch(uint word)
@@ -202,11 +321,11 @@ float4 fetch(uint word)
 
 float4 wrapAngle(float4 x)
 {
-    precise float4 _490 = x * 0.15915493667125701904296875f;
-    float4 turns = floor(_490);
-    precise float4 _496 = turns * 6.283185482025146484375f;
-    precise float4 _497 = x - _496;
-    float4 v = _497;
+    precise float4 _498 = x * 0.15915493667125701904296875f;
+    float4 turns = floor(_498);
+    precise float4 _504 = turns * 6.283185482025146484375f;
+    precise float4 _505 = x - _504;
+    float4 v = _505;
     return v;
 }
 
@@ -216,15 +335,15 @@ float smoothOne(float e0, float e1, float x)
     {
         return (x < e0) ? 0.0f : 1.0f;
     }
-    precise float _515 = x - e0;
-    precise float _518 = e1 - e0;
-    precise float _519 = _515 / _518;
-    float t = clamp(_519, 0.0f, 1.0f);
-    precise float _524 = t * t;
-    precise float _526 = 2.0f * t;
-    precise float _527 = 3.0f - _526;
-    precise float _528 = _524 * _527;
-    float v = _528;
+    precise float _523 = x - e0;
+    precise float _526 = e1 - e0;
+    precise float _527 = _523 / _526;
+    float t = clamp(_527, 0.0f, 1.0f);
+    precise float _532 = t * t;
+    precise float _534 = 2.0f * t;
+    precise float _535 = 3.0f - _534;
+    precise float _536 = _532 * _535;
+    float v = _536;
     return v;
 }
 
@@ -241,19 +360,19 @@ uint hashBits(inout uint x)
 float randomAt(int ix, int iy)
 {
     uint param = uint(iy) + 2654435769u;
-    uint _386 = hashBits(param);
-    uint param_1 = uint(ix) ^ _386;
-    uint _389 = hashBits(param_1);
-    uint h = _389;
+    uint _394 = hashBits(param);
+    uint param_1 = uint(ix) ^ _394;
+    uint _397 = hashBits(param_1);
+    uint h = _397;
     return float(h >> uint(8)) * 5.9604644775390625e-08f;
 }
 
 float mixf(float a, float b, float t)
 {
-    precise float _235 = b - a;
-    precise float _237 = _235 * t;
-    precise float _238 = a + _237;
-    float v = _238;
+    precise float _243 = b - a;
+    precise float _245 = _243 * t;
+    precise float _246 = a + _245;
+    float v = _246;
     return v;
 }
 
@@ -261,10 +380,10 @@ float _noise2(float x, float y)
 {
     float fx0 = floor(x);
     float fy0 = floor(y);
-    precise float _407 = x - fx0;
-    float fx = _407;
-    precise float _411 = y - fy0;
-    float fy = _411;
+    precise float _415 = x - fx0;
+    float fx = _415;
+    precise float _419 = y - fy0;
+    float fy = _419;
     float param = fx0;
     int ix = wholeOf(param);
     float param_1 = fy0;
@@ -281,16 +400,16 @@ float _noise2(float x, float y)
     int param_8 = ix + 1;
     int param_9 = iy + 1;
     float d = randomAt(param_8, param_9);
-    precise float _451 = fx * fx;
-    precise float _455 = 2.0f * fx;
-    precise float _456 = 3.0f - _455;
-    precise float _457 = _451 * _456;
-    float ux = _457;
-    precise float _461 = fy * fy;
-    precise float _463 = 2.0f * fy;
+    precise float _459 = fx * fx;
+    precise float _463 = 2.0f * fx;
     precise float _464 = 3.0f - _463;
-    precise float _465 = _461 * _464;
-    float uy = _465;
+    precise float _465 = _459 * _464;
+    float ux = _465;
+    precise float _469 = fy * fy;
+    precise float _471 = 2.0f * fy;
+    precise float _472 = 3.0f - _471;
+    precise float _473 = _469 * _472;
+    float uy = _473;
     float param_10 = a;
     float param_11 = b;
     float param_12 = ux;
@@ -305,13 +424,26 @@ float _noise2(float x, float y)
 
 void frag_main()
 {
-    precise float2 _604 = floor(inUv) - m_info.y.xx;
-    precise float2 _606 = _604 + 0.5f.xx;
-    float2 pixel = _606;
-    precise float2 _612 = pixel * m_extent.xy;
-    float2 uv = _612;
-    float2 param = uv;
-    r[0] = sampleAt(param);
+    precise float2 _824 = floor(inUv) - m_info.y.xx;
+    precise float2 _826 = _824 + 0.5f.xx;
+    float2 pixel = _826;
+    precise float2 _832 = pixel * m_extent.xy;
+    float2 uv = _832;
+    if ((uint(m_info.w) & 4u) != 0u)
+    {
+        float2 param = uv;
+        float4 param_1 = sampleAt(param);
+        float2 param_2 = pixel;
+        float f = normalShade(param_1, param_2);
+        precise float _852 = clamp(f, 0.0f, 1.0f) * 255.0f;
+        precise float _853 = _852 + 0.5f;
+        precise float _855 = floor(_853) / 255.0f;
+        float shade = _855;
+        outColor = float4(shade, shade, shade, 1.0f) * inColor;
+        return;
+    }
+    float2 param_3 = uv;
+    r[0] = sampleAt(param_3);
     r[1] = float4(uv, pixel);
     r[2] = float4(m_frame.zw, m_extent.xy);
     r[3] = float4(m_info.x, 0.0f, 0.0f, 0.0f);
@@ -320,10 +452,10 @@ void frag_main()
         r[i] = 0.0f.xxxx;
     }
     int steps = int(m_info.z);
-    float _1146;
-    float _1158;
-    float _1171;
-    float _1183;
+    float _1395;
+    float _1407;
+    float _1419;
+    float _1431;
     [loop]
     for (int i_1 = 0; i_1 < 256; i_1++)
     {
@@ -335,12 +467,12 @@ void frag_main()
         uint op = s.x & 255u;
         uint dst = (s.x >> uint(8)) & 255u;
         uint mask = (s.x >> uint(16)) & 15u;
-        uint param_1 = s.y;
-        float4 a = fetch(param_1);
-        uint param_2 = s.z;
-        float4 b = fetch(param_2);
-        uint param_3 = s.w;
-        float4 c = fetch(param_3);
+        uint param_4 = s.y;
+        float4 a = fetch(param_4);
+        uint param_5 = s.z;
+        float4 b = fetch(param_5);
+        uint param_6 = s.w;
+        float4 c = fetch(param_6);
         float4 zero = 0.0f.xxxx;
         float4 v = zero;
         switch (op)
@@ -352,43 +484,43 @@ void frag_main()
             }
             case 1u:
             {
-                precise float4 _769 = a + b;
-                v = _769;
+                precise float4 _1021 = a + b;
+                v = _1021;
                 break;
             }
             case 2u:
             {
-                precise float4 _773 = a - b;
-                v = _773;
+                precise float4 _1025 = a - b;
+                v = _1025;
                 break;
             }
             case 3u:
             {
-                precise float4 _777 = a * b;
-                v = _777;
+                precise float4 _1029 = a * b;
+                v = _1029;
                 break;
             }
             case 4u:
             {
-                precise float4 _781 = a / b;
-                bool4 _786 = bool4(b.x == zero.x, b.y == zero.y, b.z == zero.z, b.w == zero.w);
-                v = float4(_786.x ? zero.x : _781.x, _786.y ? zero.y : _781.y, _786.z ? zero.z : _781.z, _786.w ? zero.w : _781.w);
+                precise float4 _1033 = a / b;
+                bool4 _1038 = bool4(b.x == zero.x, b.y == zero.y, b.z == zero.z, b.w == zero.w);
+                v = float4(_1038.x ? zero.x : _1033.x, _1038.y ? zero.y : _1033.y, _1038.z ? zero.z : _1033.z, _1038.w ? zero.w : _1033.w);
                 break;
             }
             case 5u:
             {
-                precise float4 _793 = a / b;
-                precise float4 _795 = b * floor(_793);
-                precise float4 _796 = a - _795;
-                bool4 _800 = bool4(b.x == zero.x, b.y == zero.y, b.z == zero.z, b.w == zero.w);
-                v = float4(_800.x ? zero.x : _796.x, _800.y ? zero.y : _796.y, _800.z ? zero.z : _796.z, _800.w ? zero.w : _796.w);
+                precise float4 _1045 = a / b;
+                precise float4 _1047 = b * floor(_1045);
+                precise float4 _1048 = a - _1047;
+                bool4 _1052 = bool4(b.x == zero.x, b.y == zero.y, b.z == zero.z, b.w == zero.w);
+                v = float4(_1052.x ? zero.x : _1048.x, _1052.y ? zero.y : _1048.y, _1052.z ? zero.z : _1048.z, _1052.w ? zero.w : _1048.w);
                 break;
             }
             case 6u:
             {
-                float4 _806 = pow(a, b);
-                bool4 _809 = bool4(a.x > zero.x, a.y > zero.y, a.z > zero.z, a.w > zero.w);
-                v = float4(_809.x ? _806.x : zero.x, _809.y ? _806.y : zero.y, _809.z ? _806.z : zero.z, _809.w ? _806.w : zero.w);
+                float4 _1058 = pow(a, b);
+                bool4 _1061 = bool4(a.x > zero.x, a.y > zero.y, a.z > zero.z, a.w > zero.w);
+                v = float4(_1061.x ? _1058.x : zero.x, _1061.y ? _1058.y : zero.y, _1061.z ? _1058.z : zero.z, _1061.w ? _1058.w : zero.w);
                 break;
             }
             case 7u:
@@ -403,16 +535,16 @@ void frag_main()
             }
             case 9u:
             {
-                float4 _822 = atan2(a, b);
-                precise float4 _828 = abs(a) + abs(b);
-                bool4 _830 = bool4(_828.x == zero.x, _828.y == zero.y, _828.z == zero.z, _828.w == zero.w);
-                v = float4(_830.x ? zero.x : _822.x, _830.y ? zero.y : _822.y, _830.z ? zero.z : _822.z, _830.w ? zero.w : _822.w);
+                float4 _1074 = atan2(a, b);
+                precise float4 _1080 = abs(a) + abs(b);
+                bool4 _1082 = bool4(_1080.x == zero.x, _1080.y == zero.y, _1080.z == zero.z, _1080.w == zero.w);
+                v = float4(_1082.x ? zero.x : _1074.x, _1082.y ? zero.y : _1074.y, _1082.z ? zero.z : _1074.z, _1082.w ? zero.w : _1074.w);
                 break;
             }
             case 10u:
             {
-                bool4 _835 = bool4(b.x < a.x, b.y < a.y, b.z < a.z, b.w < a.w);
-                v = float4(bool4(!_835.x, !_835.y, !_835.z, !_835.w));
+                bool4 _1087 = bool4(b.x < a.x, b.y < a.y, b.z < a.z, b.w < a.w);
+                v = float4(bool4(!_1087.x, !_1087.y, !_1087.z, !_1087.w));
                 break;
             }
             case 11u:
@@ -437,8 +569,8 @@ void frag_main()
             }
             case 15u:
             {
-                precise float4 _868 = float4(bool4(a.x != zero.x, a.y != zero.y, a.z != zero.z, a.w != zero.w)) * float4(bool4(b.x != zero.x, b.y != zero.y, b.z != zero.z, b.w != zero.w));
-                v = _868;
+                precise float4 _1120 = float4(bool4(a.x != zero.x, a.y != zero.y, a.z != zero.z, a.w != zero.w)) * float4(bool4(b.x != zero.x, b.y != zero.y, b.z != zero.z, b.w != zero.w));
+                v = _1120;
                 break;
             }
             case 16u:
@@ -473,27 +605,27 @@ void frag_main()
             }
             case 22u:
             {
-                precise float4 _900 = a - floor(a);
-                v = _900;
+                precise float4 _1152 = a - floor(a);
+                v = _1152;
                 break;
             }
             case 23u:
             {
-                precise float4 _904 = a + 0.5f.xxxx;
-                v = floor(_904);
+                precise float4 _1156 = a + 0.5f.xxxx;
+                v = floor(_1156);
                 break;
             }
             case 24u:
             {
-                precise float4 _915 = float4(bool4(a.x > zero.x, a.y > zero.y, a.z > zero.z, a.w > zero.w)) - float4(bool4(a.x < zero.x, a.y < zero.y, a.z < zero.z, a.w < zero.w));
-                v = _915;
+                precise float4 _1167 = float4(bool4(a.x > zero.x, a.y > zero.y, a.z > zero.z, a.w > zero.w)) - float4(bool4(a.x < zero.x, a.y < zero.y, a.z < zero.z, a.w < zero.w));
+                v = _1167;
                 break;
             }
             case 25u:
             {
-                float4 _921 = sqrt(max(a, zero));
-                bool4 _924 = bool4(a.x > zero.x, a.y > zero.y, a.z > zero.z, a.w > zero.w);
-                v = float4(_924.x ? _921.x : zero.x, _924.y ? _921.y : zero.y, _924.z ? _921.z : zero.z, _924.w ? _921.w : zero.w);
+                float4 _1173 = sqrt(max(a, zero));
+                bool4 _1176 = bool4(a.x > zero.x, a.y > zero.y, a.z > zero.z, a.w > zero.w);
+                v = float4(_1176.x ? _1173.x : zero.x, _1176.y ? _1173.y : zero.y, _1176.z ? _1173.z : zero.z, _1176.w ? _1173.w : zero.w);
                 break;
             }
             case 26u:
@@ -503,27 +635,27 @@ void frag_main()
             }
             case 27u:
             {
-                float4 _935 = log(max(a, 1.1754943508222875079687365372222e-38f.xxxx));
-                bool4 _938 = bool4(a.x > zero.x, a.y > zero.y, a.z > zero.z, a.w > zero.w);
-                v = float4(_938.x ? _935.x : zero.x, _938.y ? _935.y : zero.y, _938.z ? _935.z : zero.z, _938.w ? _935.w : zero.w);
+                float4 _1186 = log(max(a, 1.1754943508222875079687365372222e-38f.xxxx));
+                bool4 _1189 = bool4(a.x > zero.x, a.y > zero.y, a.z > zero.z, a.w > zero.w);
+                v = float4(_1189.x ? _1186.x : zero.x, _1189.y ? _1186.y : zero.y, _1189.z ? _1186.z : zero.z, _1189.w ? _1186.w : zero.w);
                 break;
             }
             case 28u:
             {
-                float4 param_4 = a;
-                v = sin(wrapAngle(param_4));
+                float4 param_7 = a;
+                v = sin(wrapAngle(param_7));
                 break;
             }
             case 29u:
             {
-                float4 param_5 = a;
-                v = cos(wrapAngle(param_5));
+                float4 param_8 = a;
+                v = cos(wrapAngle(param_8));
                 break;
             }
             case 30u:
             {
-                float4 param_6 = a;
-                v = tan(wrapAngle(param_6));
+                float4 param_9 = a;
+                v = tan(wrapAngle(param_9));
                 break;
             }
             case 31u:
@@ -543,10 +675,10 @@ void frag_main()
             }
             case 34u:
             {
-                precise float4 _975 = b - a;
-                precise float4 _977 = _975 * c;
-                precise float4 _978 = a + _977;
-                v = _978;
+                precise float4 _1226 = b - a;
+                precise float4 _1228 = _1226 * c;
+                precise float4 _1229 = a + _1228;
+                v = _1229;
                 break;
             }
             case 35u:
@@ -556,77 +688,77 @@ void frag_main()
             }
             case 36u:
             {
-                float param_7 = a.x;
-                float param_8 = b.x;
-                float param_9 = c.x;
-                float param_10 = a.y;
-                float param_11 = b.y;
-                float param_12 = c.y;
-                float param_13 = a.z;
-                float param_14 = b.z;
-                float param_15 = c.z;
-                float param_16 = a.w;
-                float param_17 = b.w;
-                float param_18 = c.w;
-                v = float4(smoothOne(param_7, param_8, param_9), smoothOne(param_10, param_11, param_12), smoothOne(param_13, param_14, param_15), smoothOne(param_16, param_17, param_18));
+                float param_10 = a.x;
+                float param_11 = b.x;
+                float param_12 = c.x;
+                float param_13 = a.y;
+                float param_14 = b.y;
+                float param_15 = c.y;
+                float param_16 = a.z;
+                float param_17 = b.z;
+                float param_18 = c.z;
+                float param_19 = a.w;
+                float param_20 = b.w;
+                float param_21 = c.w;
+                v = float4(smoothOne(param_10, param_11, param_12), smoothOne(param_13, param_14, param_15), smoothOne(param_16, param_17, param_18), smoothOne(param_19, param_20, param_21));
                 break;
             }
             case 37u:
             {
-                bool4 _1032 = bool4(a.x != zero.x, a.y != zero.y, a.z != zero.z, a.w != zero.w);
-                v = float4(_1032.x ? b.x : c.x, _1032.y ? b.y : c.y, _1032.z ? b.z : c.z, _1032.w ? b.w : c.w);
+                bool4 _1283 = bool4(a.x != zero.x, a.y != zero.y, a.z != zero.z, a.w != zero.w);
+                v = float4(_1283.x ? b.x : c.x, _1283.y ? b.y : c.y, _1283.z ? b.z : c.z, _1283.w ? b.w : c.w);
                 break;
             }
             case 38u:
             {
-                precise float _1039 = a.x * b.x;
-                precise float _1044 = a.y * b.y;
-                precise float _1045 = _1039 + _1044;
-                v = _1045.xxxx;
+                precise float _1290 = a.x * b.x;
+                precise float _1295 = a.y * b.y;
+                precise float _1296 = _1290 + _1295;
+                v = _1296.xxxx;
                 break;
             }
             case 39u:
             {
-                precise float _1052 = a.x * b.x;
-                precise float _1057 = a.y * b.y;
-                precise float _1058 = _1052 + _1057;
-                precise float _1063 = a.z * b.z;
-                precise float _1064 = _1058 + _1063;
-                v = _1064.xxxx;
+                precise float _1303 = a.x * b.x;
+                precise float _1308 = a.y * b.y;
+                precise float _1309 = _1303 + _1308;
+                precise float _1314 = a.z * b.z;
+                precise float _1315 = _1309 + _1314;
+                v = _1315.xxxx;
                 break;
             }
             case 40u:
             {
-                precise float _1071 = a.x * b.x;
-                precise float _1076 = a.y * b.y;
-                precise float _1077 = _1071 + _1076;
-                precise float _1082 = a.z * b.z;
-                precise float _1083 = _1077 + _1082;
-                precise float _1088 = a.w * b.w;
-                precise float _1089 = _1083 + _1088;
-                v = _1089.xxxx;
+                precise float _1322 = a.x * b.x;
+                precise float _1327 = a.y * b.y;
+                precise float _1328 = _1322 + _1327;
+                precise float _1333 = a.z * b.z;
+                precise float _1334 = _1328 + _1333;
+                precise float _1339 = a.w * b.w;
+                precise float _1340 = _1334 + _1339;
+                v = _1340.xxxx;
                 break;
             }
             case 41u:
             {
-                float2 param_19 = a.xy;
-                v = sampleAt(param_19);
+                float2 param_22 = a.xy;
+                v = sampleAt(param_22);
                 break;
             }
             case 42u:
             {
-                float param_20 = a.x;
-                float param_21 = a.y;
-                int param_22 = wholeOf(param_20);
-                int param_23 = wholeOf(param_21);
-                v = randomAt(param_22, param_23).xxxx;
+                float param_23 = a.x;
+                float param_24 = a.y;
+                int param_25 = wholeOf(param_23);
+                int param_26 = wholeOf(param_24);
+                v = randomAt(param_25, param_26).xxxx;
                 break;
             }
             case 43u:
             {
-                float param_24 = a.x;
-                float param_25 = a.y;
-                v = _noise2(param_24, param_25).xxxx;
+                float param_27 = a.x;
+                float param_28 = a.y;
+                v = _noise2(param_27, param_28).xxxx;
                 break;
             }
             default:
@@ -635,59 +767,59 @@ void frag_main()
             }
         }
         float4 kept = clamp(v, (-999999984306749440.0f).xxxx, 999999984306749440.0f.xxxx);
-        float4 _1131 = abs(kept);
-        bool4 _1132 = bool4(_1131.x < 1.1754943508222875079687365372222e-38f.xxxx.x, _1131.y < 1.1754943508222875079687365372222e-38f.xxxx.y, _1131.z < 1.1754943508222875079687365372222e-38f.xxxx.z, _1131.w < 1.1754943508222875079687365372222e-38f.xxxx.w);
-        kept = float4(_1132.x ? zero.x : kept.x, _1132.y ? zero.y : kept.y, _1132.z ? zero.z : kept.z, _1132.w ? zero.w : kept.w);
+        float4 _1380 = abs(kept);
+        bool4 _1381 = bool4(_1380.x < 1.1754943508222875079687365372222e-38f.xxxx.x, _1380.y < 1.1754943508222875079687365372222e-38f.xxxx.y, _1380.z < 1.1754943508222875079687365372222e-38f.xxxx.z, _1380.w < 1.1754943508222875079687365372222e-38f.xxxx.w);
+        kept = float4(_1381.x ? zero.x : kept.x, _1381.y ? zero.y : kept.y, _1381.z ? zero.z : kept.z, _1381.w ? zero.w : kept.w);
         if (dst < 32u)
         {
             float4 old = r[dst];
             if ((mask & 1u) != 0u)
             {
-                _1146 = kept.x;
+                _1395 = kept.x;
             }
             else
             {
-                _1146 = old.x;
+                _1395 = old.x;
             }
             if ((mask & 2u) != 0u)
             {
-                _1158 = kept.y;
+                _1407 = kept.y;
             }
             else
             {
-                _1158 = old.y;
+                _1407 = old.y;
             }
             if ((mask & 4u) != 0u)
             {
-                _1171 = kept.z;
+                _1419 = kept.z;
             }
             else
             {
-                _1171 = old.z;
+                _1419 = old.z;
             }
             if ((mask & 8u) != 0u)
             {
-                _1183 = kept.w;
+                _1431 = kept.w;
             }
             else
             {
-                _1183 = old.w;
+                _1431 = old.w;
             }
-            r[dst] = float4(_1146, _1158, _1171, _1183);
+            r[dst] = float4(_1395, _1407, _1419, _1431);
         }
     }
     float4 color = clamp(r[0], 0.0f.xxxx, 1.0f.xxxx);
     if ((uint(m_info.w) & 2u) != 0u)
     {
-        precise float3 _1214 = color.xyz * color.w;
-        color.x = _1214.x;
-        color.y = _1214.y;
-        color.z = _1214.z;
+        precise float3 _1462 = color.xyz * color.w;
+        color.x = _1462.x;
+        color.y = _1462.y;
+        color.z = _1462.z;
     }
-    precise float4 _1223 = color * 255.0f;
-    precise float4 _1225 = _1223 + 0.5f.xxxx;
-    precise float4 _1228 = floor(_1225) / 255.0f.xxxx;
-    float4 steps255 = _1228;
+    precise float4 _1471 = color * 255.0f;
+    precise float4 _1473 = _1471 + 0.5f.xxxx;
+    precise float4 _1476 = floor(_1473) / 255.0f.xxxx;
+    float4 steps255 = _1476;
     outColor = steps255 * inColor;
 }
 

@@ -566,7 +566,10 @@ std::unique_ptr<GpuRenderer2D::MaterialUniforms> GpuRenderer2D::materialUniforms
     u->info[0] = s.time;
     u->info[1] = static_cast<float>(program.margin);
     u->info[2] = static_cast<float>(program.code.size());
-    u->info[3] = static_cast<float>((s.smooth ? 1 : 0) | (s.premultiply ? 2 : 0));
+    // 4: the normal maps' shading program, which the shader runs by a path
+    // of its own (the same steps, without reading them one by one).
+    const bool normalShade = &program == render::normalShadeProgram().get();
+    u->info[3] = static_cast<float>((s.smooth ? 1 : 0) | (s.premultiply ? 2 : 0) | (normalShade ? 4 : 0));
     // As the processor works them out (shading::bake): 1 / size in floats.
     u->extent[0] = 1.0f / static_cast<float>(s.frame.w);
     u->extent[1] = 1.0f / static_cast<float>(s.frame.h);

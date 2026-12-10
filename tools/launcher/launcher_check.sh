@@ -154,18 +154,18 @@ fi
 # Playing from the launcher: the game, then back to the launcher.
 launch play --open "play:$game" --frames 240
 grep -q "Connected\|Joined" "$out/launcher-play.log" || { tail -30 "$out/launcher-play.log"; fail "the game did not join its server"; }
-grep -q "Finished 240 ticks online" "$out/launcher-play.log" || fail "the game did not play online"
+grep -qE "Finished (2[4-9]|[3-9][0-9])[0-9] ticks online" "$out/launcher-play.log" || fail "the game did not play online"
 
 # Joining a friend: the same game server as bob.
 launch join --open join:bob --frames 240
 grep -q "joining bob" "$out/launcher-join.log" || fail "the launcher did not join bob"
-grep -qE "Finished 240 ticks online.*\(most at once [2-9]\)" "$out/launcher-join.log" ||
+grep -qE "Finished (2[4-9]|[3-9][0-9])[0-9] ticks online.*\(most at once [2-9]\)" "$out/launcher-join.log" ||
   { tail -20 "$out/launcher-join.log"; fail "ana did not play in bob's game"; }
 
 # Picking a server from the game's server list: server 1, where bob is.
 launch server --open "server:$game:1" --frames 240
 grep -q "on server 1" "$out/launcher-server.log" || { tail -20 "$out/launcher-server.log"; fail "the launcher did not join server 1"; }
-grep -qE "Finished 240 ticks online.*\(most at once [2-9]\)" "$out/launcher-server.log" ||
+grep -qE "Finished (2[4-9]|[3-9][0-9])[0-9] ticks online.*\(most at once [2-9]\)" "$out/launcher-server.log" ||
   { tail -20 "$out/launcher-server.log"; fail "ana did not play with bob on server 1"; }
 
 # A game on the network: px-server here; the launcher (not logged in) lists
@@ -179,9 +179,10 @@ sleep 1
   > "$out/launcher-lan.log" 2>&1 || { tail -20 "$out/launcher-lan.log"; fail "joining the game on the network"; }
 kill "$lan_pid" 2> /dev/null
 grep -q "Got the game from 127.0.0.1:7785" "$out/launcher-lan.log" || { tail -20 "$out/launcher-lan.log"; fail "the game did not come from the server"; }
-# This failed twice in CI (M38, M45) and passed when run again: say what the
-# player saw, so the next time shows why.
-grep -q "Finished 240 ticks online" "$out/launcher-lan.log" ||
+# At least 240 ticks: a slow runner can do a few more in 240 frames to catch
+# up ("Finished 243 ticks online" failed this check in CI four times).
+ticks=$(sed -nE 's/.*Finished ([0-9]+) ticks online.*/\1/p' "$out/launcher-lan.log" | head -1)
+[ -n "$ticks" ] && [ "$ticks" -ge 240 ] ||
   { tail -30 "$out/launcher-lan.log"; tail -10 "$out/lan-server.log"; fail "the network game did not play"; }
 grep -q "Lina joined" "$out/lan-server.log" || fail "the server did not see Lina"
 echo "launcher lan: $(grep "Got the game" "$out/launcher-lan.log" | sed 's/.*INFO  //')"
