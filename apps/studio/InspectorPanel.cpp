@@ -719,6 +719,20 @@ void InspectorPanel::drawComponent(StudioApp& app, Scene& scene, Entity entity, 
         }
         ImGui::EndTable();
     }
+    // Normal maps (docs/lighting.md#normal-maps): guessed from the picture.
+    if ((info.name == "Sprite" || info.name == "Tilemap") && !playing) {
+        const assets::AssetId picture =
+            info.name == "Sprite" ? static_cast<Sprite*>(data)->texture : static_cast<Tilemap*>(data)->tileset;
+        const assets::AssetId normals =
+            info.name == "Sprite" ? static_cast<Sprite*>(data)->normalMap : static_cast<Tilemap*>(data)->normalMap;
+        if (!picture.isNil()) {
+            if (ImGui::SmallButton(normals.isNil() ? "Make Normal Map..." : "Make Normal Map Again...")) {
+                app.openNormalMap(picture, entity);
+            }
+            ui::tooltip("Guesses which way each pixel of the picture faces, so lights in dark scenes light its near "
+                        "side (the Normal Map window).");
+        }
+    }
     if (info.name == "Tilemap") drawTilemapTools(app, scene, entity);
     if (info.name == "Animator" && !playing) {
         // A button per clip, flowing onto the next line when the panel is narrow.

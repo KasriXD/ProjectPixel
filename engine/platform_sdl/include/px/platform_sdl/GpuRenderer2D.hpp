@@ -61,7 +61,7 @@ public:
     void drawDebugText(Vec2 position, std::string_view text, Color color) override;
     void drawDebugTextScaled(Vec2 position, std::string_view text, Color color, float scale) override;
     void endFrame() override;
-    bool beginLights(Vec2 size, Color ambient) override;
+    bool beginLights(Vec2 size, Color ambient, float detail) override;
     void drawLight(Vec2 centre, float radius, Color color) override;
     void endLights() override;
     [[nodiscard]] bool canLight() const override { return !m_lightingBroken; }
@@ -71,6 +71,11 @@ public:
     bool beginLightCells(Vec2 size) override;
     void endLightCells() override;
     void addLightCell(const Rect& cell, Vec2 at) override;
+    // Normal maps (docs/lighting.md#normal-maps).
+    [[nodiscard]] bool canShadeNormals() const override { return !m_lightingBroken; }
+    bool beginNormals() override;
+    void endNormals() override;
+    void shadeLightCell(const Rect& cell, Vec2 at, const render::LightShade& shade) override;
     [[nodiscard]] bool canKeepLights() const override { return !m_lightingBroken; }
     void keepLights() override;
     void applyLights() override;
@@ -324,6 +329,11 @@ private:
     SDL_GPUTexture* m_lightCells = nullptr;
     Vec2i m_lightCellsSize{};
     bool m_inCells = false;
+    float m_lightDetail = 1.0f; // light-map pixels a game pixel (docs/lighting.md#detail)
+    // The normal picture (docs/lighting.md#normal-maps): the light map's size.
+    SDL_GPUTexture* m_normals = nullptr;
+    Vec2i m_normalsSize{};
+    bool m_inNormals = false;
     // Lit layers over unlit ones: where drawing went before, and their picture.
     std::vector<EffectCapture> m_litStack;
 };

@@ -37,6 +37,7 @@ saved, and Studio shows them read-only while the game is playing.
 | `shader` | asset | none | a shader asset | A shader that changes how the picture looks: outlines, flashes, waves, colour swaps (docs/shaders.md). None = drawn as it is. |
 | `shaderParams` | list of text | 0 entries | 0 to 16 entries | The shader's params for this sprite, as name=value ("strength=0.5", "edge=#ffcc00"); params not listed keep the shader's starting values. |
 | `blend` | text | "normal" |  | How the picture is laid over what is behind it: "normal" covers it, "add" adds its colours (glows, fire), "multiply" darkens by them (shadows, tinted glass). |
+| `normalMap` | asset | none | a texture asset | A normal map: a picture laid out like the sprite's whose colours say which way each pixel faces, so lights follow its shape (docs/lighting.md#normal-maps). None = flat. |
 
 ## SpriteAnimation
 
@@ -81,6 +82,7 @@ Runtime: `current` (The clip playing now.), `scripted` (The clip a script chose 
 | `solid` | boolean | true |  | Every non-empty tile blocks moving bodies. |
 | `layer` | integer | 0 |  | Draw order: lower layers are drawn first (further back). |
 | `tint` | colour | #ffffff |  | Colour multiplied with every tile. |
+| `normalMap` | asset | none | a texture asset | A normal map laid out like the tileset, so lights follow the tiles' shapes (docs/lighting.md#normal-maps). None = flat. |
 | `rows` | tile grid | required |  | The tiles, one string per row: tile numbers or '.' for empty, separated by spaces. The top-left tile is at the entity's position. |
 
 ## BoxCollider
@@ -344,6 +346,7 @@ Runtime: `emitted` (Particles asked for by entity:emit so far.)
 |---|---|---|---|---|
 | `ambient` | colour | #282848 |  | The light everywhere: the colour things are drawn in away from Lights (white: no darkness). |
 | `enabled` | boolean | true |  | Whether the scene is dark. |
+| `detail` | integer | 1 | must be between 1 and 4 | Light pixels a game pixel, 1 to 4: more makes light, shadows and normal maps sharper on big screens (at most the screen's pixels). |
 
 ## Light
 
@@ -366,6 +369,8 @@ Runtime: `emitted` (Particles asked for by entity:emit so far.)
 | `size` | number | 4 | must be between 0 and 1e+05 | How big the light itself is (world units; for the sun, degrees): bigger lights cast softer shadows, 0 sharp ones. |
 | `shadows` | boolean | true |  | Whether shadow casters block it. |
 | `shadowLength` | number | 0 | must be between 0 and 1e+05 | How far shadows reach behind things, in world units (times their height); 0: to the edge of the light. |
+| `height` | number | 32 | must be between 0 and 1e+05 | How high a point light is above the ground, in world units: lower lights skim across normal maps (docs/lighting.md#normal-maps). |
+| `elevation` | number | 45 | must be between 0 and 90 | How high the sun is, in degrees: 90 straight down, low suns skim across normal maps. |
 
 ## ShadowCaster
 
@@ -380,6 +385,7 @@ Runtime: `emitted` (Particles asked for by entity:emit so far.)
 | `height` | number | 1 | must be between 0 and 1000 | Times a light's shadow length: taller things cast longer shadows (only for lights with a shadowLength). |
 | `selfShadow` | boolean | false |  | Its own picture is darkened too, like a solid wall seen from the side; off, it is lit where the light reaches it. |
 | `enabled` | boolean | true |  | Whether it casts shadows. |
+| `color` | colour | #000000 |  | The colour of the light it lets through, like coloured glass: black lets none through (a plain shadow). |
 
 ## Glow
 

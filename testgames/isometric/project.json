@@ -88,6 +88,20 @@
       "filter": "linear"
     },
     {
+      "id": "e7cef780-8fb9-53fe-93b5-fc3779a0e221",
+      "type": "texture",
+      "name": "Rock normal map",
+      "path": "assets/iso_rock_normal.png",
+      "filter": "linear"
+    },
+    {
+      "id": "ff263a09-51ad-5bda-9dd7-b59be75339af",
+      "type": "texture",
+      "name": "Crystal normal map",
+      "path": "assets/crystal_normal.png",
+      "filter": "linear"
+    },
+    {
       "id": "2c6ded47-f1f7-56d2-a7ba-e0be81c627e0",
       "type": "texture",
       "name": "Portal",

@@ -62,7 +62,7 @@ public:
     std::vector<LightDraw> lights;
     int lightMaps = 0;
     int additiveFills = 0;
-    bool beginLights(Vec2, Color ambient) override {
+    bool beginLights(Vec2, Color ambient, float) override {
         if (!lightingWorks) return false;
         ambients.push_back(ambient);
         return true;

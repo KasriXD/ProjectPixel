@@ -42,7 +42,7 @@ public:
     void drawDebugText(Vec2 position, std::string_view text, Color color) override;
     void drawDebugTextScaled(Vec2 position, std::string_view text, Color color, float scale) override;
     void endFrame() override {}
-    bool beginLights(Vec2 size, Color ambient) override;
+    bool beginLights(Vec2 size, Color ambient, float detail) override;
     void drawLight(Vec2 centre, float radius, Color color) override;
     void endLights() override;
     [[nodiscard]] bool canLight() const override { return m_target.canLight(); }
@@ -51,6 +51,10 @@ public:
     bool beginLightCells(Vec2 size) override;
     void endLightCells() override;
     void addLightCell(const Rect& cell, Vec2 at) override;
+    [[nodiscard]] bool canShadeNormals() const override { return m_target.canShadeNormals(); }
+    bool beginNormals() override;
+    void endNormals() override;
+    void shadeLightCell(const Rect& cell, Vec2 at, const LightShade& shade) override;
     [[nodiscard]] bool canKeepLights() const override { return m_target.canKeepLights(); }
     void keepLights() override;
     void applyLights() override;
@@ -99,7 +103,10 @@ private:
         KeepLights,
         ApplyLights,
         LitLayers,
-        EndLitLayers
+        EndLitLayers,
+        Normals,
+        EndNormals,
+        ShadeCell
     };
     void op(Op o) { m_current.push_back(static_cast<std::uint8_t>(o)); }
     void put(float v);

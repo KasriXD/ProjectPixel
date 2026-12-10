@@ -87,7 +87,20 @@ public:
     // particles and outlines, docs/cameras.md).
     [[nodiscard]] TextureHandle white();
     // A tileset for a tilemap with tiles of `tileSize` game pixels (see TileSheet).
-    [[nodiscard]] TileSheet tiles(assets::AssetId id, Vec2 tileSize);
+    // For a normal map drawn turned (a turned camera), `normalTurn` degrees:
+    // its colours turned that way (normalPicture).
+    [[nodiscard]] TileSheet tiles(assets::AssetId id, Vec2 tileSize, int normalTurn = 0);
+    // Normal maps (docs/lighting.md#normal-maps): the frame of a normal map
+    // with its colours turned as its sprite is drawn (mirrored, then turned
+    // `degrees`: render::turnNormals), made on the processor once and kept, so
+    // both renderers draw the same picture. Not turned: the normal map itself.
+    struct NormalPicture {
+        TextureHandle texture = kNoTexture;
+        Rect source{};
+    };
+    [[nodiscard]] NormalPicture normalPicture(assets::AssetId id, const Rect& frame, int degrees, bool flipX,
+                                              bool flipY);
+    [[nodiscard]] std::size_t normalPictureCount() const { return m_normals.size(); }
 
     // The picture a sprite's shader makes (docs/shaders.md). Worked out once
     // and kept: again only when the time changes and the shader uses it. The
@@ -113,6 +126,8 @@ public:
     // and bands (lightPicture), and the soft edge of shadows (penumbraPicture).
     [[nodiscard]] TextureHandle lightPicture(float softness, int steps);
     [[nodiscard]] TextureHandle penumbra();
+    // The penumbra with its colours multiplied by its see-through-ness (coloured shadows).
+    [[nodiscard]] TextureHandle tintedPenumbra();
     // The outlines of the solid parts of a picture's frame, 0 to 1 across it
     // (pictureOutlines), worked out once; none when it cannot be read.
     [[nodiscard]] const std::vector<Outline>& pictureOutlines(assets::AssetId id, const Rect& frame);
@@ -147,13 +162,25 @@ private:
     // Smooth tilesets with borders, by picture and tile size in picture pixels;
     // those that are drawn from the picture itself instead (too large, or
     // tiles that are not whole pixels) are remembered so they are not read again.
-    using SheetKey = std::tuple<assets::AssetId, int, int>;
+    using SheetKey = std::tuple<assets::AssetId, int, int, int>; // picture, tile size, normal turn
     std::map<SheetKey, TileSheet> m_sheets;
     std::map<SheetKey, bool> m_plainSheets;
     TextureHandle m_missing = kNoTexture;
     TextureHandle m_white = kNoTexture;
     std::map<std::pair<int, int>, TextureHandle> m_lightPictures; // by softness in hundredths and bands
     TextureHandle m_penumbra = kNoTexture;
+    TextureHandle m_tintedPenumbra = kNoTexture;
+    // Turned normal maps: by picture, frame (sixteenths), degrees and mirroring.
+    using NormalKey = std::tuple<assets::AssetId, int, int, int, int, int, int>;
+    struct NormalSlot {
+        TextureHandle texture = kNoTexture;
+        Rect source{};
+        std::uint64_t bytes = 0;
+        std::uint64_t lastScene = 0;
+    };
+    std::map<NormalKey, NormalSlot> m_normals;
+    std::uint64_t m_normalBytes = 0;
+    void evictNormals();
     using OutlineKey = std::tuple<assets::AssetId, int, int, int, int>;
     std::map<OutlineKey, std::vector<Outline>> m_pictureOutlines;
     std::unordered_map<std::uint64_t, std::vector<Outline>> m_keptOutlines;

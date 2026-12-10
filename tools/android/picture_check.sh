@@ -101,6 +101,11 @@ ties() {
   [ -n "$differing" ] && [ "$differing" -le "$2" ]
 }
 
+# The normals scene's normal maps were shaded (docs/lighting.md#normal-maps): $3 is where.
+said_normals() {
+  grep -q "Normal maps: shaded on the $3" "$2" || failed "the normal maps of $1 were not shaded on the $3"
+}
+
 # The shadows scene's lighting was drawn: its shadows, and the layers the darkness does not cover.
 said_lighting() {
   grep -q "Shadows: drawn" "$2" || failed "no shadows were drawn for $1 (no \"Shadows: drawn\" line)"
@@ -132,13 +137,16 @@ upright
 # light's colour is rounded on its own before they are added, so where two
 # lights meet OpenGL ES may be two steps apart (on this phone 285 of the
 # shadows scene's pixels, where SDL's own Vulkan renderer differs from
-# OpenGL ES exactly as ours does).
+# OpenGL ES exactly as ours does). The normals scene
+# (docs/lighting.md#normal-maps) too: its lights are added the same way, and
+# our renderer shades its normal maps on the graphics chip, SDL's on the
+# processor.
 games=("platformer:examples/platformer:0" "topdown:examples/topdown:4"
   "hd-platformer:testgames/hd-platformer:1" "shooter:testgames/shooter:1"
   "physics-puzzle:testgames/physics-puzzle:1" "isometric:testgames/isometric:1"
   "turning-pixels:tests/data/turning-pixels:2" "camera-views:tests/data/camera-views:3"
   "layers:tests/data/layers:4" "materials:tests/data/materials:4" "effects:tests/data/effects:4"
-  "shadows:tests/data/shadows:5")
+  "shadows:tests/data/shadows:5" "normals:tests/data/normals:5")
 : > "$out/pictures.txt"
 nearly=0
 wrong=""
@@ -180,6 +188,7 @@ for entry in "${games[@]}"; do
     failed "the GPU renderer did not work screen effects out on the graphics chip for $name"
   # Shadows and layers the darkness does not cover (docs/lighting.md#on-phones): drawn by every renderer.
   [ "$name" = shadows ] && said_lighting "$name (GPU)" "$out/$name-gpu.log"
+  [ "$name" = normals ] && said_normals "$name (GPU)" "$out/$name-gpu.log" "graphics chip"
   driver=$(echo "$line" | sed -nE 's/^Renderer: GPU \(([a-z0-9]+).*/\1/p')
   [ -n "$driver" ] || failed "the GPU renderer did not draw $name on the phone ($line)"
   read -r sw sh <<< "$(echo "$screen" | sed -nE 's/^Screen ([0-9]+)x([0-9]+).*/\1 \2/p')"
@@ -195,6 +204,7 @@ for entry in "${games[@]}"; do
     grep -q "Screen effects: worked out on the processor" "$out/$name-$classic.log" ||
       failed "the classic renderer did not work screen effects out on the processor for $name"
     [ "$name" = shadows ] && said_lighting "$name ($classic)" "$out/$name-$classic.log"
+    [ "$name" = normals ] && said_normals "$name ($classic)" "$out/$name-$classic.log" "processor"
     timeout 60 adb pull "$phone/${name}_$classic.png" "$out/${name}_$classic.png" > /dev/null ||
       failed "no picture of $name from SDL's $classic renderer"
   done
@@ -226,7 +236,7 @@ timeout 30 adb shell rm -f "$phone/*.png" "$phone/*.pxpkg" "$phone/*.input" > /d
 
 [ -z "$wrong" ] || failed "the GPU renderer drew$wrong differently on the phone (pictures in $out)"
 if [ "$nearly" -eq 0 ]; then
-  echo "PASSED: on the phone, the GPU renderer ($driver) drew both examples, the four test games, the turning pixel-art scene (smooth movement), the camera scene, the layers scene, the shaders scene, the screen effects scene and the shadows scene exactly like SDL's $driver renderer, every pixel, and the pixel games exactly like the classic renderer older phones get (OpenGL ES; the top-down example's sunlight, the layers scene's tint and light, the shaders scene's blend modes, the effects within 1 colour step, the shadows within 2)"
+  echo "PASSED: on the phone, the GPU renderer ($driver) drew both examples, the four test games, the turning pixel-art scene (smooth movement), the camera scene, the layers scene, the shaders scene, the screen effects scene, the shadows scene and the normal maps scene exactly like SDL's $driver renderer, every pixel, and the pixel games exactly like the classic renderer older phones get (OpenGL ES; the top-down example's sunlight, the layers scene's tint and light, the shaders scene's blend modes, the effects within 1 colour step, the shadows and the normal maps within 2)"
 else
-  echo "PASSED: on the phone, the GPU renderer ($driver) drew both examples, the four test games, the turning pixel-art scene (smooth movement), the camera scene, the layers scene, the shaders scene, the screen effects scene and the shadows scene like SDL's $driver renderer ($nearly within 2 colour steps in at most 0.5% of the pixels), and the pixel games exactly like the classic renderer older phones get (OpenGL ES; the top-down example's sunlight, the layers scene's tint and light, the shaders scene's blend modes, the effects within 1 colour step, the shadows within 2)"
+  echo "PASSED: on the phone, the GPU renderer ($driver) drew both examples, the four test games, the turning pixel-art scene (smooth movement), the camera scene, the layers scene, the shaders scene, the screen effects scene, the shadows scene and the normal maps scene like SDL's $driver renderer ($nearly within 2 colour steps in at most 0.5% of the pixels), and the pixel games exactly like the classic renderer older phones get (OpenGL ES; the top-down example's sunlight, the layers scene's tint and light, the shaders scene's blend modes, the effects within 1 colour step, the shadows and the normal maps within 2)"
 fi

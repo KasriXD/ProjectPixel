@@ -4,6 +4,8 @@
 #include "UiHelpers.hpp"
 
 #include "px/assets/AssetId.hpp"
+#include "px/assets/Image.hpp"
+#include "px/assets/NormalMaps.hpp"
 #include "px/core/Guid.hpp"
 #include "px/editor/Picking.hpp"
 #include "px/project/Animation.hpp"
@@ -289,6 +291,44 @@ bool shaderParamWidget(const shading::Param& param, std::array<float, 4>& values
 // Edits one shader (docs/shaders.md#in-studio): its text, with problems
 // marked on their lines, the words of the language to pick from, and a live
 // preview: the shader on a picture next to the picture as it is, its params
+// Guesses a normal map for a picture (docs/lighting.md#normal-maps): sliders
+// for its shape, the map and the picture lit by a light that follows the
+// mouse, and Make, which saves it next to the picture and gives it to the
+// selected sprite or tilemap.
+class NormalMapPanel {
+public:
+    void draw(StudioApp& app);
+    // `target`: a sprite or tilemap to give the map to (may be null).
+    void open(StudioApp& app, assets::AssetId picture, scene::Entity target);
+    void close(StudioApp& app);
+    [[nodiscard]] bool isOpen() const { return m_open; }
+    [[nodiscard]] static const char* windowId() { return "Normal Map###normal-map"; }
+    // Makes it now (the smoke test); returns the normal map, nil when it could not.
+    assets::AssetId make(StudioApp& app);
+    [[nodiscard]] assets::NormalMapSettings& settings() { return m_settings; }
+    [[nodiscard]] bool previewReady() const { return !m_normals.pixels.empty() && m_mapTexture != 0; }
+    [[nodiscard]] const assets::Image& preview() const { return m_normals; }
+
+private:
+    void refresh(StudioApp& app);
+    void freeTextures(StudioApp& app);
+
+    bool m_open = false;
+    assets::AssetId m_picture;
+    assets::AssetId m_made; // the normal map made for it, made again with new settings
+    scene::Entity m_target{};
+    assets::NormalMapSettings m_settings;
+    assets::Image m_image; // the picture's pixels
+    assets::Image m_normals;
+    bool m_stale = true;
+    Vec2 m_light{0.2f, 0.2f}; // where the preview's light is, 0 to 1
+    float m_lightHeight = 0.5f;
+    Vec2 m_litFor{-1.0f, -1.0f};
+    unsigned int m_mapTexture = 0;
+    unsigned int m_litTexture = 0;
+    std::string m_error;
+};
+
 // as sliders. Sprites that use the shader change in the Scene view as you
 // type (the last version that works). Unsaved text is kept like a script's.
 class ShaderEditorPanel {

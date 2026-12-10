@@ -2948,7 +2948,8 @@
           "layer": 750,
           "flipX": false,
           "flipY": false,
-          "visible": true
+          "visible": true,
+          "normalMap": "ff263a09-51ad-5bda-9dd7-b59be75339af"
         },
         "Light": {
           "color": "#a8f4ff",
@@ -3079,7 +3080,8 @@
           "layer": 650,
           "flipX": false,
           "flipY": false,
-          "visible": true
+          "visible": true,
+          "normalMap": "ff263a09-51ad-5bda-9dd7-b59be75339af"
         },
         "Light": {
           "color": "#a8f4ff",
@@ -3178,7 +3180,8 @@
           "layer": 1060,
           "flipX": false,
           "flipY": false,
-          "visible": true
+          "visible": true,
+          "normalMap": "ff263a09-51ad-5bda-9dd7-b59be75339af"
         },
         "Light": {
           "color": "#a8f4ff",
@@ -3245,7 +3248,8 @@
           "layer": 1550,
           "flipX": false,
           "flipY": false,
-          "visible": true
+          "visible": true,
+          "normalMap": "ff263a09-51ad-5bda-9dd7-b59be75339af"
         },
         "Light": {
           "color": "#a8f4ff",
@@ -3308,7 +3312,8 @@
           "layer": 1250,
           "flipX": false,
           "flipY": false,
-          "visible": true
+          "visible": true,
+          "normalMap": "e7cef780-8fb9-53fe-93b5-fc3779a0e221"
         },
         "ShadowCaster": {
           "shape": "circle",
@@ -3375,7 +3380,8 @@
           "layer": 2450,
           "flipX": false,
           "flipY": false,
-          "visible": true
+          "visible": true,
+          "normalMap": "ff263a09-51ad-5bda-9dd7-b59be75339af"
         },
         "Light": {
           "color": "#a8f4ff",
@@ -3506,7 +3512,8 @@
           "layer": 1550,
           "flipX": false,
           "flipY": false,
-          "visible": true
+          "visible": true,
+          "normalMap": "ff263a09-51ad-5bda-9dd7-b59be75339af"
         },
         "Light": {
           "color": "#a8f4ff",
@@ -3671,7 +3678,8 @@
       "components": {
         "Lighting": {
           "ambient": "#8c84b4",
-          "enabled": true
+          "enabled": true,
+          "detail": 2
         },
         "Service": {
           "kind": "atmosphere"

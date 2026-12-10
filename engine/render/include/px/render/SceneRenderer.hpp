@@ -30,6 +30,8 @@ struct SceneRenderStats {
     bool lit = false;      // a Lighting component darkened the scene
     int shaded = 0;        // sprites drawn through a shader (docs/shaders.md)
     int effects = 0;       // screen effects worked out (docs/screen-effects.md)
+    int normalLights = 0;  // lights shaded by normal maps (docs/lighting.md#normal-maps)
+    int lightDetail = 0;   // light pixels a game pixel (0 when not dark)
 };
 
 struct SceneRenderOptions {
@@ -75,6 +77,9 @@ struct SceneRenderOptions {
     // (the effects' sizes are in game pixels): Studio's editing view, its zoom.
     bool effects = true;
     float effectScale = 1.0f;
+    // Screen pixels a game pixel (0: not known): the light map's detail
+    // (docs/lighting.md#detail) is never more than this, rounded up.
+    float screenPixels = 0.0f;
 };
 
 // The scene's screen effects that are on, in order: those on the world, or

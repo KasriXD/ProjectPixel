@@ -137,6 +137,11 @@ struct Tables {
                                        "(shadows, tinted glass).")
             .withChoices(blendModes)
             .withFlags(kFieldWrittenIfChanged),
+        field<&Sprite::normalMap>("normalMap", "A normal map: a picture laid out like the sprite's whose colours "
+                                               "say which way each pixel faces, so lights follow its shape "
+                                               "(docs/lighting.md#normal-maps). None = flat.")
+            .ofAsset(assets::AssetType::Texture)
+            .withFlags(kFieldOptional | kFieldWrittenIfChanged),
     };
     std::vector<FieldInfo> spriteAnimation{
         field<&SpriteAnimation::frames>("frames", "Frames as texel rectangles [x, y, w, h] of the sprite's image, "
@@ -163,8 +168,13 @@ struct Tables {
         field<&Tilemap::solid>("solid", "Every non-empty tile blocks moving bodies."),
         field<&Tilemap::layer>("layer", "Draw order: lower layers are drawn first (further back)."),
         field<&Tilemap::tint>("tint", "Colour multiplied with every tile."),
-        wholeField("rows", FieldKind::TileGrid, "The tiles, one string per row: tile numbers or '.' for empty, "
-                                                "separated by spaces. The top-left tile is at the entity's position.")
+        field<&Tilemap::normalMap>("normalMap", "A normal map laid out like the tileset, so lights follow the tiles' "
+                                                "shapes (docs/lighting.md#normal-maps). None = flat.")
+            .ofAsset(assets::AssetType::Texture)
+            .withFlags(kFieldOptional | kFieldWrittenIfChanged),
+        wholeField("rows", FieldKind::TileGrid,
+                   "The tiles, one string per row: tile numbers or '.' for empty, "
+                   "separated by spaces. The top-left tile is at the entity's position.")
             .withFlags(kFieldRequired),
     };
     std::vector<FieldInfo> boxCollider{
@@ -618,6 +628,10 @@ struct Tables {
         field<&Lighting::ambient>("ambient", "The light everywhere: the colour things are drawn in away from "
                                              "Lights (white: no darkness)."),
         field<&Lighting::enabled>("enabled", "Whether the scene is dark."),
+        field<&Lighting::detail>("detail", "Light pixels a game pixel, 1 to 4: more makes light, shadows and "
+                                           "normal maps sharper on big screens (at most the screen's pixels).")
+            .withRange(1.0, 4.0)
+            .withFlags(kFieldWrittenIfChanged),
     };
     std::vector<std::string_view> lightKinds{"point", "sun"};
     std::vector<FieldInfo> light{
@@ -672,6 +686,16 @@ struct Tables {
             .withRange(0.0, 100000.0)
             .withStep(1.0f)
             .withFlags(kFieldWrittenIfChanged),
+        field<&Light::height>("height", "How high a point light is above the ground, in world units: lower "
+                                        "lights skim across normal maps (docs/lighting.md#normal-maps).")
+            .withRange(0.0, 100000.0)
+            .withStep(1.0f)
+            .withFlags(kFieldWrittenIfChanged),
+        field<&Light::elevation>("elevation", "How high the sun is, in degrees: 90 straight down, low suns skim "
+                                              "across normal maps.")
+            .withRange(0.0, 90.0)
+            .withStep(5.0f)
+            .withFlags(kFieldWrittenIfChanged),
     };
     std::vector<std::string_view> shadowShapes{"box", "circle", "picture", "tiles"};
     std::vector<FieldInfo> shadowCaster{
@@ -694,6 +718,9 @@ struct Tables {
         field<&ShadowCaster::selfShadow>("selfShadow", "Its own picture is darkened too, like a solid wall seen "
                                                        "from the side; off, it is lit where the light reaches it."),
         field<&ShadowCaster::enabled>("enabled", "Whether it casts shadows."),
+        field<&ShadowCaster::color>("color", "The colour of the light it lets through, like coloured glass: black "
+                                             "lets none through (a plain shadow).")
+            .withFlags(kFieldWrittenIfChanged),
     };
     // Screen effects (docs/screen-effects.md).
     std::vector<std::string_view> distortionKinds{"wave", "ripple", "heat", "lens"};

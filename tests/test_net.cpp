@@ -108,6 +108,8 @@ Scene replicationScene() {
     lamp.steps = 4;
     lamp.size = 8.0f;
     lamp.shadowLength = 2.0f;
+    lamp.height = 48.0f; // and normal maps, light detail and coloured shadows (protocol 17)
+    lamp.elevation = 30.0f;
     scene.set(torch, lamp);
     const Entity crate = scene.createEntity("Crate");
     scene.set(crate, Transform{{60, 40}});
@@ -116,7 +118,12 @@ Scene replicationScene() {
     stops.size = {12.0f, 12.0f};
     stops.opacity = 0.5f;
     stops.selfShadow = true;
+    stops.color = Color{40, 60, 200, 255};
     scene.set(crate, stops);
+    Sprite bumpy;
+    bumpy.texture = assets::AssetId{Guid(9, 1)};
+    bumpy.normalMap = assets::AssetId{Guid(9, 2)};
+    scene.set(crate, bumpy);
     Layer sky;
     sky.number = -20;
     sky.lit = false;

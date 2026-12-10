@@ -179,7 +179,10 @@ sleep 1
   > "$out/launcher-lan.log" 2>&1 || { tail -20 "$out/launcher-lan.log"; fail "joining the game on the network"; }
 kill "$lan_pid" 2> /dev/null
 grep -q "Got the game from 127.0.0.1:7785" "$out/launcher-lan.log" || { tail -20 "$out/launcher-lan.log"; fail "the game did not come from the server"; }
-grep -q "Finished 240 ticks online" "$out/launcher-lan.log" || fail "the network game did not play"
+# This failed twice in CI (M38, M45) and passed when run again: say what the
+# player saw, so the next time shows why.
+grep -q "Finished 240 ticks online" "$out/launcher-lan.log" ||
+  { tail -30 "$out/launcher-lan.log"; tail -10 "$out/lan-server.log"; fail "the network game did not play"; }
 grep -q "Lina joined" "$out/lan-server.log" || fail "the server did not see Lina"
 echo "launcher lan: $(grep "Got the game" "$out/launcher-lan.log" | sed 's/.*INFO  //')"
 

@@ -196,7 +196,11 @@ float outlineArea(const Outline& outline) {
 
 void castShadow(const ShadowLight& light, const ShadowShape& shape, const Rect& area, ShadowTriangles& out) {
     if (shape.outlines == nullptr || shape.opacity <= 0.0f || area.empty()) return;
-    const Color dark{0, 0, 0, alphaOf(shape.opacity)};
+    // A coloured caster's corners and lists (ShadowTriangles).
+    const bool tinted = shape.color.r != 0 || shape.color.g != 0 || shape.color.b != 0;
+    const Color dark = tinted ? tintedShadowColor(shape.color, shape.opacity) : Color{0, 0, 0, alphaOf(shape.opacity)};
+    std::vector<GeometryVertex>& solidOut = tinted ? out.tintedSolid : out.solid;
+    std::vector<GeometryVertex>& softOut = tinted ? out.tintedSoft : out.soft;
     const auto rayOf = [&](Vec2 p) { return light.sun() ? light.direction : normalized(p - light.position); };
     const auto reachFrom = [&](Vec2 p) { return shape.length > 0.0f ? shape.length : farFrom(p, area); };
     std::vector<char> away;
@@ -268,10 +272,10 @@ void castShadow(const ShadowLight& light, const ShadowShape& shape, const Rect& 
                     pieces = std::move(next);
                 }
                 for (Polygon& piece : pieces)
-                    emitInside(std::move(piece), area, out.solid);
+                    emitInside(std::move(piece), area, solidOut);
             }
-            softEdge(start, reachFrom(start.at), dark, area, out.soft);
-            softEdge(finish, reachFrom(finish.at), dark, area, out.soft);
+            softEdge(start, reachFrom(start.at), dark, area, softOut);
+            softEdge(finish, reachFrom(finish.at), dark, area, softOut);
             i = (i + count) % n;
             done += count;
         }
@@ -377,6 +381,26 @@ assets::Image penumbraPicture() {
         }
     }
     return image;
+}
+
+assets::Image tintedPenumbraPicture() {
+    assets::Image image = penumbraPicture();
+    for (std::size_t i = 0; i + 3 < image.pixels.size(); i += 4) {
+        const std::uint8_t a = image.pixels[i + 3];
+        image.pixels[i] = a;
+        image.pixels[i + 1] = a;
+        image.pixels[i + 2] = a;
+    }
+    return image;
+}
+
+Color tintedShadowColor(Color color, float opacity) {
+    // The multiply blend mode keeps (1 - alpha) of what is there and adds
+    // colour * what is there: (opacity * colour, opacity) leaves light times
+    // mix(white, colour, opacity), the colour the glass lets through.
+    const float o = std::clamp(opacity, 0.0f, 1.0f);
+    const auto part = [o](std::uint8_t c) { return static_cast<std::uint8_t>(std::lround(o * static_cast<float>(c))); };
+    return {part(color.r), part(color.g), part(color.b), alphaOf(o)};
 }
 
 namespace {

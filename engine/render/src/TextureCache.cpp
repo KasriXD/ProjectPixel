@@ -2,6 +2,7 @@
 
 #include "px/assets/Mipmaps.hpp"
 #include "px/core/Log.hpp"
+#include "px/render/NormalLighting.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -55,6 +56,14 @@ void TextureCache::clear() {
         m_renderer.destroyTexture(m_penumbra);
         m_penumbra = kNoTexture;
     }
+    if (m_tintedPenumbra != kNoTexture) {
+        m_renderer.destroyTexture(m_tintedPenumbra);
+        m_tintedPenumbra = kNoTexture;
+    }
+    for (const auto& [key, slot] : m_normals)
+        m_renderer.destroyTexture(slot.texture);
+    m_normals.clear();
+    m_normalBytes = 0;
     m_pictureOutlines.clear();
     m_keptOutlines.clear();
 }
@@ -74,6 +83,70 @@ TextureHandle TextureCache::penumbra() {
     if (m_penumbra == kNoTexture)
         m_penumbra = m_renderer.createTexture(penumbraPicture(), assets::TextureFilter::Linear);
     return m_penumbra;
+}
+
+TextureHandle TextureCache::tintedPenumbra() {
+    if (m_tintedPenumbra == kNoTexture)
+        m_tintedPenumbra = m_renderer.createTexture(tintedPenumbraPicture(), assets::TextureFilter::Linear);
+    return m_tintedPenumbra;
+}
+
+TextureCache::NormalPicture TextureCache::normalPicture(assets::AssetId id, const Rect& frame, int degrees, bool flipX,
+                                                        bool flipY) {
+    NormalPicture out;
+    const int turn = ((degrees % 360) + 360) % 360;
+    if (turn == 0 && !flipX && !flipY) {
+        out.texture = get(id);
+        if (!isMissing(out.texture)) out.source = frame;
+        return out;
+    }
+    const auto sixteenths = [](float v) { return static_cast<int>(std::lround(std::clamp(v, -1e6f, 1e6f) * 16.0f)); };
+    const NormalKey key{id,
+                        sixteenths(frame.x),
+                        sixteenths(frame.y),
+                        sixteenths(frame.w),
+                        sixteenths(frame.h),
+                        turn,
+                        (flipX ? 1 : 0) | (flipY ? 2 : 0)};
+    if (const auto it = m_normals.find(key); it != m_normals.end()) {
+        it->second.lastScene = m_scene;
+        return {it->second.texture, it->second.source};
+    }
+    const auto* entry = m_assets.find(id);
+    const assets::Image* picture =
+        entry != nullptr && entry->type == assets::AssetType::Texture ? pictureFor(id) : nullptr;
+    if (picture == nullptr) {
+        out.texture = get(id); // reports the problem once; drawn as it is
+        return out;
+    }
+    const assets::Image turned = turnNormals(*picture, frame, turn, flipX, flipY);
+    if (turned.width <= 0 || turned.height <= 0) return out;
+    NormalSlot slot;
+    slot.texture = m_renderer.createTexture(turned, entry->filter);
+    if (slot.texture == kNoTexture) return out;
+    slot.source = {0.0f, 0.0f, static_cast<float>(turned.width), static_cast<float>(turned.height)};
+    slot.bytes = assets::textureBytes({turned.width, turned.height}, entry->filter == assets::TextureFilter::Linear);
+    slot.lastScene = m_scene;
+    m_normalBytes += slot.bytes;
+    m_normals.emplace(key, slot);
+    return {slot.texture, slot.source};
+}
+
+void TextureCache::evictNormals() {
+    // As for shaded pictures: those not drawn for a few scenes, the longest unused first.
+    constexpr std::uint64_t kRecent = 8;
+    std::vector<std::map<NormalKey, NormalSlot>::iterator> old;
+    for (auto it = m_normals.begin(); it != m_normals.end(); ++it) {
+        if (it->second.lastScene + kRecent < m_scene) old.push_back(it);
+    }
+    std::sort(old.begin(), old.end(),
+              [](const auto& a, const auto& b) { return a->second.lastScene < b->second.lastScene; });
+    for (const auto& it : old) {
+        if (m_normalBytes <= kMaterialBytes / 2 && m_normals.size() <= kMaterialSlots) break;
+        m_renderer.destroyTexture(it->second.texture);
+        m_normalBytes -= it->second.bytes;
+        m_normals.erase(it);
+    }
 }
 
 const std::vector<Outline>& TextureCache::pictureOutlines(assets::AssetId id, const Rect& frame) {
@@ -158,7 +231,8 @@ TextureHandle TextureCache::get(assets::AssetId id) {
     return handle;
 }
 
-TileSheet TextureCache::tiles(assets::AssetId id, Vec2 tileSize) {
+TileSheet TextureCache::tiles(assets::AssetId id, Vec2 tileSize, int normalTurn) {
+    normalTurn = ((normalTurn % 360) + 360) % 360;
     TileSheet plain;
     const auto* entry = m_assets.find(id);
     const float detail = entry != nullptr && entry->type == assets::AssetType::Texture
@@ -167,7 +241,7 @@ TileSheet TextureCache::tiles(assets::AssetId id, Vec2 tileSize) {
     plain.cell = {tileSize.x * detail, tileSize.y * detail};
     plain.stride = plain.cell;
     const auto drawnPlain = [&] {
-        plain.texture = get(id);
+        plain.texture = normalTurn != 0 ? normalPicture(id, {}, normalTurn, false, false).texture : get(id);
         plain.missing = isMissing(plain.texture);
         return plain;
     };
@@ -179,7 +253,7 @@ TileSheet TextureCache::tiles(assets::AssetId id, Vec2 tileSize) {
         static_cast<float>(cw) != plain.cell.x || static_cast<float>(ch) != plain.cell.y || m_failed.contains(id)) {
         return drawnPlain();
     }
-    const SheetKey key{id, cw, ch};
+    const SheetKey key{id, cw, ch, normalTurn};
     if (const auto it = m_sheets.find(key); it != m_sheets.end()) return it->second;
     if (m_plainSheets.contains(key)) return drawnPlain();
 
@@ -187,6 +261,7 @@ TileSheet TextureCache::tiles(assets::AssetId id, Vec2 tileSize) {
     if (!bytes) return drawnPlain(); // reports the error
     auto image = assets::decodeImage(bytes.value(), m_files.describe(entry->path));
     if (!image) return drawnPlain();
+    if (normalTurn != 0) image.value() = turnNormals(image.value(), {}, normalTurn, false, false);
     const int columns = image->width / cw;
     const int rows = image->height / ch;
     // Each tile in a slot with a border, slots in steps of 8 picture pixels,
@@ -428,6 +503,7 @@ void TextureCache::beginScene() {
     m_bakesLastScene = m_bakes;
     m_bakes = 0;
     if (m_materialBytes > kMaterialBytes || m_slots.size() > kMaterialSlots) evictMaterials();
+    if (m_normalBytes > kMaterialBytes / 2 || m_normals.size() > kMaterialSlots) evictNormals();
 }
 
 void TextureCache::evictMaterials() {

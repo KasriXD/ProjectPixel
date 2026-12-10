@@ -105,6 +105,20 @@ class Project:
         self.assets.append(entry)
         return tid
 
+    def normal_map(self, key, name, of, filter="linear", detail=1, *options):
+        """A normal map guessed from the texture `of` (its key) by px-headless
+        --make-normal-map, as Studio's Normal Map window makes them
+        (docs/lighting.md#normal-maps)."""
+        path = f"assets/{key}.png"
+        subprocess.run([px_headless(), "--make-normal-map", str(self.dir / f"assets/{of}.png"), "--output",
+                        str(self.dir / path), *options], check=True, stdout=subprocess.DEVNULL)
+        tid = self.id("texture/" + key)
+        entry = {"id": tid, "type": "texture", "name": name, "path": path, "filter": filter}
+        if detail != 1:
+            entry["detail"] = detail
+        self.assets.append(entry)
+        return tid
+
     def script(self, file, name, source_dir, asset_id=None):
         (self.dir / "scripts").mkdir(exist_ok=True)
         shutil.copyfile(source_dir / file, self.dir / "scripts" / file)
@@ -889,6 +903,11 @@ def make_isometric():
         "tree": p.texture("iso_tree", "Tree", art.make_iso_tree()),
         "rock": p.texture("iso_rock", "Rock", art.make_iso_rock()),
         "crystal": p.texture("crystal", "Crystal", art.make_crystal()),
+        # Normal maps (docs/lighting.md#normal-maps): the lantern lights the rocks' and crystals' near sides.
+        "rock_normal": p.normal_map("iso_rock_normal", "Rock normal map", "iso_rock", "linear", 1,
+                                    "--bevel", "10", "--bumps", "0.6", "--smoothing", "1"),
+        "crystal_normal": p.normal_map("crystal_normal", "Crystal normal map", "crystal", "linear", 1,
+                                       "--bevel", "6", "--bumps", "0.4", "--strength", "3"),
         "portal": p.texture("portal", "Portal", art.make_portal()),
         "hero": p.texture("iso_hero", "Island Hero", art.make_iso_hero()),
         "shadow": p.texture("shadow", "Shadow", art.make_shadow()),
@@ -963,7 +982,7 @@ def make_isometric():
                 E.append(entity(p, f"rock/{i}/{j}", "Rock", {
                     "Transform": {"position": iso_screen(*centre)},
                     "Sprite": {"texture": tex["rock"], "size": [96, 72], "pivot": [0.5, 60 / 72],
-                               "layer": iso_layer(i, j)},
+                               "layer": iso_layer(i, j), "normalMap": tex["rock_normal"]},
                     "ShadowCaster": {"shape": "circle", "size": [60, 0], "offset": [0, -6], "opacity": 0.8}},
                                 "things"))
             elif ch in "cC":
@@ -979,6 +998,7 @@ def make_isometric():
                 E.append(entity(p, f"crystal/{crystals}/gem", "Gem", {
                     "Transform": {"position": [0, -10]},
                     "Sprite": {"texture": tex["crystal"], "size": [48, 80], "pivot": [0.5, 72 / 80],
+                               "normalMap": tex["crystal_normal"],
                                "layer": layer},
                     # Each crystal glows in the dusk (the GPU renderer's lighting, Milestone 36).
                     "Light": {"color": "#a8f4ff", "radius": 150, "intensity": 1.2, "offset": [0, -30],
@@ -1022,7 +1042,7 @@ def make_isometric():
     # Dusk on the island (docs/effects.md#lighting): the Atmosphere darkens the
     # world, the hero's lantern, the crystals and the open portal light it.
     E.append({"id": "50585345-5256-4943-4500-000000000002", "name": "Atmosphere",
-              "components": {"Service": {"kind": "atmosphere"}, "Lighting": {"ambient": "#8c84b4"}}})
+              "components": {"Service": {"kind": "atmosphere"}, "Lighting": {"ambient": "#8c84b4", "detail": 2}}})
     shared = "50585345-5256-4943-4500-000000000003"
     E.append({"id": shared, "name": "Shared", "components": {"Service": {"kind": "shared"}}})
     E.append({"id": p.id("entity/iso-module"), "name": "Iso", "parent": shared,
@@ -1594,9 +1614,156 @@ def make_shadows():
                                     "900 -\n")
 
 
+def normal_colour(nx, ny, nz):
+    """A direction on the screen (x right, y down, z out) as a normal map's
+    colour (docs/lighting.md#normal-maps): green is up."""
+    import math
+    length = math.sqrt(nx * nx + ny * ny + nz * nz) or 1.0
+    nx, ny, nz = nx / length, ny / length, nz / length
+    byte = lambda v: max(0, min(255, int(round((v + 1.0) * 127.5))))
+    return (byte(nx), byte(-ny), byte(nz), 255)
+
+
+def normals_from_heights(height, width, rows, wrap, strength=1.0):
+    """Normal colours of a height field (a function of x, y), by its slopes;
+    `wrap` joins the edges to the opposite ones (tiles)."""
+    def h(x, y):
+        if wrap:
+            return height(x % width, y % rows)
+        if x < 0 or y < 0 or x >= width or y >= rows:
+            return 0.0
+        return height(x, y)
+    out = {}
+    for y in range(rows):
+        for x in range(width):
+            dx = (h(x + 1, y) - h(x - 1, y)) * 0.5 * strength
+            dy = (h(x, y + 1) - h(x, y - 1)) * 0.5 * strength
+            out[(x, y)] = normal_colour(-dx, -dy, 1.0)
+    return out
+
+
+def normals_pictures():
+    """A 16 x 16 pixel-art rock and its normal map (a dome, exact), and the
+    four camera-views tiles' normal map (grass bumps, stone blocks, flat
+    water, bricks with grooves), each tile joining its neighbours."""
+    import math
+    from PIL import Image
+    rock = Image.new("RGBA", (16, 16), (0, 0, 0, 0))
+    rock_normals = Image.new("RGBA", (16, 16), (128, 128, 255, 0))
+    for y in range(16):
+        for x in range(16):
+            dx, dy = (x + 0.5 - 8) / 7.0, (y + 0.5 - 8.5) / 6.0
+            r = dx * dx + dy * dy
+            if r > 1.0:
+                continue
+            shade = 150 if (x * 5 + y * 3) % 7 else 120
+            rock.putpixel((x, y), (shade, shade - 6, shade - 14, 255))
+            rock_normals.putpixel((x, y), normal_colour(dx, dy, math.sqrt(max(0.0, 1.0 - r)) + 0.15))
+    tiles = Image.new("RGBA", (64, 16), (128, 128, 255, 255))
+
+    def grass(x, y):
+        return 1.0 if (x * 7 + y * 3) % 11 == 0 else 0.0
+
+    def stone(x, y):
+        return min(x % 4, 3 - x % 4, y % 4, 3 - y % 4) * 0.8
+
+    def water(x, y):
+        return 0.0
+
+    def brick(x, y):
+        mortar = y % 8 == 0 or (x + (8 if y // 8 else 0)) % 16 == 0
+        return 0.0 if mortar else 1.5
+
+    for k, height in enumerate((grass, stone, water, brick)):
+        for (x, y), colour in normals_from_heights(height, 16, 16, True).items():
+            tiles.putpixel((k * 16 + x, y), colour)
+    return rock, rock_normals, tiles
+
+
+def make_normals():
+    """Lighting: normal maps and colour (docs/lighting.md#normal-maps): a dark
+    room of pixel-art tiles with a normal map, rocks whose normal maps are
+    domes (one turned by quarter turns, one mirrored, one without a normal
+    map), a lantern moving round them, a low sun, blue and red glass casting
+    coloured shadows, and the light map at 2 light pixels a game pixel. The
+    normal picture is drawn and shaded the same way by both renderers (the
+    GPU on the graphics chip, the classic one on the processor): the
+    pictures must be the same."""
+    p = Project("normals", out=ROOT / "tests" / "data")
+    rock_picture, rock_normal_picture, tile_normals = normals_pictures()
+    rock = p.texture("rock", "Rock", rock_picture, filter="nearest")
+    rock_normals = p.texture("rock_normal", "Rock normal map", rock_normal_picture, filter="nearest")
+    tiles = p.texture("tiles", "Tiles", camera_views_tiles(), filter="nearest")
+    tiles_normals = p.texture("tiles_normal", "Tiles normal map", tile_normals, filter="nearest")
+    arrow = p.texture("arrow", "Arrow", turning_pixels_picture(), filter="nearest")
+    wander = p.script("wander.luau", "Wander", OWN_SCRIPTS)
+    quarter_turn = p.script("quarter_turn.luau", "Quarter Turn", OWN_SCRIPTS)
+    floor = [[(x // 3 + y // 2) % 4 for x in range(20)] for y in range(12)]
+
+    def rock_at(key, name, at, normals=True, **more):
+        sprite = {"texture": rock, "size": [16, 16], "layer": 2}
+        if normals:
+            sprite["normalMap"] = rock_normals
+        sprite.update(more.pop("Sprite", {}))
+        components = {"Transform": {"position": at}, "Sprite": sprite}
+        components.update(more)
+        return entity(p, key, name, components)
+
+    E = [
+        entity(p, "camera", "Main Camera", {"Transform": {"position": [160, 90]}, "Camera": {"zoom": 1}}),
+        entity(p, "floor", "Floor", {"Transform": {"position": [0, 0]}, "Tilemap": {
+            "tileset": tiles, "tileSize": [16, 16], "tilesetColumns": 4, "solid": False, "layer": 0,
+            "normalMap": tiles_normals, "rows": lib.tile_rows(floor)}}),
+        rock_at("rock1", "Rock", [72, 64]),
+        rock_at("rock2", "Turning Rock", [136, 112],
+                Scripts=[{"script": quarter_turn, "properties": {"seconds": 1.3}}]),
+        rock_at("rock3", "Mirrored Rock", [200, 64], Sprite={"flipX": True}),
+        rock_at("rock4", "Plain Rock", [248, 120], normals=False),
+        rock_at("big", "Big Rock", [104, 136], Sprite={"size": [32, 32]}),
+        entity(p, "blue", "Blue Glass", {"Transform": {"position": [176, 92]},
+                                          "Sprite": {"texture": arrow, "size": [16, 16], "layer": 2,
+                                                     "tint": "#80a0ff"},
+                                          "ShadowCaster": {"shape": "box", "color": "#3050ff", "opacity": 0.9}}),
+        entity(p, "red", "Red Glass", {"Transform": {"position": [112, 84]},
+                                        "Sprite": {"texture": arrow, "size": [16, 16], "layer": 2,
+                                                   "tint": "#ff9080"},
+                                        "ShadowCaster": {"shape": "circle", "color": "#ff3020",
+                                                         "opacity": 0.7}}),
+        entity(p, "lantern", "Lantern", {"Transform": {"position": [150, 96]},
+                                          "Light": {"radius": 110, "color": "#ffe0b0", "intensity": 1.3,
+                                                    "softness": 0.8, "size": 6, "height": 20},
+                                          "Scripts": [{"script": wander, "properties": {
+                                              "width": 90, "height": 30, "seconds": 7}}]}),
+        entity(p, "torch", "Low Torch", {"Transform": {"position": [36, 150]},
+                                          "Light": {"radius": 64, "color": "#80c0ff", "steps": 4, "size": 0,
+                                                    "height": 6}}),
+        entity(p, "sun", "Low Sun", {"Transform": {"position": [0, 0]},
+                                     "Light": {"kind": "sun", "angle": 30, "size": 3, "intensity": 0.35,
+                                               "color": "#ffd8b0", "shadowLength": 20, "elevation": 20}}),
+        entity(p, "label", "Label", {"Transform": {"position": [4, 4]},
+                                     "Text": {"text": "normals", "screen": True, "color": "#ffffff"}}),
+        {"id": "50585345-5256-4943-4500-000000000002", "name": "Atmosphere",
+         "components": {"Service": {"kind": "atmosphere"}, "Lighting": {"ambient": "#181828", "detail": 2}}},
+    ]
+    scene = p.scene("main", "Normal Maps", {"backgroundColor": "#101018"}, E)
+    p.finish({
+        "format": "px.project", "formatVersion": 2, "id": p.id("project"), "name": "Test: Normal Maps",
+        "description": "A dark room of tiles and rocks with normal maps (one turning, one mirrored), a lantern "
+                       "moving round them, a low torch, a low sun, blue and red glass casting coloured shadows, "
+                       "and light detail 2: the normal maps' picture checks (docs/lighting.md#normal-maps).",
+        "engineVersion": "0.46.0", "startScene": scene,
+        "settings": {"gameType": "topdown", "tickRate": 60,
+                     "display": {"virtualResolution": [320, 180], "scaling": "letterbox", "windowScale": 3},
+                     "scripting": {"apiVersion": 1}},
+        "input": {"actions": {"move_left": ["Left", "A"], "move_right": ["Right", "D"]}},
+    })
+    p.write("tests/full_run.input", "# Normal maps: nothing pressed; the lantern wanders, a rock turns.\n"
+                                    "900 -\n")
+
+
 def main():
-    if sys.argv[1:] == ["shadows"]:  # only the newest scene (the others are already made)
-        make_shadows()
+    if sys.argv[1:] == ["normals"]:  # only the newest scene (the others are already made)
+        make_normals()
         return
     gems = make_hd_platformer()
     make_shooter()
@@ -1608,6 +1775,7 @@ def main():
     make_materials()
     make_effects()
     make_shadows()
+    make_normals()
     print(f"HD platformer: {gems} gems; isometric: {crystals} crystals")
 
 

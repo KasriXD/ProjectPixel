@@ -3,6 +3,7 @@ px_add_module(assets
         src/AssetRegistry.cpp
         src/Image.cpp
         src/Mipmaps.cpp
+        src/NormalMaps.cpp
     DEPS
         px::core
     PRIVATE_DEPS

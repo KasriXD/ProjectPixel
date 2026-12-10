@@ -81,6 +81,8 @@ private:
 // The sprite's shader settings are cleared when the shader changes: they
 // were for the old one's params.
 [[nodiscard]] Status setSpriteShader(SceneDocument& document, scene::Entity entity, const assets::AssetId& shader);
+// Gives a sprite or tilemap a normal map (nil: none), one undo step (docs/lighting.md#normal-maps).
+[[nodiscard]] Status setNormalMap(SceneDocument& document, scene::Entity entity, const assets::AssetId& normalMap);
 
 // Copies a library shader into the project (if needed) and gives it to the
 // entity's sprite.

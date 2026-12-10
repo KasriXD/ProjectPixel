@@ -345,6 +345,7 @@ StudioApp::Status StudioApp::initWindowAndUi() {
     m_animationEditor = std::make_unique<AnimationEditorPanel>();
     m_tilesetEditor = std::make_unique<TilesetEditorPanel>();
     m_shaderEditor = std::make_unique<ShaderEditorPanel>();
+    m_normalMaps = std::make_unique<NormalMapPanel>();
     m_graphEditor = std::make_unique<GraphEditorPanel>();
     m_platformPanel = std::make_unique<PlatformPanel>();
     m_projectSettings = std::make_unique<ProjectSettingsPanel>();
@@ -578,6 +579,7 @@ void StudioApp::closeProjectNow() {
     m_document.reset();
     m_sounds.reset();
     m_shaderEditor->close(*this, true); // before the textures it previews with
+    m_normalMaps->close(*this);
     m_fonts.reset();
     m_avatars.reset();
     m_textures.reset();
@@ -861,6 +863,10 @@ void StudioApp::openAnimation(assets::AssetId clip) { m_animationEditor->open(*t
 void StudioApp::openTileset(assets::AssetId tileset) { m_tilesetEditor->open(*this, tileset); }
 
 void StudioApp::openShader(assets::AssetId shader) { m_shaderEditor->open(*this, shader); }
+
+void StudioApp::openNormalMap(assets::AssetId picture, scene::Entity target) {
+    m_normalMaps->open(*this, picture, target);
+}
 
 void StudioApp::editTileProperties(assets::AssetId texture, Vec2 tileSize) {
     if (!m_project) return;
@@ -1496,6 +1502,7 @@ void StudioApp::drawUi() {
         m_animationEditor->draw(*this);
         m_tilesetEditor->draw(*this);
         m_shaderEditor->draw(*this);
+        m_normalMaps->draw(*this);
         m_graphEditor->draw(*this);
         m_platformPanel->draw(*this);
         m_help.draw(*this);
@@ -2566,12 +2573,25 @@ void StudioApp::runSmokeTest() {
                 render::shadowOutlines(m_document->scene(), caster, textures(), tilesets()).empty()) {
                 return fail("Insert > Shadows made no shadow caster with an outline");
             }
+            // The Normal Map window for a sprite's picture (docs/lighting.md#making-a-normal-map),
+            // its preview checked next frame; not made (nothing is saved into the example).
+            for (const scene::Entity e : m_document->scene().entities()) {
+                const auto* sprite = m_document->scene().tryGet<scene::Sprite>(e);
+                if (sprite == nullptr || sprite->texture.isNil()) continue;
+                openNormalMap(sprite->texture, e);
+                break;
+            }
+            if (!m_normalMaps->isOpen()) return fail("the Normal Map window did not open");
             m_ribbon.show(Ribbon::Tab::Test);
             setTheme(ui::Theme::Dark);
             m_document->setSelection(created);
             break;
         }
         case 8: {
+            if (!m_normalMaps->previewReady()) return fail("the Normal Map window made no preview");
+            log::info("Smoke test: the Normal Map window guessed a {}x{} normal map", m_normalMaps->preview().width,
+                      m_normalMaps->preview().height);
+            m_normalMaps->close(*this);
             {
                 // Dragging the jump button in Touch Controls places it there (not saved).
                 m_touchControls->moveControl(m_project->manifest(), "jump", {40.0f, 40.0f});

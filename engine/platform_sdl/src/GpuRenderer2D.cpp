@@ -2,6 +2,8 @@
 
 #include "px/assets/Mipmaps.hpp"
 #include "px/core/Log.hpp"
+#include "px/render/NormalLighting.hpp"
+#include "px/shading/Shader.hpp"
 
 #include "shaders/GpuShaders.inc"
 
@@ -47,6 +49,13 @@ void sayLitLayers() {
     if (said) return;
     said = true;
     log::info("Layers the darkness does not cover: drawn (the lit layers in a picture of their own)");
+}
+
+void sayNormals() {
+    static bool said = false;
+    if (said) return;
+    said = true;
+    log::info("Normal maps: shaded on the graphics chip");
 }
 
 // The shader forms this build carries, best first for each interface.
@@ -343,7 +352,7 @@ GpuRenderer2D::~GpuRenderer2D() {
             SDL_ReleaseGPUTexture(m_device, level);
     }
     if (m_frameWrapper != nullptr) SDL_DestroyTexture(m_frameWrapper);
-    for (SDL_GPUTexture* t : {m_frame, m_white, m_glyphs, m_lightMap, m_lightTexture, m_lightCells}) {
+    for (SDL_GPUTexture* t : {m_frame, m_white, m_glyphs, m_lightMap, m_lightTexture, m_lightCells, m_normals}) {
         if (t != nullptr) SDL_ReleaseGPUTexture(m_device, t);
     }
     for (SDL_GPUTexture* t : m_releaseAfterFlush)
@@ -1136,9 +1145,10 @@ void GpuRenderer2D::setClip(std::optional<Rect> area) {
     m_target.clip = {inside.x, inside.y, inside.w, inside.h};
 }
 
-bool GpuRenderer2D::beginLights(Vec2 size, Color ambient) {
+bool GpuRenderer2D::beginLights(Vec2 size, Color ambient, float detail) {
     if (m_lightingBroken || m_lighting || size.x < 1.0f || size.y < 1.0f) return false;
-    const Vec2i pixels{static_cast<int>(std::ceil(size.x)), static_cast<int>(std::ceil(size.y))};
+    detail = std::clamp(detail, 1.0f, 4.0f);
+    const Vec2i pixels{static_cast<int>(std::ceil(size.x * detail)), static_cast<int>(std::ceil(size.y * detail))};
     if (m_lightMap == nullptr || pixels != m_lightMapSize) {
         releaseLater(m_lightMap);
         m_lightMap = makeTexture(pixels, true, "light map");
@@ -1161,6 +1171,7 @@ bool GpuRenderer2D::beginLights(Vec2 size, Color ambient) {
     useTarget(map);
     clear(Color{ambient.r, ambient.g, ambient.b, 255});
     m_lightSize = size;
+    m_lightDetail = detail;
     m_lighting = true;
     return true;
 }
@@ -1249,6 +1260,77 @@ void GpuRenderer2D::endLightCells() {
     useTarget(m_lightTarget);
 }
 
+bool GpuRenderer2D::beginNormals() {
+    if (!m_lighting || m_inCells || m_inNormals || m_materialPipeline == nullptr ||
+        render::normalShadeProgram() == nullptr)
+        return false;
+    if (m_normals == nullptr || m_normalsSize != m_lightMapSize) {
+        releaseLater(m_normals);
+        m_normals = makeTexture(m_lightMapSize, true, "normal picture");
+        m_normalsSize = m_lightMapSize;
+        if (m_normals == nullptr) {
+            log::warn("Normal maps are off: no normal picture ({})", SDL_GetError());
+            m_normalsSize = {};
+            return false;
+        }
+    }
+    // Drawn in game pixels, at the light map's detail (as SDL's render scale).
+    Target normals;
+    normals.gpu = m_normals;
+    normals.size = m_normalsSize;
+    normals.scale = {m_lightDetail, m_lightDetail};
+    normals.clip = {0, 0, m_normalsSize.x, m_normalsSize.y};
+    normals.area = normals.clip;
+    normals.whole = normals.clip;
+    useTarget(normals);
+    clear(Color{0, 0, 0, 255});
+    m_inNormals = true;
+    sayNormals();
+    return true;
+}
+
+void GpuRenderer2D::endNormals() {
+    if (!m_inNormals) return;
+    m_inNormals = false;
+    useTarget(m_lightTarget);
+}
+
+void GpuRenderer2D::shadeLightCell(const Rect& cell, Vec2 at, const render::LightShade& shade) {
+    const auto& program = render::normalShadeProgram();
+    if (!m_inCells || m_normals == nullptr || program == nullptr || m_materialPipeline == nullptr) return;
+    const int w = static_cast<int>(std::lround(cell.w));
+    const int h = static_cast<int>(std::lround(cell.h));
+    const int x = static_cast<int>(std::lround(at.x));
+    const int y = static_cast<int>(std::lround(at.y));
+    if (w <= 0 || h <= 0 || x < 0 || y < 0 || x + w > m_normalsSize.x || y + h > m_normalsSize.y) return;
+    if (program->code.size() > 256 || program->constants.size() > 64) return;
+    // The light's share for each pixel (the program the processor runs for
+    // the classic renderer), then the cell multiplied by it.
+    const Vec2i size{w, h};
+    SDL_GPUTexture* factor = effectTexture(size);
+    if (factor == nullptr) return;
+    const Target cells = m_target;
+    Bake b;
+    b.target = factor;
+    b.size = size;
+    b.source = m_normals;
+    b.uniforms = materialUniforms(*program, render::shadeSettings(shade, {x, y, w, h}), m_normalsSize);
+    b.firstQuad = wholeQuad(size);
+    Pass pass;
+    pass.target = factor;
+    pass.size = size;
+    pass.bake = static_cast<int>(m_bakes.size());
+    m_bakes.push_back(std::move(b));
+    m_passes.push_back(std::move(pass));
+    useTarget(cells);
+    const auto fw = static_cast<float>(w);
+    const auto fh = static_cast<float>(h);
+    const std::array<Vec2, 4> corners{Vec2{cell.x, cell.y}, Vec2{cell.x + fw, cell.y}, Vec2{cell.x + fw, cell.y + fh},
+                                      Vec2{cell.x, cell.y + fh}};
+    const std::array<Vec2, 4> uvs{Vec2{0.0f, 0.0f}, Vec2{1.0f, 0.0f}, Vec2{1.0f, 1.0f}, Vec2{0.0f, 1.0f}};
+    quad(factor, Sampling::Nearest, Blend::Mul, corners, uvs, colors::white, size);
+}
+
 void GpuRenderer2D::addLightCell(const Rect& cell, Vec2 at) {
     if (!m_lighting || m_inCells || m_lightCells == nullptr) return;
     // As SDL_RenderTexture works out a source rectangle's picture coordinates.
@@ -1312,8 +1394,8 @@ void GpuRenderer2D::endLitLayers() {
 void GpuRenderer2D::applyLights() {
     if (!m_lightsKept) return;
     // The light map multiplies what was drawn (smoothly scaled up to the screen).
-    const float u1 = m_lightSize.x / static_cast<float>(m_lightMapSize.x);
-    const float v1 = m_lightSize.y / static_cast<float>(m_lightMapSize.y);
+    const float u1 = m_lightSize.x * m_lightDetail / static_cast<float>(m_lightMapSize.x);
+    const float v1 = m_lightSize.y * m_lightDetail / static_cast<float>(m_lightMapSize.y);
     const std::array<Vec2, 4> corners{Vec2{0.0f, 0.0f}, Vec2{m_lightSize.x, 0.0f}, Vec2{m_lightSize.x, m_lightSize.y},
                                       Vec2{0.0f, m_lightSize.y}};
     const std::array<Vec2, 4> uvs{Vec2{0.0f, 0.0f}, Vec2{u1, 0.0f}, Vec2{u1, v1}, Vec2{0.0f, v1}};

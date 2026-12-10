@@ -3,6 +3,7 @@
 #include "px/platform_sdl/WindowRenderer.hpp"
 
 #include <cstdint>
+#include <map>
 #include <string>
 #include <vector>
 
@@ -34,7 +35,7 @@ public:
     void drawDebugTextScaled(Vec2 position, std::string_view text, Color color, float scale) override;
     void endFrame() override;
     void fillRectAdditive(const Rect& rect, Color color) override;
-    bool beginLights(Vec2 size, Color ambient) override;
+    bool beginLights(Vec2 size, Color ambient, float detail) override;
     void drawLight(Vec2 centre, float radius, Color color) override;
     void endLights() override;
     [[nodiscard]] bool canLight() const override { return !m_lightingBroken; }
@@ -44,6 +45,11 @@ public:
     bool beginLightCells(Vec2 size) override;
     void endLightCells() override;
     void addLightCell(const Rect& cell, Vec2 at) override;
+    // Normal maps (docs/lighting.md#normal-maps).
+    [[nodiscard]] bool canShadeNormals() const override { return !m_lightingBroken; }
+    bool beginNormals() override;
+    void endNormals() override;
+    void shadeLightCell(const Rect& cell, Vec2 at, const render::LightShade& shade) override;
     [[nodiscard]] bool canKeepLights() const override { return !m_lightingBroken; }
     void keepLights() override;
     void applyLights() override;
@@ -95,6 +101,17 @@ private:
     SDL_Texture* m_lightCells = nullptr;
     Vec2i m_lightCellsSize{};
     bool m_inCells = false;
+    float m_lightDetail = 1.0f; // light-map pixels a game pixel (docs/lighting.md#detail)
+    // The normal picture (docs/lighting.md#normal-maps): the light map's size;
+    // read back once a frame, its shading worked out on the processor and sent
+    // in a picture of each light cell's size.
+    SDL_Texture* m_normals = nullptr;
+    Vec2i m_normalsSize{};
+    bool m_inNormals = false;
+    bool m_normalsRead = false;
+    std::vector<std::uint8_t> m_normalPixels;
+    std::vector<std::uint8_t> m_shadePixels;
+    std::map<std::pair<int, int>, SDL_Texture*> m_shadeTextures;
     // Lit layers over unlit ones: a see-through picture of the game area each.
     struct LitCapture {
         SDL_Texture* previous = nullptr;

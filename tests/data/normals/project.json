@@ -1,0 +1,88 @@
+{
+  "format": "px.project",
+  "formatVersion": 2,
+  "id": "afaf0129-5e17-59ae-9a35-a3e51872e415",
+  "name": "Test: Normal Maps",
+  "description": "A dark room of tiles and rocks with normal maps (one turning, one mirrored), a lantern moving round them, a low torch, a low sun, blue and red glass casting coloured shadows, and light detail 2: the normal maps' picture checks (docs/lighting.md#normal-maps).",
+  "engineVersion": "0.45.0",
+  "startScene": "e7228dff-d4ab-5671-9a20-af7da22d81d8",
+  "settings": {
+    "gameType": "topdown",
+    "tickRate": 60,
+    "display": {
+      "virtualResolution": [320, 180],
+      "scaling": "letterbox",
+      "windowScale": 3
+    },
+    "scripting": {
+      "apiVersion": 1
+    }
+  },
+  "input": {
+    "actions": {
+      "move_left": [
+        "Left",
+        "A"
+      ],
+      "move_right": [
+        "Right",
+        "D"
+      ]
+    }
+  },
+  "assets": [
+    {
+      "id": "87459633-8fd4-5dca-9d40-89261c533b75",
+      "type": "texture",
+      "name": "Rock",
+      "path": "assets/rock.png",
+      "filter": "nearest"
+    },
+    {
+      "id": "27996376-0e13-5f2c-88b3-759ce5ce53fc",
+      "type": "texture",
+      "name": "Rock normal map",
+      "path": "assets/rock_normal.png",
+      "filter": "nearest"
+    },
+    {
+      "id": "a04d5c8a-2379-59d0-ad7f-efe466280260",
+      "type": "texture",
+      "name": "Tiles",
+      "path": "assets/tiles.png",
+      "filter": "nearest"
+    },
+    {
+      "id": "a2654f70-a98b-5d77-a2b4-8a1359666256",
+      "type": "texture",
+      "name": "Tiles normal map",
+      "path": "assets/tiles_normal.png",
+      "filter": "nearest"
+    },
+    {
+      "id": "07d32acb-2357-5571-af59-21798ecc2edc",
+      "type": "texture",
+      "name": "Arrow",
+      "path": "assets/arrow.png",
+      "filter": "nearest"
+    },
+    {
+      "id": "09489e7b-2743-57b2-9f36-4a5587c944d8",
+      "type": "script",
+      "name": "Wander",
+      "path": "scripts/wander.luau"
+    },
+    {
+      "id": "2088eab5-136e-5f8a-8e71-c222bc8dc592",
+      "type": "script",
+      "name": "Quarter Turn",
+      "path": "scripts/quarter_turn.luau"
+    },
+    {
+      "id": "e7228dff-d4ab-5671-9a20-af7da22d81d8",
+      "type": "scene",
+      "name": "Normal Maps",
+      "path": "scenes/main.scene.json"
+    }
+  ]
+}

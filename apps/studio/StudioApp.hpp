@@ -56,6 +56,7 @@ class ScriptEditorPanel;
 class AnimationEditorPanel;
 class TilesetEditorPanel;
 class ShaderEditorPanel;
+class NormalMapPanel;
 class GraphEditorPanel;
 class PlatformPanel;
 class ProjectSettingsPanel;
@@ -232,6 +233,9 @@ public:
     void openTileset(assets::AssetId tileset);
     void openShader(assets::AssetId shader);
     [[nodiscard]] ShaderEditorPanel& shaderEditor() { return *m_shaderEditor; }
+    // The Normal Map window for a picture; `target` (a sprite or tilemap) gets the map.
+    void openNormalMap(assets::AssetId picture, scene::Entity target = {});
+    [[nodiscard]] NormalMapPanel& normalMaps() { return *m_normalMaps; }
     // What the tiles of an image are (nullptr: plain solid tiles). Cached.
     [[nodiscard]] const project::Tileset* tilesetFor(assets::AssetId texture, Vec2 tileSize);
     // Every tileset of the project (loaded once; nullptr without a project).
@@ -418,6 +422,7 @@ private:
     std::unique_ptr<AnimationEditorPanel> m_animationEditor;
     std::unique_ptr<TilesetEditorPanel> m_tilesetEditor;
     std::unique_ptr<ShaderEditorPanel> m_shaderEditor;
+    std::unique_ptr<NormalMapPanel> m_normalMaps;
     std::unique_ptr<GraphEditorPanel> m_graphEditor;
     std::unique_ptr<PlatformPanel> m_platformPanel;
     std::shared_ptr<runtime::PlayerData> m_playerData; // saved data while testing, kept between plays

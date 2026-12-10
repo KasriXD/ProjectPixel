@@ -2,6 +2,8 @@
 
 #include "px/assets/Mipmaps.hpp"
 #include "px/core/Log.hpp"
+#include "px/render/NormalLighting.hpp"
+#include "px/shading/Shader.hpp"
 
 #include <SDL3/SDL.h>
 
@@ -28,6 +30,9 @@ SdlRenderer2D::~SdlRenderer2D() {
     if (m_lightMap != nullptr) SDL_DestroyTexture(m_lightMap);
     if (m_lightTexture != nullptr) SDL_DestroyTexture(m_lightTexture);
     if (m_lightCells != nullptr) SDL_DestroyTexture(m_lightCells);
+    if (m_normals != nullptr) SDL_DestroyTexture(m_normals);
+    for (const auto& [size, texture] : m_shadeTextures)
+        SDL_DestroyTexture(texture);
     for (const auto& lit : m_litTextures) {
         if (lit.first != nullptr) SDL_DestroyTexture(lit.first);
     }
@@ -318,6 +323,13 @@ void sayLitLayers() {
     log::info("Layers the darkness does not cover: drawn (the lit layers in a picture of their own)");
 }
 
+void sayNormals() {
+    static bool said = false;
+    if (said) return;
+    said = true;
+    log::info("Normal maps: shaded on the processor (the classic renderer reads the normal picture back)");
+}
+
 constexpr int kFirstGlyph = 32;
 constexpr int kGlyphCount = 95; // ' ' to '~'
 } // namespace
@@ -393,9 +405,10 @@ void SdlRenderer2D::setClip(std::optional<Rect> area) {
     SDL_SetRenderClipRect(m_renderer, &r);
 }
 
-bool SdlRenderer2D::beginLights(Vec2 size, Color ambient) {
+bool SdlRenderer2D::beginLights(Vec2 size, Color ambient, float detail) {
     if (m_lightingBroken || m_lighting || size.x < 1.0f || size.y < 1.0f) return false;
-    const Vec2i pixels{static_cast<int>(std::ceil(size.x)), static_cast<int>(std::ceil(size.y))};
+    detail = std::clamp(detail, 1.0f, 4.0f);
+    const Vec2i pixels{static_cast<int>(std::ceil(size.x * detail)), static_cast<int>(std::ceil(size.y * detail))};
     if (m_lightMap == nullptr || pixels != m_lightMapSize) {
         if (m_lightMap != nullptr) SDL_DestroyTexture(m_lightMap);
         m_lightMap = SDL_CreateTexture(m_renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, pixels.x, pixels.y);
@@ -445,6 +458,8 @@ bool SdlRenderer2D::beginLights(Vec2 size, Color ambient) {
     SDL_SetRenderDrawColor(m_renderer, ambient.r, ambient.g, ambient.b, 255);
     SDL_RenderClear(m_renderer);
     m_lightSize = size;
+    m_lightDetail = detail;
+    m_normalsRead = false;
     m_lighting = true;
     return true;
 }
@@ -475,7 +490,7 @@ void SdlRenderer2D::keepLights() {
 void SdlRenderer2D::applyLights() {
     if (!m_lightsKept) return;
     // The light map multiplies what was drawn (smoothly scaled up to the screen).
-    const SDL_FRect src{0, 0, m_lightSize.x, m_lightSize.y};
+    const SDL_FRect src{0, 0, m_lightSize.x * m_lightDetail, m_lightSize.y * m_lightDetail};
     const SDL_FRect dst{0, 0, m_lightSize.x, m_lightSize.y};
     SDL_RenderTexture(m_renderer, m_lightMap, &src, &dst);
 }
@@ -548,6 +563,95 @@ void SdlRenderer2D::endLightCells() {
     m_inCells = false;
     SDL_SetRenderClipRect(m_renderer, nullptr);
     SDL_SetRenderTarget(m_renderer, m_lightMap);
+}
+
+bool SdlRenderer2D::beginNormals() {
+    if (!m_lighting || m_inCells || m_inNormals || render::normalShadeProgram() == nullptr) return false;
+    if (m_normals == nullptr || m_normalsSize != m_lightMapSize) {
+        if (m_normals != nullptr) SDL_DestroyTexture(m_normals);
+        m_normals = SDL_CreateTexture(m_renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_TARGET, m_lightMapSize.x,
+                                      m_lightMapSize.y);
+        m_normalsSize = m_lightMapSize;
+        if (m_normals == nullptr) {
+            log::warn("Normal maps are off: no normal picture ({})", SDL_GetError());
+            m_normalsSize = {};
+            return false;
+        }
+        SDL_SetTextureScaleMode(m_normals, SDL_SCALEMODE_NEAREST);
+    }
+    if (!SDL_SetRenderTarget(m_renderer, m_normals)) return false;
+    // Drawn in game pixels, at the light map's detail.
+    SDL_SetRenderScale(m_renderer, m_lightDetail, m_lightDetail);
+    SDL_SetRenderClipRect(m_renderer, nullptr);
+    SDL_SetRenderDrawColor(m_renderer, 0, 0, 0, 255);
+    SDL_RenderClear(m_renderer);
+    m_inNormals = true;
+    m_normalsRead = false;
+    sayNormals();
+    return true;
+}
+
+void SdlRenderer2D::endNormals() {
+    if (!m_inNormals) return;
+    m_inNormals = false;
+    SDL_SetRenderClipRect(m_renderer, nullptr);
+    SDL_SetRenderScale(m_renderer, 1.0f, 1.0f);
+    SDL_SetRenderTarget(m_renderer, m_lightMap);
+}
+
+void SdlRenderer2D::shadeLightCell(const Rect& cell, Vec2 at, const render::LightShade& shade) {
+    const auto& program = render::normalShadeProgram();
+    if (!m_inCells || m_normals == nullptr || program == nullptr) return;
+    const int w = static_cast<int>(std::lround(cell.w));
+    const int h = static_cast<int>(std::lround(cell.h));
+    const int x = static_cast<int>(std::lround(at.x));
+    const int y = static_cast<int>(std::lround(at.y));
+    if (w <= 0 || h <= 0 || x < 0 || y < 0 || x + w > m_normalsSize.x || y + h > m_normalsSize.y) return;
+    if (!m_normalsRead) {
+        // The normal picture's pixels, once a frame.
+        m_normalsRead = true;
+        m_normalPixels.clear();
+        SDL_SetRenderTarget(m_renderer, m_normals);
+        SDL_Surface* read = SDL_RenderReadPixels(m_renderer, nullptr);
+        SDL_Surface* rgba = read != nullptr ? SDL_ConvertSurface(read, SDL_PIXELFORMAT_RGBA32) : nullptr;
+        if (rgba != nullptr && rgba->w == m_normalsSize.x && rgba->h == m_normalsSize.y) {
+            m_normalPixels.resize(static_cast<std::size_t>(rgba->w) * static_cast<std::size_t>(rgba->h) * 4u);
+            for (int row = 0; row < rgba->h; ++row) {
+                std::memcpy(&m_normalPixels[static_cast<std::size_t>(row) * static_cast<std::size_t>(rgba->w) * 4u],
+                            static_cast<const std::uint8_t*>(rgba->pixels) +
+                                static_cast<std::size_t>(row) * static_cast<std::size_t>(rgba->pitch),
+                            static_cast<std::size_t>(rgba->w) * 4u);
+            }
+        } else {
+            log::warn("Normal maps: the normal picture cannot be read back ({})", SDL_GetError());
+        }
+        if (rgba != nullptr) SDL_DestroySurface(rgba);
+        if (read != nullptr) SDL_DestroySurface(read);
+        SDL_SetRenderTarget(m_renderer, m_lightCells);
+    }
+    if (m_normalPixels.empty()) return;
+    // The light's share for each pixel, worked out by the same program the GPU renderer runs.
+    const shading::Picture picture{m_normalPixels.data(), m_normalsSize.x, m_normalsSize.y};
+    shading::bake(*program, picture, render::shadeSettings(shade, {x, y, w, h}), m_shadePixels);
+    if (m_shadePixels.size() < static_cast<std::size_t>(w) * static_cast<std::size_t>(h) * 4u) return;
+    SDL_Texture*& texture = m_shadeTextures[{w, h}];
+    if (texture == nullptr) {
+        if (m_shadeTextures.size() > 64) {
+            // Many sizes (lights at the screen's edges): start again.
+            for (auto& [size, t] : m_shadeTextures) {
+                if (t != nullptr) SDL_DestroyTexture(t);
+            }
+            m_shadeTextures.clear();
+            return shadeLightCell(cell, at, shade);
+        }
+        texture = SDL_CreateTexture(m_renderer, SDL_PIXELFORMAT_RGBA32, SDL_TEXTUREACCESS_STREAMING, w, h);
+        if (texture == nullptr) return;
+        SDL_SetTextureBlendMode(texture, SDL_BLENDMODE_MUL);
+        SDL_SetTextureScaleMode(texture, SDL_SCALEMODE_NEAREST);
+    }
+    SDL_UpdateTexture(texture, nullptr, m_shadePixels.data(), w * 4);
+    const SDL_FRect dst{cell.x, cell.y, cell.w, cell.h};
+    SDL_RenderTexture(m_renderer, texture, nullptr, &dst);
 }
 
 void SdlRenderer2D::addLightCell(const Rect& cell, Vec2 at) {

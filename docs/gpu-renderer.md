@@ -124,8 +124,9 @@ larger window (the HD platformer's 1280 x 720) to fit the CI machine's
 small screen at a moment of its own, which made two runs differ in size.
 
 The checks play every frame of the route, but work out
-[screen effects](screen-effects.md) only for the frame they keep
-(`px-player --effects-on-last-frame`): effects keep nothing from one frame
+[screen effects](screen-effects.md) and the shading of lights by
+[normal maps](lighting.md#normal-maps) only for the frame they keep
+(`px-player --effects-on-last-frame`): both keep nothing from one frame
 to the next, so that picture is the same, and on software graphics
 (Windows' WARP, lavapipe) or the processor under the memory checker they
 were most of a run's time (the HD platformer's glow over 900 frames took

@@ -1,6 +1,7 @@
 #include "px/editor/EditorProject.hpp"
 
 #include "px/assets/Image.hpp"
+#include "px/assets/NormalMaps.hpp"
 #include "px/audio/Sound.hpp"
 #include "px/core/Log.hpp"
 #include "px/project/Font.hpp"
@@ -690,6 +691,57 @@ Result<assets::AssetId> EditorProject::createShader(std::string_view name) {
         return saved.error();
     }
     return entry.id;
+}
+
+Result<assets::AssetId> EditorProject::makeNormalMap(assets::AssetId picture, const assets::NormalMapSettings& settings,
+                                                     assets::AssetId into) {
+    const auto* entry = m_manifest.assets.find(picture);
+    if (entry == nullptr || entry->type != assets::AssetType::Texture) {
+        return makeError(ErrorCode::InvalidArgument, "Choose a picture to make a normal map for");
+    }
+    auto bytes = m_files.readBinary(entry->path);
+    if (!bytes) return bytes.error();
+    auto image = assets::decodeImage(bytes.value(), entry->name);
+    if (!image) return image.error();
+    auto png = assets::encodePng(assets::makeNormalMap(image.value(), settings));
+    if (!png) return png.error();
+    const std::string_view pngText(reinterpret_cast<const char*>(png->data()), png->size());
+    if (const auto* old = into.isNil() ? nullptr : m_manifest.assets.find(into);
+        old != nullptr && old->type == assets::AssetType::Texture && into != picture) {
+        // Made again (other settings): the same picture, so sprites keep it.
+        if (auto written = m_files.writeText(old->path, pngText); !written) return written.error();
+        log::info("Made the normal map '{}' again", old->name);
+        return into;
+    }
+    const std::filesystem::path where(entry->path);
+    const std::string folder = where.has_parent_path() ? where.parent_path().generic_string() : std::string("images");
+    std::string stem = toFileStem(where.stem().string());
+    if (stem.empty()) stem = "picture";
+    auto path = uniquePath(folder, stem + "_normal", ".png");
+    if (!path) return path.error();
+    if (auto written = m_files.writeText(path.value(), pngText); !written) return written.error();
+    assets::AssetEntry normals;
+    normals.id = assets::AssetId{Guid::generate()};
+    normals.type = assets::AssetType::Texture;
+    normals.name = uniqueAssetName(entry->name + " normal map", assets::AssetType::Texture);
+    normals.path = path.value();
+    // Read with the picture: the same filtering and detail.
+    normals.filter = entry->filter;
+    normals.detail = entry->detail;
+    const std::string name = normals.name;
+    if (auto added = m_manifest.assets.add(normals); !added) {
+        std::error_code ec;
+        std::filesystem::remove(m_root / std::filesystem::path(path.value()), ec);
+        return added.error();
+    }
+    if (auto saved = saveManifest(); !saved) {
+        (void)m_manifest.assets.remove(normals.id);
+        std::error_code ec;
+        std::filesystem::remove(m_root / std::filesystem::path(path.value()), ec);
+        return saved.error();
+    }
+    log::info("Made the normal map '{}' ({})", name, path.value());
+    return normals.id;
 }
 
 Result<assets::AssetId> EditorProject::createScene(std::string_view name) {

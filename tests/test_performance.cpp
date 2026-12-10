@@ -103,7 +103,7 @@ public:
     void drawDebugText(Vec2, std::string_view t, Color) override { texts.emplace_back(t); }
     void drawDebugTextScaled(Vec2, std::string_view t, Color, float) override { texts.emplace_back(t); }
     void endFrame() override {}
-    bool beginLights(Vec2, Color) override { return light; }
+    bool beginLights(Vec2, Color, float) override { return light; }
     void drawLight(Vec2, float, Color) override { ++lights; }
     [[nodiscard]] bool canLight() const override { return light; }
 };
@@ -115,7 +115,7 @@ void scene(render::IRenderer2D& r, float x, const char* hud) {
     d.dest = {x, 10, 16, 16};
     r.drawSprite(d);
     r.fillRect({0, 0, 5, 5}, colors::white);
-    if (r.beginLights({320, 180}, Color{0, 0, 0, 255})) {
+    if (r.beginLights({320, 180}, Color{0, 0, 0, 255}, 1.0f)) {
         r.drawLight({1, 1}, 5, colors::white);
         r.endLights();
     }

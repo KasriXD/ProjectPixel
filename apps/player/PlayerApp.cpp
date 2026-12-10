@@ -117,8 +117,9 @@ const char* playerUsage() {
            "  --frames N          run exactly N frames, one simulation tick per frame, then exit\n"
            "                      (online: N ticks on the server, at its pace)\n"
            "  --screenshot FILE   with --frames: save the last frame as a PNG\n"
-           "  --effects-on-last-frame  with --frames: work out screen effects for the last frame\n"
-           "                      only (they keep nothing between frames; picture checks)\n"
+           "  --effects-on-last-frame  with --frames: work out screen effects and normal-map\n"
+           "                      shading for the last frame only (they keep nothing\n"
+           "                      between frames; picture checks)\n"
            "  --input-script FILE play scripted input (see docs/input-scripts.md)\n"
            "  --debug             start with the debug overlay (toggle with F1)\n"
            "  --touch             show touch controls; the mouse acts as a finger (to try them)\n"
@@ -1217,6 +1218,8 @@ void PlayerApp::drawFrame() {
     drawing.time = m_effectsTime;
     drawing.tilesets = m_game.tilesets.get();
     drawing.effects = m_settings.screenEffects;
+    // Light detail stops at the screen's own pixels (docs/lighting.md#detail).
+    drawing.screenPixels = m_platform->gameScale();
     applyScreenItemScale(drawing);
     if (!m_menuOpen && !m_storeAsk) {
         if (const auto fingers = m_platform->touches(); !fingers.empty()) {
@@ -1294,7 +1297,8 @@ bool PlayerApp::showFrame(double now, bool mustShow) {
         ++m_framesSkipped;
         return false;
     }
-    // Picture checks (--effects-on-last-frame): screen effects keep nothing
+    // Picture checks (--effects-on-last-frame): screen effects (and the
+    // shading of lights by normal maps) keep nothing
     // from one frame to the next, so only the frame kept needs them; on
     // software graphics and the processor they are most of a run's time.
     const bool lastFrame = m_options.frames > 0 && m_frame + 1 >= m_options.frames;

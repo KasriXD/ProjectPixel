@@ -5,7 +5,7 @@ Status key: **Done** (implemented and verified), **Partial**, **Planned**.
 
 ## Current focus
 
-Milestones 0-45 are done. Milestone 29 (every screen shape) draws every
+Milestones 0-46 are done. Milestone 29 (every screen shape) draws every
 game **inside the screen's safe area** (away from notches, rounded corners
 and home bars), lets a game **show more of the world** on screens shaped
 unlike it (`"fit": "expand"`: a 320 x 180 game is 400 x 180 on a 20:9
@@ -2629,6 +2629,61 @@ darkness does not cover, the same picture in both renderers
 
 Verified: (to be filled in).
 
+## Milestone 46: Lighting: normal maps and colour (**Done**)
+
+Light that follows the shape of a drawing, coloured shadows and finer
+light, the same picture in both renderers
+([ADR 0071](docs/adr/0071-normal-maps-and-colour.md); guide:
+[lighting.md](docs/lighting.md#normal-maps)). Scenes without them are
+drawn exactly as before.
+
+- [x] **Normal maps**: `Sprite.normalMap` and `Tilemap.normalMap` (a
+      picture laid out as the sprite's or tileset's, the usual colours,
+      green up), saved only when set. Lights light the side of a drawing
+      that faces them: point lights from `height` above the scene, the
+      sun from `elevation` degrees (new Light fields).
+- [x] **The normal picture**: the lit layers drawn again in their
+      normal maps' colours (black where there is none: lit evenly);
+      turned and mirrored sprites, and tiles under a turned camera, get
+      their normal colours turned on the processor (kept like
+      materials), the same bytes for both renderers.
+- [x] **Shading in both renderers**: each light in a cell multiplied by
+      one built-in program in the shading language (M43): on the
+      graphics chip in the GPU renderer, on the processor (the normal
+      picture read back once a frame) in the classic one; a per-scene
+      budget the same for both. Log lines "Normal maps: shaded on the
+      graphics chip" / "... on the processor"; the frame recorder, scaled
+      and tinted renderers pass it all on.
+- [x] **Coloured shadows**: `ShadowCaster.color` (black: as before),
+      multiplied into the light's cell with soft edges.
+- [x] **Light detail**: `Lighting.detail` 1 to 4, light pixels a game
+      pixel, never finer than the screen (the player and Studio's game
+      view tell it) or 4096 a side.
+- [x] **Scripts and multiplayer**: the fields with `set` and `Tween`;
+      protocol 17 replicates them.
+- [x] **Studio**: the **Normal Map** window (Assets > Make Normal
+      Map..., and under Sprite and Tilemap in the Inspector): strength,
+      rounded edges, bumps, dark parts stand out, smoothing, tiles; a
+      preview lit by a light that follows the mouse; Make saves it next
+      to the picture and gives it to the sprite or tilemap (one undo
+      step). `px-headless --make-normal-map` does the same. Smoke test:
+      the window guesses a map for a sprite's picture.
+- [x] **Example and test games**: the top-down example's rocks and trees
+      have normal maps (made like Studio makes them); the isometric game's
+      rocks and crystals too, with light detail 2; `tests/data/normals`
+      (bumpy tiles, rocks turned, mirrored and plain, a wandering lantern,
+      a low torch in bands, a low sun, blue and red glass, detail 2) is a
+      picture check (`gpu_pictures_normals`, ctest now **47**) and the
+      13th scene of both phone picture checks (which also read the new
+      log lines).
+- [x] Tests: `test_normal_maps.cpp` (guessed maps, colours, turned
+      colours, the shading program, the order of the normal picture and
+      shading, black and turned sprites, light detail, the frame recorder,
+      coloured shadows, saving, replication), the network fuzz scene.
+- [x] Guide, ADR 0071, the project format, the component reference.
+
+Verified: (to be filled in).
+
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
 
 The founder's goal: Project Pixel can make **every kind of 2D game, and some
@@ -2747,7 +2802,7 @@ engine ones.
     *From M41:* layers the darkness does not cover (a sky or a lit window
     that stays bright when the Atmosphere's Lighting darkens the level):
     today the darkness covers every layer.
-46. **Lighting: normal maps and colour**: lighting that follows the shape of
+46. (**Done**) **Lighting: normal maps and colour**: lighting that follows the shape of
     a drawing, coloured light at high resolution.
 47. **Fonts**: normal font files (TTF/OTF) at any size; every writing system
     (letters joined and ordered correctly, right-to-left, Chinese, Japanese,

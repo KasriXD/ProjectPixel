@@ -67,6 +67,9 @@ struct Sprite {
     assets::AssetId shader;
     std::vector<std::string> shaderParams;
     std::string blend = "normal";
+    // Its shape for lights (docs/lighting.md#normal-maps): a picture of the
+    // same layout whose colours say which way each pixel faces.
+    assets::AssetId normalMap;
 };
 
 // Frame-based animation that drives Sprite::source.
@@ -92,6 +95,7 @@ struct Tilemap {
     bool solid = true;
     int layer = 0;
     Color tint = colors::white;
+    assets::AssetId normalMap; // the tiles' shape for lights: a picture laid out as the tileset
 
     [[nodiscard]] int tileAt(int x, int y) const {
         if (x < 0 || y < 0 || x >= width || y >= height) return -1;
@@ -456,6 +460,7 @@ struct Button {
 struct Lighting {
     Color ambient{40, 40, 72, 255}; // white: no darkness
     bool enabled = true;
+    int detail = 1; // light pixels a game pixel (1 to 4): sharper light and shadows (docs/lighting.md#detail)
 };
 
 // A soft round light, seen where a Lighting component makes the scene dark
@@ -477,6 +482,10 @@ struct Light {
     float size = 4.0f;          // how big the light itself is (world units; the sun: degrees): softer shadows
     bool shadows = true;        // shadow casters block it
     float shadowLength = 0.0f;  // world units shadows reach (0: to the edge of the light)
+    // How high it is, for normal maps (docs/lighting.md#normal-maps): a point
+    // light's height above the ground in world units, the sun's in degrees.
+    float height = 32.0f;
+    float elevation = 45.0f;
 };
 
 // Stops light (docs/lighting.md#shadow-casters): Lights behind it, as seen
@@ -491,6 +500,9 @@ struct ShadowCaster {
     float height = 1.0f;     // times a light's shadowLength (taller things cast longer shadows)
     bool selfShadow = false; // its own picture darkened too (else it is lit where the light reaches it)
     bool enabled = true;
+    // The colour of the light it lets through (coloured glass): black lets none
+    // through; with `opacity` under 1, some light keeps its own colour.
+    Color color{0, 0, 0, 255};
 };
 
 // Screen effects (docs/screen-effects.md): items in the Screen Effects

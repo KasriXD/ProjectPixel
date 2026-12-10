@@ -12,6 +12,7 @@ px_add_module(render
         src/AvatarTextures.cpp
         src/Camera2D.cpp
         src/Particles.cpp
+        src/NormalLighting.cpp
         src/SceneRenderer.cpp
         src/Shadows.cpp
         src/ShapeTextures.cpp

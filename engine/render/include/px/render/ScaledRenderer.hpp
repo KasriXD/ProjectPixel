@@ -38,7 +38,9 @@ public:
     void drawDebugText(Vec2 position, std::string_view text, Color color) override;
     void drawDebugTextScaled(Vec2 position, std::string_view text, Color color, float scale) override;
     // Lights, in the target's pixels (Studio draws a game at its screen's pixels this way).
-    bool beginLights(Vec2 size, Color ambient) override { return m_target.beginLights(toGame(size), ambient); }
+    bool beginLights(Vec2 size, Color ambient, float detail) override {
+        return m_target.beginLights(toGame(size), ambient, detail);
+    }
     void drawLight(Vec2 centre, float radius, Color color) override {
         m_target.drawLight(toGame(centre), radius * m_factor, color);
     }
@@ -49,6 +51,15 @@ public:
     bool beginLightCells(Vec2 size) override { return m_target.beginLightCells(toGame(size)); }
     void endLightCells() override { m_target.endLightCells(); }
     void addLightCell(const Rect& cell, Vec2 at) override { m_target.addLightCell(toGame(cell), toGame(at)); }
+    [[nodiscard]] bool canShadeNormals() const override { return m_target.canShadeNormals(); }
+    bool beginNormals() override { return m_target.beginNormals(); }
+    void endNormals() override { m_target.endNormals(); }
+    void shadeLightCell(const Rect& cell, Vec2 at, const LightShade& shade) override {
+        LightShade scaled = shade;
+        scaled.at = toGame(shade.at);
+        scaled.height = shade.height * m_factor;
+        m_target.shadeLightCell(toGame(cell), toGame(at), scaled);
+    }
     [[nodiscard]] bool canKeepLights() const override { return m_target.canKeepLights(); }
     void keepLights() override { m_target.keepLights(); }
     void applyLights() override { m_target.applyLights(); }

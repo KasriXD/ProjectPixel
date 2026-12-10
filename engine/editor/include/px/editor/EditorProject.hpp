@@ -1,14 +1,15 @@
 #pragma once
 
 #include "px/assets/AssetRegistry.hpp"
-#include "px/fontbake/FontBaker.hpp"
+#include "px/assets/NormalMaps.hpp"
 #include "px/core/FileSystem.hpp"
 #include "px/core/Result.hpp"
+#include "px/fontbake/FontBaker.hpp"
 #include "px/project/Animation.hpp"
 #include "px/project/Library.hpp"
 #include "px/project/Prefab.hpp"
-#include "px/project/Tileset.hpp"
 #include "px/project/Project.hpp"
+#include "px/project/Tileset.hpp"
 #include "px/scene/Scene.hpp"
 #include "px/scripting/Graph.hpp"
 #include "px/scripting/ScriptLibrary.hpp"
@@ -119,6 +120,12 @@ public:
                                                        ScriptTemplate kind = ScriptTemplate::Behaviour);
     // Creates shaders/<name>.shader from a starter shader (docs/shaders.md).
     [[nodiscard]] Result<assets::AssetId> createShader(std::string_view name);
+    // Guesses a normal map for a picture (docs/lighting.md#normal-maps) and
+    // saves it next to it as <name>_normal.png, a picture with the same look
+    // and detail. With `into` (a normal map made before), that picture is
+    // made again instead. Returns the normal map.
+    [[nodiscard]] Result<assets::AssetId>
+    makeNormalMap(assets::AssetId picture, const assets::NormalMapSettings& settings, assets::AssetId into = {});
     // Creates scenes/<name>.scene.json containing a camera.
     [[nodiscard]] Result<assets::AssetId> createScene(std::string_view name);
     [[nodiscard]] Status renameAsset(assets::AssetId id, std::string name);

@@ -25,6 +25,7 @@ add_executable(px_studio
     ConsolePanel.cpp
     ScriptEditorPanel.cpp
     ShaderEditorPanel.cpp
+    NormalMapPanel.cpp
     CodeEditorView.cpp
     ProjectSettingsPanel.cpp
     TouchControlsPanel.cpp

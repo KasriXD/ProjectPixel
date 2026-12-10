@@ -77,7 +77,7 @@ public:
     void drawRect(const Rect&, Color) override {}
     void drawDebugText(Vec2, std::string_view, Color) override {}
     void endFrame() override {}
-    bool beginLights(Vec2, Color) override {
+    bool beginLights(Vec2, Color, float) override {
         calls.emplace_back("lights");
         return true;
     }

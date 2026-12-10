@@ -7,6 +7,7 @@
 #include "px/render/ScreenEffects.hpp"
 #include "px/shading/Shader.hpp"
 
+#include <array>
 #include <cstdint>
 #include <memory>
 #include <optional>
@@ -62,6 +63,18 @@ struct MaterialBake {
     shading::BakeSettings settings;
 };
 
+// A light as normal maps see it (docs/lighting.md#normal-maps): a point
+// light at `at` (light-map pixels from the light cell's corner) `height`
+// light-map pixels above the ground, or the sun, `towards` it (x right, y
+// down, z out of the screen; length 1). render::shadeSettings turns it into
+// the shading program's settings.
+struct LightShade {
+    bool sun = false;
+    Vec2 at{};
+    float height = 0.0f;
+    std::array<float, 3> towards{0.0f, 0.0f, 1.0f};
+};
+
 // Minimal 2D renderer interface. Everything above this interface (scene
 // extraction, camera math, HUD) is backend-independent; backends only draw
 // what they are given. Coordinates are virtual-resolution pixels; the backend
@@ -91,10 +104,13 @@ public:
     }
     virtual void endFrame() = 0;
 
-    // Lighting (docs/effects.md#lighting): beginLights starts a light map of `size`
-    // filled with `ambient`; drawLight adds a soft round light; endLights multiplies
-    // the map over what was drawn. Renderers that cannot answer false and skip it.
-    virtual bool beginLights(Vec2 /*size*/, Color /*ambient*/) { return false; }
+    // Lighting (docs/effects.md#lighting): beginLights starts a light map for a
+    // game area of `size`, `detail` light pixels a game pixel (docs/lighting.md#detail:
+    // the light map is size * detail pixels, which is what everything drawn into it
+    // measures in), filled with `ambient`; drawLight adds a soft round light;
+    // endLights multiplies the map over what was drawn. Renderers that cannot
+    // answer false and skip it.
+    virtual bool beginLights(Vec2 /*size*/, Color /*ambient*/, float /*detail*/) { return false; }
     virtual void drawLight(Vec2 /*centre*/, float /*radius*/, Color /*color*/) {}
     virtual void endLights() {}
     // Whether beginLights would work now (a renderer that records frames to
@@ -113,6 +129,17 @@ public:
     virtual bool beginLightCells(Vec2 /*size*/) { return false; }
     virtual void endLightCells() {}
     virtual void addLightCell(const Rect& /*cell*/, Vec2 /*at*/) {}
+    // Normal maps (docs/lighting.md#normal-maps): after beginNormals (only
+    // between beginLights and beginLightCells), drawing goes to the normal
+    // picture, the light map's size, drawn in game pixels at the light map's
+    // detail and cleared to black (no normal maps); endNormals goes back to
+    // the light map. Inside the light cells, shadeLightCell then multiplies
+    // `cell` by `shade` worked out on the normal picture's pixels at `at` (the
+    // cell's place on the light map). Renderers that cannot answer false.
+    [[nodiscard]] virtual bool canShadeNormals() const { return false; }
+    virtual bool beginNormals() { return false; }
+    virtual void endNormals() {}
+    virtual void shadeLightCell(const Rect& /*cell*/, Vec2 /*at*/, const LightShade& /*shade*/) {}
     // Layers the darkness does not cover (docs/lighting.md#layers-the-darkness-does-not-cover):
     // keepLights ends the light map without laying it over the drawing (as
     // endLights does); applyLights then lays it over what is drawn, as often

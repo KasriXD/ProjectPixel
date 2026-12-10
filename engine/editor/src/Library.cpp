@@ -315,6 +315,27 @@ Status setSpriteShader(SceneDocument& document, Entity entity, const assets::Ass
     return {};
 }
 
+Status setNormalMap(SceneDocument& document, Entity entity, const assets::AssetId& normalMap) {
+    const Scene& scene = document.scene();
+    if (entity.isNull() || !scene.isAlive(entity)) return makeError(ErrorCode::NotFound, "Select a sprite first");
+    const auto* sprite = scene.tryGet<Sprite>(entity);
+    const auto* tilemap = scene.tryGet<Tilemap>(entity);
+    if (sprite == nullptr && tilemap == nullptr) {
+        return makeError(ErrorCode::InvalidArgument, "'{}' has no sprite or tilemap to give a normal map",
+                         scene.get<EntityInfo>(entity).name);
+    }
+    if ((sprite != nullptr ? sprite->normalMap : tilemap->normalMap) == normalMap) return {};
+    document.beginEdit(normalMap.isNil() ? "Remove Normal Map" : "Set Normal Map");
+    if (sprite != nullptr) {
+        document.sceneForEdit().get<Sprite>(entity).normalMap = normalMap;
+    } else {
+        document.sceneForEdit().get<Tilemap>(entity).normalMap = normalMap;
+    }
+    document.markChanged();
+    document.endEdit();
+    return {};
+}
+
 Status applyLibraryShader(EditorProject& project, SceneDocument& document, const Library& library,
                           const assets::AssetId& shader, Entity entity) {
     const auto* asset = library.manifest().findAsset(shader);

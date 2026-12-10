@@ -2,6 +2,8 @@
 #include "StudioApp.hpp"
 #include "Utf8.hpp"
 
+#include "px/scene/Components.hpp"
+
 #include <imgui.h>
 #include <imgui_stdlib.h>
 
@@ -115,6 +117,24 @@ void AssetsPanel::drawAssetMenu(StudioApp& app, const assets::AssetEntry& entry)
         }
         ui::tooltip("Art drawn larger than the game shows it: 2x is a picture twice as wide as it appears, so it "
                     "stays sharp on screens with more pixels. Tiles, new sprites and fonts follow it.");
+        if (ImGui::MenuItem("Make Normal Map...", nullptr, false, !app.playing())) {
+            // Given to the selected sprite or tilemap if it shows this picture.
+            scene::Entity target{};
+            if (auto* doc = app.document(); doc != nullptr) {
+                const scene::Entity e = app.primarySelection();
+                if (!e.isNull() && doc->scene().isAlive(e)) {
+                    const auto* sprite = doc->scene().tryGet<scene::Sprite>(e);
+                    const auto* map = doc->scene().tryGet<scene::Tilemap>(e);
+                    if ((sprite != nullptr && sprite->texture == entry.id) ||
+                        (map != nullptr && map->tileset == entry.id)) {
+                        target = e;
+                    }
+                }
+            }
+            app.openNormalMap(entry.id, target);
+        }
+        ui::tooltip("Guesses which way each pixel faces, so lights in dark scenes follow the picture's shape "
+                    "(docs/lighting.md#normal-maps).");
         ImGui::Separator();
     }
     if (ImGui::MenuItem("Open In System Editor")) app.openPath(project->absolutePath(entry.id));

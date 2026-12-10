@@ -778,7 +778,8 @@
           "layer": 8,
           "flipX": false,
           "flipY": false,
-          "visible": true
+          "visible": true,
+          "normalMap": "c02c828b-cd0d-5921-aeb8-1af4dd206842"
         },
         "BoxCollider": {
           "size": [10, 8],
@@ -816,7 +817,8 @@
           "layer": 8,
           "flipX": false,
           "flipY": false,
-          "visible": true
+          "visible": true,
+          "normalMap": "c02c828b-cd0d-5921-aeb8-1af4dd206842"
         },
         "BoxCollider": {
           "size": [10, 8],
@@ -854,7 +856,8 @@
           "layer": 8,
           "flipX": false,
           "flipY": false,
-          "visible": true
+          "visible": true,
+          "normalMap": "c02c828b-cd0d-5921-aeb8-1af4dd206842"
         },
         "BoxCollider": {
           "size": [10, 8],
@@ -892,7 +895,8 @@
           "layer": 8,
           "flipX": false,
           "flipY": false,
-          "visible": true
+          "visible": true,
+          "normalMap": "c02c828b-cd0d-5921-aeb8-1af4dd206842"
         },
         "BoxCollider": {
           "size": [10, 8],
@@ -930,7 +934,8 @@
           "layer": 4,
           "flipX": false,
           "flipY": false,
-          "visible": true
+          "visible": true,
+          "normalMap": "f99ac188-4022-5287-95c0-0600857a4882"
         },
         "BoxCollider": {
           "size": [12, 10],
@@ -968,7 +973,8 @@
           "layer": 4,
           "flipX": false,
           "flipY": false,
-          "visible": true
+          "visible": true,
+          "normalMap": "f99ac188-4022-5287-95c0-0600857a4882"
         },
         "BoxCollider": {
           "size": [12, 10],

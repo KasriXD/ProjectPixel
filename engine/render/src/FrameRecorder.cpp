@@ -165,11 +165,12 @@ void FrameRecorder::drawDebugTextScaled(Vec2 position, std::string_view text, Co
     put(text);
 }
 
-bool FrameRecorder::beginLights(Vec2 size, Color ambient) {
+bool FrameRecorder::beginLights(Vec2 size, Color ambient, float detail) {
     if (!m_target.canLight()) return false;
     op(Op::Lights);
     put(size);
     put(ambient);
+    put(detail);
     return true;
 }
 
@@ -208,6 +209,25 @@ void FrameRecorder::addLightCell(const Rect& cell, Vec2 at) {
     op(Op::AddLightCell);
     put(cell);
     put(at);
+}
+
+bool FrameRecorder::beginNormals() {
+    if (!m_target.canShadeNormals()) return false;
+    op(Op::Normals);
+    return true;
+}
+
+void FrameRecorder::endNormals() { op(Op::EndNormals); }
+
+void FrameRecorder::shadeLightCell(const Rect& cell, Vec2 at, const LightShade& shade) {
+    op(Op::ShadeCell);
+    put(cell);
+    put(at);
+    m_current.push_back(shade.sun ? 1 : 0);
+    put(shade.at);
+    put(shade.height);
+    for (const float v : shade.towards)
+        put(v);
 }
 
 void FrameRecorder::keepLights() { op(Op::KeepLights); }
@@ -273,6 +293,8 @@ void FrameRecorder::replay(bool withEffects) {
     bool lighting = false; // the real renderer took the light map
     bool kept = false;     // ... and kept it (keepLights) to lay over lit layers
     bool cells = false;    // ... and made the light cells' picture
+    bool normals = false;  // ... and the normal picture (docs/lighting.md#normal-maps)
+    bool shading = false;  // ... and it was drawn this frame
     bool skipping = false; // drawing for a light map (or cells) the real renderer did not make
     Discard discard;
     std::vector<bool> effects; // whether each open beginEffects worked on the real renderer
@@ -327,9 +349,36 @@ void FrameRecorder::replay(bool withEffects) {
             }
             case Op::Lights: {
                 const Vec2 size = in.vec();
-                lighting = m_target.beginLights(size, in.color());
+                const Color ambient = in.color();
+                lighting = m_target.beginLights(size, ambient, in.f());
                 kept = false;
+                shading = false;
                 skipping = !lighting;
+                break;
+            }
+            case Op::Normals:
+                // Picture checks (--effects-on-last-frame) shade lights by
+                // their normals on the kept frame only: like screen effects,
+                // the shading keeps nothing from one frame to the next.
+                normals = withEffects && lighting && !skipping && m_target.beginNormals();
+                shading = normals;
+                skipping = !normals;
+                break;
+            case Op::EndNormals:
+                if (normals) m_target.endNormals();
+                normals = false;
+                skipping = !lighting;
+                break;
+            case Op::ShadeCell: {
+                const Rect cell = in.rect();
+                const Vec2 at = in.vec();
+                LightShade shade;
+                shade.sun = in.byte() != 0;
+                shade.at = in.vec();
+                shade.height = in.f();
+                for (float& v : shade.towards)
+                    v = in.f();
+                if (cells && shading && !skipping) m_target.shadeLightCell(cell, at, shade);
                 break;
             }
             case Op::Light: {

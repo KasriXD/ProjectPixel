@@ -1,0 +1,471 @@
+{
+  "format": "px.scene",
+  "formatVersion": 5,
+  "name": "Normal Maps",
+  "settings": {
+    "backgroundColor": "#101018"
+  },
+  "entities": [
+    {
+      "id": "e4a9b1f1-40f9-58f7-8a18-4bd1f7b3d567",
+      "name": "Main Camera",
+      "components": {
+        "Transform": {
+          "position": [160, 90],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Camera": {
+          "zoom": 1,
+          "clampToBounds": true
+        }
+      }
+    },
+    {
+      "id": "23dbe776-a998-56ac-bdeb-bb9015dbd159",
+      "name": "Floor",
+      "components": {
+        "Transform": {
+          "position": [0, 0],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Tilemap": {
+          "tileset": "a04d5c8a-2379-59d0-ad7f-efe466280260",
+          "tileSize": [16, 16],
+          "tilesetColumns": 4,
+          "solid": false,
+          "layer": 0,
+          "tint": "#ffffff",
+          "normalMap": "a2654f70-a98b-5d77-a2b4-8a1359666256",
+          "rows": [
+            "0 0 0 1 1 1 2 2 2 3 3 3 0 0 0 1 1 1 2 2",
+            "0 0 0 1 1 1 2 2 2 3 3 3 0 0 0 1 1 1 2 2",
+            "1 1 1 2 2 2 3 3 3 0 0 0 1 1 1 2 2 2 3 3",
+            "1 1 1 2 2 2 3 3 3 0 0 0 1 1 1 2 2 2 3 3",
+            "2 2 2 3 3 3 0 0 0 1 1 1 2 2 2 3 3 3 0 0",
+            "2 2 2 3 3 3 0 0 0 1 1 1 2 2 2 3 3 3 0 0",
+            "3 3 3 0 0 0 1 1 1 2 2 2 3 3 3 0 0 0 1 1",
+            "3 3 3 0 0 0 1 1 1 2 2 2 3 3 3 0 0 0 1 1",
+            "0 0 0 1 1 1 2 2 2 3 3 3 0 0 0 1 1 1 2 2",
+            "0 0 0 1 1 1 2 2 2 3 3 3 0 0 0 1 1 1 2 2",
+            "1 1 1 2 2 2 3 3 3 0 0 0 1 1 1 2 2 2 3 3",
+            "1 1 1 2 2 2 3 3 3 0 0 0 1 1 1 2 2 2 3 3"
+          ]
+        }
+      }
+    },
+    {
+      "id": "bf9a0921-ba08-51d0-935e-1cfdb54c325d",
+      "name": "Rock",
+      "components": {
+        "Transform": {
+          "position": [72, 64],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "87459633-8fd4-5dca-9d40-89261c533b75",
+          "source": [0, 0, 0, 0],
+          "size": [16, 16],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 2,
+          "flipX": false,
+          "flipY": false,
+          "visible": true,
+          "normalMap": "27996376-0e13-5f2c-88b3-759ce5ce53fc"
+        }
+      }
+    },
+    {
+      "id": "915af80a-3fd3-5c63-a87b-183772791377",
+      "name": "Turning Rock",
+      "components": {
+        "Transform": {
+          "position": [136, 112],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "87459633-8fd4-5dca-9d40-89261c533b75",
+          "source": [0, 0, 0, 0],
+          "size": [16, 16],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 2,
+          "flipX": false,
+          "flipY": false,
+          "visible": true,
+          "normalMap": "27996376-0e13-5f2c-88b3-759ce5ce53fc"
+        },
+        "Scripts": [
+          {
+            "script": "2088eab5-136e-5f8a-8e71-c222bc8dc592",
+            "properties": {
+              "seconds": 1.3
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "3d4195f8-2335-52a8-8a5f-949dfcae3915",
+      "name": "Mirrored Rock",
+      "components": {
+        "Transform": {
+          "position": [200, 64],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "87459633-8fd4-5dca-9d40-89261c533b75",
+          "source": [0, 0, 0, 0],
+          "size": [16, 16],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 2,
+          "flipX": true,
+          "flipY": false,
+          "visible": true,
+          "normalMap": "27996376-0e13-5f2c-88b3-759ce5ce53fc"
+        }
+      }
+    },
+    {
+      "id": "7a47dfbe-c886-57bc-99f5-7db50acf334a",
+      "name": "Plain Rock",
+      "components": {
+        "Transform": {
+          "position": [248, 120],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "87459633-8fd4-5dca-9d40-89261c533b75",
+          "source": [0, 0, 0, 0],
+          "size": [16, 16],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 2,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        }
+      }
+    },
+    {
+      "id": "5fa0253d-d4cc-51cf-acfc-6e647ff2978b",
+      "name": "Big Rock",
+      "components": {
+        "Transform": {
+          "position": [104, 136],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "87459633-8fd4-5dca-9d40-89261c533b75",
+          "source": [0, 0, 0, 0],
+          "size": [32, 32],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 2,
+          "flipX": false,
+          "flipY": false,
+          "visible": true,
+          "normalMap": "27996376-0e13-5f2c-88b3-759ce5ce53fc"
+        }
+      }
+    },
+    {
+      "id": "1a6e3c58-39eb-5317-813e-bd5cbb0c87b6",
+      "name": "Blue Glass",
+      "components": {
+        "Transform": {
+          "position": [176, 92],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "07d32acb-2357-5571-af59-21798ecc2edc",
+          "source": [0, 0, 0, 0],
+          "size": [16, 16],
+          "pivot": [0.5, 0.5],
+          "tint": "#80a0ff",
+          "layer": 2,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "ShadowCaster": {
+          "shape": "box",
+          "size": [0, 0],
+          "offset": [0, 0],
+          "opacity": 0.9,
+          "height": 1,
+          "selfShadow": false,
+          "enabled": true,
+          "color": "#3050ff"
+        }
+      }
+    },
+    {
+      "id": "e4f62ee4-c39a-5ee6-b4a4-163c22b63c1f",
+      "name": "Red Glass",
+      "components": {
+        "Transform": {
+          "position": [112, 84],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "07d32acb-2357-5571-af59-21798ecc2edc",
+          "source": [0, 0, 0, 0],
+          "size": [16, 16],
+          "pivot": [0.5, 0.5],
+          "tint": "#ff9080",
+          "layer": 2,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "ShadowCaster": {
+          "shape": "circle",
+          "size": [0, 0],
+          "offset": [0, 0],
+          "opacity": 0.7,
+          "height": 1,
+          "selfShadow": false,
+          "enabled": true,
+          "color": "#ff3020"
+        }
+      }
+    },
+    {
+      "id": "ba65ea6d-7c70-5462-b30f-785d43fabaa2",
+      "name": "Lantern",
+      "components": {
+        "Transform": {
+          "position": [150, 96],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Scripts": [
+          {
+            "script": "09489e7b-2743-57b2-9f36-4a5587c944d8",
+            "properties": {
+              "width": 90,
+              "height": 30,
+              "seconds": 7
+            }
+          }
+        ],
+        "Light": {
+          "color": "#ffe0b0",
+          "radius": 110,
+          "intensity": 1.3,
+          "offset": [0, 0],
+          "flicker": 0,
+          "enabled": true,
+          "softness": 0.8,
+          "size": 6,
+          "height": 20
+        }
+      }
+    },
+    {
+      "id": "3224283f-b30b-5064-8179-c01af55d898a",
+      "name": "Low Torch",
+      "components": {
+        "Transform": {
+          "position": [36, 150],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Light": {
+          "color": "#80c0ff",
+          "radius": 64,
+          "intensity": 1,
+          "offset": [0, 0],
+          "flicker": 0,
+          "enabled": true,
+          "steps": 4,
+          "size": 0,
+          "height": 6
+        }
+      }
+    },
+    {
+      "id": "f077236e-6a55-5867-b4db-fbd456dd7f86",
+      "name": "Low Sun",
+      "components": {
+        "Transform": {
+          "position": [0, 0],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Light": {
+          "color": "#ffd8b0",
+          "radius": 64,
+          "intensity": 0.35,
+          "offset": [0, 0],
+          "flicker": 0,
+          "enabled": true,
+          "kind": "sun",
+          "angle": 30,
+          "size": 3,
+          "shadowLength": 20,
+          "elevation": 20
+        }
+      }
+    },
+    {
+      "id": "1a476483-1b77-5795-8e11-5efb407a6042",
+      "name": "Label",
+      "components": {
+        "Transform": {
+          "position": [4, 4],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Text": {
+          "text": "normals",
+          "scale": 1,
+          "color": "#ffffff",
+          "anchor": "top-left",
+          "align": "left",
+          "wrapWidth": 0,
+          "lineSpacing": 0,
+          "shadow": "#00000000",
+          "background": "#00000000",
+          "padding": 2,
+          "layer": 100,
+          "screen": true,
+          "visible": true
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000001",
+      "name": "World",
+      "components": {
+        "Service": {
+          "kind": "world"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000002",
+      "name": "Atmosphere",
+      "components": {
+        "Lighting": {
+          "ambient": "#181828",
+          "enabled": true,
+          "detail": 2
+        },
+        "Service": {
+          "kind": "atmosphere"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-00000000000c",
+      "name": "Layers",
+      "components": {
+        "Service": {
+          "kind": "layers"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-00000000000d",
+      "name": "Screen Effects",
+      "components": {
+        "Service": {
+          "kind": "screenEffects"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000009",
+      "name": "Loads First",
+      "components": {
+        "Service": {
+          "kind": "loadsFirst"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000003",
+      "name": "Shared",
+      "components": {
+        "Service": {
+          "kind": "shared"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000004",
+      "name": "Server Scripts",
+      "components": {
+        "Service": {
+          "kind": "serverScripts"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000005",
+      "name": "Server Vault",
+      "components": {
+        "Service": {
+          "kind": "serverVault"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-00000000000a",
+      "name": "Player Screen",
+      "components": {
+        "Service": {
+          "kind": "playerScreen"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-00000000000b",
+      "name": "Player Setup",
+      "components": {
+        "Service": {
+          "kind": "playerSetup"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000006",
+      "name": "Audio",
+      "components": {
+        "Service": {
+          "kind": "audio"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000007",
+      "name": "Teams",
+      "components": {
+        "Service": {
+          "kind": "teams"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000008",
+      "name": "Chat",
+      "components": {
+        "Service": {
+          "kind": "chat"
+        }
+      }
+    }
+  ]
+}

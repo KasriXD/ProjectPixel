@@ -1,6 +1,7 @@
 #include "px/render/SceneRenderer.hpp"
 
 #include "px/avatar/Avatar.hpp"
+#include "px/render/NormalLighting.hpp"
 #include "px/scene/Layers.hpp"
 #include "px/scene/Services.hpp"
 
@@ -8,8 +9,13 @@
 #include <climits>
 #include <cmath>
 #include <cstdint>
+#include <functional>
 #include <optional>
 #include <vector>
+
+#if defined(__APPLE__)
+#include <TargetConditionals.h>
+#endif
 
 namespace px::render {
 
@@ -41,12 +47,70 @@ Rect snapRect(const Rect& r, float snap = 1.0f) {
     return {left, top, round(r.right()) - left, round(r.bottom()) - top};
 }
 
-// Rows `rowFirst` to `rowLast` of the map (a layer sorted by height draws it a row at a time).
+// The normal picture's drawing (docs/lighting.md#normal-maps): things with a
+// normal map are drawn in its colours (drawNormals), everything else in
+// black, which means "no normal map here" (lit fully), so it still hides
+// what is behind it. Glows and darkening (add and multiply) hide nothing.
+class NormalsRenderer final : public IRenderer2D {
+public:
+    explicit NormalsRenderer(IRenderer2D& target) : m_target(target) {}
+    void drawNormals(const SpriteDraw& draw) { m_target.drawSprite(draw); }
+
+    [[nodiscard]] TextureHandle createTexture(const assets::Image& image, assets::TextureFilter filter) override {
+        return m_target.createTexture(image, filter);
+    }
+    void destroyTexture(TextureHandle texture) override { m_target.destroyTexture(texture); }
+    [[nodiscard]] Vec2i textureSize(TextureHandle texture) const override { return m_target.textureSize(texture); }
+    void beginFrame(Color) override {}
+    void endFrame() override {}
+    void drawSprite(const SpriteDraw& draw) override {
+        if (draw.blend != BlendMode::Normal) return;
+        SpriteDraw black = draw;
+        black.tint = {0, 0, 0, draw.tint.a};
+        m_target.drawSprite(black);
+    }
+    void fillRect(const Rect& rect, Color color) override { m_target.fillRect(rect, {0, 0, 0, color.a}); }
+    void fillRectAdditive(const Rect&, Color) override {}
+    void drawRect(const Rect& rect, Color color) override { m_target.drawRect(rect, {0, 0, 0, color.a}); }
+    void drawDebugText(Vec2 position, std::string_view text, Color color) override {
+        m_target.drawDebugText(position, text, {0, 0, 0, color.a});
+    }
+    void drawDebugTextScaled(Vec2 position, std::string_view text, Color color, float scale) override {
+        m_target.drawDebugTextScaled(position, text, {0, 0, 0, color.a}, scale);
+    }
+    void drawTriangles(TextureHandle texture, std::span<const GeometryVertex> corners, BlendMode blend) override {
+        if (blend != BlendMode::Normal) return;
+        std::vector<GeometryVertex> black(corners.begin(), corners.end());
+        for (GeometryVertex& v : black)
+            v.color = {0, 0, 0, v.color.a};
+        m_target.drawTriangles(texture, black, blend);
+    }
+    void setClip(std::optional<Rect> area) override { m_target.setClip(area); }
+    [[nodiscard]] TextureHandle createMaterialTexture(Vec2i size, assets::TextureFilter filter) override {
+        return m_target.createMaterialTexture(size, filter);
+    }
+    void updateTexture(TextureHandle texture, const assets::Image& image) override {
+        m_target.updateTexture(texture, image);
+    }
+    [[nodiscard]] bool bakesOnGpu() const override { return m_target.bakesOnGpu(); }
+    void bakeMaterial(const MaterialBake& bake) override { m_target.bakeMaterial(bake); }
+
+private:
+    IRenderer2D& m_target;
+};
+
+// Rows `rowFirst` to `rowLast` of the map (a layer sorted by height draws it
+// a row at a time). With `normals`, its normal map for the normal picture.
 void drawTilemap(const Tilemap& map, const Transform& t, const Camera2D& camera, IRenderer2D& renderer,
-                 TextureCache& textures, SceneRenderStats& stats, int rowFirst = 0, int rowLast = INT_MAX) {
+                 TextureCache& textures, SceneRenderStats& stats, int rowFirst = 0, int rowLast = INT_MAX,
+                 NormalsRenderer* normals = nullptr) {
     if (map.width <= 0 || map.height <= 0 || map.tileSize.x <= 0.0f || map.tileSize.y <= 0.0f) return;
-    // Smooth tilesets come with a border around each tile (TileSheet).
-    const TileSheet sheet = textures.tiles(map.tileset, map.tileSize);
+    // Smooth tilesets come with a border around each tile (TileSheet); a
+    // normal map is laid out the same way, turned with a turned camera.
+    const bool ownNormals = normals != nullptr && !map.normalMap.isNil();
+    const TileSheet sheet =
+        ownNormals ? textures.tiles(map.normalMap, map.tileSize, camera.turned() ? normalTurn(-camera.rotation) : 0)
+                   : textures.tiles(map.tileset, map.tileSize);
 
     const Rect view = camera.visibleWorldRect();
     const int x0 = std::max(0, static_cast<int>(std::floor((view.left() - t.position.x) / map.tileSize.x)));
@@ -77,7 +141,12 @@ void drawTilemap(const Tilemap& map, const Transform& t, const Camera2D& camera,
                 draw.dest = snapRect(camera.worldRectToScreen(world), camera.snap);
             }
             draw.tint = map.tint;
-            renderer.drawSprite(draw);
+            if (ownNormals) {
+                draw.tint = {255, 255, 255, map.tint.a};
+                normals->drawNormals(draw);
+            } else {
+                renderer.drawSprite(draw);
+            }
             ++stats.tiles;
         }
     }
@@ -89,8 +158,11 @@ BlendMode blendModeOf(std::string_view name) {
     return BlendMode::Normal;
 }
 
+// With `normals`, the sprite for the normal picture (docs/lighting.md#normal-maps):
+// its normal map turned as it is drawn, else its shape in black; a shader's
+// changes are not seen there.
 void drawSprite(const Sprite& sprite, const Transform& t, const Camera2D& camera, IRenderer2D& renderer,
-                TextureCache& textures, SceneRenderStats& stats, double time) {
+                TextureCache& textures, SceneRenderStats& stats, double time, NormalsRenderer* normals = nullptr) {
     Vec2 size{sprite.size.x * std::abs(t.scale.x), sprite.size.y * std::abs(t.scale.y)};
     if (size.x <= 0.0f || size.y <= 0.0f) return;
     Vec2 pivot = sprite.pivot;
@@ -101,8 +173,9 @@ void drawSprite(const Sprite& sprite, const Transform& t, const Camera2D& camera
     // the same pivot point.
     const BlendMode blend = blendModeOf(sprite.blend);
     const bool multiply = blend == BlendMode::Multiply;
+    if (normals != nullptr && blend != BlendMode::Normal) return; // glows and darkening hide nothing
     Material material;
-    if (!sprite.shader.isNil() || multiply) {
+    if (normals == nullptr && (!sprite.shader.isNil() || multiply)) {
         material = textures.material(
             {sprite.texture, sprite.source, sprite.shader, sprite.shaderParams, multiply, time}, renderer);
         if (material.texture != kNoTexture) {
@@ -157,6 +230,38 @@ void drawSprite(const Sprite& sprite, const Transform& t, const Camera2D& camera
     draw.flipY = sprite.flipY != (t.scale.y < 0.0f);
     draw.tint = sprite.tint;
     draw.blend = blend;
+    if (normals != nullptr) {
+        if (sprite.normalMap.isNil() || textures.isMissing(draw.texture)) {
+            renderer.drawSprite(draw); // black
+            return;
+        }
+        // The frame of the normal map: the sprite's, in its own pixels when it is another size.
+        Rect frame = sprite.source;
+        const TextureHandle plainNormals = textures.get(sprite.normalMap);
+        if (textures.isMissing(plainNormals)) {
+            renderer.drawSprite(draw);
+            return;
+        }
+        const Vec2i pictureSize = renderer.textureSize(draw.texture);
+        const Vec2i normalSize = renderer.textureSize(plainNormals);
+        if (!frame.empty() && pictureSize.x > 0 && pictureSize.y > 0 && normalSize != pictureSize) {
+            const float sx = static_cast<float>(normalSize.x) / static_cast<float>(pictureSize.x);
+            const float sy = static_cast<float>(normalSize.y) / static_cast<float>(pictureSize.y);
+            frame = {frame.x * sx, frame.y * sy, frame.w * sx, frame.h * sy};
+        }
+        const TextureCache::NormalPicture picture =
+            textures.normalPicture(sprite.normalMap, frame, normalTurn(draw.rotation), draw.flipX, draw.flipY);
+        if (picture.texture == kNoTexture) {
+            renderer.drawSprite(draw);
+            return;
+        }
+        draw.texture = picture.texture;
+        draw.source = picture.source;
+        draw.tint = {255, 255, 255, sprite.tint.a};
+        normals->drawNormals(draw);
+        ++stats.sprites;
+        return;
+    }
     if (multiply && material.texture != kNoTexture) {
         // Multiply lays the colour over by its see-through-ness, which the
         // shaded picture already holds; the tint's own goes in the same way.
@@ -231,7 +336,9 @@ public:
     void drawDebugTextScaled(Vec2 position, std::string_view text, Color color, float scale) override {
         m_target.drawDebugTextScaled(position, text, times(color), scale);
     }
-    bool beginLights(Vec2 size, Color ambient) override { return m_target.beginLights(size, ambient); }
+    bool beginLights(Vec2 size, Color ambient, float detail) override {
+        return m_target.beginLights(size, ambient, detail);
+    }
     void drawLight(Vec2 centre, float radius, Color color) override { m_target.drawLight(centre, radius, color); }
     void endLights() override { m_target.endLights(); }
     [[nodiscard]] bool canLight() const override { return m_target.canLight(); }
@@ -245,6 +352,12 @@ public:
     bool beginLightCells(Vec2 size) override { return m_target.beginLightCells(size); }
     void endLightCells() override { m_target.endLightCells(); }
     void addLightCell(const Rect& cell, Vec2 at) override { m_target.addLightCell(cell, at); }
+    [[nodiscard]] bool canShadeNormals() const override { return m_target.canShadeNormals(); }
+    bool beginNormals() override { return m_target.beginNormals(); }
+    void endNormals() override { m_target.endNormals(); }
+    void shadeLightCell(const Rect& cell, Vec2 at, const LightShade& shade) override {
+        m_target.shadeLightCell(cell, at, shade);
+    }
     [[nodiscard]] bool canKeepLights() const override { return m_target.canKeepLights(); }
     void keepLights() override { m_target.keepLights(); }
     void applyLights() override { m_target.applyLights(); }
@@ -835,6 +948,7 @@ struct LightInCell {
     ShadowTriangles shadows;
     std::vector<SpriteDraw> selfShadows; // pictures darkened over it
     Vec2 cell{};                         // where in the cells' picture
+    std::optional<LightShade> shade;     // normal maps shade it (docs/lighting.md#normal-maps)
 };
 
 void drawLightPlainly(IRenderer2D& renderer, const LightInCell& light, TextureHandle picture) {
@@ -888,6 +1002,7 @@ void drawLightCells(IRenderer2D& renderer, TextureCache& textures, std::vector<L
             continue;
         }
         const TextureHandle penumbra = textures.penumbra();
+        TextureHandle tintedPenumbra = kNoTexture;
         std::vector<GeometryVertex> moved;
         for (std::size_t i = begin; i < end; ++i) {
             const LightInCell& light = lights[i];
@@ -906,20 +1021,28 @@ void drawLightCells(IRenderer2D& renderer, TextureCache& textures, std::vector<L
                     renderer.drawSprite(d);
                 }
             }
-            const auto draw = [&](const std::vector<GeometryVertex>& corners, TextureHandle texture) {
+            const auto draw = [&](const std::vector<GeometryVertex>& corners, TextureHandle texture, BlendMode blend) {
                 if (corners.empty()) return;
                 moved = corners;
                 for (GeometryVertex& v : moved)
                     v.position += shift;
-                renderer.drawTriangles(texture, moved, BlendMode::Normal);
+                renderer.drawTriangles(texture, moved, blend);
             };
-            draw(light.shadows.solid, kNoTexture);
-            draw(light.shadows.soft, penumbra);
+            draw(light.shadows.solid, kNoTexture, BlendMode::Normal);
+            draw(light.shadows.soft, penumbra, BlendMode::Normal);
+            // Coloured shadows (light through coloured glass) multiply it.
+            if (!light.shadows.tintedSoft.empty() && tintedPenumbra == kNoTexture) {
+                tintedPenumbra = textures.tintedPenumbra();
+            }
+            draw(light.shadows.tintedSolid, kNoTexture, BlendMode::Multiply);
+            draw(light.shadows.tintedSoft, tintedPenumbra, BlendMode::Multiply);
             for (SpriteDraw d : light.selfShadows) {
                 d.dest.x += shift.x;
                 d.dest.y += shift.y;
                 renderer.drawSprite(d);
             }
+            // Then by the way each pixel faces (normal maps).
+            if (light.shade) renderer.shadeLightCell(cell, light.area.position(), *light.shade);
             renderer.setClip(std::nullopt);
         }
         renderer.endLightCells();
@@ -974,21 +1097,70 @@ const Lighting* sceneLighting(const Scene& scene) {
     return lighting != nullptr && lighting->enabled ? lighting : nullptr;
 }
 
+// A camera that draws `detail` times larger: what it shows lands at `detail`
+// times its place (the light map's pixels, docs/lighting.md#detail), snapped
+// to the same game pixels.
+Camera2D detailedCamera(const Camera2D& camera, float detail) {
+    Camera2D c = camera;
+    c.zoom *= detail;
+    c.viewport = camera.viewport * detail;
+    c.offset = camera.offset * detail;
+    c.snap = camera.snap / detail;
+    return c;
+}
+
+// The light map's pixels a game pixel: the Lighting's detail, at most the
+// screen's pixels (rounded up) and 4096 light pixels a side.
+float lightDetail(const Lighting& lighting, Vec2 area, const SceneRenderOptions& options) {
+    float detail = static_cast<float>(std::clamp(lighting.detail, 1, 4));
+    if (options.screenPixels > 0.0f) detail = std::min(detail, std::max(1.0f, std::ceil(options.screenPixels - 0.01f)));
+    while (detail > 1.0f && (area.x * detail > 4096.0f || area.y * detail > 4096.0f))
+        detail -= 1.0f;
+    return detail;
+}
+
+// Light-map pixels a scene shades by normal maps at most: the same on every
+// renderer of a device, so both draw the same picture (the classic renderer
+// works them out on the processor).
+std::uint64_t normalShadePixels() {
+#if defined(__ANDROID__) || defined(__EMSCRIPTEN__) || (defined(__APPLE__) && TARGET_OS_IPHONE)
+    return 1u << 20;
+#else
+    return 1u << 23;
+#endif
+}
+
 // Builds the light map (and lays it over the drawing unless `keep`). False
-// when the scene is not dark.
+// when the scene is not dark. `normals` draws the world for the normal
+// picture when something in it has a normal map.
 bool lightScene(const Scene& scene, const Camera2D& camera, IRenderer2D& renderer, TextureCache* textures,
-                const SceneRenderOptions& options, SceneRenderStats& stats, bool keep) {
+                const SceneRenderOptions& options, SceneRenderStats& stats, bool keep,
+                const std::function<void(IRenderer2D&)>* normals) {
     const Lighting* lighting = sceneLighting(scene);
     if (lighting == nullptr) return false;
     // The light map reaches the view's far corner (a camera in part of the
-    // screen: its area is clipped, docs/cameras.md).
-    const Vec2 mapSize = camera.offset + camera.viewport;
-    if (!renderer.beginLights(mapSize, lighting->ambient)) return false;
+    // screen: its area is clipped, docs/cameras.md), `detail` light pixels a
+    // game pixel: everything below is in its pixels.
+    const Vec2 gameSize = camera.offset + camera.viewport;
+    const float detail = lightDetail(*lighting, gameSize, options);
+    if (!renderer.beginLights(gameSize, lighting->ambient, detail)) return false;
     stats.lit = true;
+    stats.lightDetail = static_cast<int>(detail);
+    const Camera2D lightCamera = detailedCamera(camera, detail);
+    const Vec2 mapSize = gameSize * detail;
+    // The normal picture (docs/lighting.md#normal-maps): the world again, in game pixels.
+    bool shadeNormals = false;
+    if (normals != nullptr && *normals && textures != nullptr && renderer.canShadeNormals() &&
+        renderer.beginNormals()) {
+        (*normals)(renderer);
+        renderer.endNormals();
+        shadeNormals = true;
+    }
+    std::uint64_t shadeLeft = normalShadePixels();
     const WorldFilter world(scene);
     const std::vector<LayerLook> looks = layerLooks(scene);
     const Rect screenArea = [&] {
-        const Rect a = camera.area();
+        const Rect a = lightCamera.area();
         const float x0 = std::max(0.0f, std::floor(a.x));
         const float y0 = std::max(0.0f, std::floor(a.y));
         const float x1 = std::min(std::ceil(mapSize.x), std::ceil(a.right()));
@@ -1043,7 +1215,8 @@ bool lightScene(const Scene& scene, const Camera2D& camera, IRenderer2D& rendere
         const std::optional<int> number = drawLayerOf(scene, e);
         const LayerLook* look = number ? findLayer(looks, *number) : nullptr;
         if (number && hiddenLayer(look, *number, options)) continue;
-        const LayerCameras views = layerCameras(look, camera, options);
+        LayerCameras views = layerCameras(look, camera, options);
+        views.view = detailedCamera(views.view, detail);
         const Transform placed = scene.worldTransform(e);
         const Vec2 centre = placed.position + light->offset;
         const auto* info = scene.tryGet<EntityInfo>(e);
@@ -1101,7 +1274,7 @@ bool lightScene(const Scene& scene, const Camera2D& camera, IRenderer2D& rendere
                     }
                     for (const CasterInWorld& caster : casters) {
                         if (caster.view != view) continue;
-                        const Camera2D& casterView = view != nullptr ? views.view : camera;
+                        const Camera2D& casterView = view != nullptr ? views.view : lightCamera;
                         const std::vector<Vec2> casterCopies =
                             view != nullptr ? views.copies : std::vector<Vec2>{Vec2{}};
                         for (const Vec2 at : casterCopies) {
@@ -1121,6 +1294,7 @@ bool lightScene(const Scene& scene, const Camera2D& camera, IRenderer2D& rendere
                             shape.outlines = &onScreen;
                             shape.opacity = caster.caster->opacity;
                             shape.length = light->shadowLength * caster.caster->height * views.view.zoom;
+                            shape.color = caster.caster->color;
                             castShadow(from, shape, area, run.shadows);
                             if (!caster.caster->selfShadow) continue;
                             // Its own picture (or shape) darkened in this light too.
@@ -1179,7 +1353,23 @@ bool lightScene(const Scene& scene, const Camera2D& camera, IRenderer2D& rendere
                     }
                 }
             }
-            if (run.shadows.empty() && run.selfShadows.empty()) {
+            // Normal maps: every light is shaded in a cell, while the scene's share lasts.
+            if (shadeNormals && !area.empty()) {
+                const auto pixels = static_cast<std::uint64_t>(area.w) * static_cast<std::uint64_t>(area.h);
+                if (pixels <= shadeLeft) {
+                    shadeLeft -= pixels;
+                    if (sun) {
+                        run.shade = sunShade(ahead, light->elevation);
+                    } else {
+                        LightShade shade;
+                        shade.at = run.centre - area.position();
+                        shade.height = std::max(light->height, 0.0f) * views.view.zoom;
+                        run.shade = shade;
+                    }
+                    ++stats.normalLights;
+                }
+            }
+            if (run.shadows.empty() && run.selfShadows.empty() && !run.shade) {
                 drawLightPlainly(renderer, run, picture);
             } else if (!area.empty()) {
                 if (run.picture == kNoTexture) run.picture = textures->lightPicture(1.0f, 0);
@@ -1201,7 +1391,7 @@ bool lightScene(const Scene& scene, const Camera2D& camera, IRenderer2D& rendere
 
 void drawLighting(const Scene& scene, const Camera2D& camera, IRenderer2D& renderer, const SceneRenderOptions& options,
                   SceneRenderStats& stats, TextureCache* textures) {
-    (void)lightScene(scene, camera, renderer, textures, options, stats, false);
+    (void)lightScene(scene, camera, renderer, textures, options, stats, false, nullptr);
 }
 
 EffectChain effectChain(const Scene& scene, TextureCache& textures, bool coverScreen, double time, float gamePixel) {
@@ -1380,16 +1570,16 @@ SceneRenderStats renderScene(const Scene& scene, std::span<const Camera2D> camer
     const Color background = scene.settings().backgroundColor;
     const bool outerEffects = !screenEffects.effects.empty() && renderer.beginEffects(background);
     const bool innerEffects = !worldEffects.effects.empty() && renderer.beginEffects(background);
-    const auto drawOp = [&](const DrawOp& op, const Camera2D& camera, IRenderer2D& target) {
+    const auto drawOp = [&](const DrawOp& op, const Camera2D& camera, IRenderer2D& target, NormalsRenderer* normals) {
         const DrawItem& item = *op.item;
         if (item.tilemap != nullptr) {
             if (op.row < 0) {
-                drawTilemap(*item.tilemap, item.world, camera, target, textures, stats);
+                drawTilemap(*item.tilemap, item.world, camera, target, textures, stats, 0, INT_MAX, normals);
             } else {
-                drawTilemap(*item.tilemap, item.world, camera, target, textures, stats, op.row, op.row);
+                drawTilemap(*item.tilemap, item.world, camera, target, textures, stats, op.row, op.row, normals);
             }
         } else if (item.sprite != nullptr) {
-            drawSprite(*item.sprite, item.world, camera, target, textures, stats, options.time);
+            drawSprite(*item.sprite, item.world, camera, target, textures, stats, options.time, normals);
         } else if (item.text != nullptr) {
             drawText(scene, item, camera, target, options, stats);
         } else if (item.avatar != nullptr) {
@@ -1401,24 +1591,44 @@ SceneRenderStats renderScene(const Scene& scene, std::span<const Camera2D> camer
             drawUi(scene, item, camera, target, textures, options, stats);
         }
     };
-    // Each layer through its own view of the camera, once per copy when it repeats, in its tint.
-    const auto drawGroups = [&](std::span<const LayerGroup> list, const Camera2D& camera) {
+    // Each layer through its own view of the camera, once per copy when it
+    // repeats, in its tint; for the normal picture (`normals`) untinted.
+    const auto drawGroupsTo = [&](std::span<const LayerGroup> list, const Camera2D& camera, IRenderer2D& base,
+                                  NormalsRenderer* normals) {
         for (const LayerGroup& group : list) {
+            // Layers the darkness does not cover are not lit: nothing for the normal picture.
+            if (normals != nullptr && group.look != nullptr && !group.look->layer.lit) continue;
             const LayerCameras views = layerCameras(group.look, camera, options);
-            const bool tinted = group.look != nullptr && group.look->layer.tint != colors::white;
-            TintedRenderer tint(renderer, tinted ? group.look->layer.tint : colors::white);
-            IRenderer2D& target = tinted ? static_cast<IRenderer2D&>(tint) : renderer;
+            const bool tinted = normals == nullptr && group.look != nullptr && group.look->layer.tint != colors::white;
+            TintedRenderer tint(base, tinted ? group.look->layer.tint : colors::white);
+            IRenderer2D& target = tinted ? static_cast<IRenderer2D&>(tint) : base;
             for (const Vec2 copy : views.copies) {
                 Camera2D view = views.view;
                 view.center = views.view.center - copy;
                 for (const DrawOp& op : group.ops)
-                    drawOp(op, view, target);
+                    drawOp(op, view, target, normals);
             }
         }
     };
+    const auto drawGroups = [&](std::span<const LayerGroup> list, const Camera2D& camera) {
+        drawGroupsTo(list, camera, renderer, nullptr);
+    };
+    // Normal maps (docs/lighting.md#normal-maps): when something in the world
+    // has one, the lit layers are drawn again for the normal picture.
+    const bool anyNormals = options.lighting && std::any_of(items.begin(), items.end(), [](const DrawItem& item) {
+                                return (item.sprite != nullptr && !item.sprite->normalMap.isNil()) ||
+                                       (item.tilemap != nullptr && !item.tilemap->normalMap.isNil());
+                            });
 
     // Each camera draws the world in its area, by its order (docs/cameras.md).
     for (const Camera2D& camera : cameras) {
+        std::function<void(IRenderer2D&)> normalsDrawing;
+        if (anyNormals) {
+            normalsDrawing = [&](IRenderer2D& target) {
+                NormalsRenderer normals(target);
+                drawGroupsTo(groups, camera, normals, &normals);
+            };
+        }
         const bool whole = camera.offset == Vec2{} && camera.viewport == screenSize;
         if (!whole) renderer.setClip(camera.area());
         if (camera.background.a > 0) renderer.fillRect(camera.area(), camera.background);
@@ -1427,7 +1637,7 @@ SceneRenderStats renderScene(const Scene& scene, std::span<const Camera2D> camer
         const auto unlitGroup = [](const LayerGroup& g) { return g.look != nullptr && !g.look->layer.lit; };
         const bool unlitLayers =
             options.lighting && renderer.canKeepLights() && std::any_of(groups.begin(), groups.end(), unlitGroup);
-        if (unlitLayers && lightScene(scene, camera, renderer, &textures, options, stats, true)) {
+        if (unlitLayers && lightScene(scene, camera, renderer, &textures, options, stats, true, &normalsDrawing)) {
             const std::span<const LayerGroup> all(groups);
             // Where the run of lit (or unlit) layers starting at `from` ends.
             const auto runEnd = [&](std::size_t from) {
@@ -1454,7 +1664,9 @@ SceneRenderStats renderScene(const Scene& scene, std::span<const Camera2D> camer
             }
         } else {
             drawGroups(groups, camera);
-            if (options.lighting) drawLighting(scene, camera, renderer, options, stats, &textures);
+            if (options.lighting) {
+                (void)lightScene(scene, camera, renderer, &textures, options, stats, false, &normalsDrawing);
+            }
         }
         drawGroups(overlayGroups, camera);
         if (camera.border.a > 0 && camera.borderWidth > 0.0f) {

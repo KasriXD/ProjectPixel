@@ -49,7 +49,7 @@ public:
     void drawRect(const Rect&, Color) override {}
     void drawDebugText(Vec2, std::string_view, Color) override {}
     void endFrame() override {}
-    bool beginLights(Vec2, Color) override { return true; }
+    bool beginLights(Vec2, Color, float) override { return true; }
     void drawLight(Vec2 centre, float radius, Color) override { lights.push_back({centre, radius}); }
     [[nodiscard]] bool canLight() const override { return true; }
 

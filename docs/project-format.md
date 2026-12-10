@@ -282,16 +282,16 @@ table that the loader, the writer and Studio's Properties panel use. In short:
 | Component | Purpose |
 |---|---|
 | `Transform` | position, rotation, scale relative to the parent |
-| `Sprite`, `SpriteAnimation` | draw an image; play frames on it. A Sprite's `shader` (a shader asset id), `shaderParams` (up to 16 `"name=value"` texts: `"amount=0.5"`, `"edge=#ffcc00"`, `"offset=1,0.5"`) and `blend` (`"normal"`, `"add"` or `"multiply"`) are written only when not the default ([shaders.md](shaders.md)) |
+| `Sprite`, `SpriteAnimation` | draw an image; play frames on it. A Sprite's `shader` (a shader asset id), `shaderParams` (up to 16 `"name=value"` texts: `"amount=0.5"`, `"edge=#ffcc00"`, `"offset=1,0.5"`) and `blend` (`"normal"`, `"add"` or `"multiply"`) are written only when not the default ([shaders.md](shaders.md)); so is its `normalMap` (a texture id, since 0.46.0: [lighting.md](lighting.md#normal-maps)) |
 | `Animator` | play animation clips on the Sprite: idle/run/jump/fall follow a controller ([animation.md](animation.md)) |
-| `Tilemap` | grid of tiles from a tileset; `rows` are strings of space-separated tile numbers or `.` for empty |
+| `Tilemap` | grid of tiles from a tileset; `rows` are strings of space-separated tile numbers or `.` for empty; `normalMap` (a texture laid out as the tileset, since 0.46.0) is written only when set ([lighting.md](lighting.md#normal-maps)) |
 | `BoxCollider` | solid box or trigger |
 | `KinematicBody` | moved by velocity, stopped by solids |
 | `PlatformerController` | running and jumping; requires `Transform`, `BoxCollider`, `KinematicBody` |
 | `TopDownController` | walking in eight directions without gravity, seen from above; requires the same |
 | `Player` | the player character; respawns at its spawn point (its start position unless a script moves it) |
 | `Camera` | the view; can follow an entity |
-| `Light`, `ShadowCaster` | a light (round, a spotlight with `cone` and `angle`, or the `"sun"`; `softness`, `steps`, `size`, `shadows`, `shadowLength`) and something that stops light (`shape` `"box"`, `"circle"`, `"picture"` or `"tiles"`). A Light's fields since 0.45.0 are written only when not the default, so older lights stay as they were; the ShadowCaster's are always written ([lighting.md](lighting.md)) |
+| `Light`, `ShadowCaster` | a light (round, a spotlight with `cone` and `angle`, or the `"sun"`; `softness`, `steps`, `size`, `shadows`, `shadowLength`) and something that stops light (`shape` `"box"`, `"circle"`, `"picture"` or `"tiles"`). A Light's fields since 0.45.0 (and `height`, `elevation` since 0.46.0) are written only when not the default, so older lights stay as they were; the ShadowCaster's are always written but its `color` (since 0.46.0, written only when not black). Lighting's `detail` (1 to 4, since 0.46.0) is written only when not 1 ([lighting.md](lighting.md)) |
 | `Tags` | an array of labels, e.g. `["coin"]` |
 | `Scripts` | an array of behaviours, each `{ "script": <script or graph asset id>, "properties": {...} }` |
 | `PrefabInstance` | marks the root of a copy of a prefab: `{ "prefab": <prefab asset id> }` ([prefabs.md](prefabs.md)) |

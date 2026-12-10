@@ -19,6 +19,7 @@
 #include "NetTools.hpp"
 
 #include "px/assets/Image.hpp"
+#include "px/assets/NormalMaps.hpp"
 #include "px/audio/GameAudio.hpp"
 #include "px/audio/Mixer.hpp"
 #include "px/core/FileSystem.hpp"
@@ -34,8 +35,8 @@
 #include "px/project/SceneFormat.hpp"
 #include "px/project/Tileset.hpp"
 #include "px/runtime/GameLoader.hpp"
-#include "px/scene/ComponentInfo.hpp"
 #include "px/runtime/InputScript.hpp"
+#include "px/scene/ComponentInfo.hpp"
 #include "px/scripting/ApiReference.hpp"
 #include "px/scripting/Graph.hpp"
 #if defined(PX_HAVE_PLATFORM)
@@ -125,6 +126,9 @@ struct Options {
     std::string fontSource; // --source TEXT: what the font was made from (credit, licence)
     bool smooth = false;   // --smooth: anti-aliased instead of pixel
     std::string textureId; // --texture-id GUID: the texture asset the font refers to (default: a new id)
+    // Normal maps (docs/lighting.md#normal-maps).
+    std::string makeNormalMap;           // --make-normal-map PICTURE.png --output MAP.png
+    assets::NormalMapSettings normalMap; // --strength X --bevel X --bumps X --invert --smoothing N --tiles WxH
 };
 
 void printUsage() {
@@ -169,7 +173,10 @@ void printUsage() {
         "       px-headless --print-component-reference\n"
         "       px-headless --bake-font FONT.ttf --output NAME [--size N] [--smooth] [--line-height N]\n"
         "                   [--detail N] [--texture-id GUID] [--source TEXT]\n"
-        "                                            (a bitmap font: NAME.png and NAME.font.json)\n",
+        "                                            (a bitmap font: NAME.png and NAME.font.json)\n"
+        "       px-headless --make-normal-map PICTURE.png --output MAP.png [--strength X] [--bevel X]\n"
+        "                   [--bumps X] [--invert] [--smoothing N] [--tiles WxH]\n"
+        "                                            (a normal map guessed from a picture)\n",
         version::productName, version::string);
 }
 
@@ -320,6 +327,30 @@ std::optional<Options> parseArgs(int argc, char** argv) {
             o.expectSound = true;
         } else if (arg == "--bake-font") {
             if (!take(o.bakeFont)) return std::nullopt;
+        } else if (arg == "--make-normal-map") {
+            if (!take(o.makeNormalMap)) return std::nullopt;
+        } else if (arg == "--strength" || arg == "--bevel" || arg == "--bumps") {
+            std::string value;
+            if (!take(value)) return std::nullopt;
+            char* end = nullptr;
+            const float v = std::strtof(value.c_str(), &end);
+            if (value.empty() || end != value.c_str() + value.size() || !std::isfinite(v)) return std::nullopt;
+            if (arg == "--strength") o.normalMap.strength = v;
+            if (arg == "--bevel") o.normalMap.bevel = v;
+            if (arg == "--bumps") o.normalMap.bumps = v;
+        } else if (arg == "--invert") {
+            o.normalMap.invert = true;
+        } else if (arg == "--smoothing") {
+            if (!parseInt(needValue(), o.normalMap.smoothing) || o.normalMap.smoothing > 4) return std::nullopt;
+        } else if (arg == "--tiles") {
+            std::string value;
+            if (!take(value)) return std::nullopt;
+            const auto x = value.find('x');
+            if (x == std::string::npos || !parseInt(value.substr(0, x).c_str(), o.normalMap.tileWidth) ||
+                !parseInt(value.substr(x + 1).c_str(), o.normalMap.tileHeight) || o.normalMap.tileWidth < 1 ||
+                o.normalMap.tileHeight < 1) {
+                return std::nullopt;
+            }
         } else if (arg == "--size") {
             if (!parseInt(needValue(), o.fontSize)) return std::nullopt;
         } else if (arg == "--line-height") {
@@ -347,7 +378,7 @@ std::optional<Options> parseArgs(int argc, char** argv) {
     }
     if (o.projectDir.empty() && !o.printApiReference && !o.printComponentReference && o.compileGraph.empty() &&
         o.checkPackage.empty() && o.checkThumbnail.empty() && o.checkPicture.empty() && o.bakeFont.empty() &&
-        o.comparePictures.empty() && !(o.play && !o.platformUrl.empty())) {
+        o.makeNormalMap.empty() && o.comparePictures.empty() && !(o.play && !o.platformUrl.empty())) {
         return std::nullopt;
     }
     return o;
@@ -894,6 +925,41 @@ int bakeFontCommand(const Options& o) {
     return 0;
 }
 
+// Guesses a normal map for a picture (what Studio's Normal Map window makes).
+int makeNormalMapCommand(const Options& o) {
+    if (o.checkOutput.empty()) {
+        log::error("--make-normal-map needs --output MAP.png");
+        return 2;
+    }
+    std::ifstream in(o.makeNormalMap, std::ios::binary);
+    if (!in) {
+        log::error("Cannot read {}", o.makeNormalMap);
+        return 1;
+    }
+    std::ostringstream bytes;
+    bytes << in.rdbuf();
+    const std::string data = bytes.str();
+    auto image = assets::decodeImage(std::span(reinterpret_cast<const std::uint8_t*>(data.data()), data.size()),
+                                     o.makeNormalMap);
+    if (!image) {
+        log::error("{}", image.error().message);
+        return 1;
+    }
+    auto png = assets::encodePng(assets::makeNormalMap(image.value(), o.normalMap));
+    if (!png) {
+        log::error("{}", png.error().message);
+        return 1;
+    }
+    std::ofstream out(o.checkOutput, std::ios::binary | std::ios::trunc);
+    out.write(reinterpret_cast<const char*>(png->data()), static_cast<std::streamsize>(png->size()));
+    if (!out) {
+        log::error("Cannot write {}", o.checkOutput);
+        return 1;
+    }
+    std::printf("%s: a %dx%d normal map\n", o.checkOutput.c_str(), image->width, image->height);
+    return 0;
+}
+
 } // namespace
 
 int main(int argc, char** argv) {
@@ -932,6 +998,7 @@ int main(int argc, char** argv) {
         return 0;
     }
     if (!options->bakeFont.empty()) return bakeFontCommand(*options);
+    if (!options->makeNormalMap.empty()) return makeNormalMapCommand(*options);
     if (!options->checkPackage.empty()) return checkPackageCommand(*options);
     if (!options->checkThumbnail.empty()) return checkThumbnailCommand(*options);
     if (!options->checkPicture.empty()) return checkPictureCommand(*options);

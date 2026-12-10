@@ -475,6 +475,7 @@ void ViewportPanel::drawGameView(StudioApp& app, ImVec2 size) {
     drawing.particles = &m_gameParticles;
     drawing.time = m_effectsTime;
     drawing.tilesets = app.tilesets();
+    drawing.screenPixels = k; // light detail at most the panel's pixels (docs/lighting.md#detail)
     drawing.pointer = m_gamePointer;
     drawing.pointerDown = m_gamePointer.has_value() && ImGui::IsMouseDown(ImGuiMouseButton_Left);
     if (m_preview.itemScale != 1.0f) {

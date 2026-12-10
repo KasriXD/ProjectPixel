@@ -32,6 +32,8 @@ struct ShadowShape {
     const std::vector<Outline>* outlines = nullptr;
     float opacity = 1.0f;
     float length = 0.0f;
+    // The colour of the light it lets through (coloured glass); black: none.
+    Color color{0, 0, 0, 255};
 };
 
 // Triangles to draw over a light's picture in black: `solid` ones in plain
@@ -40,10 +42,19 @@ struct ShadowShape {
 struct ShadowTriangles {
     std::vector<GeometryVertex> solid;
     std::vector<GeometryVertex> soft;
-    [[nodiscard]] bool empty() const { return solid.empty() && soft.empty(); }
+    // Coloured shadows (a caster with a colour other than black), laid over
+    // with the multiply blend mode: corners in (opacity * colour, opacity),
+    // the soft ones from the see-through-multiplied penumbra picture.
+    std::vector<GeometryVertex> tintedSolid;
+    std::vector<GeometryVertex> tintedSoft;
+    [[nodiscard]] bool empty() const {
+        return solid.empty() && soft.empty() && tintedSolid.empty() && tintedSoft.empty();
+    }
     void clear() {
         solid.clear();
         soft.clear();
+        tintedSolid.clear();
+        tintedSoft.clear();
     }
 };
 
@@ -74,6 +85,10 @@ inline constexpr int kLightPictureSize = 128;
 // smoothly across it along lines from the point. Black, the darkness in alpha.
 inline constexpr int kPenumbraSize = 256;
 [[nodiscard]] assets::Image penumbraPicture();
+// The same with its colours multiplied by its see-through-ness, for coloured shadows.
+[[nodiscard]] assets::Image tintedPenumbraPicture();
+// A shadow caster's corner colour for coloured shadows (see ShadowTriangles).
+[[nodiscard]] Color tintedShadowColor(Color color, float opacity);
 
 // The outlines of a picture's solid parts (alpha 128 or more) within `frame`
 // (picture pixels; empty: all of it), from 0 to 1 across the frame: straight
