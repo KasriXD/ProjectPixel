@@ -127,15 +127,18 @@ upright
 # the graphics chip for our renderer and on the processor for SDL's, and its
 # multiply and add blend modes multiply colours. The effects scene
 # (docs/screen-effects.md) too: our renderer works its effects out on the
-# graphics chip, SDL's renderers on the processor. The shadows scene
-# (docs/lighting.md) too: lights over darkness multiply colours, as in the
-# top-down example's evening sun.
+# graphics chip, SDL's renderers on the processor. 5 lights added together
+# in light cells (the shadows scene, docs/lighting.md): like 4, but each
+# light's colour is rounded on its own before they are added, so where two
+# lights meet OpenGL ES may be two steps apart (on this phone 285 of the
+# shadows scene's pixels, where SDL's own Vulkan renderer differs from
+# OpenGL ES exactly as ours does).
 games=("platformer:examples/platformer:0" "topdown:examples/topdown:4"
   "hd-platformer:testgames/hd-platformer:1" "shooter:testgames/shooter:1"
   "physics-puzzle:testgames/physics-puzzle:1" "isometric:testgames/isometric:1"
   "turning-pixels:tests/data/turning-pixels:2" "camera-views:tests/data/camera-views:3"
   "layers:tests/data/layers:4" "materials:tests/data/materials:4" "effects:tests/data/effects:4"
-  "shadows:tests/data/shadows:4")
+  "shadows:tests/data/shadows:5")
 : > "$out/pictures.txt"
 nearly=0
 wrong=""
@@ -204,10 +207,11 @@ for entry in "${games[@]}"; do
   # And like the classic renderer older phones get?
   said=$(compare "${name}_opengles2" "${name}_gpu")
   echo "$name, GPU renderer and SDL's opengles2 renderer: $said" | tee -a "$out/pictures.txt"
-  if [ "$smooth" = 4 ]; then
-    within "$said" 1 1000 || wrong="$wrong $name(opengles2)"
+  if [ "$smooth" = 4 ] || [ "$smooth" = 5 ]; then
+    steps=$((smooth - 3))
+    within "$said" $steps 1000 || wrong="$wrong $name(opengles2)"
     said=$(compare "${name}_opengles2" "${name}_$driver")
-    echo "$name, SDL's $driver and opengles2 renderers: $said (colours multiplied: at most 1 step from OpenGL ES)" |
+    echo "$name, SDL's $driver and opengles2 renderers: $said (colours multiplied: at most $steps step(s) from OpenGL ES)" |
       tee -a "$out/pictures.txt"
   elif [ "$smooth" != 0 ]; then
     said=$(compare "${name}_opengles2" "${name}_$driver")
@@ -222,7 +226,7 @@ timeout 30 adb shell rm -f "$phone/*.png" "$phone/*.pxpkg" "$phone/*.input" > /d
 
 [ -z "$wrong" ] || failed "the GPU renderer drew$wrong differently on the phone (pictures in $out)"
 if [ "$nearly" -eq 0 ]; then
-  echo "PASSED: on the phone, the GPU renderer ($driver) drew both examples, the four test games, the turning pixel-art scene (smooth movement), the camera scene, the layers scene, the shaders scene, the screen effects scene and the shadows scene exactly like SDL's $driver renderer, every pixel, and the pixel games exactly like the classic renderer older phones get (OpenGL ES; the top-down example's sunlight, the layers scene's tint and light, the shaders scene's blend modes, the effects and the shadows within 1 colour step)"
+  echo "PASSED: on the phone, the GPU renderer ($driver) drew both examples, the four test games, the turning pixel-art scene (smooth movement), the camera scene, the layers scene, the shaders scene, the screen effects scene and the shadows scene exactly like SDL's $driver renderer, every pixel, and the pixel games exactly like the classic renderer older phones get (OpenGL ES; the top-down example's sunlight, the layers scene's tint and light, the shaders scene's blend modes, the effects within 1 colour step, the shadows within 2)"
 else
-  echo "PASSED: on the phone, the GPU renderer ($driver) drew both examples, the four test games, the turning pixel-art scene (smooth movement), the camera scene, the layers scene, the shaders scene, the screen effects scene and the shadows scene like SDL's $driver renderer ($nearly within 2 colour steps in at most 0.5% of the pixels), and the pixel games exactly like the classic renderer older phones get (OpenGL ES; the top-down example's sunlight, the layers scene's tint and light, the shaders scene's blend modes, the effects and the shadows within 1 colour step)"
+  echo "PASSED: on the phone, the GPU renderer ($driver) drew both examples, the four test games, the turning pixel-art scene (smooth movement), the camera scene, the layers scene, the shaders scene, the screen effects scene and the shadows scene like SDL's $driver renderer ($nearly within 2 colour steps in at most 0.5% of the pixels), and the pixel games exactly like the classic renderer older phones get (OpenGL ES; the top-down example's sunlight, the layers scene's tint and light, the shaders scene's blend modes, the effects within 1 colour step, the shadows within 2)"
 fi
