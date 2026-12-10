@@ -48,7 +48,7 @@ public class PlayerActivity extends SDLActivity {
             String w = words[i];
             String next = i + 1 < words.length ? words[i + 1] : "";
             if (w.equals("--verbose") || w.equals("--touch") || w.equals("--launcher") || w.equals("--performance")
-                || w.equals("--check-layout")) {
+                || w.equals("--check-layout") || w.equals("--effects-on-last-frame")) {
                 args.add(w);
             } else if (w.equals("--open") && next.matches("local:[0-9]{1,2}|game:[0-9]{1,18}|friends|you|account|forgot")) {
                 args.add(w);

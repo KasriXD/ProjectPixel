@@ -157,6 +157,11 @@ for entry in "${games[@]}"; do
   timeout 60 adb push "$root/$dir/tests/full_run.input" "$phone/$name.input" > /dev/null || failed "no route for $name"
   common="--package $name.pxpkg --input-script $name.input --frames 300 --verbose"
   [ "$smooth" = 2 ] && common="$common --movement smooth"
+  # The emulator's graphics chip is a program (SwiftShader): shading every
+  # light of a whole normal-mapped room takes it over half a second a frame
+  # (300 frames: past the time limit). The last frame, the one compared, is
+  # shaded as always; the desktop picture checks do the same (docs/lighting.md).
+  [ "$name" = normals ] && common="$common --effects-on-last-frame"
 
   # The GPU renderer first: it says which graphics interface it found.
   play "$name (GPU)" "$out/$name-gpu.log" $common --renderer gpu --screenshot "${name}_gpu.png"

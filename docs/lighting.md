@@ -267,7 +267,11 @@ works that out on the graphics chip (the log says "Normal maps: shaded
 on the graphics chip"); the classic renderer reads the normal picture
 back once a frame and works it out on the processor ("Normal maps:
 shaded on the processor ..."), with the same arithmetic, so both make
-the same picture. Both phone checks read these lines. A scene shades at
+the same picture. Only the parts of a light that fall on normal-mapped
+things are shaded (elsewhere a light is drawn as before). Both phone
+checks read these lines; on the Android emulator, whose graphics chip is
+a program, the normal-map scene shades only its last frame (the one
+compared), as the computer picture checks do. A scene shades at
 most about a million light pixels a frame on phones and in browsers
 (eight million on computers); lights past that are lit evenly, the same
 on both renderers.

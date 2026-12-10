@@ -82,6 +82,48 @@ float keep(float v) {
 
 } // namespace
 
+// Every operation that works on each of the four numbers on its own: its
+// arithmetic, written once for the one-pixel and the many-pixel machine.
+#define PX_LANE_OPS(X)                                                                                                 \
+    X(Mov, x)                                                                                                          \
+    X(Add, x + y)                                                                                                      \
+    X(Sub, x - y)                                                                                                      \
+    X(Mul, x* y)                                                                                                       \
+    X(Div, y == 0.0f ? 0.0f : x / y)                                                                                   \
+    X(Mod, y == 0.0f ? 0.0f : x - y * std::floor(x / y))                                                               \
+    X(Pow, x > 0.0f ? std::pow(x, y) : 0.0f)                                                                           \
+    X(Min, std::min(x, y))                                                                                             \
+    X(Max, std::max(x, y))                                                                                             \
+    X(Atan2, (x == 0.0f && y == 0.0f) ? 0.0f : std::atan2(x, y))                                                       \
+    X(Step, y < x ? 0.0f : 1.0f)                                                                                       \
+    X(Less, x < y ? 1.0f : 0.0f)                                                                                       \
+    X(LessEqual, x <= y ? 1.0f : 0.0f)                                                                                 \
+    X(Equal, x == y ? 1.0f : 0.0f)                                                                                     \
+    X(NotEqual, x != y ? 1.0f : 0.0f)                                                                                  \
+    X(And, (x != 0.0f && y != 0.0f) ? 1.0f : 0.0f)                                                                     \
+    X(Or, (x != 0.0f || y != 0.0f) ? 1.0f : 0.0f)                                                                      \
+    X(Not, x == 0.0f ? 1.0f : 0.0f)                                                                                    \
+    X(Neg, -x)                                                                                                         \
+    X(Abs, std::fabs(x))                                                                                               \
+    X(Floor, std::floor(x))                                                                                            \
+    X(Ceil, std::ceil(x))                                                                                              \
+    X(Fract, x - std::floor(x))                                                                                        \
+    X(Round, std::floor(x + 0.5f))                                                                                     \
+    X(Sign, x > 0.0f ? 1.0f : (x < 0.0f ? -1.0f : 0.0f))                                                               \
+    X(Sqrt, x > 0.0f ? std::sqrt(x) : 0.0f)                                                                            \
+    X(Exp, std::exp(x))                                                                                                \
+    X(Log, x > 0.0f ? std::log(x) : 0.0f)                                                                              \
+    X(Sin, std::sin(wrapAngle(x)))                                                                                     \
+    X(Cos, std::cos(wrapAngle(x)))                                                                                     \
+    X(Tan, std::tan(wrapAngle(x)))                                                                                     \
+    X(Asin, std::asin(std::clamp(x, -1.0f, 1.0f)))                                                                     \
+    X(Acos, std::acos(std::clamp(x, -1.0f, 1.0f)))                                                                     \
+    X(Atan, std::atan(x))                                                                                              \
+    X(Mix, x + (y - x) * z)                                                                                            \
+    X(Clamp, std::min(std::max(x, y), z))                                                                              \
+    X(Smoothstep, smooth(x, y, z))                                                                                     \
+    X(Select, x != 0.0f ? y : z)
+
 void applyOp(Op op, const float* a, const float* b, const float* c, float* out) {
     switch (op) {
     case Op::Dot2: {
@@ -111,54 +153,25 @@ void applyOp(Op op, const float* a, const float* b, const float* c, float* out) 
     }
     default: break;
     }
-    for (int i = 0; i < 4; ++i) {
-        const float x = a[i];
-        const float y = b[i];
-        const float z = c[i];
-        float r = 0.0f;
-        switch (op) {
-        case Op::Mov: r = x; break;
-        case Op::Add: r = x + y; break;
-        case Op::Sub: r = x - y; break;
-        case Op::Mul: r = x * y; break;
-        case Op::Div: r = y == 0.0f ? 0.0f : x / y; break;
-        case Op::Mod: r = y == 0.0f ? 0.0f : x - y * std::floor(x / y); break;
-        case Op::Pow: r = x > 0.0f ? std::pow(x, y) : 0.0f; break;
-        case Op::Min: r = std::min(x, y); break;
-        case Op::Max: r = std::max(x, y); break;
-        case Op::Atan2: r = (x == 0.0f && y == 0.0f) ? 0.0f : std::atan2(x, y); break;
-        case Op::Step: r = y < x ? 0.0f : 1.0f; break;
-        case Op::Less: r = x < y ? 1.0f : 0.0f; break;
-        case Op::LessEqual: r = x <= y ? 1.0f : 0.0f; break;
-        case Op::Equal: r = x == y ? 1.0f : 0.0f; break;
-        case Op::NotEqual: r = x != y ? 1.0f : 0.0f; break;
-        case Op::And: r = (x != 0.0f && y != 0.0f) ? 1.0f : 0.0f; break;
-        case Op::Or: r = (x != 0.0f || y != 0.0f) ? 1.0f : 0.0f; break;
-        case Op::Not: r = x == 0.0f ? 1.0f : 0.0f; break;
-        case Op::Neg: r = -x; break;
-        case Op::Abs: r = std::fabs(x); break;
-        case Op::Floor: r = std::floor(x); break;
-        case Op::Ceil: r = std::ceil(x); break;
-        case Op::Fract: r = x - std::floor(x); break;
-        case Op::Round: r = std::floor(x + 0.5f); break;
-        case Op::Sign: r = x > 0.0f ? 1.0f : (x < 0.0f ? -1.0f : 0.0f); break;
-        case Op::Sqrt: r = x > 0.0f ? std::sqrt(x) : 0.0f; break;
-        case Op::Exp: r = std::exp(x); break;
-        case Op::Log: r = x > 0.0f ? std::log(x) : 0.0f; break;
-        case Op::Sin: r = std::sin(wrapAngle(x)); break;
-        case Op::Cos: r = std::cos(wrapAngle(x)); break;
-        case Op::Tan: r = std::tan(wrapAngle(x)); break;
-        case Op::Asin: r = std::asin(std::clamp(x, -1.0f, 1.0f)); break;
-        case Op::Acos: r = std::acos(std::clamp(x, -1.0f, 1.0f)); break;
-        case Op::Atan: r = std::atan(x); break;
-        case Op::Mix: r = x + (y - x) * z; break;
-        case Op::Clamp: r = std::min(std::max(x, y), z); break;
-        case Op::Smoothstep: r = smooth(x, y, z); break;
-        case Op::Select: r = x != 0.0f ? y : z; break;
-        default: break;
-        }
-        out[i] = r;
+    // The operation chosen once, then its arithmetic for each of the four numbers.
+#define PX_LANES(name, expr)                                                                                           \
+    case Op::name:                                                                                                     \
+        for (int i = 0; i < 4; ++i) {                                                                                  \
+            const float x = a[i];                                                                                      \
+            const float y = b[i];                                                                                      \
+            const float z = c[i];                                                                                      \
+            (void)x;                                                                                                   \
+            (void)y;                                                                                                   \
+            (void)z;                                                                                                   \
+            out[i] = (expr);                                                                                           \
+        }                                                                                                              \
+        return;
+    switch (op) {
+        PX_LANE_OPS(PX_LANES)
+    default: break;
     }
+#undef PX_LANES
+    out[0] = out[1] = out[2] = out[3] = 0.0f;
 }
 
 namespace {
@@ -208,24 +221,76 @@ struct Sampler {
     }
 };
 
-void read(std::uint32_t word, const float (*regs)[4], const Program& program, const float* params, float* out) {
-    const std::uint32_t index = word & 0xffu;
-    const std::uint32_t swizzle = (word >> 8) & 0xffu;
-    const float* src = nullptr;
-    if (index < kConstantBase) {
-        src = regs[index];
-    } else if (index < kParamBase) {
-        const std::uint32_t k = index - kConstantBase;
-        src = k < program.constants.size() ? program.constants[k].data() : nullptr;
-    } else if (index < kParamBase + kParamSlots) {
-        src = params + (index - kParamBase) * 4;
-    }
-    if (src == nullptr) {
-        out[0] = out[1] = out[2] = out[3] = 0.0f;
+} // namespace
+
+namespace {
+
+// The many-pixel machine: each value is four rows of up to kWide pixels.
+constexpr int kWide = 64;
+struct Wide {
+    float v[4][kWide];
+};
+
+// One step for n pixels: the same arithmetic as applyOp, pixel by pixel.
+void applyWide(Op op, const float* const* a, const float* const* b, const float* const* c, Wide& out, int n) {
+    switch (op) {
+    case Op::Dot2:
+        for (int p = 0; p < n; ++p) {
+            const float d = a[0][p] * b[0][p] + a[1][p] * b[1][p];
+            out.v[0][p] = out.v[1][p] = out.v[2][p] = out.v[3][p] = d;
+        }
         return;
+    case Op::Dot3:
+        for (int p = 0; p < n; ++p) {
+            const float d = (a[0][p] * b[0][p] + a[1][p] * b[1][p]) + a[2][p] * b[2][p];
+            out.v[0][p] = out.v[1][p] = out.v[2][p] = out.v[3][p] = d;
+        }
+        return;
+    case Op::Dot4:
+        for (int p = 0; p < n; ++p) {
+            const float d = ((a[0][p] * b[0][p] + a[1][p] * b[1][p]) + a[2][p] * b[2][p]) + a[3][p] * b[3][p];
+            out.v[0][p] = out.v[1][p] = out.v[2][p] = out.v[3][p] = d;
+        }
+        return;
+    case Op::Random:
+        for (int p = 0; p < n; ++p) {
+            const float r = random2(a[0][p], a[1][p]);
+            out.v[0][p] = out.v[1][p] = out.v[2][p] = out.v[3][p] = r;
+        }
+        return;
+    case Op::Noise:
+        for (int p = 0; p < n; ++p) {
+            const float r = noise2(a[0][p], a[1][p]);
+            out.v[0][p] = out.v[1][p] = out.v[2][p] = out.v[3][p] = r;
+        }
+        return;
+    default: break;
     }
+#define PX_WIDE(name, expr)                                                                                            \
+    case Op::name:                                                                                                     \
+        for (int i = 0; i < 4; ++i) {                                                                                  \
+            const float* xs = a[i];                                                                                    \
+            const float* ys = b[i];                                                                                    \
+            const float* zs = c[i];                                                                                    \
+            float* rs = out.v[i];                                                                                      \
+            for (int p = 0; p < n; ++p) {                                                                              \
+                const float x = xs[p];                                                                                 \
+                const float y = ys[p];                                                                                 \
+                const float z = zs[p];                                                                                 \
+                (void)x;                                                                                               \
+                (void)y;                                                                                               \
+                (void)z;                                                                                               \
+                rs[p] = (expr);                                                                                        \
+            }                                                                                                          \
+        }                                                                                                              \
+        return;
+    switch (op) {
+        PX_LANE_OPS(PX_WIDE)
+    default: break;
+    }
+#undef PX_WIDE
     for (int i = 0; i < 4; ++i)
-        out[i] = src[(swizzle >> (2 * i)) & 3u];
+        std::fill(out.v[i], out.v[i] + n, 0.0f);
 }
 
 } // namespace
@@ -245,63 +310,143 @@ void bake(const Program& program, const Picture& picture, const BakeSettings& se
     out.assign(static_cast<std::size_t>(width) * static_cast<std::size_t>(height) * 4, 0);
     if (width == 0 || height == 0 || frame.w <= 0 || frame.h <= 0) return;
     const Sampler sampler{picture, frame, settings.smooth};
+    // Each step's operands found once a bake (not once a pixel): where the
+    // four numbers come from and in which order. The arithmetic is unchanged.
+    static constexpr float kZero[4] = {0.0f, 0.0f, 0.0f, 0.0f};
+    struct Operand {
+        int reg = -1;               // a register, or
+        const float* fixed = kZero; // a constant or a param
+        std::uint8_t order[4] = {0, 1, 2, 3};
+        bool inOrder = true;
+    };
+    struct Step {
+        Op op = Op::Mov;
+        std::uint32_t dst = 0;
+        std::uint32_t mask = 0;
+        Operand in[3];
+    };
+    std::vector<Step> steps;
+    steps.reserve(program.code.size());
+    int usedRegisters = kFirstFreeRegister; // 0-3 are always set
+    for (const Instruction& code : program.code) {
+        Step step;
+        step.op = static_cast<Op>(code[0] & 0xffu);
+        step.dst = (code[0] >> 8) & 0xffu;
+        step.mask = (code[0] >> 16) & 0xfu;
+        if (step.dst < kRegisters) usedRegisters = std::max(usedRegisters, static_cast<int>(step.dst) + 1);
+        for (int k = 0; k < 3; ++k) {
+            const std::uint32_t word = code[static_cast<std::size_t>(k) + 1];
+            const std::uint32_t index = word & 0xffu;
+            const std::uint32_t swizzle = (word >> 8) & 0xffu;
+            Operand& in = step.in[k];
+            if (index < kConstantBase) {
+                in.reg = static_cast<int>(index);
+                usedRegisters = std::max(usedRegisters, static_cast<int>(index) + 1);
+            } else if (index < kParamBase) {
+                const std::uint32_t c = index - kConstantBase;
+                in.fixed = c < program.constants.size() ? program.constants[c].data() : kZero;
+            } else if (index < kParamBase + kParamSlots) {
+                in.fixed = settings.params.data() + (index - kParamBase) * 4;
+            }
+            for (int i = 0; i < 4; ++i) {
+                in.order[i] = static_cast<std::uint8_t>((swizzle >> (2 * i)) & 3u);
+                if (in.order[i] != i) in.inOrder = false;
+            }
+        }
+        steps.push_back(step);
+    }
     const float sizeX = static_cast<float>(frame.w);
     const float sizeY = static_cast<float>(frame.h);
     const float texelX = 1.0f / sizeX;
     const float texelY = 1.0f / sizeY;
     // Rows first to end (each pixel is worked out on its own, so rows can be
-    // shared between the processor's cores: the result is the same).
+    // shared between the processor's cores: the result is the same). Each
+    // step is done for up to kWide pixels of a row before the next step: the
+    // same arithmetic for every pixel, without choosing the step each time.
     const auto rows = [&](int first, int end) {
-        float regs[kRegisters][4]{};
-        float a[4], b[4], c[4], result[4];
+        std::vector<Wide> regs(static_cast<std::size_t>(usedRegisters));
+        Wide result;
+        // The fixed operands (constants, params) spread across the pixels once.
+        std::vector<Wide> fixed;
+        std::vector<int> fixedAt(steps.size() * 3, -1);
+        for (std::size_t s = 0; s < steps.size(); ++s) {
+            for (int k = 0; k < 3; ++k) {
+                const Operand& in = steps[s].in[k];
+                if (in.reg >= 0) continue;
+                fixedAt[s * 3 + static_cast<std::size_t>(k)] = static_cast<int>(fixed.size());
+                Wide& w = fixed.emplace_back();
+                for (int i = 0; i < 4; ++i)
+                    std::fill(std::begin(w.v[i]), std::end(w.v[i]), in.fixed[in.order[i]]);
+            }
+        }
+        const float* operand[3][4];
+        float texel[4];
         for (int oy = first; oy < end; ++oy) {
-            for (int ox = 0; ox < width; ++ox) {
-                const float px = static_cast<float>(ox - m) + 0.5f;
-                const float py = static_cast<float>(oy - m) + 0.5f;
-                const float u = px * texelX;
-                const float v = py * texelY;
-                regs[1][0] = u;
-                regs[1][1] = v;
-                regs[1][2] = px;
-                regs[1][3] = py;
-                regs[2][0] = sizeX;
-                regs[2][1] = sizeY;
-                regs[2][2] = texelX;
-                regs[2][3] = texelY;
-                regs[3][0] = settings.time;
-                regs[3][1] = regs[3][2] = regs[3][3] = 0.0f;
-                for (int r = kFirstFreeRegister; r < kRegisters; ++r)
-                    regs[r][0] = regs[r][1] = regs[r][2] = regs[r][3] = 0.0f;
-                sampler.sample(u, v, regs[0]);
-                for (const Instruction& step : program.code) {
-                    const auto op = static_cast<Op>(step[0] & 0xffu);
-                    const std::uint32_t dst = (step[0] >> 8) & 0xffu;
-                    const std::uint32_t mask = (step[0] >> 16) & 0xfu;
-                    read(step[1], regs, program, settings.params.data(), a);
-                    if (op == Op::Sample) {
-                        sampler.sample(a[0], a[1], result);
+            for (int ox0 = 0; ox0 < width; ox0 += kWide) {
+                const int n = std::min(kWide, width - ox0);
+                for (int p = 0; p < n; ++p) {
+                    const float px = static_cast<float>(ox0 + p - m) + 0.5f;
+                    const float py = static_cast<float>(oy - m) + 0.5f;
+                    regs[1].v[0][p] = px * texelX;
+                    regs[1].v[1][p] = py * texelY;
+                    regs[1].v[2][p] = px;
+                    regs[1].v[3][p] = py;
+                    regs[2].v[0][p] = sizeX;
+                    regs[2].v[1][p] = sizeY;
+                    regs[2].v[2][p] = texelX;
+                    regs[2].v[3][p] = texelY;
+                    regs[3].v[0][p] = settings.time;
+                    regs[3].v[1][p] = regs[3].v[2][p] = regs[3].v[3][p] = 0.0f;
+                    sampler.sample(regs[1].v[0][p], regs[1].v[1][p], texel);
+                    for (int i = 0; i < 4; ++i)
+                        regs[0].v[i][p] = texel[i];
+                }
+                for (int r = kFirstFreeRegister; r < usedRegisters; ++r) {
+                    for (int i = 0; i < 4; ++i)
+                        std::fill(regs[static_cast<std::size_t>(r)].v[i], regs[static_cast<std::size_t>(r)].v[i] + n,
+                                  0.0f);
+                }
+                for (std::size_t s = 0; s < steps.size(); ++s) {
+                    const Step& step = steps[s];
+                    for (int k = 0; k < 3; ++k) {
+                        const Operand& in = step.in[k];
+                        const Wide& from =
+                            in.reg >= 0 ? regs[static_cast<std::size_t>(in.reg)]
+                                        : fixed[static_cast<std::size_t>(fixedAt[s * 3 + static_cast<std::size_t>(k)])];
+                        for (int i = 0; i < 4; ++i)
+                            operand[k][i] = in.reg >= 0 ? from.v[in.order[i]] : from.v[i];
+                    }
+                    if (step.op == Op::Sample) {
+                        for (int p = 0; p < n; ++p) {
+                            sampler.sample(operand[0][0][p], operand[0][1][p], texel);
+                            for (int i = 0; i < 4; ++i)
+                                result.v[i][p] = texel[i];
+                        }
                     } else {
-                        read(step[2], regs, program, settings.params.data(), b);
-                        read(step[3], regs, program, settings.params.data(), c);
-                        applyOp(op, a, b, c, result);
+                        applyWide(step.op, operand[0], operand[1], operand[2], result, n);
                     }
-                    if (dst >= kRegisters) continue;
+                    if (step.dst >= static_cast<std::uint32_t>(usedRegisters)) continue;
+                    Wide& to = regs[step.dst];
                     for (int i = 0; i < 4; ++i) {
-                        if ((mask & (1u << i)) != 0) regs[dst][i] = keep(result[i]);
+                        if ((step.mask & (1u << i)) == 0) continue;
+                        for (int p = 0; p < n; ++p)
+                            to.v[i][p] = keep(result.v[i][p]);
                     }
                 }
-                float color[4];
-                for (int i = 0; i < 4; ++i)
-                    color[i] = std::clamp(regs[0][i], 0.0f, 1.0f);
-                if (settings.premultiply) {
-                    for (int i = 0; i < 3; ++i)
-                        color[i] = color[i] * color[3];
+                std::uint8_t* row = out.data() + (static_cast<std::size_t>(oy) * static_cast<std::size_t>(width) +
+                                                  static_cast<std::size_t>(ox0)) *
+                                                     4;
+                for (int p = 0; p < n; ++p) {
+                    float color[4];
+                    for (int i = 0; i < 4; ++i)
+                        color[i] = std::clamp(regs[0].v[i][p], 0.0f, 1.0f);
+                    if (settings.premultiply) {
+                        for (int i = 0; i < 3; ++i)
+                            color[i] = color[i] * color[3];
+                    }
+                    for (int i = 0; i < 4; ++i)
+                        row[p * 4 + i] = static_cast<std::uint8_t>(std::floor(color[i] * 255.0f + 0.5f));
                 }
-                std::uint8_t* p =
-                    out.data() +
-                    (static_cast<std::size_t>(oy) * static_cast<std::size_t>(width) + static_cast<std::size_t>(ox)) * 4;
-                for (int i = 0; i < 4; ++i)
-                    p[i] = static_cast<std::uint8_t>(std::floor(color[i] * 255.0f + 0.5f));
             }
         }
     };
