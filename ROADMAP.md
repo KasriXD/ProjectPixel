@@ -2633,7 +2633,24 @@ darkness does not cover, the same picture in both renderers
 - [x] Guide with a screenshot, ADR 0070, the project format, layers,
       effects, Studio's and multiplayer guides, the component reference.
 
-Verified: (to be filled in).
+Verified: all 46 tests (`ctest`), ASan+UBSan (all 46) and the Windows
+build with MinGW. Under Xvfb with real input: the player on the top-down
+example (GPU renderer) showed the soft shadows of the walls, the hedge,
+the trees and the rock in the low sun while the hero walked with the arrow
+keys, and logged "Shadows: drawn"; the classic renderer drew the same
+picture. In Studio (on a copy of the example) the lights and shadows
+showed in the Scene view, and Insert > Shadows made a "Shadow Caster"
+with its Properties and its outline in the view. CI found two things: on
+the Android emulator SDL's OpenGL ES renderer drew the shadows scene up to
+two colour steps from SDL's own Vulkan renderer and ours (which were the
+same, every pixel), because each light is rounded before the lights are
+added: the shadows scene may now be two steps from OpenGL ES (the Vulkan
+comparison stays exact); and the launcher check's "the network game did
+not play" happened a second time (it passed in the next run; in
+0.46.0 it turned out to be the check counting ticks too strictly). Work-branch run 48576167949
+found those; run 48582587664 passed all 15 jobs (iOS and Windows download
+were re-run: GitHub answered a download with "504"), and the main run
+48594870073 (Linux GCC re-run: the launcher check) passed all 15 jobs and released v0.45.0.
 
 ## Milestone 46: Lighting: normal maps and colour (**Done**)
 
@@ -2688,7 +2705,30 @@ drawn exactly as before.
       coloured shadows, saving, replication), the network fuzz scene.
 - [x] Guide, ADR 0071, the project format, the component reference.
 
-Verified: (to be filled in).
+Verified: all 47 tests (`ctest`), ASan+UBSan (all 47) and the Windows
+build with MinGW. Under Xvfb with real input: Studio's Normal Map window
+(on a copy of the top-down example) showed its lit preview with the light
+following the mouse (the preview was blurry at first: small pictures are
+now drawn pixel for pixel), and Make Again saved the map and gave it to
+the rock; the player on the normals scene lit the bricks, tiles and rocks
+from the lantern's side, the rock without a map stayed flat and the blue
+glass cast blue; the top-down hero walked with real keys. CI found three
+things, all fixed: on the Android emulator (a software graphics chip) the
+normals scene and then the isometric game were too slow and ran out of
+time, so normal shading now works only in the 16-pixel squares where
+normal-mapped things are, the processor's shader machine does each step
+for 64 pixels of a row at once (3 times faster, same pictures), and the
+GPU shader runs the normal shading by its own path (the normals scene 63 s
+to 9 s on lavapipe), and the emulator's check shades the normals scene on
+its last frame only; the top-down example (now lit with normal maps) was
+2 steps from OpenGL ES in 14 pixels, so it is judged like the other lit
+scenes; and the launcher check's "the network game did not play" was the
+game playing 243 ticks where the check wanted exactly 240 (a slow runner
+catches up), so it now accepts 240 or more. Work-branch runs 48601543243,
+48613586672 and 48621004916 found those; run 48629322878 passed all 15
+jobs (the Android emulator job was re-run: the emulated phone turned while
+the app started and Android closed it), and the main run 48639349516 (iOS re-run: cancelled while waiting for a computer) passed
+all 15 jobs and released v0.46.0.
 
 ## Milestone 47a: Fonts at any size (**Done**)
 
@@ -2733,7 +2773,21 @@ are unchanged.
       stb_truetype's own drawing, the font cache's sizes and letting go).
 - [x] Guide, ADR 0072, the project format, the component reference.
 
-Verified: (to be filled in).
+Verified: all 48 tests (`ctest`), ASan+UBSan (all 48) and the Windows
+build with MinGW. Under Xvfb with real input, in Studio on a copy of the
+platformer: importing Inter's TTF showed the Import Font window (Outline
+font; pixel art ticked for a pixel game), Make Font made "Inter SemiBold"
+(683 letters, 63200 kerning pairs); giving it to the hint text at size 24
+drew sharp pixel-art Inter with kerning in the Scene view and in Play;
+Project Settings "Font of the engine's words" with Apply and Save wrote
+`uiFont`. The player (with a finger) then drew the objective and the hint
+in Inter; the JUMP button's label was unreadable at first (a pixel-art
+font at 5 game pixels), so touch labels with a pixel-art font are now drawn
+at the screen's pixels, and it read well; tapping JUMP jumped; the pause
+menu kept the engine's pixel font. Work-branch run 48639826875 passed all
+15 jobs (macOS and iOS were re-run: GitHub cancelled them while they
+waited for a computer, before any step), and the main run 48650841190 (macOS re-run: the
+same) passed all 15 jobs and released v0.47.0.
 
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
 
