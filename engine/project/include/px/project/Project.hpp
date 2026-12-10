@@ -75,6 +75,10 @@ struct DisplaySettings {
     // as large again and less of the world; 0.5 to 4. Computers: 1.
     float phoneWorldZoom = 1.0f;
     float tabletWorldZoom = 1.0f;
+    // The font of the engine's own words on the game's screen (the objective
+    // line, the control hints, "LEVEL COMPLETE!"; docs/text.md#the-engines-own-words).
+    // Unset: the small pixel font. Written only when set.
+    std::optional<assets::AssetId> uiFont;
     // Landscape or Portrait for Auto (by the resolution's shape); Any stays Any.
     [[nodiscard]] Orientation heldAs() const {
         if (orientation != Orientation::Auto) return orientation;

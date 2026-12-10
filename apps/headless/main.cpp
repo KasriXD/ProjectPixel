@@ -47,11 +47,12 @@
 #endif
 
 #include <algorithm>
+#include <cctype>
 #include <charconv>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <filesystem>
-#include <cstdio>
 #include <format>
 #include <fstream>
 #include <optional>
@@ -126,6 +127,10 @@ struct Options {
     std::string fontSource; // --source TEXT: what the font was made from (credit, licence)
     bool smooth = false;   // --smooth: anti-aliased instead of pixel
     std::string textureId; // --texture-id GUID: the texture asset the font refers to (default: a new id)
+    std::string importFont; // --import-font FONT.ttf --output NAME.pxfont: an outline font (docs/text.md#outline-fonts)
+    bool pixel = false;     // --pixel: an outline font drawn as pixel art
+    int threshold = 128;    // --threshold N: pixel art's coverage at which a pixel is on
+    std::string characters; // --characters 20-7E,A0-FF,...: the characters to keep (hex ranges)
     // Normal maps (docs/lighting.md#normal-maps).
     std::string makeNormalMap;           // --make-normal-map PICTURE.png --output MAP.png
     assets::NormalMapSettings normalMap; // --strength X --bevel X --bumps X --invert --smoothing N --tiles WxH
@@ -174,6 +179,9 @@ void printUsage() {
         "       px-headless --bake-font FONT.ttf --output NAME [--size N] [--smooth] [--line-height N]\n"
         "                   [--detail N] [--texture-id GUID] [--source TEXT]\n"
         "                                            (a bitmap font: NAME.png and NAME.font.json)\n"
+        "       px-headless --import-font FONT.ttf --output NAME.pxfont [--size N] [--pixel] [--threshold N]\n"
+        "                   [--characters 20-7E,A0-FF,...] [--source TEXT]\n"
+        "                                            (an outline font, drawn at any size)\n"
         "       px-headless --make-normal-map PICTURE.png --output MAP.png [--strength X] [--bevel X]\n"
         "                   [--bumps X] [--invert] [--smoothing N] [--tiles WxH]\n"
         "                                            (a normal map guessed from a picture)\n",
@@ -327,6 +335,14 @@ std::optional<Options> parseArgs(int argc, char** argv) {
             o.expectSound = true;
         } else if (arg == "--bake-font") {
             if (!take(o.bakeFont)) return std::nullopt;
+        } else if (arg == "--import-font") {
+            if (!take(o.importFont)) return std::nullopt;
+        } else if (arg == "--pixel") {
+            o.pixel = true;
+        } else if (arg == "--threshold") {
+            if (!parseInt(needValue(), o.threshold)) return std::nullopt;
+        } else if (arg == "--characters") {
+            if (!take(o.characters)) return std::nullopt;
         } else if (arg == "--make-normal-map") {
             if (!take(o.makeNormalMap)) return std::nullopt;
         } else if (arg == "--strength" || arg == "--bevel" || arg == "--bumps") {
@@ -378,7 +394,8 @@ std::optional<Options> parseArgs(int argc, char** argv) {
     }
     if (o.projectDir.empty() && !o.printApiReference && !o.printComponentReference && o.compileGraph.empty() &&
         o.checkPackage.empty() && o.checkThumbnail.empty() && o.checkPicture.empty() && o.bakeFont.empty() &&
-        o.makeNormalMap.empty() && o.comparePictures.empty() && !(o.play && !o.platformUrl.empty())) {
+        o.importFont.empty() && o.makeNormalMap.empty() && o.comparePictures.empty() &&
+        !(o.play && !o.platformUrl.empty())) {
         return std::nullopt;
     }
     return o;
@@ -925,6 +942,85 @@ int bakeFontCommand(const Options& o) {
     return 0;
 }
 
+// Reads "20-7E,A0-FF,4E00" (hexadecimal characters and ranges).
+std::optional<std::vector<fontbake::CharRange>> parseCharacters(std::string_view text) {
+    std::vector<fontbake::CharRange> ranges;
+    const auto hex = [](std::string_view s) -> std::optional<char32_t> {
+        if (s.starts_with("U+") || s.starts_with("u+")) s.remove_prefix(2);
+        if (s.empty() || s.size() > 6) return std::nullopt;
+        std::uint32_t v = 0;
+        for (char c : s) {
+            const int d = std::isdigit(static_cast<unsigned char>(c)) ? c - '0'
+                          : (c >= 'a' && c <= 'f')                    ? c - 'a' + 10
+                          : (c >= 'A' && c <= 'F')                    ? c - 'A' + 10
+                                                                      : -1;
+            if (d < 0) return std::nullopt;
+            v = v * 16 + static_cast<std::uint32_t>(d);
+        }
+        if (v > 0x10FFFF) return std::nullopt;
+        return static_cast<char32_t>(v);
+    };
+    while (!text.empty()) {
+        const auto comma = text.find(',');
+        const std::string_view part = text.substr(0, comma);
+        text = comma == std::string_view::npos ? std::string_view{} : text.substr(comma + 1);
+        const auto dash = part.find('-');
+        const auto first = hex(part.substr(0, dash));
+        const auto last = dash == std::string_view::npos ? first : hex(part.substr(dash + 1));
+        if (!first || !last || *last < *first) return std::nullopt;
+        ranges.emplace_back(*first, *last);
+    }
+    if (ranges.empty()) return std::nullopt;
+    return ranges;
+}
+
+// Turns a TrueType or OpenType font the developer chose into an outline font.
+int importFontCommand(const Options& o) {
+    if (o.checkOutput.empty()) {
+        log::error("--import-font needs --output NAME.pxfont");
+        return 2;
+    }
+    std::ifstream in(o.importFont, std::ios::binary);
+    if (!in) {
+        log::error("Cannot read {}", o.importFont);
+        return 1;
+    }
+    std::ostringstream bytes;
+    bytes << in.rdbuf();
+    const std::string data = bytes.str();
+    fontbake::ImportOptions options;
+    options.size = o.fontSize;
+    options.smooth = !o.pixel;
+    options.threshold = o.threshold;
+    if (!o.characters.empty()) {
+        auto ranges = parseCharacters(o.characters);
+        if (!ranges) {
+            log::error("--characters: not hexadecimal characters and ranges like 20-7E,A0-FF: {}", o.characters);
+            return 2;
+        }
+        options.ranges = std::move(*ranges);
+    }
+    auto imported =
+        fontbake::importFont(std::span(reinterpret_cast<const std::uint8_t*>(data.data()), data.size()), options);
+    if (!imported) {
+        log::error("{}: {}", o.importFont, imported.error().message);
+        return 1;
+    }
+    if (!o.fontSource.empty()) imported->font.source = o.fontSource;
+    const std::vector<std::uint8_t> file = project::encodeOutlineFont(imported->font);
+    std::ofstream out(o.checkOutput, std::ios::binary | std::ios::trunc);
+    out.write(reinterpret_cast<const char*>(file.data()), static_cast<std::streamsize>(file.size()));
+    if (!out) {
+        log::error("Cannot write {}", o.checkOutput);
+        return 1;
+    }
+    std::printf("%s: %zu letters (%s), %zu kerning pairs, %zu bytes\n", imported->familyName.c_str(),
+                imported->font.glyphs.size(), o.pixel ? "pixel art" : "smooth", imported->font.kerning.size(),
+                file.size());
+    if (!imported->missing.empty()) std::printf("%zu characters are not in the font\n", imported->missing.size());
+    return 0;
+}
+
 // Guesses a normal map for a picture (what Studio's Normal Map window makes).
 int makeNormalMapCommand(const Options& o) {
     if (o.checkOutput.empty()) {
@@ -998,6 +1094,7 @@ int main(int argc, char** argv) {
         return 0;
     }
     if (!options->bakeFont.empty()) return bakeFontCommand(*options);
+    if (!options->importFont.empty()) return importFontCommand(*options);
     if (!options->makeNormalMap.empty()) return makeNormalMapCommand(*options);
     if (!options->checkPackage.empty()) return checkPackageCommand(*options);
     if (!options->checkThumbnail.empty()) return checkThumbnailCommand(*options);

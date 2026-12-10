@@ -352,6 +352,10 @@ struct AudioSource {
 struct Text {
     std::string text;              // UTF-8; "\n" starts a new line
     assets::AssetId font;          // nil: the built-in pixel font
+    // Outline fonts (docs/text.md#outline-fonts): the letters' size in game
+    // pixels (0: the font's own). Bitmap fonts are drawn at the size they
+    // were made at (use scale).
+    float size = 0.0f;
     float scale = 1.0f;            // whole numbers keep pixel fonts crisp
     Color color = colors::white;
     // The point of the text placed at the position: "top-left", "top",

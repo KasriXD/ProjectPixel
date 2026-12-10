@@ -5,7 +5,7 @@ Status key: **Done** (implemented and verified), **Partial**, **Planned**.
 
 ## Current focus
 
-Milestones 0-46 are done. Milestone 29 (every screen shape) draws every
+Milestones 0-46 and 47a are done. Milestone 29 (every screen shape) draws every
 game **inside the screen's safe area** (away from notches, rounded corners
 and home bars), lets a game **show more of the world** on screens shaped
 unlike it (`"fit": "expand"`: a 320 x 180 game is 400 x 180 on a 20:9
@@ -98,8 +98,14 @@ Milestone 45 (soft light and shadows) gives lights a shape (spotlights, a
 sun, hard edges, light in bands for pixel art), lets things cast
 soft-edged shadows (boxes, circles, the outline of a picture, a tilemap's
 walls) and keeps chosen layers bright in the dark (a sky, lit windows);
-the same picture in both renderers. Next: Milestone 46 (Lighting: normal
-maps and colour).
+the same picture in both renderers. Milestone 46 (normal maps and colour)
+lights each side of a drawing that faces a light (normal maps, made in
+Studio from the picture), colours shadows through coloured glass and
+makes the light finer than the game's pixels. Milestone 47a (fonts at any
+size) imports normal font files as outline fonts that the engine draws
+itself, sharp at any size on every screen, with kerning, and draws the
+engine's own words (objective, hints, touch buttons) in the game's font.
+Next: Milestone 47b (joined letters and right-to-left).
 
 ## Blockers and open items
 
@@ -2684,6 +2690,51 @@ drawn exactly as before.
 
 Verified: (to be filled in).
 
+## Milestone 47a: Fonts at any size (**Done**)
+
+The first part of Milestone 47 (fonts): normal font files become outline
+fonts that the engine draws itself, at any size, sharp on every screen
+([ADR 0072](docs/adr/0072-outline-fonts.md); guide:
+[text.md](docs/text.md#outline-fonts)). Bitmap fonts and the pixel font
+are unchanged.
+
+- [x] **Outline fonts** (`*.pxfont`, a font asset): the letters' shapes,
+      advances and kerning in the engine's own small format, made from a
+      TTF/OTF on the creator's computer (cubic curves split into
+      quadratic ones; kerning from the font's GPOS pair positioning or
+      kern table, for Latin, Greek and Cyrillic). A strict decoder reads it
+      on players' devices (no player parses a TTF/OTF); publishing refuses
+      a broken one.
+- [x] **The engine draws the letters**: its own rasteriser (exact area
+      coverage, the same pixels on every device), letters drawn when first
+      needed into a growing picture per font, size and detail; smooth fonts
+      at the screen's pixels (sharp on a phone at 3x), pixel-art outline
+      fonts by a threshold with whole-pixel advances. Unused sizes are let
+      go. Log "Outline fonts: letters drawn by the engine, ..." (both phone
+      picture checks read it).
+- [x] **`Text.size`** (game pixels; 0 = the font's own), set from
+      scripts and tweened; protocol 18 replicates it.
+- [x] **The engine's own words** (M34 note): `settings.display.uiFont`
+      draws the objective line, control hints, "LEVEL COMPLETE!", the
+      player count and the touch buttons' labels in the game's font.
+- [x] **Studio**: Import Font offers Outline font (size, pixel art,
+      kerning) or Bitmap font; Project Settings "Font of the engine's
+      words"; `.pxfont` files import; the asset tooltip. Smoke test:
+      imports Inter as an outline font and opens the window.
+      `px-headless --import-font FONT --output X.pxfont` does the same.
+- [x] **Test games and checks**: the HD platformer uses Inter as an
+      outline font (its texts and the engine's words);
+      `tests/data/fonts` (Inter at many sizes, a growing text, kerning,
+      Swedish and Russian letters, a pixel-art outline font, screen text,
+      the objective) is a picture check (`gpu_pictures_fonts`, ctest now
+      **48**) and the 14th scene of both phone picture checks.
+- [x] Tests: `test_outline_fonts.cpp` (the format and its decoder against
+      cut and damaged files, the rasteriser, the atlas, the import against
+      stb_truetype's own drawing, the font cache's sizes and letting go).
+- [x] Guide, ADR 0072, the project format, the component reference.
+
+Verified: (to be filled in).
+
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
 
 The founder's goal: Project Pixel can make **every kind of 2D game, and some
@@ -2810,6 +2861,18 @@ engine ones.
     *From the test games (M34):* the engine's own words on the screen (the
     objective line, the control hints) are always the small pixel font, next
     to a game's smooth font, and tiny in a 1280 x 720 game on a computer.
+    Split in three parts (rule 6; [ADR 0072](docs/adr/0072-outline-fonts.md)):
+    - 47a. (**Done**) **Fonts at any size**: outline fonts made from TTF/OTF,
+      drawn by the engine at any size and sharp on every screen, kerning,
+      pixel-art outline fonts, a text's size, the engine's own words in the
+      game's font (the M34 note).
+    - 47b. **Joined letters and right-to-left**: letters in the order a
+      reader expects when right-to-left and left-to-right words mix
+      (Arabic, Hebrew), Arabic letters joined, ligatures and marks placed
+      by the font's own rules, then the writing systems of India.
+    - 47c. **Chinese, Japanese and Korean**: fonts with tens of thousands
+      of letters drawn as needed, fallback fonts for letters a font lacks,
+      lines broken where those languages allow.
 48. **Rich text and text effects**: colours, bold and icons inside text;
     wave, shake and typing-out effects.
 49. **(W) Groups**: groups for players and creators, with members, roles and

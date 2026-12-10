@@ -8,7 +8,7 @@ engine has to keep them playing, on computers and on phones.
 
 | Game | Folder | What it shows |
 |---|---|---|
-| **HD Platformer** ("Sunset Heights") | `testgames/hd-platformer` | Smooth art at 1280 x 720 (not pixel art) in the Smooth look, its pictures and font at 2x detail ([high-resolution games](high-resolution.md)): a hero with idle, run, jump and fall animations, slopes, planks you can jump up through, gems, spikes, a spinning saw, a checkpoint, a moving platform, a spring and a finish line. Its words use a smooth font. Its camera looks ahead the way the hero runs, lets small hops happen inside a dead zone and catches up smoothly; phones see the world 1.5 times closer ([cameras](cameras.md), since 0.40.0). The sun, the far hills and the clouds are on [layers](layers.md) of their own that move slower than the world (parallax), the hills repeat sideways and the clouds drift by themselves (since 0.41.0). |
+| **HD Platformer** ("Sunset Heights") | `testgames/hd-platformer` | Smooth art at 1280 x 720 (not pixel art) in the Smooth look, its pictures and font at 2x detail ([high-resolution games](high-resolution.md)): a hero with idle, run, jump and fall animations, slopes, planks you can jump up through, gems, spikes, a spinning saw, a checkpoint, a moving platform, a spring and a finish line. Its words use Inter as an [outline font](text.md#outline-fonts), drawn sharp at any size, and so do the engine's own words (objective, hints, touch buttons; since 0.47.0). Its camera looks ahead the way the hero runs, lets small hops happen inside a dead zone and catches up smoothly; phones see the world 1.5 times closer ([cameras](cameras.md), since 0.40.0). The sun, the far hills and the clouds are on [layers](layers.md) of their own that move slower than the world (parallax), the hills repeat sideways and the clouds drift by themselves (since 0.41.0). |
 | **Rotating Shooter** ("Arena") | `testgames/shooter` | Sprites that turn to any angle: a tank whose body turns the way it drives, a turret that turns to aim at the nearest drone, bullets flying at any angle, drones that turn to chase you and spinning blades, all with [smooth movement](smooth-movement.md) (between pixels and between ticks, since 0.39.0). Three waves of drones, particles and a camera shake when they explode, a radar in the top-right corner (a second camera, since 0.40.0), a health bar only you see. Two or more players can play together. |
 | **Physics Puzzle** ("Crate Lab") | `testgames/physics-puzzle` | Things that fall, slide, bounce and get pushed: push a crate into a slot onto a pressure plate to open a gate; step on a button to drop crates and stack two to climb a ledge too high to jump; step on a switch so a piston kicks a heavy steel block into an acid pit, then use it as a stepping stone; push a bouncing ball onto the last plate. |
 | **Isometric Island** ("Isle of Lights") | `testgames/isometric` | A world seen from an angle (2.5D): diamond-shaped ground, a raised plateau you climb by stairs, trees you walk behind and in front of, a bridge to a small island, hopping (your shadow stays on the ground). Find six crystals to open the portal. Its scripts work out what is drawn in front (see [How the isometric island works](#how-the-isometric-island-works)). |
@@ -75,7 +75,7 @@ python3 tools/generate_test_games.py
 ```
 
 and commit what it writes. It needs Pillow (`pip install pillow`) and a
-built `px-headless` (it makes the smooth font and saves the games the way
+built `px-headless` (it imports the outline fonts and saves the games the way
 Studio does). If you change a level, run its playthrough again: a route is
 exact, tick by tick. The island's map is `ISLE_ROWS` in the generator,
 which writes it into the Iso module script.
@@ -120,8 +120,9 @@ written down under the milestone that will add it in
   ahead the way the hero runs ([cameras](cameras.md)).
 - ~~**Parallax** (41)~~: done in 0.41.0: the sun, hills and clouds are
   on [layers](layers.md) that move slower than the world.
-- **The engine's own words** (47): the objective line and control hints are
-  always the small pixel font.
+- ~~**The engine's own words** (47)~~: done in 0.47.0: the HD platformer's
+  objective line, hints and touch buttons use its own font
+  ([text](text.md#the-engines-own-words)).
 - **Turning colliders** (50): the tank turns, its box collider does not.
 - **Moving platforms in multiplayer** (55): riding a platform or a spring is
   corrected on the player's device instead of predicted.

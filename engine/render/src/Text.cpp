@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <format>
 #include <stdexcept>
 
 namespace px::render {
@@ -31,6 +32,13 @@ FontCache::FontCache(IRenderer2D& renderer, TextureCache& textures, const IFileS
 FontCache::~FontCache() { clear(); }
 
 void FontCache::clear() {
+    for (auto& [key, a] : m_atlases) {
+        if (a.texture != kNoTexture) m_renderer.destroyTexture(a.texture);
+        for (TextureHandle t : a.outgrown)
+            m_renderer.destroyTexture(t);
+    }
+    m_atlases.clear();
+    m_outlines.clear();
     m_fonts.clear();
     m_failed.clear();
     if (m_builtInTexture != kNoTexture) {
@@ -52,8 +60,95 @@ LoadedFont FontCache::builtIn() {
     return {&builtInFontData(), m_builtInTexture};
 }
 
+const project::OutlineFont* FontCache::outline(assets::AssetId id) {
+    if (id.isNil() || m_failed.contains(id) || !project::isOutlineFont(m_assets, id)) return nullptr;
+    auto it = m_outlines.find(id);
+    if (it == m_outlines.end()) {
+        auto font = project::loadOutlineFont(m_files, m_assets, id);
+        if (!font) {
+            log::error("Font {}: {} (using the built-in font)", id.toString(), font.error().message);
+            m_failed.insert(id);
+            return nullptr;
+        }
+        it = m_outlines.emplace(id, std::make_unique<project::OutlineFont>(std::move(font.value()))).first;
+    }
+    return it->second.get();
+}
+
+void FontCache::beginScene() {
+    ++m_scene;
+    // Kept: the 16 most recent, and any drawn in the last 120 scenes (about two
+    // seconds). What the last scene drew is never let go: a frame recorder may
+    // still show it.
+    constexpr std::size_t kKept = 16;
+    constexpr std::uint64_t kScenes = 120;
+    if (m_atlases.size() <= kKept) return;
+    std::vector<std::uint64_t> ages;
+    for (const auto& [key, a] : m_atlases)
+        ages.push_back(a.lastScene);
+    std::sort(ages.begin(), ages.end(), std::greater<>());
+    const std::uint64_t newest = ages[kKept - 1];
+    for (auto it = m_atlases.begin(); it != m_atlases.end();) {
+        Atlas& a = it->second;
+        if (a.lastScene < newest && a.lastScene + kScenes < m_scene) {
+            if (a.texture != kNoTexture) m_renderer.destroyTexture(a.texture);
+            for (TextureHandle t : a.outgrown)
+                m_renderer.destroyTexture(t);
+            it = m_atlases.erase(it);
+        } else {
+            ++it;
+        }
+    }
+}
+
+bool FontCache::isOutline(assets::AssetId id) { return outline(id) != nullptr; }
+
+LoadedFont FontCache::get(assets::AssetId id, float size, float screenPixels, std::string_view text) {
+    const project::OutlineFont* font = outline(id);
+    if (font == nullptr) return get(id);
+    const int pixels =
+        size > 0.0f ? std::clamp(static_cast<int>(std::lround(size)), 1, project::kMaxOutlineSize) : font->size;
+    // Smooth letters are drawn at the screen's own pixels (whole steps up, so
+    // they are never enlarged); pixel-art letters at the game's.
+    const int detail =
+        font->smooth ? std::clamp(static_cast<int>(std::ceil(std::max(screenPixels, 1.0f) - 0.01f)), 1, 8) : 1;
+    Atlas& a = m_atlases[{id, pixels, detail}];
+    a.lastScene = m_scene;
+    if (!a.atlas) {
+        a.atlas = std::make_unique<OutlineAtlas>(*font, pixels, detail);
+        // Once a run (the phone checks read it), then quietly for each new size.
+        const std::string line = std::format("Outline fonts: letters drawn by the engine, {} at {} pixels ({} picture "
+                                             "pixels a game pixel, {})",
+                                             m_assets.find(id) != nullptr ? m_assets.find(id)->name : id.toString(),
+                                             pixels, detail, font->smooth ? "smooth" : "pixel art");
+        if (!m_outlineLogged) {
+            log::info("{}", line);
+            m_outlineLogged = true;
+        } else {
+            log::debug("{}", line);
+        }
+    }
+    const bool changed = a.atlas->add(text);
+    if (a.texture == kNoTexture || a.atlas->grew()) {
+        if (a.texture != kNoTexture) a.outgrown.push_back(a.texture);
+        a.texture = m_renderer.createTexture(a.atlas->image(), font->smooth ? assets::TextureFilter::Linear
+                                                                            : assets::TextureFilter::Nearest);
+    } else if (changed) {
+        // New letters go where nothing was: what was drawn before still finds its own.
+        m_renderer.updateTexture(a.texture, a.atlas->image());
+    }
+    if (a.texture == kNoTexture) return get({});
+    return {&a.atlas->data(), a.texture};
+}
+
 LoadedFont FontCache::get(assets::AssetId id) {
     if (id.isNil() || m_failed.contains(id)) return builtIn();
+    if (const project::OutlineFont* font = outline(id)) {
+        static constexpr std::string_view kAscii = " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ"
+                                                   "[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~";
+        return get(id, static_cast<float>(font->size), 1.0f, kAscii);
+    }
+    if (m_failed.contains(id)) return builtIn();
     auto it = m_fonts.find(id);
     if (it == m_fonts.end()) {
         auto font = project::loadFont(m_files, m_assets, id);
@@ -134,6 +229,7 @@ TextLayout layoutText(const project::FontData& font, std::string_view text, cons
     float width = 0.0f;      // of the current line, with spaces
     const float wrap = options.wrapWidth > 0.0f ? options.wrapWidth : 0.0f;
     std::size_t pos = 0;
+    char32_t previous = 0; // the letter before, for kerning (0: none)
     while (pos < text.size()) {
         const char32_t c = utf8::next(text, pos);
         if (c == U'\r') continue;
@@ -141,6 +237,7 @@ TextLayout layoutText(const project::FontData& font, std::string_view text, cons
             lines.emplace_back();
             breakAt = 0;
             width = 0.0f;
+            previous = 0;
             continue;
         }
         Letter letter{nullptr, 0.0f, false};
@@ -153,7 +250,14 @@ TextLayout layoutText(const project::FontData& font, std::string_view text, cons
             if (g == nullptr) g = question;
             if (g == nullptr) continue;
             letter = {g, g->advance * k, false};
+            // Kerning: the pair's own space, given to the letter before.
+            if (previous != 0 && !lines.back().letters.empty() && !lines.back().letters.back().space) {
+                const float kern = font.kern(previous, g->codepoint) * k;
+                lines.back().letters.back().advance += kern;
+                width += kern;
+            }
         }
+        previous = letter.space ? 0 : (letter.glyph != nullptr ? letter.glyph->codepoint : 0);
         Line* line = &lines.back();
         if (wrap > 0.0f && !letter.space && width + letter.advance > wrap && !line->letters.empty()) {
             // Break at the last space; a word longer than the line breaks where it is.

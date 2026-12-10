@@ -3,6 +3,7 @@ px_add_module(project
         src/Animation.cpp
         src/Budgets.cpp
         src/Font.cpp
+        src/OutlineFont.cpp
         src/JsonUtil.cpp
         src/LibraryFormat.cpp
         src/TemplateFormat.cpp

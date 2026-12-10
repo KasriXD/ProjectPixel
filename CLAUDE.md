@@ -6,7 +6,7 @@ the code and CI fit together, and what was learned the hard way. **Read it
 all before doing anything.** Then read the parts of `ROADMAP.md`,
 `ARCHITECTURE.md`, `CONTRIBUTING.md` and `docs/` that the task touches.
 
-Last updated: 2026-12-09, after Milestone 45 (v0.45.0). **Next: Milestone 46.**
+Last updated: 2026-12-10, after Milestone 47a (v0.47.0). **Next: Milestone 47b.**
 Update this file whenever a rule, a habit or the state changes (at least
 the "Where we are" section after every milestone).
 
@@ -109,16 +109,98 @@ changing; never claim a result that was not tested** (say "untested" or
 
 ## 5. Where we are (update after every milestone)
 
-- **Version 0.45.0.** Milestones 0-45 are done. Next: **Milestone 46,
-  "Lighting: normal maps and colour"** (lighting that follows the shape
-  of a drawing, coloured light at high resolution. Read its line in
-  ROADMAP.md). The four test games are permanent checks, also on phones
+- **Version 0.47.0.** Milestones 0-46 and 47a are done. Milestone 47
+  (Fonts) is split in three (ROADMAP.md, ADR 0072): 47a fonts at any size
+  (done), **next: 47b "Joined letters and right-to-left"** (bidi order,
+  Arabic joining, the font's substitutions and mark positions compiled
+  into the outline font, then Indic shaping; v0.47.1), then 47c Chinese,
+  Japanese, Korean (letters drawn as needed, fallback fonts, line breaking;
+  v0.47.2). The four test games are permanent checks, also on phones
   (rule 4).
 - **The real-iPhone test app (TestFlight) waits for launch**: it needs a
   paid Apple Developer account, and he has an iPhone 14 Pro and no Mac
   (his decision, 2026-12-06). The Android test app is the CI artifact
   `android-apk`.
 - Recent milestones, so you know what exists:
+  - **47a Fonts at any size** (ADR 0072, docs/text.md#outline-fonts):
+    outline fonts `*.pxfont` (asset type font; `project::OutlineFont`,
+    `encodeOutlineFont`/strict `decodeOutlineFont`, `loadOutlineFont`,
+    `isOutlineFontPath`; letters with moves/lines/quadratics in font
+    units, advances, boxes, kerning pairs; `smooth` false = pixel art).
+    Made by `fontbake::importFont(ImportOptions{ranges, smooth, threshold,
+    size, kerning})` (stb shapes, cubics split into quadratics, own GPOS
+    reader incl. extension lookups: Inter has 63200 pairs; kerning only
+    for codepoints < 0x530 and 0x2018..0x2026), `EditorProject::
+    importOutlineFont`, `px-headless --import-font FONT --output X.pxfont
+    [--size --pixel --threshold --characters 20-7E,... --source]`.
+    `engine/render` `OutlineText.hpp`: `rasterizeGlyph` (signed-area
+    coverage, `-ffp-contract=off`/MSVC `/fp:precise`), `OutlineAtlas`
+    (shelf packing 256x64 growing to 4096, letters keep their places).
+    `FontCache::get(id, size, screenPixels, text)`: outline atlases per
+    (font, size, detail), detail = ceil(screen px a game px) <= 8 for
+    smooth fonts, 1 for pixel art; `beginScene()` lets go of atlases unused
+    for 120 scenes beyond 16; `isOutline`, `outlineFont`. Log "Outline
+    fonts: letters drawn by the engine, NAME at N pixels (...)" (both
+    phone picture checks read it). `FontData::kerning` + `kern()` used by
+    `layoutText`. `Text.size` (0 = the font's own; written if changed;
+    **protocol 18**). `settings.display.uiFont` (written only when set,
+    must be a font asset; `deleteAsset` refuses it): player `drawHud`
+    draws objective, hints, LEVEL COMPLETE!, player count in it (11 UI
+    px an em), touch labels too (a pixel-art outline font there at the
+    screen's pixels: game-pixel letters were unreadable). Studio: Import
+    Font modal (Outline/Bitmap; size, pixel art, kerning), Project
+    Settings "Font of the engine's words" (needs **Apply and Save**),
+    asset tooltip; smoke test case 9-10. HD platformer: Inter outline font
+    (`p.outline_font`), uiFont; `tests/data/fonts` (`make_fonts`; `python3
+    tools/generate_test_games.py fonts` makes only that) =
+    `gpu_pictures_fonts` (ctest now **48**), 14th scene of both phone
+    checks (Android category 1). `tests/test_outline_fonts.cpp`.
+  - **46 Normal maps and colour** (ADR 0071, docs/lighting.md#normal-maps;
+    speed fixes after its CI: shading only in 16-px squares where
+    normal-mapped things are (`NormalMarks`); the processor's shader
+    machine does each step for 64 pixels of a row (`Wide`, `applyWide`,
+    one `PX_LANE_OPS` table for both machines; 3x faster); the GPU
+    material shader runs the normal shading program by its own path (info
+    flag 4, `normalShade()` in material.frag.glsl: the same 32 steps
+    written out with `keepOne`; 7x faster on lavapipe). The Android check
+    runs the normals scene with `--effects-on-last-frame` (whitelisted in
+    PlayerActivity) and judges topdown as category 5.)
+    `Sprite.normalMap`, `Tilemap.normalMap` (RGB = (n+1)/2, green up;
+    blue < 64 = "no normal map", lit fully), `Light.height` (32) and
+    `elevation` (sun, 45), `Lighting.detail` 1..4 (light map at detail x
+    the game's pixels, capped by `SceneRenderOptions::screenPixels` and
+    4096 a side; player/Studio set screenPixels), `ShadowCaster.color`
+    (black = the old path; tinted triangles drawn with Multiply; corner
+    rgb = opacity x colour, alpha = opacity). All `kFieldWrittenIfChanged`.
+    `engine/assets` `NormalMaps.hpp` `makeNormalMap` (bevel from the
+    outline, bumps from brightness, invert, smoothing, tiles that wrap);
+    `engine/render` `NormalLighting.hpp` (`normalShadeProgram()` = a
+    shading program, `shadeSettings`, `normalShadePixels()` 1<<20 phones/
+    browsers, 1<<23 computers). `renderScene` draws the normal picture
+    through a NormalsRenderer (normal-mapped things in their map's
+    colours, white tint; the rest black; Add/Multiply sprites skipped;
+    turned/flipped sprites via `TextureCache::normalPicture`, turned on
+    the processor), then each shaded light in a cell multiplied by
+    `shadeLightCell` (GPU: material.frag.glsl bake + `Blend::Mul`;
+    classic: one read-back a frame, `shading::bake`, streaming texture
+    MUL). `IRenderer2D::beginLights(size, ambient, detail)`,
+    `beginNormals/endNormals/shadeLightCell`; FrameRecorder records all;
+    `replay(false)` (`--effects-on-last-frame`) also skips normal shading
+    (lavapipe: 0.25 s a frame in the normals scene otherwise). Logs
+    "Normal maps: shaded on the graphics chip" / "... on the processor
+    (the classic renderer reads the normal picture back)" (both phone
+    picture checks read them). **Protocol 17.** Studio: Normal Map window
+    (`NormalMapPanel.cpp`: sliders, a lit preview following the mouse,
+    Make/Make Again -> `EditorProject::makeNormalMap` writes
+    `<stem>_normal.png`, `editor::setNormalMap` one undo step), Assets
+    "Make Normal Map...", Inspector button under Sprite/Tilemap; smoke
+    test cases 7-8. `px-headless --make-normal-map PIC --output MAP
+    [--strength --bevel --bumps --invert --smoothing --tiles WxH]`.
+    Example: top-down rocks/trees; isometric rocks/crystals + detail 2;
+    `tests/data/normals` (`make_normals`) = `gpu_pictures_normals`
+    (ctest now **47**), 13th scene of both phone checks (Android category
+    5: lights added in cells, <= 2 steps from OpenGL ES; shadows too). `tests/test_normal_maps.cpp`. Studio's Normal Map previews use
+    `ui::addPixelImage` (ImGui::Image smooths small pictures).
   - **45 Soft light and shadows** (ADR 0070, docs/lighting.md): Light
     fields (all `kFieldWrittenIfChanged`): `kind` point/sun, `cone`,
     `angle`, `coneSoftness`, `softness`, `steps`, `size`, `shadows`,
@@ -623,12 +705,12 @@ changing; never claim a result that was not tested** (say "untested" or
     side (top-down example uses it); `settings.display.orientation` per
     game (Android `setRequestedOrientation` via JNI, iOS hint +
     `requestGeometryUpdate`); `px-player --window-size WxH --safe-area L,T,R,B`.
-- **Pointers for Milestone 46 (Lighting: normal maps and colour):** read
-  docs/lighting.md and ADR 0070 (light cells, how both renderers draw the
-  same light map), docs/shaders.md and ADR 0068 (per-sprite pictures
-  baked on the GPU or the processor), docs/high-resolution.md (detail)
-  first. Both renderers must keep drawing the same pictures where the new
-  lighting is not used; pixel games stay first-class.
+- **Pointers for Milestone 47b:** read ADR 0072 and docs/text.md first;
+  shaping data must be compiled by the importer into the `.pxfont`
+  (players never parse TTF/OTF): add a format version, keep the decoder
+  strict and fuzzed. Layout today is `layoutText` (one codepoint = one
+  letter, left to right). Bitmap and pixel fonts must stay exactly as
+  they are; both renderers must keep drawing the same pictures.
 - **Known open issues** (keep honest about them):
   - Nothing has been tried on a **real phone**, gamepad or Mac yet (see the
     "Blockers and open items" table at the top of ROADMAP.md).
@@ -643,9 +725,10 @@ changing; never claim a result that was not tested** (say "untested" or
   - The website's phone check flakes sometimes (M36 branch run and M40
     main run: "iPhone 14 Pro upright: #login did not open"); each passed
     on the re-run. Watch it; fix it if it happens again.
-  - The launcher check (Linux GCC) flaked once (M38 branch run: "the
-    network game did not play": the game from px-server downloaded but
-    did not play 240 ticks); passed when re-run and locally. Watch it.
+  - The Android emulator check once failed at its first start (M46 run
+    48629322878): the emulated phone turned while the app started and
+    Android destroyed the activity ("Could not create a renderer: Android
+    activity has been destroyed"); the re-run passed. Watch it.
   - The two-finger **pinch** to resize touch controls was never driven with
     real input (Xvfb and `adb shell input` have one pointer).
   - `net_reconnect_localhost` flaked once on macOS CI (M43 main run): the
@@ -701,11 +784,28 @@ changing; never claim a result that was not tested** (say "untested" or
     picture check is the slowest test (~3 min alone; the ASan job runs it
     too: TIMEOUT 600).
   - Soft light and shadows are proven equal in both renderers on
-    lavapipe only until CI shows the macOS/Windows/Android runs; untried
+    lavapipe, the macOS and Windows runners and the Android emulator
+    (there OpenGL ES may be 2 steps off: each light rounded before they
+    are added; Android category 5); untried
     on a real phone; shadows are flat (no heights), black, and cost a
     light-sized picture per light with shadows each drawn frame; a light
     inside a caster is fully hidden; on parallax layers lights and
     casters meet only on the same view.
+  - Normal maps are proven equal in both renderers on lavapipe, the macOS
+    and Windows runners and the Android emulator, never on a real
+    graphics chip or phone;
+    their cost on real phones is unmeasured (a second drawing of lit
+    layers, a light-map-sized picture, and per light a shaded cell; the
+    classic renderer reads the normal picture back and shades on the
+    processor); no shine (specular), bumps cast no shadows, particles and
+    texts take no normal map; turned sprites use normal colours turned on
+    the processor.
+  - Outline fonts are proven equal in both renderers on lavapipe and
+    emulated screens only, never on a real phone; letters are drawn on
+    the processor the first time each is needed at a size; kerning only
+    between Latin, Greek and Cyrillic letters; no joined letters,
+    right-to-left, ligatures or CJK until 47b/47c; an outline font with
+    all of Inter's kerning is 0.8 MB (0.25 MB packed).
   - Smooth movement is untried on a real phone or a 120 Hz screen;
     pictures are drawn up to one tick behind; pixel-art sampling can mix
     in a pixel of the next frame at a sprite sheet frame's edge when
@@ -735,7 +835,7 @@ changing; never claim a result that was not tested** (say "untested" or
    line for anything a phone check must see.
 5. **ADR**: a new `docs/adr/00NN-name.md` (copy the style of the last one:
    Context, Decision, Consequences) and a line in `docs/adr/README.md`.
-   The last one is **0070**.
+   The last one is **0072**.
 6. **Version**: the minor version is the milestone number (Milestone 30 =
    `0.30.0`). Change it in:
    - `CMakeLists.txt` (`project(... VERSION x.y.z)`),
@@ -765,7 +865,7 @@ changing; never claim a result that was not tested** (say "untested" or
 
 All of these, every time:
 
-1. **All tests**: `cd build/dev && ctest -j4` (46 tests; `unit_tests` is
+1. **All tests**: `cd build/dev && ctest -j4` (48 tests; `unit_tests` is
    `build/dev/tests/px_tests`, run a subset with `-tc="Name*"`).
 2. **ASan+UBSan**: `cmake --preset asan` once, then
    `timeout 590 cmake --build build/asan -j2` (repeat until "no work to
@@ -865,7 +965,7 @@ Read `ARCHITECTURE.md` for the full module table. In short:
 | `engine/runtime` | `GameSession` (implements `IScriptHost`), input (`Input.hpp`: actions, `InputFrame`), movement (`Movement.cpp`), `TouchControls`, client scripts (`ClientScripts`) |
 | `engine/render` | `IRenderer2D`, cameras, text, scene rendering, particles, lighting, `ShapeTextures` (smooth circles), `Presentation` |
 | `engine/platform_sdl` | `SdlPlatform` (window, input, fingers, gamepads, vibration, presentation, orientation), `SdlRenderer2D`, `SdlAudio`, `IosHaptics.mm` |
-| `engine/net` | protocol (`Protocol.hpp`, `kProtocolVersion` = **16**), `GameServer`, `GameClient`, replication, encryption, LAN (`Lan.cpp`), game sharing |
+| `engine/net` | protocol (`Protocol.hpp`, `kProtocolVersion` = **18**), `GameServer`, `GameClient`, replication, encryption, LAN (`Lan.cpp`), game sharing |
 | `engine/online` | the platform client, package checks, stores |
 | `engine/editor` | Studio's model without UI (`EditorProject`, `SceneDocument` with undo, library) |
 | `apps/player` | `PlayerApp.cpp` (the game: input, HUD, menu, touch controls), `PlayerChat.cpp`, `PlayerTouchLayout.cpp`, `PlayerSettings`, `Launcher.cpp` (ImGui launcher sharing the window), `main.cpp` |
@@ -956,6 +1056,13 @@ Regenerated references (tests fail when stale):
   `main`. Then push to `main`.
 - Frames are skipped when nothing changed, so anything drawn must go
   through `gfx()` (or `ui()`), never `m_platform->renderer()` directly.
+- A check on ticks played in N frames must accept more than N: a slow
+  runner plays extra ticks to catch up (the launcher check's "the network
+  game did not play" was "Finished 243 ticks", four CI failures, fixed in
+  0.46.0). Read the log a failing check prints before calling it a flake.
+- Software graphics chips (lavapipe, SwiftShader on the Android emulator)
+  run the general shader machine slowly: a built-in program used every
+  frame gets its own path in the shader (as normal shading did).
 - Background commands are stopped a few minutes after a reply ends; run
   what must finish in the foreground.
 - Xvfb has no window manager: windows have no decorations and appear

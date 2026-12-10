@@ -219,12 +219,13 @@ Written as a list of scripts directly: `"Scripts": [...]`. Luau behaviours, each
 
 ## Text
 
-*Rendering.* Text drawn with a bitmap font: in the world, or on the screen as part of the HUD.
+*Rendering.* Text drawn with a font (an outline font at any size, or a bitmap font): in the world, or on the screen as part of the HUD.
 
 | Field | Type | Default | Allowed values | Description |
 |---|---|---|---|---|
 | `text` | text | "" |  | What it says (UTF-8; a new line starts a new line). |
-| `font` | asset | none | a font asset | A font asset (none: the built-in 8-pixel font). |
+| `font` | asset | none | a font asset | A font asset: an outline font or a bitmap font (none: the built-in 8-pixel font). |
+| `size` | number | 0 | must be between 0 and 512 | Outline fonts: how tall the letters are, in game pixels (0: the font's own size). Drawn sharp at any size; bitmap fonts ignore it (use scale). |
 | `scale` | number | 1 | must be greater than 0 and at most 64 | Size: 2 draws every pixel of the font as 2 by 2 (whole numbers stay crisp). |
 | `color` | colour | #ffffff |  | The colour of the letters. |
 | `anchor` | text | "top-left" | `top-left`, `top`, `top-right`, `left`, `center`, `right`, `bottom-left`, `bottom`, `bottom-right` | The point of the text placed at the entity's position. Screen texts: also the corner or edge of the screen the position is measured from. |

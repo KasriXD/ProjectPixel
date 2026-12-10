@@ -17,6 +17,15 @@ const Glyph* FontData::find(char32_t codepoint) const {
     return it != glyphs.end() && it->codepoint == codepoint ? &*it : nullptr;
 }
 
+float FontData::kern(char32_t left, char32_t right) const {
+    if (kerning.empty()) return 0.0f;
+    const auto it = std::lower_bound(kerning.begin(), kerning.end(), std::pair{left, right},
+                                     [](const FontKerning& k, const std::pair<char32_t, char32_t>& p) {
+                                         return k.left != p.first ? k.left < p.first : k.right < p.second;
+                                     });
+    return it != kerning.end() && it->left == left && it->right == right ? it->amount : 0.0f;
+}
+
 namespace {
 
 int readInt(const Json& j, const std::string& path, int lo, int hi) {

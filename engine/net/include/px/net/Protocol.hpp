@@ -31,7 +31,8 @@ inline constexpr std::uint32_t kProtocolMagic = 0x31584E50; // "PNX1" in memory 
 // 15: screen effects replicated (docs/screen-effects.md)
 // 16: lights' shapes and shadows, shadow casters, layers the darkness does not cover (docs/lighting.md)
 // 17: normal maps, light heights, light detail, coloured shadows (docs/lighting.md#normal-maps)
-inline constexpr std::uint16_t kProtocolVersion = 17;
+// 18: texts' size (outline fonts, docs/text.md#outline-fonts)
+inline constexpr std::uint16_t kProtocolVersion = 18;
 inline constexpr std::uint16_t kDefaultPort = 7777;
 
 // Clients only ever send small messages; anything larger is refused.

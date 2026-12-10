@@ -100,6 +100,7 @@ the game) is the game's picture on a website: Studio and
 | `settings.display.fit` | no (`"bars"`) | screens shaped unlike the game: `"bars"` (its exact size, black borders) or `"expand"` (its screen grows on the longer side, up to twice as long); written only when `"expand"` |
 | `settings.display.look` | no (`"pixel"`) | the game's look: `"pixel"` (pixel art, scaled by whole numbers) or `"smooth"` (high-resolution art); Studio's imports and new fonts follow it, and so does `movement` unless it is given; written only when `"smooth"` ([high-resolution.md](high-resolution.md)) |
 | `settings.display.movement` | no (as the look: `"pixel"` for the Pixel look, `"smooth"` for the Smooth look) | how things move on the screen: `"pixel"` (by whole game pixels) or `"smooth"` (by the screen's pixels and between ticks, pixel-art sprites drawn with pixel-art sampling); only drawing changes, never the game; written only when it differs from what the look gives ([smooth-movement.md](smooth-movement.md)) |
+| `settings.display.uiFont` | no (the small pixel font) | a font asset for the engine's own words on the game's screen: the objective line, the control hints, "LEVEL COMPLETE!", the touch buttons' labels ([text.md](text.md#the-engines-own-words)); written only when set; engines before 0.47.0 refuse it |
 | `settings.touchControls.show` | no (`true`) | `false`: no built-in touch controls on phones (the game draws its own; the pause button stays) ([input-devices.md](input-devices.md#your-layout)) |
 | `settings.touchControls.stick` | no (automatic) | the joystick's (or direction pad's) resting place: `"at": [x, y]`, its centre as a share of the screen (0 to 1), and `"size"`, its width in millimetres (14 to 40) |
 | `settings.touchControls.buttons` | no (one for each of the first four actions that are not `move_`) | up to 8 buttons: `"action"` (one of the project's actions, once each), and optionally `"label"` (up to 8 letters), `"at"` and `"size"` (6 to 30 mm). The whole `touchControls` object is written only when not the default |
@@ -134,13 +135,37 @@ Scripts are Luau source files (UTF-8, at most 1 MiB). All scripts are
 compiled when the project loads; a syntax error stops loading and names the
 file and line. Graphs (visual scripts) are compiled to Luau first; a graph
 with problems stops loading and names the node. Sounds are WAV, Ogg Vorbis
-or QOA files ([audio.md](audio.md#sounds-in-a-project)); fonts are bitmap
-font files (`*.font.json`, [text.md](text.md#the-font-file)) naming a
-texture asset with their letters. Shaders are text files in the shader
+or QOA files ([audio.md](audio.md#sounds-in-a-project)); fonts are outline
+fonts (`*.pxfont`, below) or bitmap font files (`*.font.json`,
+[text.md](text.md#the-font-file)) naming a texture asset with their letters. Shaders are text files in the shader
 language ([shaders.md](shaders.md), at most 64 KiB), compiled when first
 drawn: a shader with a mistake does not stop the game (its sprites are drawn
 without it, and the log names the shader and line), but publishing refuses
 it. Engines before 0.43.0 refuse projects with shader assets.
+
+### Outline fonts
+
+An outline font (`*.pxfont`, [text.md](text.md#outline-fonts)) is binary,
+little-endian:
+
+| Bytes | What |
+|---|---|
+| 4 | `PXOF` |
+| 2 | version: 1 |
+| 2 | units per em (16 to 16384) |
+| 2 + 2 + 2 | ascent, descent, line gap (font units, not negative; ascent + descent above 0) |
+| 1 | 1 smooth, 0 pixel art |
+| 1 | pixel art's threshold (1 to 255) |
+| 2 | the size texts use when they ask for none (1 to 512 game pixels) |
+| 4 + 4 + 4 | the number of letters (at most 65 535), of kerning pairs (at most 65 536), the source text's length (at most 4096) |
+| n | the source text (UTF-8: what it was made from, its licence) |
+| each letter | codepoint (4), advance (2, signed), box xMin, yMin, xMax, yMax (2 each, signed), the number of outline steps (2, at most 4096), then each step: kind (1: 0 move, 1 line, 2 quadratic curve), x, y (2 each), and for a curve its control point cx, cy |
+| each pair | left and right codepoints (4 each), the font units added between them (2, signed) |
+
+Letters are in codepoint order and pairs in (left, right) order, none
+twice; a letter's outline starts with a move, and every point (control
+points too) is inside its box; nothing comes after the last pair; at most
+32 MiB. Engines before 0.47.0 do not know `.pxfont` fonts.
 
 ## Scene files
 
@@ -371,6 +396,7 @@ nothing else stored in the scene.
 | Font format | Engine | Change | Migration |
 |---|---|---|---|
 | 1 | 0.10 | Initial format; `sound` and `font` assets and the `Text` and `AudioSource` components were added compatibly (older engines refuse projects that use them) | |
+| outline 1 | 0.47 | Outline fonts (`*.pxfont`), `Text.size` and `settings.display.uiFont`, added compatibly | |
 
 | Project format | Engine | Change | Migration |
 |---|---|---|---|

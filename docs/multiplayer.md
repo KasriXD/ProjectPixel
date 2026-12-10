@@ -399,13 +399,14 @@ each device from what it shows.
 ### Protocol
 
 Messages start with a type byte; numbers are little-endian, most are
-variable-length (`net/Bytes.hpp`). Protocol version 16 (`net/Protocol.hpp`;
+variable-length (`net/Bytes.hpp`). Protocol version 18 (`net/Protocol.hpp`;
 version 3 is the [encrypted](#encryption) one, version 4 adds sounds and
 music, 6 the store, 7 client scripts' messages, 8 chat, 9 getting the game
 from the server, 10 coming back after a lost connection, 11 analog movement
 and vibration, 12 cameras' settings and shakes replicated, 13 layers
 replicated, 14 sprites' shaders and settings, 15 screen effects, 16 lights'
-shapes, shadow casters and layers the darkness does not cover):
+shapes, shadow casters and layers the darkness does not cover, 17 normal
+maps, lights' height and shadows' colour, 18 a text's size):
 
 | Message | Direction | Delivery | Content |
 |---|---|---|---|

@@ -483,9 +483,14 @@ struct Tables {
         field<&Text::text>("text", "What it says (UTF-8; a new line starts a new line).")
             .withLength(0, kMaxTextLength)
             .withFlags(kFieldMultiline),
-        field<&Text::font>("font", "A font asset (none: the built-in 8-pixel font).")
+        field<&Text::font>("font", "A font asset: an outline font or a bitmap font (none: the built-in 8-pixel font).")
             .ofAsset(assets::AssetType::Font)
             .withFlags(kFieldOptional),
+        field<&Text::size>("size", "Outline fonts: how tall the letters are, in game pixels (0: the font's own "
+                                   "size). Drawn sharp at any size; bitmap fonts ignore it (use scale).")
+            .withRange(0.0, static_cast<double>(512))
+            .withStep(1.0f)
+            .withFlags(kFieldWrittenIfChanged),
         field<&Text::scale>("scale", "Size: 2 draws every pixel of the font as 2 by 2 (whole numbers stay crisp).")
             .withRange(0.0, 64.0, true)
             .withStep(0.25f),
@@ -911,7 +916,9 @@ struct Tables {
                                    "(a waterfall, a machine) or the music of a place.",
                                    audioSource),
             component<Text>("Text", "Rendering",
-                            "Text drawn with a bitmap font: in the world, or on the screen as part of the HUD.", text),
+                            "Text drawn with a font (an outline font at any size, or a bitmap font): in the world, or "
+                            "on the screen as part of the HUD.",
+                            text),
             component<Avatar>("Avatar", "Rendering",
                               "Draws the entity as an avatar: in a player's character, that player's own; it "
                               "walks, jumps and turns with the entity's movement.",

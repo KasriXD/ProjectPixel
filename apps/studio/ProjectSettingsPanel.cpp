@@ -205,6 +205,24 @@ void ProjectSettingsPanel::draw(StudioApp& app, bool& open) {
                    "screen). It multiplies each camera's own zoom. See it with the phone previews while testing.");
     zoomSlider("World zoom on tablets", m_edit.settings.display.tabletWorldZoom);
     ui::helpMarker("The same for tablets. Computers always show the world at the cameras' own zoom.");
+    // The engine's own words on the screen (docs/text.md#the-engines-own-words).
+    {
+        auto& uiFont = m_edit.settings.display.uiFont;
+        const auto* chosen = uiFont ? m_edit.assets.find(*uiFont) : nullptr;
+        ImGui::SetNextItemWidth(em * 18.0f);
+        if (ImGui::BeginCombo("Font of the engine's words",
+                              chosen != nullptr ? chosen->name.c_str() : "The small pixel font")) {
+            if (ImGui::Selectable("The small pixel font", !uiFont)) uiFont.reset();
+            for (const auto& entry : m_edit.assets.entries()) {
+                if (entry.type != assets::AssetType::Font) continue;
+                if (ImGui::Selectable(entry.name.c_str(), uiFont == entry.id)) uiFont = entry.id;
+            }
+            ImGui::EndCombo();
+        }
+        ui::helpMarker("The objective line, the control hints, LEVEL COMPLETE! and the number of players are the "
+                       "engine's own words. They use the small pixel font unless you choose one of the game's fonts "
+                       "here: an outline font is drawn sharp at the size of those words on every screen.");
+    }
 
     ImGui::SeparatorText("Budgets for cheap phones");
     ImGui::PushTextWrapPos(0.0f);

@@ -42,7 +42,8 @@ add_executable(px_tests
     test_materials.cpp
     test_screen_effects.cpp
     test_shadows.cpp
-    test_normal_maps.cpp)
+    test_normal_maps.cpp
+    test_outline_fonts.cpp)
 
 target_link_libraries(px_tests PRIVATE
     px_doctest
@@ -196,13 +197,17 @@ if(PX_BUILD_CLIENT AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
     # generator) lights tiles and rocks with normal maps (turned, mirrored),
     # coloured shadows and light detail 2 (docs/lighting.md#normal-maps): the
     # GPU renderer shades them on the graphics chip, the classic renderer on
-    # the processor: exact.
+    # the processor: exact. Fonts (the same generator) draws outline fonts at
+    # many sizes, smooth and as pixel art (docs/text.md#outline-fonts): the
+    # engine draws the letters into pictures both renderers draw; smooth
+    # letters are filtered like smooth art.
     foreach(game "${PX_EXAMPLES_DIR}/platformer;0;" "${PX_EXAMPLES_DIR}/topdown;0;" "${PX_TESTGAMES_DIR}/hd-platformer;1;"
                  "${PX_TESTGAMES_DIR}/shooter;1;" "${PX_TESTGAMES_DIR}/physics-puzzle;1;"
                  "${PX_TESTGAMES_DIR}/isometric;1;" "${CMAKE_CURRENT_SOURCE_DIR}/data/turning-pixels;1;smooth"
                  "${CMAKE_CURRENT_SOURCE_DIR}/data/camera-views;0;;8" "${CMAKE_CURRENT_SOURCE_DIR}/data/layers;0;"
                  "${CMAKE_CURRENT_SOURCE_DIR}/data/materials;0;" "${CMAKE_CURRENT_SOURCE_DIR}/data/effects;0;;0;150"
-                 "${CMAKE_CURRENT_SOURCE_DIR}/data/shadows;0;" "${CMAKE_CURRENT_SOURCE_DIR}/data/normals;0;")
+                 "${CMAKE_CURRENT_SOURCE_DIR}/data/shadows;0;" "${CMAKE_CURRENT_SOURCE_DIR}/data/normals;0;"
+                 "${CMAKE_CURRENT_SOURCE_DIR}/data/fonts;1;")
         list(GET game 0 folder)
         list(GET game 1 smooth)
         list(GET game 2 movement)

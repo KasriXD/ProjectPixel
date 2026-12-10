@@ -148,6 +148,7 @@ ProjectSettings readSettings(const Json& j, const std::string& path) {
             fail(detail::childPath(displayPath, "look"),
                  std::format("unknown look '{}'; use \"pixel\" or \"smooth\"", look));
         }
+        if (assets::AssetId font; d.optional("uiFont", font)) settings.display.uiFont = font;
         if (std::string movement; d.optional("movement", movement)) {
             if (const auto parsed = parseMovement(movement)) {
                 settings.display.movement = *parsed;
@@ -442,6 +443,17 @@ ProjectManifest readManifest(Json& root) {
     if (start->type != assets::AssetType::Scene) {
         fail("startScene", std::format("asset '{}' is a {}, not a scene", start->name, assets::assetTypeName(start->type)));
     }
+    if (const auto& font = m.settings.display.uiFont) {
+        const auto* entry = m.assets.find(*font);
+        if (entry == nullptr) {
+            fail("settings.display.uiFont",
+                 std::format("refers to asset {}, which is not listed in \"assets\"", font->toString()));
+        }
+        if (entry->type != assets::AssetType::Font) {
+            fail("settings.display.uiFont",
+                 std::format("asset '{}' is a {}, not a font", entry->name, assets::assetTypeName(entry->type)));
+        }
+    }
     r.finish();
     return m;
 }
@@ -590,6 +602,7 @@ std::string serializeProjectManifest(const ProjectManifest& m) {
     if (m.settings.display.fit == ScreenFit::Expand) display["fit"] = "expand";
     if (m.settings.display.look != Look::Pixel) display["look"] = std::string(lookName(m.settings.display.look));
     if (m.settings.display.movement) display["movement"] = std::string(movementName(*m.settings.display.movement));
+    if (m.settings.display.uiFont) display["uiFont"] = detail::toJson(*m.settings.display.uiFont);
     if (m.settings.display.phoneScreenScale != 1.0f || m.settings.display.tabletScreenScale != 1.0f) {
         Json scale = Json::object();
         // Two decimals: 1.35, not 1.350000023841858.

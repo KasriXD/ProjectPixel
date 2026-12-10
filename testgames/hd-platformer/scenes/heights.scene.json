@@ -1154,7 +1154,7 @@
         },
         "Text": {
           "text": "SCORE 0",
-          "font": "9fd08173-1ebe-52dc-9c88-8709c56a19ff",
+          "font": "dc0ead3b-66a5-5f1a-afe7-050602be233c",
           "scale": 1,
           "color": "#fff8e8",
           "anchor": "top",
@@ -1181,7 +1181,8 @@
         },
         "Text": {
           "text": "Smooth art at 1280 x 720",
-          "font": "9fd08173-1ebe-52dc-9c88-8709c56a19ff",
+          "font": "dc0ead3b-66a5-5f1a-afe7-050602be233c",
+          "size": 30,
           "scale": 1,
           "color": "#ffffff",
           "anchor": "bottom",

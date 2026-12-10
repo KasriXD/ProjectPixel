@@ -103,7 +103,8 @@ public:
     // The type comes from the extension: .png .jpg .jpeg .bmp .tga (texture),
     // .wav .ogg .qoa (sound), .luau (script), .scene.json (scene), .prefab.json
     // (prefab), .anim.json (animation), .tileset.json (tileset), .font.json
-    // (bitmap font; its texture must be in the project). Files are checked
+    // (bitmap font; its texture must be in the project), .pxfont (outline
+    // font). Files are checked
     // first (images and sounds decoded, scenes and prefabs parsed), so a broken
     // file is refused. TrueType and OpenType fonts go through importFont.
     [[nodiscard]] Result<assets::AssetId> importFile(const std::filesystem::path& source);
@@ -111,6 +112,10 @@ public:
     // fonts/<name>.font.json (the font) and registers both. Returns the font.
     [[nodiscard]] Result<assets::AssetId> importFont(const std::filesystem::path& source,
                                                      const fontbake::BakeOptions& options);
+    // Turns a TrueType or OpenType font into an outline font, drawn at any
+    // size (fonts/<name>.pxfont, docs/text.md#outline-fonts), and registers it.
+    [[nodiscard]] Result<assets::AssetId> importOutlineFont(const std::filesystem::path& source,
+                                                            const fontbake::ImportOptions& options);
     // Copies an asset from the starter library (see Library.hpp) into the
     // project, keeping its id, unless the project already has that id.
     [[nodiscard]] Result<assets::AssetId> addLibraryAsset(const project::LibraryAsset& asset,

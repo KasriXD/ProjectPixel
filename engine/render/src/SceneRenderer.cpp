@@ -680,7 +680,12 @@ void drawUi(const Scene& scene, const DrawItem& item, const Camera2D& camera, IR
 void drawText(const Scene& scene, const DrawItem& item, const Camera2D& camera, IRenderer2D& renderer,
               const SceneRenderOptions& options, SceneRenderStats& stats) {
     const Text& text = *item.text;
-    const LoadedFont font = options.fonts->get(text.font);
+    // Outline fonts are drawn at the screen pixels a font pixel covers (the
+    // same scale placeText works out), so they stay sharp at any size.
+    const float scale = text.scale > 0.0f ? text.scale : 1.0f;
+    const bool whole = options.screenArea.w <= 0.0f || options.screenArea.h <= 0.0f;
+    const float pixelScale = text.screen ? scale * (whole ? 1.0f : options.screenScale) : scale * camera.zoom;
+    const LoadedFont font = options.fonts->get(text.font, text.size, pixelScale, text.text);
     const TextLayout layout = layoutText(*font.data, text);
     const TextPlacement at = placeText(scene, item.entity, text, layout, camera, options);
     const Rect box{at.topLeft.x, at.topLeft.y, layout.size.x * at.pixelScale, layout.size.y * at.pixelScale};
@@ -1585,6 +1590,7 @@ SceneRenderStats renderScene(const Scene& scene, const Camera2D& camera, IRender
 SceneRenderStats renderScene(const Scene& scene, std::span<const Camera2D> cameras, Vec2 screenSize,
                              IRenderer2D& renderer, TextureCache& textures, const SceneRenderOptions& options) {
     textures.beginScene();
+    if (options.fonts != nullptr) options.fonts->beginScene();
     std::vector<DrawItem> items;
     std::vector<DrawItem> overlay; // world UI: above the world and its darkness, below the screen
     std::vector<DrawItem> screen;

@@ -387,6 +387,10 @@ private:
     int m_fontSize = 16;
     bool m_fontSmooth = false;
     int m_fontDetail = 1; // picture pixels per game pixel (docs/high-resolution.md#detail)
+    bool m_fontOutline = true; // an outline font (any size) rather than a bitmap font
+    bool m_fontKerning = true;
+    bool m_fontModalShown = false;  // the smoke test: the window was drawn
+    bool m_fontModalCancel = false; // the smoke test: close it
     bool m_openFontModal = false;
     std::unique_ptr<editor::PlayMode> m_play;
     // A question about buying from the game being played (docs/store.md); in Studio

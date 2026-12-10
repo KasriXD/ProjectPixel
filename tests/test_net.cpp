@@ -64,6 +64,7 @@ Scene replicationScene() {
     text.text = "Score: 0";
     text.anchor = "top";
     text.screen = true;
+    text.size = 24.0f; // an outline font's size (protocol 18)
     scene.set(label, text);
     scene.set(label, AudioSource{assets::AssetId{Guid(5, 5)}});
     // A layer's settings replicate too (protocol 13), so the fuzzing reaches them.

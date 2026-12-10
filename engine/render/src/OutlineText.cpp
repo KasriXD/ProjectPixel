@@ -1,0 +1,321 @@
+#include "px/render/OutlineText.hpp"
+
+#include "px/core/Log.hpp"
+#include "px/core/Utf8.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+
+namespace px::render {
+
+namespace {
+
+struct Point {
+    float x;
+    float y;
+};
+
+// Coverage by signed area: every edge adds, along each row it crosses, how
+// much of each pixel lies to its right; the running sum across a row is then
+// how much of each pixel is inside (the method of font-rs and stb_truetype's
+// second rasteriser). Exact for straight edges, no special cases at corners.
+class Accumulator {
+public:
+    Accumulator(int width, int height)
+        : m_width(width), m_stride(width + 2), m_height(height),
+          m_acc(static_cast<std::size_t>(m_stride) * static_cast<std::size_t>(height) + 1, 0.0f) {}
+
+    void line(Point p0, Point p1) {
+        // Outline points are inside the letter's box (the decoder checks), so
+        // these clamps only catch rounding at the box's edges.
+        p0 = clampPoint(p0);
+        p1 = clampPoint(p1);
+        if (p0.y == p1.y) return;
+        float dir = 1.0f;
+        if (p0.y > p1.y) {
+            std::swap(p0, p1);
+            dir = -1.0f;
+        }
+        const float dxdy = (p1.x - p0.x) / (p1.y - p0.y);
+        float x = p0.x;
+        const int yStart = static_cast<int>(std::floor(p0.y));
+        const int yEnd = std::min(m_height, static_cast<int>(std::ceil(p1.y)));
+        for (int y = std::max(yStart, 0); y < yEnd; ++y) {
+            const float fy = static_cast<float>(y);
+            const float dy = std::min(fy + 1.0f, p1.y) - std::max(fy, p0.y);
+            const float xnext = x + dxdy * dy;
+            const float d = dy * dir;
+            const float x0 = std::min(x, xnext);
+            const float x1 = std::max(x, xnext);
+            const float x0floor = std::floor(x0);
+            const int x0i = static_cast<int>(x0floor);
+            const float x1ceil = std::ceil(x1);
+            const int x1i = static_cast<int>(x1ceil);
+            float* row = &m_acc[static_cast<std::size_t>(y) * static_cast<std::size_t>(m_stride)];
+            if (x1i <= x0i + 1) {
+                const float xmf = 0.5f * (x + xnext) - x0floor;
+                add(row, x0i, d - d * xmf);
+                add(row, x0i + 1, d * xmf);
+            } else {
+                const float s = 1.0f / (x1 - x0);
+                const float x0f = x0 - x0floor;
+                const float a0 = 0.5f * s * (1.0f - x0f) * (1.0f - x0f);
+                const float x1f = x1 - x1ceil + 1.0f;
+                const float am = 0.5f * s * x1f * x1f;
+                add(row, x0i, d * a0);
+                if (x1i == x0i + 2) {
+                    add(row, x0i + 1, d * (1.0f - a0 - am));
+                } else {
+                    const float a1 = s * (1.5f - x0f);
+                    add(row, x0i + 1, d * (a1 - a0));
+                    for (int xi = x0i + 2; xi < x1i - 1; ++xi)
+                        add(row, xi, d * s);
+                    const float a2 = a1 + static_cast<float>(x1i - x0i - 3) * s;
+                    add(row, x1i - 1, d * (1.0f - a2 - am));
+                }
+                add(row, x1i, d * am);
+            }
+            x = xnext;
+        }
+    }
+
+    // A quadratic curve as straight pieces: as many as its bend needs (a
+    // fixed rule, so the same everywhere).
+    void curve(Point p0, Point c, Point p1) {
+        const float ddx = p0.x - 2.0f * c.x + p1.x;
+        const float ddy = p0.y - 2.0f * c.y + p1.y;
+        const float devsq = ddx * ddx + ddy * ddy;
+        if (devsq < 0.333f) {
+            line(p0, p1);
+            return;
+        }
+        const float tol = 3.0f;
+        const int n = std::clamp(1 + static_cast<int>(std::floor(std::sqrt(std::sqrt(tol * devsq)))), 1, 64);
+        Point prev = p0;
+        const float step = 1.0f / static_cast<float>(n);
+        for (int i = 1; i <= n; ++i) {
+            const float t = i == n ? 1.0f : static_cast<float>(i) * step;
+            const float u = 1.0f - t;
+            const Point p{u * u * p0.x + 2.0f * u * t * c.x + t * t * p1.x,
+                          u * u * p0.y + 2.0f * u * t * c.y + t * t * p1.y};
+            line(prev, p);
+            prev = p;
+        }
+    }
+
+    void write(GlyphBitmap& out, int threshold) const {
+        out.coverage.assign(static_cast<std::size_t>(m_width) * static_cast<std::size_t>(m_height), 0);
+        for (int y = 0; y < m_height; ++y) {
+            const float* row = &m_acc[static_cast<std::size_t>(y) * static_cast<std::size_t>(m_stride)];
+            float sum = 0.0f;
+            for (int x = 0; x < m_width; ++x) {
+                sum += row[x];
+                // Both directions of winding count as inside (fonts draw holes the other way round).
+                const float a = std::min(std::fabs(sum), 1.0f);
+                int v = static_cast<int>(a * 255.0f + 0.5f);
+                if (threshold > 0) v = v >= threshold ? 255 : 0;
+                out.coverage[static_cast<std::size_t>(y) * static_cast<std::size_t>(m_width) +
+                             static_cast<std::size_t>(x)] = static_cast<std::uint8_t>(v);
+            }
+        }
+    }
+
+private:
+    Point clampPoint(Point p) const {
+        return {std::clamp(p.x, 0.0f, static_cast<float>(m_width)),
+                std::clamp(p.y, 0.0f, static_cast<float>(m_height))};
+    }
+    void add(float* row, int x, float v) const {
+        if (x >= 0 && x < m_stride) row[x] += v;
+    }
+
+    int m_width;
+    int m_stride;
+    int m_height;
+    std::vector<float> m_acc;
+};
+
+constexpr int kSpacing = 2; // empty picture pixels around each letter (smooth letters are drawn filtered)
+constexpr int kMaxAtlas = 4096;
+
+} // namespace
+
+GlyphBitmap rasterizeGlyph(const project::OutlineGlyph& glyph, float pixelsPerUnit, int threshold) {
+    GlyphBitmap out;
+    if (glyph.commands.empty() || !(pixelsPerUnit > 0.0f)) return out;
+    const float s = pixelsPerUnit;
+    const int x0 = static_cast<int>(std::floor(static_cast<float>(glyph.xMin) * s));
+    const int x1 = static_cast<int>(std::ceil(static_cast<float>(glyph.xMax) * s));
+    const int y0 = static_cast<int>(std::floor(static_cast<float>(glyph.yMin) * s));
+    const int y1 = static_cast<int>(std::ceil(static_cast<float>(glyph.yMax) * s));
+    out.width = std::max(1, x1 - x0);
+    out.height = std::max(1, y1 - y0);
+    if (out.width > 4 * project::kMaxOutlineSize || out.height > 4 * project::kMaxOutlineSize) return {};
+    out.left = x0;
+    out.top = y1;
+    Accumulator acc(out.width, out.height);
+    // Font units (y up) to the bitmap's pixels (y down from its top).
+    const auto at = [&](int x, int y) {
+        return Point{static_cast<float>(x) * s - static_cast<float>(x0),
+                     static_cast<float>(y1) - static_cast<float>(y) * s};
+    };
+    Point start{};
+    Point pen{};
+    bool open = false;
+    for (const project::OutlineCommand& c : glyph.commands) {
+        const Point p = at(c.x, c.y);
+        switch (c.kind) {
+        case project::OutlineCommand::Kind::Move:
+            if (open) acc.line(pen, start); // contours close themselves
+            start = pen = p;
+            open = true;
+            break;
+        case project::OutlineCommand::Kind::Line:
+            acc.line(pen, p);
+            pen = p;
+            break;
+        case project::OutlineCommand::Kind::Curve:
+            acc.curve(pen, at(c.cx, c.cy), p);
+            pen = p;
+            break;
+        }
+    }
+    if (open) acc.line(pen, start);
+    acc.write(out, threshold);
+    return out;
+}
+
+OutlineAtlas::OutlineAtlas(const project::OutlineFont& font, int size, int detail)
+    : m_font(font), m_size(std::clamp(size, 1, project::kMaxOutlineSize)), m_detail(std::clamp(detail, 1, 8)) {
+    // At most kMaxOutlineSize picture pixels a letter, whatever the detail.
+    while (m_detail > 1 && m_size * m_detail > project::kMaxOutlineSize)
+        --m_detail;
+    const int pixels = m_size * m_detail;
+    m_scale = static_cast<float>(pixels) / static_cast<float>(std::max(font.unitsPerEm, 1));
+    m_data.size = pixels;
+    m_data.detail = m_detail;
+    m_data.ascent = static_cast<int>(std::lround(static_cast<float>(font.ascent) * m_scale));
+    m_data.lineHeight = std::max(
+        1, static_cast<int>(std::lround(static_cast<float>(font.ascent + font.descent + font.lineGap) * m_scale)));
+    m_data.source = font.source;
+    m_image.width = 256;
+    m_image.height = 64;
+    m_image.pixels.assign(static_cast<std::size_t>(m_image.width * m_image.height) * 4, 0);
+    (void)add("?"); // what missing letters are shown as
+}
+
+void OutlineAtlas::grow() {
+    assets::Image bigger;
+    bigger.width = m_image.width;
+    bigger.height = m_image.height;
+    if (bigger.height < bigger.width) {
+        bigger.height *= 2;
+    } else {
+        bigger.width *= 2;
+    }
+    bigger.pixels.assign(static_cast<std::size_t>(bigger.width) * static_cast<std::size_t>(bigger.height) * 4, 0);
+    for (int y = 0; y < m_image.height; ++y) {
+        std::memcpy(&bigger.pixels[static_cast<std::size_t>(y * bigger.width) * 4],
+                    &m_image.pixels[static_cast<std::size_t>(y * m_image.width) * 4],
+                    static_cast<std::size_t>(m_image.width) * 4);
+    }
+    m_image = std::move(bigger);
+    m_grew = true;
+}
+
+bool OutlineAtlas::place(char32_t c) {
+    const project::OutlineGlyph* g = m_font.find(c);
+    if (g == nullptr) return false;
+    const bool pixelArt = !m_font.smooth;
+    const GlyphBitmap b = rasterizeGlyph(*g, m_scale, pixelArt ? m_font.threshold : 0);
+    project::Glyph glyph;
+    glyph.codepoint = c;
+    glyph.advance = static_cast<float>(g->advance) * m_scale;
+    // Pixel art keeps every letter on whole pixels.
+    if (pixelArt) glyph.advance = std::round(glyph.advance);
+    if (b.width > 0 && b.height > 0) {
+        if (b.width + 2 * kSpacing > kMaxAtlas || b.height + 2 * kSpacing > kMaxAtlas) return false;
+        if (m_shelfX + b.width + kSpacing > m_image.width) {
+            m_shelfY += m_shelfHeight;
+            m_shelfX = 0;
+            m_shelfHeight = 0;
+        }
+        while (m_shelfX + b.width + kSpacing > m_image.width || m_shelfY + b.height + kSpacing > m_image.height) {
+            if (m_image.width >= kMaxAtlas && m_image.height >= kMaxAtlas) {
+                ++m_dropped;
+                return false;
+            }
+            const int oldWidth = m_image.width;
+            grow();
+            if (m_image.width != oldWidth) {
+                // A wider picture: the next letters start a fresh shelf at the bottom
+                // (the old shelves keep their places).
+                m_shelfY += m_shelfHeight;
+                m_shelfX = 0;
+                m_shelfHeight = 0;
+            }
+        }
+        const int px = m_shelfX + kSpacing;
+        const int py = m_shelfY + kSpacing;
+        for (int y = 0; y < b.height; ++y) {
+            for (int x = 0; x < b.width; ++x) {
+                const std::uint8_t a = b.coverage[static_cast<std::size_t>(y * b.width + x)];
+                std::uint8_t* p =
+                    &m_image.pixels[(static_cast<std::size_t>(py + y) * static_cast<std::size_t>(m_image.width) +
+                                     static_cast<std::size_t>(px + x)) *
+                                    4];
+                // White letters, premultiplied-free: colour comes from the text.
+                p[0] = 255;
+                p[1] = 255;
+                p[2] = 255;
+                p[3] = a;
+            }
+        }
+        glyph.source = {static_cast<float>(px), static_cast<float>(py), static_cast<float>(b.width),
+                        static_cast<float>(b.height)};
+        glyph.offset = {static_cast<float>(b.left), static_cast<float>(m_data.ascent - b.top)};
+        m_shelfX += b.width + kSpacing;
+        m_shelfHeight = std::max(m_shelfHeight, b.height + kSpacing);
+    }
+    const auto it = std::lower_bound(m_data.glyphs.begin(), m_data.glyphs.end(), c,
+                                     [](const project::Glyph& a, char32_t v) { return a.codepoint < v; });
+    m_data.glyphs.insert(it, glyph);
+    return true;
+}
+
+bool OutlineAtlas::add(std::string_view text) {
+    m_grew = false;
+    bool changed = false;
+    std::size_t pos = 0;
+    while (pos < text.size()) {
+        const char32_t c = utf8::next(text, pos);
+        if (c < 0x20 || (c >= 0x7F && c < 0xA0)) continue;
+        const auto it = std::lower_bound(m_tried.begin(), m_tried.end(), c);
+        if (it != m_tried.end() && *it == c) continue;
+        m_tried.insert(it, c);
+        if (place(c)) changed = true;
+    }
+    if (changed) {
+        // Kerning at this size between the letters drawn so far (a font may
+        // have tens of thousands of pairs; a game uses few of its letters).
+        const bool pixelArt = !m_font.smooth;
+        m_data.kerning.clear();
+        for (const project::KerningPair& k : m_font.kerning) {
+            if (!std::binary_search(m_tried.begin(), m_tried.end(), k.left) ||
+                !std::binary_search(m_tried.begin(), m_tried.end(), k.right)) {
+                continue;
+            }
+            float amount = static_cast<float>(k.value) * m_scale;
+            if (pixelArt) amount = std::round(amount);
+            if (amount != 0.0f) m_data.kerning.push_back({k.left, k.right, amount});
+        }
+    }
+    if (m_dropped > 0 && changed) {
+        log::warn("A font at {} pixels has more letters than fit in one 4096 x 4096 picture: {} are not drawn", m_size,
+                  m_dropped);
+    }
+    return changed;
+}
+
+} // namespace px::render

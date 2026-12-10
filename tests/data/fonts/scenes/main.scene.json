@@ -1,0 +1,415 @@
+{
+  "format": "px.scene",
+  "formatVersion": 5,
+  "name": "Fonts",
+  "settings": {
+    "backgroundColor": "#182030"
+  },
+  "entities": [
+    {
+      "id": "6ff38256-ffe3-5a2e-9aa7-c1fb59fd447a",
+      "name": "Main Camera",
+      "components": {
+        "Transform": {
+          "position": [160, 90],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Camera": {
+          "zoom": 1,
+          "clampToBounds": true
+        }
+      }
+    },
+    {
+      "id": "afa66569-b42d-5ae8-8957-41b0a9bd51f0",
+      "name": "Title",
+      "components": {
+        "Transform": {
+          "position": [8, 26],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Text": {
+          "text": "Fonts at any size",
+          "font": "2f5ff19c-a31f-5401-a283-1f95f7238a17",
+          "size": 20,
+          "scale": 1,
+          "color": "#ffffff",
+          "anchor": "top-left",
+          "align": "left",
+          "wrapWidth": 0,
+          "lineSpacing": 0,
+          "shadow": "#303060",
+          "background": "#00000000",
+          "padding": 2,
+          "layer": 100,
+          "screen": false,
+          "visible": true
+        }
+      }
+    },
+    {
+      "id": "6d372af6-75ef-5e73-8a5b-cf361e55fc4d",
+      "name": "Kerning",
+      "components": {
+        "Transform": {
+          "position": [8, 52],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Text": {
+          "text": "AVATAR Toyota WAVE",
+          "font": "2f5ff19c-a31f-5401-a283-1f95f7238a17",
+          "scale": 1,
+          "color": "#ffe8a0",
+          "anchor": "top-left",
+          "align": "left",
+          "wrapWidth": 0,
+          "lineSpacing": 0,
+          "shadow": "#00000000",
+          "background": "#00000000",
+          "padding": 2,
+          "layer": 100,
+          "screen": false,
+          "visible": true
+        }
+      }
+    },
+    {
+      "id": "e9700958-49ea-58b1-b78c-e019a9141ee3",
+      "name": "Letters",
+      "components": {
+        "Transform": {
+          "position": [8, 68],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Text": {
+          "text": "Åsa och Örjan · Привет",
+          "font": "2f5ff19c-a31f-5401-a283-1f95f7238a17",
+          "size": 10,
+          "scale": 1,
+          "color": "#ffffff",
+          "anchor": "top-left",
+          "align": "left",
+          "wrapWidth": 0,
+          "lineSpacing": 0,
+          "shadow": "#00000000",
+          "background": "#00000000",
+          "padding": 2,
+          "layer": 100,
+          "screen": false,
+          "visible": true
+        }
+      }
+    },
+    {
+      "id": "3c823c1e-b357-50eb-9a4c-cb2e89da749b",
+      "name": "Small",
+      "components": {
+        "Transform": {
+          "position": [8, 84],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Text": {
+          "text": "Small words at seven pixels stay readable",
+          "font": "2f5ff19c-a31f-5401-a283-1f95f7238a17",
+          "size": 7,
+          "scale": 1,
+          "color": "#c0d0ff",
+          "anchor": "top-left",
+          "align": "left",
+          "wrapWidth": 0,
+          "lineSpacing": 0,
+          "shadow": "#00000000",
+          "background": "#00000000",
+          "padding": 2,
+          "layer": 100,
+          "screen": false,
+          "visible": true
+        }
+      }
+    },
+    {
+      "id": "8e6fd1b6-8b36-538f-a2c4-11c2c1fa5746",
+      "name": "Growing",
+      "components": {
+        "Transform": {
+          "position": [8, 98],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Scripts": [
+          {
+            "script": "f9154e3e-834d-57d8-9d8d-f8e85a2ddaf5",
+            "properties": {
+              "from": 8,
+              "to": 22,
+              "seconds": 0.2
+            }
+          }
+        ],
+        "Text": {
+          "text": "Growing",
+          "font": "2f5ff19c-a31f-5401-a283-1f95f7238a17",
+          "scale": 1,
+          "color": "#ffffff",
+          "anchor": "top-left",
+          "align": "left",
+          "wrapWidth": 0,
+          "lineSpacing": 0,
+          "shadow": "#00000000",
+          "background": "#00000000",
+          "padding": 2,
+          "layer": 100,
+          "screen": false,
+          "visible": true
+        }
+      }
+    },
+    {
+      "id": "4650a126-d512-5e8d-83b5-20d22231796f",
+      "name": "Pixel 8",
+      "components": {
+        "Transform": {
+          "position": [8, 128],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Text": {
+          "text": "PIXEL ART 8",
+          "font": "372ae478-b7c0-51b6-bff0-92e7cb19a7d4",
+          "scale": 1,
+          "color": "#a0ffa0",
+          "anchor": "top-left",
+          "align": "left",
+          "wrapWidth": 0,
+          "lineSpacing": 0,
+          "shadow": "#00000000",
+          "background": "#00000000",
+          "padding": 2,
+          "layer": 100,
+          "screen": false,
+          "visible": true
+        }
+      }
+    },
+    {
+      "id": "03c4c2b0-50cf-50f9-9457-5a6ffe70dc92",
+      "name": "Pixel 16",
+      "components": {
+        "Transform": {
+          "position": [8, 140],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Text": {
+          "text": "PIXEL 16",
+          "font": "372ae478-b7c0-51b6-bff0-92e7cb19a7d4",
+          "size": 16,
+          "scale": 1,
+          "color": "#ffa0a0",
+          "anchor": "top-left",
+          "align": "left",
+          "wrapWidth": 0,
+          "lineSpacing": 0,
+          "shadow": "#00000000",
+          "background": "#00000000",
+          "padding": 2,
+          "layer": 100,
+          "screen": false,
+          "visible": true
+        }
+      }
+    },
+    {
+      "id": "edbe650e-7b1e-5b50-b501-f76d1c00f96f",
+      "name": "Wrapped",
+      "components": {
+        "Transform": {
+          "position": [200, 64],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Text": {
+          "text": "A longer text that wraps inside its box, centred.",
+          "font": "2f5ff19c-a31f-5401-a283-1f95f7238a17",
+          "size": 9,
+          "scale": 1,
+          "color": "#ffffff",
+          "anchor": "top-left",
+          "align": "center",
+          "wrapWidth": 110,
+          "lineSpacing": 0,
+          "shadow": "#00000000",
+          "background": "#20204080",
+          "padding": 3,
+          "layer": 100,
+          "screen": false,
+          "visible": true
+        }
+      }
+    },
+    {
+      "id": "75736172-dfb7-55d0-bdb5-5cfbd59fb88b",
+      "name": "Corner",
+      "components": {
+        "Transform": {
+          "position": [-4, -4],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Text": {
+          "text": "screen text",
+          "font": "2f5ff19c-a31f-5401-a283-1f95f7238a17",
+          "size": 9,
+          "scale": 1,
+          "color": "#ffd0f0",
+          "anchor": "bottom-right",
+          "align": "left",
+          "wrapWidth": 0,
+          "lineSpacing": 0,
+          "shadow": "#00000000",
+          "background": "#00000000",
+          "padding": 2,
+          "layer": 100,
+          "screen": true,
+          "visible": true
+        }
+      }
+    },
+    {
+      "id": "ad80f033-2fb5-51e5-a158-7f42e0e9aa84",
+      "name": "Font Rules",
+      "components": {
+        "Scripts": [
+          {
+            "script": "dacee757-b859-5bb3-80dc-f6836087845f",
+            "properties": {
+              "objective": "Read every size: AV Wa Åö"
+            }
+          }
+        ]
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000001",
+      "name": "World",
+      "components": {
+        "Service": {
+          "kind": "world"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000002",
+      "name": "Atmosphere",
+      "components": {
+        "Service": {
+          "kind": "atmosphere"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-00000000000c",
+      "name": "Layers",
+      "components": {
+        "Service": {
+          "kind": "layers"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-00000000000d",
+      "name": "Screen Effects",
+      "components": {
+        "Service": {
+          "kind": "screenEffects"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000009",
+      "name": "Loads First",
+      "components": {
+        "Service": {
+          "kind": "loadsFirst"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000003",
+      "name": "Shared",
+      "components": {
+        "Service": {
+          "kind": "shared"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000004",
+      "name": "Server Scripts",
+      "components": {
+        "Service": {
+          "kind": "serverScripts"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000005",
+      "name": "Server Vault",
+      "components": {
+        "Service": {
+          "kind": "serverVault"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-00000000000a",
+      "name": "Player Screen",
+      "components": {
+        "Service": {
+          "kind": "playerScreen"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-00000000000b",
+      "name": "Player Setup",
+      "components": {
+        "Service": {
+          "kind": "playerSetup"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000006",
+      "name": "Audio",
+      "components": {
+        "Service": {
+          "kind": "audio"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000007",
+      "name": "Teams",
+      "components": {
+        "Service": {
+          "kind": "teams"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000008",
+      "name": "Chat",
+      "components": {
+        "Service": {
+          "kind": "chat"
+        }
+      }
+    }
+  ]
+}

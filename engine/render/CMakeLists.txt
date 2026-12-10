@@ -23,6 +23,7 @@ px_add_module(render
         src/FrameRecorder.cpp
         src/ScaledRenderer.cpp
         src/ScreenEffects.cpp
+        src/OutlineText.cpp
         src/Text.cpp
         src/TextureCache.cpp
         "${CMAKE_CURRENT_BINARY_DIR}/BuiltInFontFiles.generated.cpp"
@@ -45,4 +46,12 @@ if(NOT MSVC)
                                 "-ffp-contract=off;-O2;-Wno-null-dereference")
 else()
     set_source_files_properties(src/EffectsMachine.cpp PROPERTIES COMPILE_OPTIONS "/fp:precise")
+endif()
+
+# Outline fonts' letters must come out the same on every device (docs/text.md
+# #outline-fonts): each multiply and add its own rounded step.
+if(NOT MSVC)
+    set_source_files_properties(src/OutlineText.cpp PROPERTIES COMPILE_OPTIONS "-ffp-contract=off")
+else()
+    set_source_files_properties(src/OutlineText.cpp PROPERTIES COMPILE_OPTIONS "/fp:precise")
 endif()

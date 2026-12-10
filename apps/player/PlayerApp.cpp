@@ -1398,13 +1398,44 @@ void PlayerApp::reportPerformance(double now, bool final) {
 void PlayerApp::drawHud() {
     auto& r = ui();
     const HudState state = hudState();
-    const auto text = [&](Vec2 p, const std::string& s, Color c) {
-        r.drawDebugText({p.x + 1, p.y + 1}, s, kHudShadow);
-        r.drawDebugText(p, s, c);
-    };
     const float width = static_cast<float>(uiScreen().x);
     const float height = static_cast<float>(uiScreen().y);
     constexpr float g = render::IRenderer2D::kDebugGlyphSize;
+    // The engine's own words: the small pixel font, or the font the game
+    // chose for them (docs/text.md#the-engines-own-words), at about the same
+    // size: letters as tall as the pixel font's.
+    const std::optional<assets::AssetId> wordsFont = m_game.manifest.settings.display.uiFont;
+    constexpr float kWordsSize = 11.0f; // UI pixels an em: capitals about 8 tall
+    const auto wordsIn = [&](const std::string& s) -> std::optional<std::pair<render::LoadedFont, float>> {
+        if (!wordsFont || !m_fonts) return std::nullopt;
+        const render::LoadedFont font = m_fonts->get(*wordsFont, kWordsSize, m_uiScale.screenPerPixel, s);
+        if (font.data == nullptr || font.data == m_fonts->builtIn().data) return std::nullopt;
+        // Outline fonts come at the size asked; a bitmap font is scaled to it.
+        const float fontPixels =
+            static_cast<float>(font.data->size) / static_cast<float>(std::max(font.data->detail, 1));
+        const float k = m_fonts->isOutline(*wordsFont) ? 1.0f : kWordsSize / std::max(fontPixels, 1.0f);
+        return std::pair{font, k};
+    };
+    const auto measure = [&](const std::string& s) {
+        if (const auto f = wordsIn(s)) return render::layoutText(*f->first.data, s).size.x * f->second;
+        return g * static_cast<float>(s.size());
+    };
+    const auto text = [&](Vec2 p, const std::string& s, Color c) {
+        if (const auto f = wordsIn(s)) {
+            const render::TextLayout layout = render::layoutText(*f->first.data, s);
+            scene::Text style;
+            style.color = c;
+            style.shadow = kHudShadow;
+            // The pixel font's 8 rows hold capitals from the top: lift the
+            // font's line so its capitals land about there too.
+            const float lift = std::round(kWordsSize * 0.2f);
+            render::drawTextLayout(r, f->first, layout, style, {p.x, p.y - lift}, f->second,
+                                   std::max(m_uiScale.screenPerPixel, 1.0f));
+            return;
+        }
+        r.drawDebugText({p.x + 1, p.y + 1}, s, kHudShadow);
+        r.drawDebugText(p, s, c);
+    };
 
     // The objective line is set by scripts (Game.setObjective).
     if (!state.objective.empty()) text({6, 6}, state.objective, kHudText);
@@ -1433,36 +1464,38 @@ void PlayerApp::drawHud() {
             }
         }
         // A narrow screen (a game held upright): the short way of saying it.
-        if (g * static_cast<float>(hint.size()) > width - 8.0f) {
+        if (measure(hint) > width - 8.0f) {
             if (hint == "THUMB ON THE LEFT TO MOVE") hint = "THUMB HERE TO MOVE";
             if (hint.starts_with("ARROWS MOVE")) hint = "ARROWS MOVE";
             if (hint.starts_with("STICK MOVES")) hint = "STICK MOVES";
         }
-        if (!hint.empty()) text({std::round((width - g * static_cast<float>(hint.size())) * 0.5f), y}, hint, colors::white);
+        if (!hint.empty()) text({std::round((width - measure(hint)) * 0.5f), y}, hint, colors::white);
     }
     if (state.levelComplete) {
         std::string line1 = state.completionMessage.empty() ? std::string("LEVEL COMPLETE!") : state.completionMessage;
         const std::size_t maxChars = static_cast<std::size_t>((width - 32) / g);
         if (line1.size() > maxChars) line1.resize(maxChars);
+        while (line1.size() > 1 && measure(line1) > width - 32)
+            line1.pop_back();
         std::string line2 = "PRESS R TO PLAY AGAIN";
         if (networked()) {
             line2 = state.restartTicks > 0
                         ? std::format("NEXT ROUND IN {}", (state.restartTicks + m_net->tickRate() - 1) / m_net->tickRate())
                         : std::string("WAITING FOR THE SERVER");
         }
-        const float boxW = g * static_cast<float>(std::max(line1.size(), line2.size())) + 24;
+        const float boxW = std::max(measure(line1), measure(line2)) + 24;
         const Rect box{(width - boxW) * 0.5f, height * 0.5f - 22, boxW, 44};
         r.fillRect(box, Color{20, 16, 40, 200});
         r.drawRect(box, kHudText);
-        text({(width - g * static_cast<float>(line1.size())) * 0.5f, box.y + 9}, line1, kHudText);
-        text({(width - g * static_cast<float>(line2.size())) * 0.5f, box.y + 27}, line2, colors::white);
+        text({std::round((width - measure(line1)) * 0.5f), box.y + 9}, line1, kHudText);
+        text({std::round((width - measure(line2)) * 0.5f), box.y + 27}, line2, colors::white);
     }
 
     // Online: how many are playing, top right.
     if (networked() && m_net->status() == net::GameClient::Status::Playing) {
         const std::size_t n = m_net->game().players.size();
         const std::string line = n == 1 ? std::string("1 PLAYER") : std::format("{} PLAYERS", n);
-        text({width - 6 - g * static_cast<float>(line.size()), 18}, line, colors::white); // below the objective
+        text({width - 6 - measure(line), 18}, line, colors::white); // below the objective
     }
 
     // Script and reload errors are shown on screen so creators notice them.
@@ -2326,6 +2359,31 @@ void PlayerApp::drawTouchControls() {
         scene::Text style;
         style.color = color;
         style.shadow = Color{0, 0, 0, 160};
+        // The game's font for the engine's own words, if it chose an outline
+        // font (docs/text.md#the-engines-own-words): capitals as tall as the
+        // pixel font's would be, smaller if the word would not fit.
+        if (const auto& id = m_game.manifest.settings.display.uiFont; id && m_fonts->isOutline(*id)) {
+            const float screen = std::max(m_platform->gameScale(), 1.0f);
+            // A pixel-art outline font is drawn at the screen's pixels here:
+            // a button's word is only a few game pixels tall, too small for
+            // letters made of whole game pixels.
+            const project::OutlineFont* shapes = m_fonts->outlineFont(*id);
+            const bool pixelArt = shapes != nullptr && !shapes->smooth;
+            const float unit = pixelArt ? screen : 1.0f;
+            const float detail = pixelArt ? 1.0f : screen;
+            float size = std::round(11.0f * scale * unit);
+            render::LoadedFont own = m_fonts->get(*id, size, detail, text);
+            render::TextLayout words = render::layoutText(*own.data, text);
+            if (words.size.x > width * unit && words.size.x > 0.0f) {
+                size = std::max(4.0f, std::floor(size * width * unit / words.size.x));
+                own = m_fonts->get(*id, size, detail, text);
+                words = render::layoutText(*own.data, text);
+            }
+            render::drawTextLayout(r, own, words, style,
+                                   {centre.x - words.size.x * 0.5f / unit, centre.y - words.size.y * 0.5f / unit},
+                                   1.0f / unit, screen);
+            return;
+        }
         render::drawTextLayout(r, loaded, layout, style,
                                {centre.x - layout.size.x * scale * 0.5f, centre.y - layout.size.y * scale * 0.5f}, scale);
     };

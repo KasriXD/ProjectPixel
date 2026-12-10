@@ -2,12 +2,16 @@
 
 #include "px/core/FileSystem.hpp"
 #include "px/project/Font.hpp"
+#include "px/project/OutlineFont.hpp"
+#include "px/render/OutlineText.hpp"
 #include "px/render/Renderer2D.hpp"
 #include "px/render/TextureCache.hpp"
 #include "px/scene/Components.hpp"
 
+#include <map>
 #include <memory>
 #include <string_view>
+#include <tuple>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -36,10 +40,25 @@ public:
     FontCache(const FontCache&) = delete;
     FontCache& operator=(const FontCache&) = delete;
 
-    // nil: the built-in font.
+    // nil: the built-in font. An outline font (docs/text.md#outline-fonts) at
+    // its own size, sharp at one screen pixel a game pixel.
     [[nodiscard]] LoadedFont get(assets::AssetId id);
+    // For a text: an outline font at `size` game pixels (0: the font's own),
+    // drawn at `screenPixels` screen pixels a game pixel, with the letters of
+    // `text` ready. Bitmap fonts ignore the size and the screen.
+    [[nodiscard]] LoadedFont get(assets::AssetId id, float size, float screenPixels, std::string_view text);
+    // Whether `id` is an outline font that loaded.
+    [[nodiscard]] bool isOutline(assets::AssetId id);
+    // The outline font itself (nullptr: not one, or it did not load).
+    [[nodiscard]] const project::OutlineFont* outlineFont(assets::AssetId id) { return outline(id); }
+    // Letter pictures made for outline fonts so far (tests, Studio).
+    [[nodiscard]] std::size_t atlasCount() const { return m_atlases.size(); }
     [[nodiscard]] LoadedFont builtIn();
     void clear();
+    // Called at the start of every scene drawn: lets go of letter pictures
+    // of outline fonts not drawn for a while (a text whose size is tweened
+    // would otherwise keep one picture for every size it passed).
+    void beginScene();
 
 private:
     IRenderer2D& m_renderer;
@@ -49,6 +68,21 @@ private:
     std::unordered_map<assets::AssetId, std::unique_ptr<project::FontData>> m_fonts;
     std::unordered_set<assets::AssetId> m_failed;
     TextureHandle m_builtInTexture = kNoTexture;
+
+    struct Atlas {
+        std::unique_ptr<OutlineAtlas> atlas;
+        TextureHandle texture = kNoTexture;
+        // Textures the picture outgrew: what was drawn with them this frame
+        // may still be waiting to be shown (FrameRecorder), so they are
+        // freed with the cache.
+        std::vector<TextureHandle> outgrown;
+        std::uint64_t lastScene = 0;
+    };
+    std::uint64_t m_scene = 0;
+    bool m_outlineLogged = false;
+    const project::OutlineFont* outline(assets::AssetId id);
+    std::unordered_map<assets::AssetId, std::unique_ptr<project::OutlineFont>> m_outlines;
+    std::map<std::tuple<assets::AssetId, int, int>, Atlas> m_atlases; // (font, size, detail)
 };
 
 // One letter placed in a text box (font pixels from the box's top-left).

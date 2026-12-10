@@ -60,7 +60,7 @@ games=("platformer:examples/platformer:0" "topdown:examples/topdown:0"
   "physics-puzzle:testgames/physics-puzzle:1" "isometric:testgames/isometric:1"
   "turning-pixels:tests/data/turning-pixels:2" "camera-views:tests/data/camera-views:3"
   "layers:tests/data/layers:0" "materials:tests/data/materials:0" "effects:tests/data/effects:0"
-  "shadows:tests/data/shadows:0" "normals:tests/data/normals:0")
+  "shadows:tests/data/shadows:0" "normals:tests/data/normals:0" "fonts:tests/data/fonts:1")
 : > "$out/pictures.txt"
 nearly=0
 for entry in "${games[@]}"; do
@@ -97,6 +97,11 @@ for entry in "${games[@]}"; do
     grep -q "Shadows: drawn" "$out/$name-gpu.log" || failed "no shadows were drawn for $name (no \"Shadows: drawn\" line)"
     grep -q "Layers the darkness does not cover: drawn" "$out/$name-gpu.log" ||
       failed "the layers the darkness does not cover were not drawn for $name"
+  fi
+  # Outline fonts (docs/text.md#outline-fonts): letters drawn by the engine.
+  if [ "$name" = fonts ] || [ "$name" = hd-platformer ]; then
+    grep -q "Outline fonts: letters drawn by the engine" "$out/$name-gpu.log" ||
+      failed "the outline fonts of $name were not drawn (no \"Outline fonts:\" line)"
   fi
   if echo "$line" | grep -q "^Renderer: classic (metal); the GPU renderer cannot run here: .*hardware requirements for SDL_GPU Metal"; then
     # The simulator: the fallback, chosen by itself (above); the game played to the end with it,
@@ -149,9 +154,9 @@ done
 rm -rf "$phone"
 
 if [ "${simulator:-0}" = 1 ]; then
-  echo "PASSED: the simulated iPhone cannot run the GPU renderer (its graphics are Apple GPU family 2; SDL's GPU interface needs family 3, which every iPhone since the 6s has): the app chose the classic renderer (Metal) by itself, said why, and played both examples, the four test games, the turning pixel-art scene (smooth movement), the camera scene, the layers scene, the shaders scene, the screen effects scene, the shadows scene and the normal maps scene to the end; no pictures to compare here"
+  echo "PASSED: the simulated iPhone cannot run the GPU renderer (its graphics are Apple GPU family 2; SDL's GPU interface needs family 3, which every iPhone since the 6s has): the app chose the classic renderer (Metal) by itself, said why, and played both examples, the four test games, the turning pixel-art scene (smooth movement), the camera scene, the layers scene, the shaders scene, the screen effects scene, the shadows scene, the normal maps scene and the fonts scene to the end; no pictures to compare here"
 elif [ "$nearly" -eq 0 ]; then
-  echo "PASSED: on the iPhone, the GPU renderer ($driver) drew both examples, the four test games, the turning pixel-art scene (smooth movement), the camera scene, the layers scene, the shaders scene, the screen effects scene, the shadows scene and the normal maps scene exactly like SDL's classic renderer on $driver, every pixel"
+  echo "PASSED: on the iPhone, the GPU renderer ($driver) drew both examples, the four test games, the turning pixel-art scene (smooth movement), the camera scene, the layers scene, the shaders scene, the screen effects scene, the shadows scene, the normal maps scene and the fonts scene exactly like SDL's classic renderer on $driver, every pixel"
 else
-  echo "PASSED: on the iPhone, the GPU renderer ($driver) drew both examples, the four test games, the turning pixel-art scene (smooth movement), the camera scene, the layers scene, the shaders scene, the screen effects scene, the shadows scene and the normal maps scene like SDL's classic renderer on $driver ($nearly within the smooth-scaling allowance)"
+  echo "PASSED: on the iPhone, the GPU renderer ($driver) drew both examples, the four test games, the turning pixel-art scene (smooth movement), the camera scene, the layers scene, the shaders scene, the screen effects scene, the shadows scene, the normal maps scene and the fonts scene like SDL's classic renderer on $driver ($nearly within the smooth-scaling allowance)"
 fi

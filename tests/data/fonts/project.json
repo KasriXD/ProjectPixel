@@ -1,0 +1,66 @@
+{
+  "format": "px.project",
+  "formatVersion": 2,
+  "id": "a1fdfae9-109a-5a98-b2c8-f4c57a658ab3",
+  "name": "Test: Fonts",
+  "description": "Inter as an outline font at many sizes (one growing and shrinking), kerning, Swedish and Russian letters, Press Start 2P as pixel-art letters, wrapped and screen texts, and the objective line in Inter: the fonts' picture checks (docs/text.md#outline-fonts).",
+  "engineVersion": "0.46.0",
+  "startScene": "30cb4db2-9a17-56ec-9daa-9a87ad391280",
+  "settings": {
+    "gameType": "topdown",
+    "tickRate": 60,
+    "display": {
+      "virtualResolution": [320, 180],
+      "scaling": "letterbox",
+      "windowScale": 3,
+      "uiFont": "2f5ff19c-a31f-5401-a283-1f95f7238a17"
+    },
+    "scripting": {
+      "apiVersion": 1
+    }
+  },
+  "input": {
+    "actions": {
+      "move_left": [
+        "Left",
+        "A"
+      ],
+      "move_right": [
+        "Right",
+        "D"
+      ]
+    }
+  },
+  "assets": [
+    {
+      "id": "2f5ff19c-a31f-5401-a283-1f95f7238a17",
+      "type": "font",
+      "name": "Inter",
+      "path": "fonts/inter.pxfont"
+    },
+    {
+      "id": "372ae478-b7c0-51b6-bff0-92e7cb19a7d4",
+      "type": "font",
+      "name": "Press Start 2P",
+      "path": "fonts/press_start.pxfont"
+    },
+    {
+      "id": "f9154e3e-834d-57d8-9d8d-f8e85a2ddaf5",
+      "type": "script",
+      "name": "Grow Text",
+      "path": "scripts/grow_text.luau"
+    },
+    {
+      "id": "dacee757-b859-5bb3-80dc-f6836087845f",
+      "type": "script",
+      "name": "Font Rules",
+      "path": "scripts/font_rules.luau"
+    },
+    {
+      "id": "30cb4db2-9a17-56ec-9daa-9a87ad391280",
+      "type": "scene",
+      "name": "Fonts",
+      "path": "scenes/main.scene.json"
+    }
+  ]
+}

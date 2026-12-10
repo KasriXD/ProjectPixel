@@ -3,6 +3,7 @@
 #include "px/assets/Image.hpp"
 #include "px/audio/Sound.hpp"
 #include "px/project/Font.hpp"
+#include "px/project/OutlineFont.hpp"
 #include "px/project/Project.hpp"
 #include "px/project/SceneFormat.hpp"
 #include "px/runtime/GameLoader.hpp"
@@ -105,6 +106,13 @@ Result<PackageReport> checkPackage(project::Package& package, const PackageCheck
     // Fonts: their letters must be inside their (re-encoded) images.
     for (const auto& entry : manifest->assets.entries()) {
         if (entry.type != assets::AssetType::Font) continue;
+        if (project::isOutlineFont(manifest->assets, entry.id)) {
+            // Outline fonts: the strict decoder (players' engines read them the same way).
+            auto outline = project::loadOutlineFont(*files, manifest->assets, entry.id);
+            if (!outline) return outline.error();
+            ++report.fonts;
+            continue;
+        }
         auto font = project::loadFont(*files, manifest->assets, entry.id);
         if (!font) return font.error();
         const auto* texture = manifest->assets.find(font->texture);

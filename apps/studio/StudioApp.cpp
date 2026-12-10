@@ -18,6 +18,7 @@
 #include "px/platform_sdl/SdlKeys.hpp"
 #include "px/project/SceneFormat.hpp"
 #include "px/render/DeviceScreens.hpp"
+#include "px/render/OutlineText.hpp"
 #include "px/render/SceneRenderer.hpp"
 #include "px/scene/ComponentInfo.hpp"
 
@@ -2127,39 +2128,68 @@ void StudioApp::drawModals() {
     }
     ImGui::SetNextWindowPos(ImGui::GetMainViewport()->GetCenter(), ImGuiCond_Appearing, {0.5f, 0.5f});
     if (ImGui::BeginPopupModal("Import Font", nullptr, ImGuiWindowFlags_AlwaysAutoResize)) {
-        ImGui::Text("Make a bitmap font of %s", toUtf8(m_fontToImport.filename()).c_str());
-        ImGui::TextDisabled("Games carry the letters as a picture, made once here at one size.");
+        m_fontModalShown = true;
+        if (m_fontModalCancel) { // the smoke test is done with it
+            m_fontModalCancel = false;
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::Text("Make a font of %s", toUtf8(m_fontToImport.filename()).c_str());
+        ImGui::Spacing();
+        if (ImGui::RadioButton("Outline font (any size)", m_fontOutline)) m_fontOutline = true;
+        ImGui::SameLine();
+        if (ImGui::RadioButton("Bitmap font (one size)", !m_fontOutline)) m_fontOutline = false;
+        ImGui::TextDisabled(m_fontOutline
+                                ? "The letters' shapes: drawn sharp at any size a text asks for, on every screen."
+                                : "Games carry the letters as a picture, made once here at one size.");
         ImGui::Spacing();
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6.0f);
-        ImGui::InputInt("Size (pixels)", &m_fontSize);
-        m_fontSize = std::clamp(m_fontSize, 4, 128);
-        ImGui::Checkbox("Smooth edges", &m_fontSmooth);
-        ImGui::TextDisabled(m_fontSmooth ? "For fonts drawn at their own size: soft edges."
-                                         : "Pixel font: every pixel on or off (crisp when scaled).");
-        ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6.0f);
-        int detailChoice = std::clamp(m_fontDetail, 1, 4) - 1;
-        if (ImGui::Combo("Detail", &detailChoice,
-                         "1x\0"
-                         "2x\0"
-                         "3x\0"
-                         "4x\0"))
-            m_fontDetail = detailChoice + 1;
-        if (m_fontDetail > 1) {
-            ImGui::TextDisabled("Letters made %dx larger and drawn at the size above: sharp on screens with more "
-                                "pixels (phones).",
-                                m_fontDetail);
+        ImGui::InputInt(m_fontOutline ? "Size texts use (pixels)" : "Size (pixels)", &m_fontSize);
+        m_fontSize = std::clamp(m_fontSize, 4, m_fontOutline ? 256 : 128);
+        if (m_fontOutline) {
+            ImGui::TextDisabled("A Text can ask for any other size.");
+            bool pixelArt = !m_fontSmooth;
+            if (ImGui::Checkbox("Pixel art (every pixel on or off)", &pixelArt)) m_fontSmooth = !pixelArt;
+            ImGui::TextDisabled(pixelArt ? "Drawn at the game's pixels, crisp when scaled."
+                                         : "Soft edges, drawn at the screen's own pixels.");
+            ImGui::Checkbox("Kerning (letter pairs such as AV set closer)", &m_fontKerning);
         } else {
-            ImGui::TextDisabled("Letters made at the size above.");
+            ImGui::Checkbox("Smooth edges", &m_fontSmooth);
+            ImGui::TextDisabled(m_fontSmooth ? "For fonts drawn at their own size: soft edges."
+                                             : "Pixel font: every pixel on or off (crisp when scaled).");
+            ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6.0f);
+            int detailChoice = std::clamp(m_fontDetail, 1, 4) - 1;
+            if (ImGui::Combo("Detail", &detailChoice,
+                             "1x\0"
+                             "2x\0"
+                             "3x\0"
+                             "4x\0"))
+                m_fontDetail = detailChoice + 1;
+            if (m_fontDetail > 1) {
+                ImGui::TextDisabled("Letters made %dx larger and drawn at the size above: sharp on screens with "
+                                    "more pixels (phones).",
+                                    m_fontDetail);
+            } else {
+                ImGui::TextDisabled("Letters made at the size above.");
+            }
         }
         ImGui::TextDisabled("Latin, Greek and Cyrillic letters are included.");
         ImGui::Spacing();
         if (ImGui::Button("Make Font")) {
-            fontbake::BakeOptions options;
-            options.pixelSize = m_fontSize;
-            options.smooth = m_fontSmooth;
-            options.detail = m_fontDetail;
             if (m_project) {
-                auto id = m_project->importFont(m_fontToImport, options);
+                Result<assets::AssetId> id = assets::AssetId{};
+                if (m_fontOutline) {
+                    fontbake::ImportOptions options;
+                    options.size = m_fontSize;
+                    options.smooth = m_fontSmooth;
+                    options.kerning = m_fontKerning;
+                    id = m_project->importOutlineFont(m_fontToImport, options);
+                } else {
+                    fontbake::BakeOptions options;
+                    options.pixelSize = m_fontSize;
+                    options.smooth = m_fontSmooth;
+                    options.detail = m_fontDetail;
+                    id = m_project->importFont(m_fontToImport, options);
+                }
                 if (!id) {
                     log::error("{}", id.error().message);
                     notify(id.error().message, true);
@@ -2673,6 +2703,29 @@ void StudioApp::runSmokeTest() {
             break;
         }
         case 9: {
+            {
+                // Outline fonts (docs/text.md#outline-fonts): Studio's own copy of
+                // Inter becomes one in memory; a text drawn with it at two sizes
+                // gets letters drawn for each. Then the Import Font window opens
+                // (it offers outline fonts first) and is closed next frame.
+                const auto inter = embedded::findStudioFile("Inter-SemiBold.ttf");
+                if (!inter) return fail("Studio has no Inter to make an outline font of");
+                auto imported = fontbake::importFont(
+                    std::span(reinterpret_cast<const std::uint8_t*>(inter->content.data()), inter->content.size()));
+                if (!imported || imported->font.kerning.empty()) return fail("Inter did not become an outline font");
+                render::OutlineAtlas small(imported->font, 12, 1);
+                render::OutlineAtlas big(imported->font, 48, 2);
+                if (!small.add("Fonts") || !big.add("Fonts") || big.data().find(U'F') == nullptr ||
+                    big.data().find(U'F')->source.h <= small.data().find(U'F')->source.h * 4) {
+                    return fail("an outline font was not drawn larger at a larger size");
+                }
+                log::info("Smoke test: Inter as an outline font, {} letters, {} kerning pairs",
+                          imported->font.glyphs.size(), imported->font.kerning.size());
+                m_fontToImport = "Inter-SemiBold.ttf";
+                m_fontOutline = true;
+                m_openFontModal = true;
+                m_fontModalShown = false;
+            }
             // A picture with 2x detail (docs/high-resolution.md#detail): a new
             // sprite of it is half its size in pixels. Changed in memory only,
             // and put back at once (the example is not saved).
@@ -2774,6 +2827,8 @@ void StudioApp::runSmokeTest() {
             break;
         }
         case 10: {
+            if (!m_fontModalShown) return fail("the Import Font window did not open");
+            m_fontModalCancel = true;
             // The scene view worked the two screen effects out.
             if (m_viewport->sceneStats().effects != 2) {
                 return fail(std::format("the scene view worked out {} screen effects, not 2",

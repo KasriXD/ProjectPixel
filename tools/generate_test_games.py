@@ -160,6 +160,20 @@ class Project:
         self.assets.append({"id": fid, "type": "font", "name": name, "path": f"fonts/{key}.font.json"})
         return fid
 
+    def outline_font(self, key, name, size, source=None, pixel=False):
+        """An outline font (docs/text.md#outline-fonts) imported from Inter SemiBold (SIL Open Font License,
+        third_party/fonts/inter) or `source`: drawn at any size a text asks for; `size` is its own."""
+        (self.dir / "fonts").mkdir(exist_ok=True)
+        source = source or ROOT / "third_party/fonts/inter/Inter-SemiBold.ttf"
+        args = [px_headless(), "--import-font", str(source), "--size", str(size),
+                "--output", str(self.dir / "fonts" / f"{key}.pxfont")]
+        if pixel:
+            args.append("--pixel")
+        subprocess.run(args, check=True, stdout=subprocess.DEVNULL)
+        fid = self.id("font/" + key)
+        self.assets.append({"id": fid, "type": "font", "name": name, "path": f"fonts/{key}.pxfont"})
+        return fid
+
     def prefab(self, key, name, entities):
         doc = {"format": "px.prefab", "formatVersion": 1, "sceneFormatVersion": 3, "entities": entities}
         self.write(f"prefabs/{key}.prefab.json", dump(doc) + "\n")
@@ -330,7 +344,8 @@ def make_hd_platformer():
     for name, file in (("Coin", "coin.wav"), ("Jump", "jump.wav"), ("Complete", "complete.wav"),
                        ("Theme", "theme.ogg")):
         p.sound(name, sounds / file)
-    font = p.font("hud", "HUD Font", 36, detail=D)
+    # Inter as an outline font (docs/text.md#outline-fonts): sharp at any size on every screen.
+    font = p.outline_font("inter", "Inter", 36)
 
     def gem_components(position):
         return {"Transform": {"position": position},
@@ -435,7 +450,7 @@ def make_hd_platformer():
         "text": "SCORE 0", "font": font, "anchor": "top", "align": "center", "color": "#fff8e8", "shadow": "#5a2f3a",
         "screen": True}}))
     E.append(entity(p, "hint", "Hint", {"Transform": {"position": [spawn[0] + 220, spawn[1] - 120]}, "Text": {
-        "text": "Smooth art at 1280 x 720", "font": font, "anchor": "bottom", "align": "center",
+        "text": "Smooth art at 1280 x 720", "font": font, "size": 30, "anchor": "bottom", "align": "center",
         "color": "#ffffff", "shadow": "#5a2f3a", "layer": 3}}))
     E.append(entity(p, "hero", "Hero", {
         "Transform": {"position": spawn},
@@ -477,7 +492,9 @@ def make_hd_platformer():
                                  "fit": "expand", "orientation": "landscape", "look": "smooth",
                                  # Closer on phones: 1280 x 720 of world is too small to read there
                                  # (docs/cameras.md#phones).
-                                 "worldZoom": {"phones": 1.5, "tablets": 1.2}},
+                                 "worldZoom": {"phones": 1.5, "tablets": 1.2},
+                                 # The engine's own words (objective, hints) in Inter too.
+                                 "uiFont": font},
                      "scripting": {"apiVersion": 1}},
         "input": {"actions": {"move_left": ["Left", "A"], "move_right": ["Right", "D"], "move_up": ["Up", "W"],
                               "move_down": ["Down", "S"], "jump": ["Space", "Z", "Up", "W"]}},
@@ -1761,9 +1778,73 @@ def make_normals():
                                     "900 -\n")
 
 
+def make_fonts():
+    """Fonts at any size (docs/text.md#outline-fonts): Inter as a smooth
+    outline font at several sizes (one growing and shrinking a pixel at a
+    time), kerned pairs, Swedish and Russian letters, Press Start 2P as a
+    pixel-art outline font at 8 and 16 pixels, a world text under a zoomed
+    camera, screen texts, and the engine's objective line in Inter. The
+    letters are drawn by the engine's own code into pictures both renderers
+    draw: the pictures must be the same."""
+    p = Project("fonts", out=ROOT / "tests" / "data")
+    inter = p.outline_font("inter", "Inter", 12)
+    pixel = p.outline_font("press_start", "Press Start 2P", 8,
+                           source=ROOT / "third_party/fonts/press-start-2p/PressStart2P-Regular.ttf", pixel=True)
+    grow = p.script("grow_text.luau", "Grow Text", OWN_SCRIPTS)
+    rules = p.script("font_rules.luau", "Font Rules", OWN_SCRIPTS)
+
+    def text(key, name, at, words, font, **more):
+        fields = {"text": words, "font": font, "anchor": "top-left", "color": "#ffffff"}
+        fields.update(more.pop("Text", {}))
+        components = {"Transform": {"position": at}, "Text": fields}
+        components.update(more)
+        return entity(p, key, name, components)
+
+    E = [
+        entity(p, "camera", "Main Camera", {"Transform": {"position": [160, 90]}, "Camera": {"zoom": 1}}),
+        text("title", "Title", [8, 26], "Fonts at any size", inter, Text={"size": 20, "shadow": "#303060"}),
+        text("kerning", "Kerning", [8, 52], "AVATAR Toyota WAVE", inter, Text={"color": "#ffe8a0"}),
+        text("letters", "Letters", [8, 68], "Åsa och Örjan · Привет", inter, Text={"size": 10}),
+        text("small", "Small", [8, 84], "Small words at seven pixels stay readable", inter,
+             Text={"size": 7, "color": "#c0d0ff"}),
+        text("grow", "Growing", [8, 98], "Growing", inter, Scripts=[{"script": grow, "properties": {
+            "from": 8, "to": 22, "seconds": 0.2}}]),
+        text("pixel8", "Pixel 8", [8, 128], "PIXEL ART 8", pixel, Text={"color": "#a0ffa0"}),
+        text("pixel16", "Pixel 16", [8, 140], "PIXEL 16", pixel, Text={"size": 16, "color": "#ffa0a0"}),
+        text("wrapped", "Wrapped", [200, 64], "A longer text that wraps inside its box, centred.", inter,
+             Text={"size": 9, "wrapWidth": 110, "align": "center", "background": "#20204080", "padding": 3}),
+        entity(p, "corner", "Corner", {"Transform": {"position": [-4, -4]}, "Text": {
+            "text": "screen text", "font": inter, "size": 9, "screen": True, "anchor": "bottom-right",
+            "color": "#ffd0f0"}}),
+        entity(p, "rules", "Font Rules", {"Scripts": [{"script": rules, "properties": {
+            "objective": "Read every size: AV Wa Åö"}}]}),
+    ]
+    scene = p.scene("main", "Fonts", {"backgroundColor": "#182030"}, E)
+    p.finish({
+        "format": "px.project", "formatVersion": 2, "id": p.id("project"), "name": "Test: Fonts",
+        "description": "Inter as an outline font at many sizes (one growing and shrinking), kerning, Swedish and "
+                       "Russian letters, Press Start 2P as pixel-art letters, wrapped and screen texts, and the "
+                       "objective line in Inter: the fonts' picture checks (docs/text.md#outline-fonts).",
+        "engineVersion": "0.47.0", "startScene": scene,
+        "settings": {"gameType": "topdown", "tickRate": 60,
+                     "display": {"virtualResolution": [320, 180], "scaling": "letterbox", "windowScale": 3,
+                                 "uiFont": inter},
+                     "scripting": {"apiVersion": 1}},
+        "input": {"actions": {"move_left": ["Left", "A"], "move_right": ["Right", "D"]}},
+    })
+    p.write("tests/full_run.input", "# Fonts: nothing pressed; one text grows and shrinks.\n"
+                                    "900 -\n")
+
+
+MAKERS = {"hd-platformer": lambda: make_hd_platformer(), "fonts": make_fonts, "normals": make_normals}
+
+
 def main():
-    if sys.argv[1:] == ["normals"]:  # only the newest scene (the others are already made)
-        make_normals()
+    if sys.argv[1:]:  # only the ones named (the others are already made)
+        for name in sys.argv[1:]:
+            if name not in MAKERS:
+                sys.exit(f"Unknown test game '{name}': {', '.join(MAKERS)}")
+            MAKERS[name]()
         return
     gems = make_hd_platformer()
     make_shooter()
@@ -1776,6 +1857,7 @@ def main():
     make_effects()
     make_shadows()
     make_normals()
+    make_fonts()
     print(f"HD platformer: {gems} gems; isometric: {crystals} crystals")
 
 

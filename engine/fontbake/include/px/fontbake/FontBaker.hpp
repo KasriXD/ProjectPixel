@@ -3,6 +3,7 @@
 #include "px/assets/Image.hpp"
 #include "px/core/Result.hpp"
 #include "px/project/Font.hpp"
+#include "px/project/OutlineFont.hpp"
 
 #include <cstdint>
 #include <span>
@@ -45,5 +46,27 @@ struct BakedFont {
 // Bakes `ttf` (TrueType or OpenType, the first font of
 // a collection). Only for files the user chose: not hardened against hostile data.
 [[nodiscard]] Result<BakedFont> bakeFont(std::span<const std::uint8_t> ttf, const BakeOptions& options = {});
+
+struct ImportOptions {
+    std::vector<CharRange> ranges = defaultRanges();
+    // How the engine draws it: smooth edges, or pixel art (on or off).
+    bool smooth = true;
+    int threshold = 128; // pixel art: coverage (0..255) at which a pixel is on
+    int size = 16;       // the size in game pixels texts use when they ask for none
+    bool kerning = true; // keep the font's kerning (letter pairs set closer or wider)
+};
+
+struct ImportedFont {
+    project::OutlineFont font;
+    std::vector<char32_t> missing; // asked for but not in the font
+    std::string familyName;
+};
+
+// Turns `ttf` (TrueType or OpenType, the first font of a collection) into an
+// outline font (docs/text.md#outline-fonts): the letters' outlines in font
+// units, OpenType's cubic curves split into quadratic ones, and the kerning
+// between the letters of Latin, Greek and Cyrillic. Like bakeFont, only for
+// files the user chose.
+[[nodiscard]] Result<ImportedFont> importFont(std::span<const std::uint8_t> ttf, const ImportOptions& options = {});
 
 } // namespace px::fontbake

@@ -5,6 +5,7 @@
 #include "px/audio/Sound.hpp"
 #include "px/core/Log.hpp"
 #include "px/project/Font.hpp"
+#include "px/project/OutlineFont.hpp"
 #include "px/project/Prefab.hpp"
 #include "px/project/SceneFormat.hpp"
 #include "px/scene/ComponentInfo.hpp"
@@ -390,6 +391,11 @@ Result<assets::AssetId> EditorProject::importFile(const std::filesystem::path& s
         folder = "fonts";
         extension = ".font.json";
         stem = fileName.substr(0, fileName.size() - extension.size());
+    } else if (endsWith(lowered, ".pxfont")) {
+        type = assets::AssetType::Font;
+        folder = "fonts";
+        extension = ".pxfont";
+        stem = fileName.substr(0, fileName.size() - extension.size());
     } else if (endsWith(lowered, ".prefab.json")) {
         type = assets::AssetType::Prefab;
         folder = "prefabs";
@@ -408,7 +414,9 @@ Result<assets::AssetId> EditorProject::importFile(const std::filesystem::path& s
             extension = ext;
         } else if (ext == ".ttf" || ext == ".otf" || ext == ".ttc") {
             return makeError(ErrorCode::Unsupported,
-                             "'{}' is a TrueType or OpenType font: use Import Font to make a bitmap font of it", fileName);
+                             "'{}' is a TrueType or OpenType font: use Import Font to make an outline font or a "
+                             "bitmap font of it",
+                             fileName);
         } else if (ext == ".luau" || ext == ".lua") {
             type = assets::AssetType::Script;
             folder = "scripts";
@@ -423,7 +431,7 @@ Result<assets::AssetId> EditorProject::importFile(const std::filesystem::path& s
                 "Cannot import '{}': supported files are images (.png .jpg .bmp .tga), sounds (.wav "
                 ".ogg .qoa), Luau scripts (.luau), visual scripts (.graph.json), scenes (.scene.json), "
                 "prefabs (.prefab.json), animations (.anim.json), tilesets (.tileset.json), shaders (.shader) and "
-                "fonts (.font.json, or .ttf and .otf with Import Font)",
+                "fonts (.pxfont and .font.json, or .ttf and .otf with Import Font)",
                 fileName);
         }
     }
@@ -436,6 +444,9 @@ Result<assets::AssetId> EditorProject::importFile(const std::filesystem::path& s
     } else if (type == assets::AssetType::Sound) {
         auto sound = audio::decodeSound(bytes.value());
         if (!sound) return makeError(sound.error().code, "Cannot import '{}': {}", fileName, sound.error().message);
+    } else if (type == assets::AssetType::Font && extension == ".pxfont") {
+        auto font = project::decodeOutlineFont(bytes.value(), fileName);
+        if (!font) return makeError(font.error().code, "Cannot import '{}': {}", fileName, font.error().message);
     } else if (type == assets::AssetType::Font) {
         const std::string text(bytes->begin(), bytes->end());
         auto font = project::parseFont(text, fileName, &m_manifest.assets);
@@ -566,6 +577,49 @@ Result<assets::AssetId> EditorProject::importFont(const std::filesystem::path& s
     log::info("Made font '{}' from {}: {} letters in a {}x{} image{}", font.name, fileName, baked->font.glyphs.size(),
               baked->image.width, baked->image.height,
               baked->missing.empty() ? std::string() : std::format(" ({} characters are not in it)", baked->missing.size()));
+    return font.id;
+}
+
+Result<assets::AssetId> EditorProject::importOutlineFont(const std::filesystem::path& source,
+                                                         const fontbake::ImportOptions& options) {
+    const std::string fileName = source.filename().string();
+    auto bytes = readExternalFile(source);
+    if (!bytes) return bytes.error();
+    auto imported = fontbake::importFont(bytes.value(), options);
+    if (!imported) {
+        return makeError(imported.error().code, "Cannot import '{}': {}", fileName, imported.error().message);
+    }
+    std::string stem = toFileStem(source.stem().string());
+    if (stem.empty()) stem = "font";
+    auto path = uniquePath("fonts", stem, ".pxfont");
+    if (!path) return path.error();
+    const std::string name = imported->familyName.empty() ? source.stem().string() : imported->familyName;
+    assets::AssetEntry font;
+    font.id = assets::AssetId{Guid::generate()};
+    font.type = assets::AssetType::Font;
+    font.name = uniqueAssetName(name, assets::AssetType::Font);
+    font.path = path.value();
+    if (imported->font.source.empty()) imported->font.source = std::format("{} ({})", name, fileName);
+    const std::vector<std::uint8_t> file = project::encodeOutlineFont(imported->font);
+    const std::string_view text(reinterpret_cast<const char*>(file.data()), file.size());
+    if (auto written = m_files.writeText(font.path, text); !written) return written.error();
+    const auto removeFile = [&] {
+        std::error_code ec;
+        std::filesystem::remove(m_root / std::filesystem::path(font.path), ec);
+    };
+    if (auto added = m_manifest.assets.add(font); !added) {
+        removeFile();
+        return added.error();
+    }
+    if (auto saved = saveManifest(); !saved) {
+        (void)m_manifest.assets.remove(font.id);
+        removeFile();
+        return saved.error();
+    }
+    log::info("Made outline font '{}' from {}: {} letters, {} kerning pairs{}", font.name, fileName,
+              imported->font.glyphs.size(), imported->font.kerning.size(),
+              imported->missing.empty() ? std::string()
+                                        : std::format(" ({} characters are not in it)", imported->missing.size()));
     return font.id;
 }
 
@@ -821,7 +875,7 @@ std::vector<AssetUse> EditorProject::findUses(
             if (clip && clip.value().texture == id) uses.push_back({entry.id, entry.name, {}, entry.type});
             continue;
         }
-        if (entry.type == assets::AssetType::Font) {
+        if (entry.type == assets::AssetType::Font && !project::isOutlineFont(m_manifest.assets, entry.id)) {
             auto font = project::loadFont(m_files, m_manifest.assets, entry.id);
             if (font && font->texture == id) uses.push_back({entry.id, entry.name, {}, entry.type});
         }
@@ -864,6 +918,11 @@ Status EditorProject::deleteAsset(assets::AssetId id,
     if (entry == nullptr) return makeError(ErrorCode::NotFound, "Asset {} does not exist", id.toString());
     if (id == m_manifest.startScene) {
         return makeError(ErrorCode::InvalidArgument, "'{}' is the start scene; choose another start scene first",
+                         entry->name);
+    }
+    if (m_manifest.settings.display.uiFont == id) {
+        return makeError(ErrorCode::InvalidArgument,
+                         "'{}' is the font of the engine's own words (Project Settings); choose another first",
                          entry->name);
     }
     for (const auto& [openId, openScene] : openScenes) {

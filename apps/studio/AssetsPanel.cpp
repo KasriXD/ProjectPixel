@@ -333,7 +333,16 @@ void AssetsPanel::draw(StudioApp& app) {
             }
             tip += "\nRight-click to change how it is drawn";
         }
-        if (hovered && entry.type == assets::AssetType::Font && app.fonts() != nullptr) {
+        if (hovered && entry.type == assets::AssetType::Font && app.fonts() != nullptr &&
+            app.fonts()->outlineFont(entry.id) != nullptr) {
+            // Outline fonts (docs/text.md#outline-fonts): shapes, drawn at any size.
+            const project::OutlineFont& outline = *app.fonts()->outlineFont(entry.id);
+            tip += std::format("\nOutline font ({}): drawn at any size; texts without a size use {} px\n{} letters, "
+                               "{} kerning pairs",
+                               outline.smooth ? "smooth" : "pixel art", outline.size, outline.glyphs.size(),
+                               outline.kerning.size());
+            if (!outline.source.empty()) tip += "\n" + outline.source;
+        } else if (hovered && entry.type == assets::AssetType::Font && app.fonts() != nullptr) {
             const render::LoadedFont font = app.fonts()->get(entry.id);
             const int detail = std::max(font.data->detail, 1);
             tip += std::format("\n{} px, line height {}, {} letters", font.data->size / detail,

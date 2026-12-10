@@ -142,13 +142,14 @@ upright
 # our renderer shades its normal maps on the graphics chip, SDL's on the
 # processor. The top-down example has normal maps and lights with shadows
 # too (since 0.46.0): judged like those scenes (on this phone 14 pixels two
-# steps from OpenGL ES).
+# steps from OpenGL ES). The fonts scene (docs/text.md#outline-fonts) is
+# judged like smooth art (1): its smooth letters are filtered pictures.
 games=("platformer:examples/platformer:0" "topdown:examples/topdown:5"
   "hd-platformer:testgames/hd-platformer:1" "shooter:testgames/shooter:1"
   "physics-puzzle:testgames/physics-puzzle:1" "isometric:testgames/isometric:1"
   "turning-pixels:tests/data/turning-pixels:2" "camera-views:tests/data/camera-views:3"
   "layers:tests/data/layers:4" "materials:tests/data/materials:4" "effects:tests/data/effects:4"
-  "shadows:tests/data/shadows:5" "normals:tests/data/normals:5")
+  "shadows:tests/data/shadows:5" "normals:tests/data/normals:5" "fonts:tests/data/fonts:1")
 : > "$out/pictures.txt"
 nearly=0
 wrong=""
@@ -196,6 +197,12 @@ for entry in "${games[@]}"; do
   # Shadows and layers the darkness does not cover (docs/lighting.md#on-phones): drawn by every renderer.
   [ "$name" = shadows ] && said_lighting "$name (GPU)" "$out/$name-gpu.log"
   [ "$name" = normals ] && said_normals "$name (GPU)" "$out/$name-gpu.log" "graphics chip"
+  # Outline fonts (docs/text.md#outline-fonts): letters drawn by the engine, at the phone's own pixels.
+  if [ "$name" = fonts ] || [ "$name" = hd-platformer ]; then
+    grep -q "Outline fonts: letters drawn by the engine" "$out/$name-gpu.log" ||
+      failed "the outline fonts of $name were not drawn (no \"Outline fonts:\" line)"
+    grep -m1 "Outline fonts:" "$out/$name-gpu.log" | sed 's/.*Outline fonts:/Outline fonts:/'
+  fi
   driver=$(echo "$line" | sed -nE 's/^Renderer: GPU \(([a-z0-9]+).*/\1/p')
   [ -n "$driver" ] || failed "the GPU renderer did not draw $name on the phone ($line)"
   read -r sw sh <<< "$(echo "$screen" | sed -nE 's/^Screen ([0-9]+)x([0-9]+).*/\1 \2/p')"
@@ -243,7 +250,7 @@ timeout 30 adb shell rm -f "$phone/*.png" "$phone/*.pxpkg" "$phone/*.input" > /d
 
 [ -z "$wrong" ] || failed "the GPU renderer drew$wrong differently on the phone (pictures in $out)"
 if [ "$nearly" -eq 0 ]; then
-  echo "PASSED: on the phone, the GPU renderer ($driver) drew both examples, the four test games, the turning pixel-art scene (smooth movement), the camera scene, the layers scene, the shaders scene, the screen effects scene, the shadows scene and the normal maps scene exactly like SDL's $driver renderer, every pixel, and the pixel games exactly like the classic renderer older phones get (OpenGL ES; the top-down example's sunlight, the layers scene's tint and light, the shaders scene's blend modes, the effects within 1 colour step, the shadows and the normal maps within 2)"
+  echo "PASSED: on the phone, the GPU renderer ($driver) drew both examples, the four test games, the turning pixel-art scene (smooth movement), the camera scene, the layers scene, the shaders scene, the screen effects scene, the shadows scene, the normal maps scene and the fonts scene exactly like SDL's $driver renderer, every pixel, and the pixel games exactly like the classic renderer older phones get (OpenGL ES; the top-down example's sunlight, the layers scene's tint and light, the shaders scene's blend modes, the effects within 1 colour step, the shadows and the normal maps within 2)"
 else
-  echo "PASSED: on the phone, the GPU renderer ($driver) drew both examples, the four test games, the turning pixel-art scene (smooth movement), the camera scene, the layers scene, the shaders scene, the screen effects scene, the shadows scene and the normal maps scene like SDL's $driver renderer ($nearly within 2 colour steps in at most 0.5% of the pixels), and the pixel games exactly like the classic renderer older phones get (OpenGL ES; the top-down example's sunlight, the layers scene's tint and light, the shaders scene's blend modes, the effects within 1 colour step, the shadows and the normal maps within 2)"
+  echo "PASSED: on the phone, the GPU renderer ($driver) drew both examples, the four test games, the turning pixel-art scene (smooth movement), the camera scene, the layers scene, the shaders scene, the screen effects scene, the shadows scene, the normal maps scene and the fonts scene like SDL's $driver renderer ($nearly within 2 colour steps in at most 0.5% of the pixels), and the pixel games exactly like the classic renderer older phones get (OpenGL ES; the top-down example's sunlight, the layers scene's tint and light, the shaders scene's blend modes, the effects within 1 colour step, the shadows and the normal maps within 2)"
 fi
