@@ -140,8 +140,10 @@ upright
 # OpenGL ES exactly as ours does). The normals scene
 # (docs/lighting.md#normal-maps) too: its lights are added the same way, and
 # our renderer shades its normal maps on the graphics chip, SDL's on the
-# processor.
-games=("platformer:examples/platformer:0" "topdown:examples/topdown:4"
+# processor. The top-down example has normal maps and lights with shadows
+# too (since 0.46.0): judged like those scenes (on this phone 14 pixels two
+# steps from OpenGL ES).
+games=("platformer:examples/platformer:0" "topdown:examples/topdown:5"
   "hd-platformer:testgames/hd-platformer:1" "shooter:testgames/shooter:1"
   "physics-puzzle:testgames/physics-puzzle:1" "isometric:testgames/isometric:1"
   "turning-pixels:tests/data/turning-pixels:2" "camera-views:tests/data/camera-views:3"
