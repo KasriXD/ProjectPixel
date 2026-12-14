@@ -58,6 +58,9 @@ bool canRead(const std::filesystem::path& p) {
     return true;
 }
 
+// Whether the sandbox lets this process bind the port. "Address in use" counts as allowed: the sandbox
+// refuses before the system looks for other users of the port, and these ports lie in the range the
+// system hands out for outgoing connections, so another test running at the same time may hold one.
 bool canBind(std::uint16_t port) {
     const int s = socket(AF_INET, SOCK_STREAM | SOCK_CLOEXEC, 0);
     if (s < 0) return false;
@@ -65,7 +68,7 @@ bool canBind(std::uint16_t port) {
     a.sin_family = AF_INET;
     a.sin_port = htons(port);
     a.sin_addr.s_addr = htonl(INADDR_LOOPBACK);
-    const bool ok = bind(s, reinterpret_cast<sockaddr*>(&a), sizeof(a)) == 0;
+    const bool ok = bind(s, reinterpret_cast<sockaddr*>(&a), sizeof(a)) == 0 || errno == EADDRINUSE;
     close(s);
     return ok;
 }
