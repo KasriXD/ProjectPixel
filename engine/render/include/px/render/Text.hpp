@@ -7,6 +7,7 @@
 #include "px/render/Renderer2D.hpp"
 #include "px/render/TextureCache.hpp"
 #include "px/scene/Components.hpp"
+#include "px/text/Bidi.hpp"
 
 #include <map>
 #include <memory>
@@ -46,7 +47,9 @@ public:
     // For a text: an outline font at `size` game pixels (0: the font's own),
     // drawn at `screenPixels` screen pixels a game pixel, with the letters of
     // `text` ready. Bitmap fonts ignore the size and the screen.
-    [[nodiscard]] LoadedFont get(assets::AssetId id, float size, float screenPixels, std::string_view text);
+    // Outline fonts shape the text (`direction`: as the Text says) to know its letters.
+    [[nodiscard]] LoadedFont get(assets::AssetId id, float size, float screenPixels, std::string_view text,
+                                 text::Direction direction = text::Direction::Auto);
     // Whether `id` is an outline font that loaded.
     [[nodiscard]] bool isOutline(assets::AssetId id);
     // The outline font itself (nullptr: not one, or it did not load).
@@ -102,10 +105,18 @@ struct TextLayoutOptions {
     float lineSpacing = 0.0f; // extra font pixels between lines
     float padding = 0.0f;     // around the text
     float align = 0.0f;       // 0 left, 0.5 centred, 1 right
+    // Which way paragraphs read (docs/text.md#right-to-left-and-joined-letters).
+    text::Direction direction = text::Direction::Auto;
 };
 
+// A Text's direction ("auto", "ltr", "rtl").
+[[nodiscard]] text::Direction directionOf(std::string_view name);
+
 // Lays out UTF-8 text. Characters the font lacks are shown as "?" (or
-// skipped if it has none); broken UTF-8 likewise.
+// skipped if it has none); broken UTF-8 likewise. Right-to-left text is put
+// in the order it is read (Unicode's bidirectional algorithm), and outline
+// fonts shape it with their own rules (joined letters, ligatures, marks,
+// kerning); left-to-right text in a bitmap font is laid out as it always was.
 [[nodiscard]] TextLayout layoutText(const project::FontData& font, std::string_view text,
                                     const TextLayoutOptions& options = {});
 

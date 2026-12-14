@@ -34,12 +34,7 @@ struct Glyph {
 // (docs/high-resolution.md#detail) has `detail` of them per game pixel: one
 // made at 24 pixels with detail 2 has size 48 and is drawn as large as a
 // 24-pixel font, with twice the pixels for screens that have them.
-// Space added between two letters (texture pixels; outline fonts only so far).
-struct FontKerning {
-    char32_t left = 0;
-    char32_t right = 0;
-    float amount = 0.0f;
-};
+struct OutlineFont;
 
 struct FontData {
     assets::AssetId texture; // the letters (a texture asset)
@@ -49,12 +44,15 @@ struct FontData {
     int detail = 1;          // texture pixels per game pixel (1 to 8)
     std::vector<Glyph> glyphs; // sorted by codepoint, no duplicates
     std::string source;      // what it was made from (shown in Studio, e.g. a font's name and licence)
-    std::vector<FontKerning> kerning; // sorted by (left, right); not saved in .font.json files
+    // Outline fonts' letters (render::OutlineAtlas): the font itself, whose
+    // rules shape texts (kerning, joined letters, right to left), and texture
+    // pixels per font unit. Their glyphs are the font's letters by number
+    // (Glyph::codepoint holds a GlyphId), not characters. Not saved.
+    const OutlineFont* outline = nullptr;
+    float unitScale = 0.0f;
 
-    // The glyph of a character, or nullptr.
+    // The glyph of a character (an outline font's: of a letter number), or nullptr.
     [[nodiscard]] const Glyph* find(char32_t codepoint) const;
-    // Texture pixels added between two letters (0: none).
-    [[nodiscard]] float kern(char32_t left, char32_t right) const;
 };
 
 [[nodiscard]] Result<FontData> parseFont(std::string_view json, std::string_view sourceName,

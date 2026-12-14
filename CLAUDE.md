@@ -6,7 +6,7 @@ the code and CI fit together, and what was learned the hard way. **Read it
 all before doing anything.** Then read the parts of `ROADMAP.md`,
 `ARCHITECTURE.md`, `CONTRIBUTING.md` and `docs/` that the task touches.
 
-Last updated: 2026-12-10, after Milestone 47a (v0.47.0). **Next: Milestone 47b.**
+Last updated: 2026-12-14, after Milestone 47b (v0.47.1). **Next: Milestone 47c.**
 Update this file whenever a rule, a habit or the state changes (at least
 the "Where we are" section after every milestone).
 
@@ -109,19 +109,60 @@ changing; never claim a result that was not tested** (say "untested" or
 
 ## 5. Where we are (update after every milestone)
 
-- **Version 0.47.0.** Milestones 0-46 and 47a are done. Milestone 47
-  (Fonts) is split in three (ROADMAP.md, ADR 0072): 47a fonts at any size
-  (done), **next: 47b "Joined letters and right-to-left"** (bidi order,
-  Arabic joining, the font's substitutions and mark positions compiled
-  into the outline font, then Indic shaping; v0.47.1), then 47c Chinese,
-  Japanese, Korean (letters drawn as needed, fallback fonts, line breaking;
-  v0.47.2). The four test games are permanent checks, also on phones
-  (rule 4).
+- **Version 0.47.1.** Milestones 0-46, 47a and 47b are done. Milestone 47
+  (Fonts) is split in four (ROADMAP.md, ADR 0072, ADR 0073): 47a fonts at
+  any size (done), 47b joined letters and right-to-left (done), **next:
+  47c "Indic and South-East Asian scripts"** (HarfBuzz's Indic, USE,
+  Khmer, Myanmar, Thai shapers on 47b's engine; v0.47.2), then 47d
+  Chinese, Japanese, Korean (letters drawn as needed, fallback fonts, line
+  breaking; v0.47.3). The four test games are permanent checks, also on
+  phones (rule 4).
 - **The real-iPhone test app (TestFlight) waits for launch**: it needs a
   paid Apple Developer account, and he has an iPhone 14 Pro and no Mac
   (his decision, 2026-12-06). The Android test app is the CI artifact
   `android-apk`.
 - Recent milestones, so you know what exists:
+  - **47b Joined letters and right-to-left** (ADR 0073,
+    docs/text.md#right-to-left-and-joined-letters): new module
+    `engine/text` (px::text; core, project): `Unicode.hpp` (UCD 15.1 from
+    ICU ppucd.txt by `tools/generate_unicode_tables.py` -> 
+    `UnicodeTables.inc`: category, bidi class, mirror, joining, script,
+    ccc, decompose/compose, `arabicForm`, `rightToLeftScript`), `Bidi.hpp`
+    (`resolveBidi`, `visualOrder`, `needsBidi`; full BidiTest files via
+    `PX_BIDI_CHARACTER_TEST`/`PX_BIDI_TEST`, third_party/unicode/README.md),
+    `Shaper.hpp` (`shapeRun` = HarfBuzz 8.3's behaviour: clusters, dotted
+    circle, native-direction flip, normalization with Arabic/Hebrew mark
+    orders, mirroring, Arabic joining stages, GSUB/GPOS with skippy
+    semantics (context *input* uses the non-context matcher), late mark
+    zeroing, fallback presentation forms/lam-alef/mark positions,
+    delete_glyph cluster merges; missing char = '?', missing mark =
+    hidden; `shapeParagraph` thread_local cache keyed by
+    `OutlineFont::serial`, 0 = not cached). **.pxfont version 2**: glyphs by
+    `GlyphId` (font's glyph 0 .notdef always kept as 0), `characters` map
+    (`glyphOf`, `find`, `mapCharacters`), GDEF `GlyphKind` (Unknown = no
+    GDEF classes; Component = unclassified), `ShapingTables` (sets,
+    substitutions/positions lookups, per-script features); v1 still read
+    (kerning -> PairPosition under DFLT kern). Importer reads GSUB/GPOS/GDEF
+    in `engine/fontbake/src/Layout.cpp` (warnings, `ImportOptions::shaping`,
+    `ranges = {}` = everything, `characterSets()`, `charactersInSets()`,
+    `ImportedFont::fontGlyphs`). `FontData::outline` + `unitScale`
+    (kerning/`kern()` removed; atlas glyphs keyed by GlyphId in `codepoint`);
+    `layoutText` takes `layoutShaped` for outline fonts or text needing
+    bidi (bitmap fonts: reading order + mirrors; plain LTR bitmap = old
+    path). `Text.direction` auto/ltr/rtl (written if changed),
+    **protocol 19**; `FontCache::get(..., text::Direction)`. Studio: Import
+    Font character sets with counts (ticked when the font has >= 1/3),
+    "Everything in the font", "The font's rules"; asset tooltip rules and
+    scripts; smoke test checks the sets. `px-headless --import-font ...
+    --characters all --no-shaping --no-kerning --shape TEXT --direction`.
+    Noto Sans Arabic/Hebrew in `third_party/fonts/noto` (OFL; no Latin
+    letters or brackets in them). Tests: `tests/test_shaping.cpp` with
+    `tests/data/shaping/*.txt` from `tools/text/make_shaping_cases.py`
+    (system libharfbuzz via ctypes, test-data tool only), `test_text.cpp`.
+    Fonts scene (`make_fonts`) has Arabic/Hebrew/wrapped/number lines;
+    top-down example has a pixel-art Arabic sign (`fonts/welcome_arabic.pxfont`,
+    `test_packages` counts 2 fonts there). The HD platformer's inter.pxfont
+    is still version 1 (proves v1 is read). Inter v2 = 0.28 MB (classes kept).
   - **47a Fonts at any size** (ADR 0072, docs/text.md#outline-fonts):
     outline fonts `*.pxfont` (asset type font; `project::OutlineFont`,
     `encodeOutlineFont`/strict `decodeOutlineFont`, `loadOutlineFont`,
@@ -705,12 +746,18 @@ changing; never claim a result that was not tested** (say "untested" or
     side (top-down example uses it); `settings.display.orientation` per
     game (Android `setRequestedOrientation` via JNI, iOS hint +
     `requestGeometryUpdate`); `px-player --window-size WxH --safe-area L,T,R,B`.
-- **Pointers for Milestone 47b:** read ADR 0072 and docs/text.md first;
-  shaping data must be compiled by the importer into the `.pxfont`
-  (players never parse TTF/OTF): add a format version, keep the decoder
-  strict and fuzzed. Layout today is `layoutText` (one codepoint = one
-  letter, left to right). Bitmap and pixel fonts must stay exactly as
-  they are; both renderers must keep drawing the same pictures.
+- **Pointers for Milestone 47c:** read ADR 0073 and docs/text.md first.
+  The shaper (`engine/text/src/Shaper.cpp`) is a port of HarfBuzz's
+  generic and Arabic shapers; 47c adds HarfBuzz's Indic, USE, Khmer,
+  Myanmar and Thai shapers on it (syllable state machines, reordering,
+  per-script features such as `nukt akhn rphf blwf half pstf vatu cjct`,
+  `pref abvs blws psts haln`), needs more Unicode properties (Indic
+  syllabic and positional categories, USE categories) in the generator,
+  and must stay checked against HarfBuzz with `tools/text/make_shaping_cases.py`
+  (Noto Sans Devanagari, Bengali, Tamil, Thai, Khmer, Myanmar from
+  notofonts.github.io raw files: add alphabets and fonts there). The
+  scratchpad comparison used random strings shaped by both through
+  `px-headless --shape`.
 - **Known open issues** (keep honest about them):
   - Nothing has been tried on a **real phone**, gamepad or Mac yet (see the
     "Blockers and open items" table at the top of ROADMAP.md).
@@ -802,10 +849,11 @@ changing; never claim a result that was not tested** (say "untested" or
     the processor.
   - Outline fonts are proven equal in both renderers on lavapipe and
     emulated screens only, never on a real phone; letters are drawn on
-    the processor the first time each is needed at a size; kerning only
-    between Latin, Greek and Cyrillic letters; no joined letters,
-    right-to-left, ligatures or CJK until 47b/47c; an outline font with
-    all of Inter's kerning is 0.8 MB (0.25 MB packed).
+    the processor the first time each is needed at a size; no Indic or
+    South-East Asian shaping until 47c, no CJK or fallback fonts until
+    47d; one font a text; lines break at spaces only; `align` does not
+    follow the direction. Shaping is proven against HarfBuzz 8.3 on
+    Arabic, Hebrew and Latin only (no Nastaliq/cursive font was tried).
   - Smooth movement is untried on a real phone or a 120 Hz screen;
     pictures are drawn up to one tick behind; pixel-art sampling can mix
     in a pixel of the next frame at a sprite sheet frame's edge when
@@ -835,7 +883,7 @@ changing; never claim a result that was not tested** (say "untested" or
    line for anything a phone check must see.
 5. **ADR**: a new `docs/adr/00NN-name.md` (copy the style of the last one:
    Context, Decision, Consequences) and a line in `docs/adr/README.md`.
-   The last one is **0072**.
+   The last one is **0073**.
 6. **Version**: the minor version is the milestone number (Milestone 30 =
    `0.30.0`). Change it in:
    - `CMakeLists.txt` (`project(... VERSION x.y.z)`),
@@ -965,7 +1013,7 @@ Read `ARCHITECTURE.md` for the full module table. In short:
 | `engine/runtime` | `GameSession` (implements `IScriptHost`), input (`Input.hpp`: actions, `InputFrame`), movement (`Movement.cpp`), `TouchControls`, client scripts (`ClientScripts`) |
 | `engine/render` | `IRenderer2D`, cameras, text, scene rendering, particles, lighting, `ShapeTextures` (smooth circles), `Presentation` |
 | `engine/platform_sdl` | `SdlPlatform` (window, input, fingers, gamepads, vibration, presentation, orientation), `SdlRenderer2D`, `SdlAudio`, `IosHaptics.mm` |
-| `engine/net` | protocol (`Protocol.hpp`, `kProtocolVersion` = **18**), `GameServer`, `GameClient`, replication, encryption, LAN (`Lan.cpp`), game sharing |
+| `engine/net` | protocol (`Protocol.hpp`, `kProtocolVersion` = **19**), `GameServer`, `GameClient`, replication, encryption, LAN (`Lan.cpp`), game sharing |
 | `engine/online` | the platform client, package checks, stores |
 | `engine/editor` | Studio's model without UI (`EditorProject`, `SceneDocument` with undo, library) |
 | `apps/player` | `PlayerApp.cpp` (the game: input, HUD, menu, touch controls), `PlayerChat.cpp`, `PlayerTouchLayout.cpp`, `PlayerSettings`, `Launcher.cpp` (ImGui launcher sharing the window), `main.cpp` |

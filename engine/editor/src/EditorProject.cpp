@@ -616,8 +616,10 @@ Result<assets::AssetId> EditorProject::importOutlineFont(const std::filesystem::
         removeFile();
         return saved.error();
     }
-    log::info("Made outline font '{}' from {}: {} letters, {} kerning pairs{}", font.name, fileName,
-              imported->font.glyphs.size(), imported->font.kerning.size(),
+    for (const std::string& warning : imported->warnings)
+        log::warn("Font '{}': {}", font.name, warning);
+    log::info("Made outline font '{}' from {}: {} letters, {} kerning pairs, {} rules{}", font.name, fileName,
+              imported->font.glyphs.size(), imported->font.kerningPairs(), imported->font.ruleCount(),
               imported->missing.empty() ? std::string()
                                         : std::format(" ({} characters are not in it)", imported->missing.size()));
     return font.id;

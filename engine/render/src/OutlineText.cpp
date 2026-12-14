@@ -2,6 +2,7 @@
 
 #include "px/core/Log.hpp"
 #include "px/core/Utf8.hpp"
+#include "px/text/Shaper.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -199,6 +200,8 @@ OutlineAtlas::OutlineAtlas(const project::OutlineFont& font, int size, int detai
     m_data.lineHeight = std::max(
         1, static_cast<int>(std::lround(static_cast<float>(font.ascent + font.descent + font.lineGap) * m_scale)));
     m_data.source = font.source;
+    m_data.outline = &font;
+    m_data.unitScale = m_scale;
     m_image.width = 256;
     m_image.height = 64;
     m_image.pixels.assign(static_cast<std::size_t>(m_image.width * m_image.height) * 4, 0);
@@ -224,13 +227,13 @@ void OutlineAtlas::grow() {
     m_grew = true;
 }
 
-bool OutlineAtlas::place(char32_t c) {
-    const project::OutlineGlyph* g = m_font.find(c);
-    if (g == nullptr) return false;
+bool OutlineAtlas::place(project::GlyphId id) {
+    if (id >= m_font.glyphs.size()) return false;
+    const project::OutlineGlyph* g = &m_font.glyphs[id];
     const bool pixelArt = !m_font.smooth;
     const GlyphBitmap b = rasterizeGlyph(*g, m_scale, pixelArt ? m_font.threshold : 0);
     project::Glyph glyph;
-    glyph.codepoint = c;
+    glyph.codepoint = id;
     glyph.advance = static_cast<float>(g->advance) * m_scale;
     // Pixel art keeps every letter on whole pixels.
     if (pixelArt) glyph.advance = std::round(glyph.advance);
@@ -278,37 +281,38 @@ bool OutlineAtlas::place(char32_t c) {
         m_shelfX += b.width + kSpacing;
         m_shelfHeight = std::max(m_shelfHeight, b.height + kSpacing);
     }
-    const auto it = std::lower_bound(m_data.glyphs.begin(), m_data.glyphs.end(), c,
+    const auto it = std::lower_bound(m_data.glyphs.begin(), m_data.glyphs.end(), glyph.codepoint,
                                      [](const project::Glyph& a, char32_t v) { return a.codepoint < v; });
     m_data.glyphs.insert(it, glyph);
     return true;
 }
 
-bool OutlineAtlas::add(std::string_view text) {
-    m_grew = false;
-    bool changed = false;
+std::vector<std::u32string> textParagraphs(std::string_view text) {
+    std::vector<std::u32string> out(1);
     std::size_t pos = 0;
     while (pos < text.size()) {
         const char32_t c = utf8::next(text, pos);
-        if (c < 0x20 || (c >= 0x7F && c < 0xA0)) continue;
-        const auto it = std::lower_bound(m_tried.begin(), m_tried.end(), c);
-        if (it != m_tried.end() && *it == c) continue;
-        m_tried.insert(it, c);
-        if (place(c)) changed = true;
+        if (c == U'\n') {
+            out.emplace_back();
+        } else if (c == U'\t' || !(c < 0x20 || (c >= 0x7F && c < 0xA0))) {
+            out.back().push_back(c);
+        }
     }
-    if (changed) {
-        // Kerning at this size between the letters drawn so far (a font may
-        // have tens of thousands of pairs; a game uses few of its letters).
-        const bool pixelArt = !m_font.smooth;
-        m_data.kerning.clear();
-        for (const project::KerningPair& k : m_font.kerning) {
-            if (!std::binary_search(m_tried.begin(), m_tried.end(), k.left) ||
-                !std::binary_search(m_tried.begin(), m_tried.end(), k.right)) {
-                continue;
-            }
-            float amount = static_cast<float>(k.value) * m_scale;
-            if (pixelArt) amount = std::round(amount);
-            if (amount != 0.0f) m_data.kerning.push_back({k.left, k.right, amount});
+    return out;
+}
+
+bool OutlineAtlas::add(std::string_view text, text::Direction direction) {
+    m_grew = false;
+    bool changed = false;
+    for (const std::u32string& paragraph : textParagraphs(text)) {
+        if (paragraph.empty()) continue;
+        const auto shaped = text::shapeParagraph(m_font, paragraph, direction);
+        for (const text::ShapedGlyph& g : shaped->glyphs) {
+            if (g.hidden) continue;
+            const auto it = std::lower_bound(m_tried.begin(), m_tried.end(), g.glyph);
+            if (it != m_tried.end() && *it == g.glyph) continue;
+            m_tried.insert(it, g.glyph);
+            if (place(g.glyph)) changed = true;
         }
     }
     if (m_dropped > 0 && changed) {

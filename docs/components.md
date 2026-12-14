@@ -230,6 +230,7 @@ Written as a list of scripts directly: `"Scripts": [...]`. Luau behaviours, each
 | `color` | colour | #ffffff |  | The colour of the letters. |
 | `anchor` | text | "top-left" | `top-left`, `top`, `top-right`, `left`, `center`, `right`, `bottom-left`, `bottom`, `bottom-right` | The point of the text placed at the entity's position. Screen texts: also the corner or edge of the screen the position is measured from. |
 | `align` | text | "left" | `left`, `center`, `right` | How the lines of a text of several lines line up. |
+| `direction` | text | "auto" | `auto`, `ltr`, `rtl` | Which way it reads: auto (from its first letter that has a direction: Arabic and Hebrew right to left), ltr or rtl. |
 | `wrapWidth` | number | 0 | may not be negative | Lines longer than this break between words, in font pixels (0: only where the text has new lines). |
 | `lineSpacing` | number | 0 | must be between -64 and 256 | Extra space between lines, in font pixels. |
 | `shadow` | colour | #00000000 |  | A drop shadow one pixel down and right (transparent: none). |

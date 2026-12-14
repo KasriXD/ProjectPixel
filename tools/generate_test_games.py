@@ -160,7 +160,7 @@ class Project:
         self.assets.append({"id": fid, "type": "font", "name": name, "path": f"fonts/{key}.font.json"})
         return fid
 
-    def outline_font(self, key, name, size, source=None, pixel=False):
+    def outline_font(self, key, name, size, source=None, pixel=False, characters=None):
         """An outline font (docs/text.md#outline-fonts) imported from Inter SemiBold (SIL Open Font License,
         third_party/fonts/inter) or `source`: drawn at any size a text asks for; `size` is its own."""
         (self.dir / "fonts").mkdir(exist_ok=True)
@@ -169,6 +169,8 @@ class Project:
                 "--output", str(self.dir / "fonts" / f"{key}.pxfont")]
         if pixel:
             args.append("--pixel")
+        if characters:
+            args += ["--characters", characters]
         subprocess.run(args, check=True, stdout=subprocess.DEVNULL)
         fid = self.id("font/" + key)
         self.assets.append({"id": fid, "type": "font", "name": name, "path": f"fonts/{key}.pxfont"})
@@ -1783,13 +1785,22 @@ def make_fonts():
     outline font at several sizes (one growing and shrinking a pixel at a
     time), kerned pairs, Swedish and Russian letters, Press Start 2P as a
     pixel-art outline font at 8 and 16 pixels, a world text under a zoomed
-    camera, screen texts, and the engine's objective line in Inter. The
-    letters are drawn by the engine's own code into pictures both renderers
-    draw: the pictures must be the same."""
+    camera, screen texts, and the engine's objective line in Inter; Arabic
+    (joined letters, lam-alef, marks) and Hebrew (points) right to left in
+    Noto Sans, a wrapped Arabic sentence and a line mixing both directions
+    (docs/text.md#right-to-left-and-joined-letters). The letters are drawn
+    by the engine's own code into pictures both renderers draw: the
+    pictures must be the same."""
     p = Project("fonts", out=ROOT / "tests" / "data")
     inter = p.outline_font("inter", "Inter", 12)
     pixel = p.outline_font("press_start", "Press Start 2P", 8,
                            source=ROOT / "third_party/fonts/press-start-2p/PressStart2P-Regular.ttf", pixel=True)
+    arabic = p.outline_font("noto_arabic", "Noto Sans Arabic", 12,
+                            source=ROOT / "third_party/fonts/noto/NotoSansArabic-Regular.ttf",
+                            characters="20-7E,600-6FF,200C-200F,FB50-FDFF,FE70-FEFF")
+    hebrew = p.outline_font("noto_hebrew", "Noto Sans Hebrew", 12,
+                            source=ROOT / "third_party/fonts/noto/NotoSansHebrew-Regular.ttf",
+                            characters="20-7E,591-5FF")
     grow = p.script("grow_text.luau", "Grow Text", OWN_SCRIPTS)
     rules = p.script("font_rules.luau", "Font Rules", OWN_SCRIPTS)
 
@@ -1813,6 +1824,17 @@ def make_fonts():
         text("pixel16", "Pixel 16", [8, 140], "PIXEL 16", pixel, Text={"size": 16, "color": "#ffa0a0"}),
         text("wrapped", "Wrapped", [200, 64], "A longer text that wraps inside its box, centred.", inter,
              Text={"size": 9, "wrapWidth": 110, "align": "center", "background": "#20204080", "padding": 3}),
+        # Right to left: joined Arabic letters with marks, Hebrew with points, a wrapped Arabic
+        # sentence (lines right to left, aligned right) and a number inside Arabic (Noto's
+        # Arabic and Hebrew fonts have no Latin letters or brackets: other fonts as fallbacks
+        # are Milestone 47d's).
+        text("arabic", "Arabic", [196, 92], "مرحبا بالعالم، لا بِسْمِ", arabic,
+             Text={"color": "#a0e8ff"}),
+        text("hebrew", "Hebrew", [196, 112], "שָׁלוֹם עולם", hebrew, Text={"size": 11}),
+        text("arabic_wrapped", "Arabic Wrapped", [196, 128], "هذه جملة طويلة تلتف داخل صندوقها", arabic,
+             Text={"size": 9, "wrapWidth": 100, "align": "right", "color": "#ffe0a0"}),
+        text("mixed", "Mixed", [8, 156], "النتيجة 120 نقطة", arabic,
+             Text={"size": 10, "direction": "rtl", "color": "#d0ffd0"}),
         entity(p, "corner", "Corner", {"Transform": {"position": [-4, -4]}, "Text": {
             "text": "screen text", "font": inter, "size": 9, "screen": True, "anchor": "bottom-right",
             "color": "#ffd0f0"}}),
@@ -1823,9 +1845,10 @@ def make_fonts():
     p.finish({
         "format": "px.project", "formatVersion": 2, "id": p.id("project"), "name": "Test: Fonts",
         "description": "Inter as an outline font at many sizes (one growing and shrinking), kerning, Swedish and "
-                       "Russian letters, Press Start 2P as pixel-art letters, wrapped and screen texts, and the "
-                       "objective line in Inter: the fonts' picture checks (docs/text.md#outline-fonts).",
-        "engineVersion": "0.47.0", "startScene": scene,
+                       "Russian letters, Press Start 2P as pixel-art letters, wrapped and screen texts, the "
+                       "objective line in Inter, and Arabic and Hebrew right to left in Noto Sans: the fonts' "
+                       "picture checks (docs/text.md#outline-fonts).",
+        "engineVersion": "0.47.1", "startScene": scene,
         "settings": {"gameType": "topdown", "tickRate": 60,
                      "display": {"virtualResolution": [320, 180], "scaling": "letterbox", "windowScale": 3,
                                  "uiFont": inter},

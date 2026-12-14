@@ -146,26 +146,60 @@ it. Engines before 0.43.0 refuse projects with shader assets.
 ### Outline fonts
 
 An outline font (`*.pxfont`, [text.md](text.md#outline-fonts)) is binary,
-little-endian:
+little-endian. Version 2 (0.47.1) keeps the letters by number, which
+characters they show, and the font's rules for joining letters, ligatures,
+marks and kerning, compiled from the font's OpenType tables
+([text.md](text.md#right-to-left-and-joined-letters)):
 
 | Bytes | What |
 |---|---|
 | 4 | `PXOF` |
-| 2 | version: 1 |
+| 2 | version: 2 (engines from 0.47.1 also read version 1, below) |
 | 2 | units per em (16 to 16384) |
 | 2 + 2 + 2 | ascent, descent, line gap (font units, not negative; ascent + descent above 0) |
 | 1 | 1 smooth, 0 pixel art |
 | 1 | pixel art's threshold (1 to 255) |
 | 2 | the size texts use when they ask for none (1 to 512 game pixels) |
-| 4 + 4 + 4 | the number of letters (at most 65 535), of kerning pairs (at most 65 536), the source text's length (at most 4096) |
+| 4 + 4 + 4 | the number of letters (at most 65 535), of characters, the source text's length (at most 4096) |
 | n | the source text (UTF-8: what it was made from, its licence) |
-| each letter | codepoint (4), advance (2, signed), box xMin, yMin, xMax, yMax (2 each, signed), the number of outline steps (2, at most 4096), then each step: kind (1: 0 move, 1 line, 2 quadratic curve), x, y (2 each), and for a curve its control point cx, cy |
-| each pair | left and right codepoints (4 each), the font units added between them (2, signed) |
+| each letter | advance (2, signed), box xMin, yMin, xMax, yMax (2 each, signed), kind (1: 0 unknown, 1 base, 2 ligature, 3 mark, 4 none of these, as OpenType's GDEF classes), mark class (1), the number of outline steps (2, at most 4096), then each step: kind (1: 0 move, 1 line, 2 quadratic curve), x, y (2 each), and for a curve its control point cx, cy |
+| each character | codepoint (4), its letter's number (2) |
+| 4, then each set | sets of letters the rules name: the number of ranges (2), each first and last letter (2 + 2), in order, not overlapping |
+| 2, then each rule | the rules that change letters (GSUB): kind (1: 1 single, 2 multiple, 4 ligature, 6 in a context, 8 backwards), flags (2, OpenType's lookup flags), a set of marks (2; 65535 none), the number of parts (2, at most 1024), then each part (below) |
+| 2, then each rule | the rules that move letters (GPOS), the same way: kind 11 one letter, 12 pairs (kerning), 13 joined at points (cursive), 14 mark on a letter, 15 mark on a ligature, 16 mark on a mark, 18 in a context |
+| 2, then each script | the scripts of the letter rules: tag (4, such as `arab`), the number of features (2), each: tag (4, such as `init`), the number of rules (2), the rules' numbers (2 each) |
+| 2, then each script | the same for the moving rules (`kern`, `mark`, ...) |
 
-Letters are in codepoint order and pairs in (left, right) order, none
-twice; a letter's outline starts with a move, and every point (control
-points too) is inside its box; nothing comes after the last pair; at most
-32 MiB. Engines before 0.47.0 do not know `.pxfont` fonts.
+A part of a rule, by kind: single and backwards rules hold (letter,
+replacement) pairs (2 + 2, sorted; a backwards rule first holds its context
+rule); a multiple rule (letter, count (1), letters); a ligature rule
+(ligature, count (1), its parts), sorted by the first part; a context rule
+its rules, each the sets before, of and after the matched letters (a count
+(1), then set numbers (2 each), three times) and the inner rules to apply
+(count (1), each position and rule number, 2 + 2); one-letter moves (letter,
+x, y, advance; 2 each); pairs (first, second, then x, y, advance for each, 2
+each; sorted), then flags (1: 1 there are classes, 2 the second letter has
+values of its own) and, with classes, a set of first letters, the numbers of
+first and second classes (2 + 2), the class ranges of each (count (4), then
+first, last, class, 2 each) and a value for each pair of classes; joined
+letters (letter, then entry and exit points); marks and the letters they go
+on (the number of mark classes (2, 1 to 64), marks: letter, class, point;
+then letters: letter, parts (2, 1 for anything but a ligature), a point for
+each class of each part). A point is 1 (0: missing, 1: there) and, when
+there, x and y (2 each). Counts of letters and rules are 4 bytes.
+
+Everything is checked when it is read: numbers of letters, sets and rules
+must exist, lists are in order and nothing is twice, every outline point
+(control points too) is inside its letter's box, nothing comes after the
+last script, at most 32 MiB. A font that breaks any of this is refused with
+the place and the reason.
+
+**Version 1** (0.47.0) has, after the source text, each letter as codepoint
+(4) then the outline as above without kind and mark class, in codepoint
+order, then kerning pairs (left and right codepoints, 4 each, then the font
+units added between them, 2), and no rules: the engine turns its pairs into
+one kerning rule. Engines before 0.47.0 do not know `.pxfont` fonts;
+0.47.0 refuses version 2 files ("update Project Pixel").
 
 ## Scene files
 
@@ -397,6 +431,7 @@ nothing else stored in the scene.
 |---|---|---|---|
 | 1 | 0.10 | Initial format; `sound` and `font` assets and the `Text` and `AudioSource` components were added compatibly (older engines refuse projects that use them) | |
 | outline 1 | 0.47 | Outline fonts (`*.pxfont`), `Text.size` and `settings.display.uiFont`, added compatibly | |
+| outline 2 | 0.47.1 | The font's rules (joined letters, ligatures, marks, kerning) and letters by number; `Text.direction`, added compatibly | Version 1 files are read as they are; Studio's Import Font makes version 2 |
 
 | Project format | Engine | Change | Migration |
 |---|---|---|---|

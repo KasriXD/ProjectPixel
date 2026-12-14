@@ -3,8 +3,8 @@
   "formatVersion": 2,
   "id": "a1fdfae9-109a-5a98-b2c8-f4c57a658ab3",
   "name": "Test: Fonts",
-  "description": "Inter as an outline font at many sizes (one growing and shrinking), kerning, Swedish and Russian letters, Press Start 2P as pixel-art letters, wrapped and screen texts, and the objective line in Inter: the fonts' picture checks (docs/text.md#outline-fonts).",
-  "engineVersion": "0.46.0",
+  "description": "Inter as an outline font at many sizes (one growing and shrinking), kerning, Swedish and Russian letters, Press Start 2P as pixel-art letters, wrapped and screen texts, the objective line in Inter, and Arabic and Hebrew right to left in Noto Sans: the fonts' picture checks (docs/text.md#outline-fonts).",
+  "engineVersion": "0.47.0",
   "startScene": "30cb4db2-9a17-56ec-9daa-9a87ad391280",
   "settings": {
     "gameType": "topdown",
@@ -43,6 +43,18 @@
       "type": "font",
       "name": "Press Start 2P",
       "path": "fonts/press_start.pxfont"
+    },
+    {
+      "id": "6860dc04-e1e8-54a4-90a2-a3ee5ef125ed",
+      "type": "font",
+      "name": "Noto Sans Arabic",
+      "path": "fonts/noto_arabic.pxfont"
+    },
+    {
+      "id": "85070eb2-39bd-559e-a08e-44c20c26938f",
+      "type": "font",
+      "name": "Noto Sans Hebrew",
+      "path": "fonts/noto_hebrew.pxfont"
     },
     {
       "id": "f9154e3e-834d-57d8-9d8d-f8e85a2ddaf5",

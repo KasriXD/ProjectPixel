@@ -48,25 +48,44 @@ struct BakedFont {
 [[nodiscard]] Result<BakedFont> bakeFont(std::span<const std::uint8_t> ttf, const BakeOptions& options = {});
 
 struct ImportOptions {
+    // The characters to keep (empty: every character the font has). The
+    // forms the font's rules make from them (joined Arabic letters,
+    // ligatures) are kept too.
     std::vector<CharRange> ranges = defaultRanges();
     // How the engine draws it: smooth edges, or pixel art (on or off).
     bool smooth = true;
     int threshold = 128; // pixel art: coverage (0..255) at which a pixel is on
     int size = 16;       // the size in game pixels texts use when they ask for none
     bool kerning = true; // keep the font's kerning (letter pairs set closer or wider)
+    // Keep the font's rules for joining letters, ligatures and marks
+    // (docs/text.md#right-to-left-and-joined-letters).
+    bool shaping = true;
 };
 
 struct ImportedFont {
     project::OutlineFont font;
     std::vector<char32_t> missing; // asked for but not in the font
     std::string familyName;
+    std::vector<std::string> warnings; // parts of the font that could not be read (left out)
+    std::vector<int> fontGlyphs;       // each kept letter's number in the font itself (to compare with other shapers)
 };
+
+// Character ranges of writing systems, for Studio's Import Font window.
+struct CharacterSet {
+    const char* name;
+    std::vector<CharRange> ranges;
+};
+[[nodiscard]] const std::vector<CharacterSet>& characterSets();
+// How many characters of each of characterSets() a font has (Studio shows
+// them, and ticks the sets a font is made for). An error for a file that is
+// not a font.
+[[nodiscard]] Result<std::vector<std::size_t>> charactersInSets(std::span<const std::uint8_t> ttf);
 
 // Turns `ttf` (TrueType or OpenType, the first font of a collection) into an
 // outline font (docs/text.md#outline-fonts): the letters' outlines in font
-// units, OpenType's cubic curves split into quadratic ones, and the kerning
-// between the letters of Latin, Greek and Cyrillic. Like bakeFont, only for
-// files the user chose.
+// units, OpenType's cubic curves split into quadratic ones, and the font's
+// rules (GSUB, GPOS, GDEF: joining, ligatures, marks, kerning) compiled into
+// the engine's own form. Like bakeFont, only for files the user chose.
 [[nodiscard]] Result<ImportedFont> importFont(std::span<const std::uint8_t> ttf, const ImportOptions& options = {});
 
 } // namespace px::fontbake

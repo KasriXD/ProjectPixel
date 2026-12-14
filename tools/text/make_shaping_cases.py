@@ -1,0 +1,91 @@
+#!/usr/bin/env python3
+"""Writes tests/data/shaping/*.txt: texts shaped by HarfBuzz, which the engine's
+shaper must match (tests/test_text.cpp, "Shaping matches HarfBuzz").
+
+Needs the system's HarfBuzz library (libharfbuzz.so.0, read with ctypes); it is
+a tool for making test data only, never part of the engine. Each line:
+characters (hex) TAB ltr|rtl TAB [font glyph=cluster@x,y+advance|...]
+Texts with a character the font lacks are left out: the engine draws nothing
+there (HarfBuzz draws the font's empty box)."""
+import ctypes, os, random, sys
+
+hb = ctypes.CDLL("libharfbuzz.so.0")
+class Info(ctypes.Structure):
+    _fields_ = [("codepoint", ctypes.c_uint32), ("mask", ctypes.c_uint32), ("cluster", ctypes.c_uint32),
+                ("v1", ctypes.c_uint32), ("v2", ctypes.c_uint32)]
+class Pos(ctypes.Structure):
+    _fields_ = [("xa", ctypes.c_int32), ("ya", ctypes.c_int32), ("xo", ctypes.c_int32), ("yo", ctypes.c_int32),
+                ("v", ctypes.c_uint32)]
+hb.hb_blob_create_from_file.restype = ctypes.c_void_p
+hb.hb_face_create.restype = ctypes.c_void_p
+hb.hb_face_create.argtypes = [ctypes.c_void_p, ctypes.c_uint]
+hb.hb_font_create.restype = ctypes.c_void_p
+hb.hb_font_create.argtypes = [ctypes.c_void_p]
+hb.hb_buffer_create.restype = ctypes.c_void_p
+hb.hb_buffer_destroy.argtypes = [ctypes.c_void_p]
+hb.hb_buffer_add_utf32.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint32), ctypes.c_int, ctypes.c_uint, ctypes.c_int]
+hb.hb_buffer_set_direction.argtypes = [ctypes.c_void_p, ctypes.c_int]
+hb.hb_buffer_set_flags.argtypes = [ctypes.c_void_p, ctypes.c_int]
+hb.hb_buffer_guess_segment_properties.argtypes = [ctypes.c_void_p]
+hb.hb_shape.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_void_p, ctypes.c_uint]
+hb.hb_buffer_get_glyph_infos.restype = ctypes.POINTER(Info)
+hb.hb_buffer_get_glyph_infos.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint)]
+hb.hb_buffer_get_glyph_positions.restype = ctypes.POINTER(Pos)
+hb.hb_buffer_get_glyph_positions.argtypes = [ctypes.c_void_p, ctypes.POINTER(ctypes.c_uint)]
+hb.hb_version_string.restype = ctypes.c_char_p
+
+def shape(font, text, rtl):
+    buf = hb.hb_buffer_create()
+    arr = (ctypes.c_uint32 * len(text))(*[ord(c) for c in text])
+    hb.hb_buffer_add_utf32(buf, arr, len(text), 0, len(text))
+    hb.hb_buffer_set_flags(buf, 1 | 2 | 8)  # beginning and end of text, remove default ignorables
+    hb.hb_buffer_set_direction(buf, 5 if rtl else 4)
+    hb.hb_buffer_guess_segment_properties(buf)
+    hb.hb_shape(font, buf, None, 0)
+    n = ctypes.c_uint()
+    infos = hb.hb_buffer_get_glyph_infos(buf, ctypes.byref(n))
+    pos = hb.hb_buffer_get_glyph_positions(buf, ctypes.byref(n))
+    out, missing = [], False
+    for i in range(n.value):
+        missing |= infos[i].codepoint == 0
+        s = f"{infos[i].codepoint}={infos[i].cluster}"
+        if pos[i].xo or pos[i].yo:
+            s += f"@{pos[i].xo},{pos[i].yo}"
+        out.append(s + f"+{pos[i].xa}")
+    hb.hb_buffer_destroy(buf)
+    return None if missing else "[" + "|".join(out) + "]"
+
+ALPHABETS = {
+    "arabic": [chr(c) for c in range(0x621, 0x653)] + list("ٰٕٔ ـ‌‍یپچکگژ٠١"),
+    "hebrew": [chr(c) for c in range(0x5D0, 0x5EB)] + [chr(c) for c in range(0x5B0, 0x5BE)] + list("ׇֿׁׂ "),
+    "latin": list("AVTWYafiflLoeTyrvP.,;:-+> <=()0123456789éÅffil"),
+}
+FONTS = [
+    ("arabic", "third_party/fonts/noto/NotoSansArabic-Regular.ttf", "arabic", True,
+     ["سلام عليكم", "لا", "مرحبا بالعالم", "بِسْمِ اللَّهِ", "شَدَّة", "ل‍ا", "ب‌ب", "كتاب (جديد)", "پیام", "ـبـ"]),
+    ("hebrew", "third_party/fonts/noto/NotoSansHebrew-Regular.ttf", "hebrew", True,
+     ["שלום עולם", "בְּרֵאשִׁית", "שָׁלוֹם", "(מילה)"]),
+    ("latin", "third_party/fonts/inter/Inter-Regular.ttf", "latin", False,
+     ["AVATAR", "To be, or not", "office fifty", "Wave Tyre", "é", "Ångström"]),
+]
+
+def main():
+    root = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..")
+    for name, path, alphabet, rtl, samples in FONTS:
+        blob = hb.hb_blob_create_from_file(os.path.join(root, path).encode())
+        font = hb.hb_font_create(hb.hb_face_create(blob, 0))
+        rnd = random.Random(47)
+        texts = list(samples)
+        while len(texts) < 400:
+            texts.append("".join(rnd.choice(ALPHABETS[alphabet]) for _ in range(rnd.randint(1, 9))))
+        lines = [f"# {path} shaped by HarfBuzz {hb.hb_version_string().decode()} (tools/text/make_shaping_cases.py)"]
+        for t in texts:
+            r = shape(font, t, rtl)
+            if r is not None:
+                lines.append(" ".join(f"{ord(c):X}" for c in t) + "\t" + ("rtl" if rtl else "ltr") + "\t" + r)
+        with open(os.path.join(root, "tests", "data", "shaping", name + ".txt"), "w", encoding="utf-8") as f:
+            f.write("\n".join(lines) + "\n")
+        print(name, len(lines) - 1, "texts")
+
+if __name__ == "__main__":
+    main()

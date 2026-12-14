@@ -4,6 +4,7 @@
 
 #include "px/core/Log.hpp"
 #include "px/core/Utf8.hpp"
+#include "px/text/Shaper.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -103,7 +104,8 @@ void FontCache::beginScene() {
 
 bool FontCache::isOutline(assets::AssetId id) { return outline(id) != nullptr; }
 
-LoadedFont FontCache::get(assets::AssetId id, float size, float screenPixels, std::string_view text) {
+LoadedFont FontCache::get(assets::AssetId id, float size, float screenPixels, std::string_view text,
+                          text::Direction direction) {
     const project::OutlineFont* font = outline(id);
     if (font == nullptr) return get(id);
     const int pixels =
@@ -128,7 +130,7 @@ LoadedFont FontCache::get(assets::AssetId id, float size, float screenPixels, st
             log::debug("{}", line);
         }
     }
-    const bool changed = a.atlas->add(text);
+    const bool changed = a.atlas->add(text, direction);
     if (a.texture == kNoTexture || a.atlas->grew()) {
         if (a.texture != kNoTexture) a.outgrown.push_back(a.texture);
         a.texture = m_renderer.createTexture(a.atlas->image(), font->smooth ? assets::TextureFilter::Linear
@@ -215,7 +217,199 @@ float trimmedWidth(const std::vector<Letter>& letters) {
 
 } // namespace
 
+namespace {
+
+// Text that needs more than one letter after another: right to left, or an
+// outline font's rules. Lines break between clusters (characters shaped
+// together), then each line is put in the order it is shown.
+TextLayout layoutShaped(const project::FontData& font, std::string_view text, const TextLayoutOptions& options) {
+    const float k = 1.0f / static_cast<float>(std::max(font.detail, 1));
+    struct Piece {
+        const project::Glyph* glyph; // nullptr: room only
+        float dx;
+        float dy;
+        float advance;
+    };
+    struct Unit {
+        float width = 0.0f;
+        bool space = false;
+        bool tab = false;
+        std::uint8_t level = 0;
+        std::uint32_t first = 0;
+        std::uint32_t count = 0;
+    };
+    struct ShapedLine {
+        std::vector<Unit> units;
+        int level = 0;
+        float width = 0.0f;
+    };
+    std::vector<Piece> pieces;
+    std::vector<ShapedLine> lines;
+    const float wrap = options.wrapWidth > 0.0f ? options.wrapWidth : 0.0f;
+    const project::Glyph* question = font.find(U'?');
+    const project::Glyph* spaceGlyph = font.find(U' ');
+    const float spaceAdvance = (spaceGlyph != nullptr ? spaceGlyph->advance : static_cast<float>(font.size) * 0.5f) * k;
+    for (const std::u32string& paragraph : textParagraphs(text)) {
+        std::vector<Unit> units;
+        int level = 0;
+        if (font.outline != nullptr) {
+            const project::OutlineFont& outline = *font.outline;
+            const bool pixelArt = !outline.smooth;
+            const float s = font.unitScale;
+            const auto shaped = text::shapeParagraph(outline, paragraph, options.direction);
+            level = shaped->level;
+            for (const text::ShapedCluster& c : shaped->clusters) {
+                Unit u{0.0f, c.space, c.tab, c.level, static_cast<std::uint32_t>(pieces.size()), c.glyphCount};
+                for (std::uint32_t g = c.firstGlyph; g < c.firstGlyph + c.glyphCount; ++g) {
+                    const text::ShapedGlyph& sg = shaped->glyphs[g];
+                    const float own = static_cast<float>(outline.glyphs[sg.glyph].advance);
+                    // Pixel art: each letter's advance and each rule's move on whole pixels.
+                    const float advance =
+                        pixelArt ? std::round(own * s) + std::round((static_cast<float>(sg.advance) - own) * s)
+                                 : static_cast<float>(sg.advance) * s;
+                    float dx = static_cast<float>(sg.x) * s;
+                    float dy = -static_cast<float>(sg.y) * s;
+                    if (pixelArt) {
+                        dx = std::round(dx);
+                        dy = std::round(dy);
+                    }
+                    pieces.push_back({sg.hidden ? nullptr : font.find(sg.glyph), dx * k, dy * k, advance * k});
+                    u.width += advance * k;
+                }
+                units.push_back(u);
+            }
+        } else {
+            // A bitmap font: one letter a character, in the order it is read,
+            // mirrored where it reads right to left ("(" shows as ")").
+            const text::BidiParagraph bidi = text::resolveBidi(paragraph, options.direction);
+            level = bidi.level;
+            for (std::size_t i = 0; i < paragraph.size(); ++i) {
+                const char32_t c = paragraph[i];
+                Unit u{0.0f,
+                       c == U' ' || c == U'\t',
+                       c == U'\t',
+                       bidi.levels[i],
+                       static_cast<std::uint32_t>(pieces.size()),
+                       1};
+                if (u.space) {
+                    pieces.push_back({nullptr, 0.0f, 0.0f, c == U'\t' ? spaceAdvance * 4.0f : spaceAdvance});
+                } else {
+                    if (text::drawsNothing(c)) continue;
+                    const project::Glyph* g = nullptr;
+                    if ((bidi.levels[i] & 1) != 0) {
+                        if (const char32_t m = text::mirror(c); m != 0) g = font.find(m);
+                    }
+                    if (g == nullptr) g = font.find(c);
+                    if (g == nullptr) g = question;
+                    if (g == nullptr) continue;
+                    pieces.push_back({g, 0.0f, 0.0f, g->advance * k});
+                }
+                u.width = pieces.back().advance;
+                units.push_back(u);
+            }
+        }
+        // Lines, breaking at the last space (a word longer than the line breaks where it is).
+        lines.push_back({{}, level, 0.0f});
+        std::size_t breakAt = 0; // units before the last space + 1 (0: none)
+        float width = 0.0f;
+        for (const Unit& u : units) {
+            ShapedLine* line = &lines.back();
+            if (wrap > 0.0f && !u.space && width + u.width > wrap && !line->units.empty()) {
+                std::vector<Unit> carried;
+                if (breakAt > 0) {
+                    carried.assign(line->units.begin() + static_cast<std::ptrdiff_t>(breakAt), line->units.end());
+                    line->units.resize(breakAt - 1); // drop the space
+                }
+                while (!carried.empty() && carried.front().space)
+                    carried.erase(carried.begin());
+                lines.push_back({std::move(carried), level, 0.0f});
+                line = &lines.back();
+                breakAt = 0;
+                width = 0.0f;
+                for (const Unit& c : line->units)
+                    width += c.width;
+            }
+            line->units.push_back(u);
+            width += u.width;
+            if (u.space) breakAt = line->units.size();
+        }
+    }
+
+    TextLayout layout;
+    layout.lines = static_cast<int>(lines.size());
+    float widest = 0.0f;
+    for (ShapedLine& line : lines) {
+        // Spaces at the end of a line take no room.
+        while (!line.units.empty() && line.units.back().space)
+            line.units.pop_back();
+        // Rule L1: tabs, and spaces before them, keep the paragraph's direction.
+        bool beforeTab = false;
+        for (std::size_t i = line.units.size(); i > 0; --i) {
+            Unit& u = line.units[i - 1];
+            if (u.tab) beforeTab = true;
+            if (beforeTab && u.space) {
+                u.level = static_cast<std::uint8_t>(line.level);
+            } else {
+                beforeTab = false;
+            }
+        }
+        line.width = 0.0f;
+        for (const Unit& u : line.units)
+            line.width += u.width;
+        widest = std::max(widest, line.width);
+    }
+    const float pad = std::max(options.padding, 0.0f);
+    const float lineHeight = static_cast<float>(font.lineHeight) * k;
+    const float step = lineHeight + options.lineSpacing;
+    for (std::size_t i = 0; i < lines.size(); ++i) {
+        const ShapedLine& line = lines[i];
+        std::vector<std::uint8_t> levels(line.units.size());
+        for (std::size_t u = 0; u < line.units.size(); ++u)
+            levels[u] = line.units[u].level;
+        float x = pad + (widest - line.width) * std::clamp(options.align, 0.0f, 1.0f);
+        const float y = pad + static_cast<float>(i) * step;
+        for (int index : text::visualOrder(levels)) {
+            const Unit& u = line.units[static_cast<std::size_t>(index)];
+            for (std::uint32_t p = u.first; p < u.first + u.count; ++p) {
+                const Piece& piece = pieces[p];
+                const project::Glyph* g = piece.glyph;
+                if (g != nullptr && g->source.w > 0.0f && g->source.h > 0.0f) {
+                    layout.glyphs.push_back({g->source,
+                                             {x + piece.dx + g->offset.x * k, y + piece.dy + g->offset.y * k,
+                                              g->source.w * k, g->source.h * k}});
+                }
+                x += piece.advance;
+            }
+        }
+    }
+    const float textHeight =
+        lineHeight * static_cast<float>(lines.size()) + options.lineSpacing * static_cast<float>(lines.size() - 1);
+    layout.size = {std::round(widest + 2.0f * pad), std::round(std::max(textHeight, 0.0f) + 2.0f * pad)};
+    return layout;
+}
+
+// Whether a bitmap font's text needs the right-to-left order.
+bool needsOrder(std::string_view text, text::Direction direction) {
+    if (direction == text::Direction::RightToLeft) return true;
+    if (std::none_of(text.begin(), text.end(), [](char c) { return static_cast<unsigned char>(c) >= 0xC0; })) {
+        return false;
+    }
+    for (const std::u32string& p : textParagraphs(text)) {
+        if (text::needsBidi(p)) return true;
+    }
+    return false;
+}
+
+} // namespace
+
+text::Direction directionOf(std::string_view name) {
+    if (name == "ltr") return text::Direction::LeftToRight;
+    if (name == "rtl") return text::Direction::RightToLeft;
+    return text::Direction::Auto;
+}
+
 TextLayout layoutText(const project::FontData& font, std::string_view text, const TextLayoutOptions& options) {
+    if (font.outline != nullptr || needsOrder(text, options.direction)) return layoutShaped(font, text, options);
     const project::Glyph* question = font.find(U'?');
     const project::Glyph* spaceGlyph = font.find(U' ');
     // A font made with more detail has that many texture pixels per font
@@ -229,7 +423,6 @@ TextLayout layoutText(const project::FontData& font, std::string_view text, cons
     float width = 0.0f;      // of the current line, with spaces
     const float wrap = options.wrapWidth > 0.0f ? options.wrapWidth : 0.0f;
     std::size_t pos = 0;
-    char32_t previous = 0; // the letter before, for kerning (0: none)
     while (pos < text.size()) {
         const char32_t c = utf8::next(text, pos);
         if (c == U'\r') continue;
@@ -237,7 +430,6 @@ TextLayout layoutText(const project::FontData& font, std::string_view text, cons
             lines.emplace_back();
             breakAt = 0;
             width = 0.0f;
-            previous = 0;
             continue;
         }
         Letter letter{nullptr, 0.0f, false};
@@ -250,14 +442,7 @@ TextLayout layoutText(const project::FontData& font, std::string_view text, cons
             if (g == nullptr) g = question;
             if (g == nullptr) continue;
             letter = {g, g->advance * k, false};
-            // Kerning: the pair's own space, given to the letter before.
-            if (previous != 0 && !lines.back().letters.empty() && !lines.back().letters.back().space) {
-                const float kern = font.kern(previous, g->codepoint) * k;
-                lines.back().letters.back().advance += kern;
-                width += kern;
-            }
         }
-        previous = letter.space ? 0 : (letter.glyph != nullptr ? letter.glyph->codepoint : 0);
         Line* line = &lines.back();
         if (wrap > 0.0f && !letter.space && width + letter.advance > wrap && !line->letters.empty()) {
             // Break at the last space; a word longer than the line breaks where it is.
@@ -315,6 +500,7 @@ TextLayout layoutText(const project::FontData& font, const scene::Text& text) {
     options.lineSpacing = text.lineSpacing;
     options.padding = text.background.a > 0 ? text.padding : 0.0f;
     options.align = alignFactor(text.align);
+    options.direction = directionOf(text.direction);
     return layoutText(font, text.text, options);
 }
 

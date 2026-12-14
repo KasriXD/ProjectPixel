@@ -479,6 +479,7 @@ struct Tables {
                                           "right",    "bottom-left", "bottom", "bottom-right"};
     std::vector<std::string_view> aligns{"left", "center", "right"};
     std::vector<std::string_view> blendModes{"normal", "add", "multiply"};
+    std::vector<std::string_view> textDirections{"auto", "ltr", "rtl"};
     std::vector<FieldInfo> text{
         field<&Text::text>("text", "What it says (UTF-8; a new line starts a new line).")
             .withLength(0, kMaxTextLength)
@@ -499,6 +500,10 @@ struct Tables {
                                        "the corner or edge of the screen the position is measured from.")
             .withChoices(anchors),
         field<&Text::align>("align", "How the lines of a text of several lines line up.").withChoices(aligns),
+        field<&Text::direction>("direction", "Which way it reads: auto (from its first letter that has a "
+                                             "direction: Arabic and Hebrew right to left), ltr or rtl.")
+            .withChoices(textDirections)
+            .withFlags(kFieldWrittenIfChanged),
         field<&Text::wrapWidth>("wrapWidth", "Lines longer than this break between words, in font pixels (0: "
                                              "only where the text has new lines).")
             .withRange(0.0, kInf)

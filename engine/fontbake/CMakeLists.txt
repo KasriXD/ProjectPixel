@@ -5,9 +5,11 @@
 px_add_module(fontbake
     SOURCES
         src/FontBaker.cpp
+        src/Layout.cpp
     DEPS
         px::core
         px::assets
         px::project
+        px::text
     PRIVATE_DEPS
         px_stb_truetype)

@@ -363,6 +363,10 @@ struct Text {
     // "bottom-right". On the screen also the point of the screen measured from.
     std::string anchor = "top-left";
     std::string align = "left";    // lines within the text: "left", "center", "right"
+    // Which way its paragraphs read (docs/text.md#right-to-left-and-joined-letters):
+    // "auto" (from the first letter that has a direction: Arabic and Hebrew
+    // read right to left), "ltr" or "rtl".
+    std::string direction = "auto";
     float wrapWidth = 0.0f;        // longer lines break at spaces (0: only at new lines)
     float lineSpacing = 0.0f;      // extra pixels between lines
     Color shadow = colors::transparent;     // a one-pixel drop shadow (transparent: none)

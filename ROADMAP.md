@@ -105,7 +105,11 @@ makes the light finer than the game's pixels. Milestone 47a (fonts at any
 size) imports normal font files as outline fonts that the engine draws
 itself, sharp at any size on every screen, with kerning, and draws the
 engine's own words (objective, hints, touch buttons) in the game's font.
-Next: Milestone 47b (joined letters and right-to-left).
+Milestone 47b (joined letters and right-to-left) shows Arabic and Hebrew
+correctly: right to left with numbers and other words in their own order,
+Arabic letters joined, vowel marks on their letters, ligatures and kerning
+by the font's own rules, the same as the shaper browsers use.
+Next: Milestone 47c (Indic and South-East Asian scripts).
 
 ## Blockers and open items
 
@@ -2789,6 +2793,53 @@ menu kept the engine's pixel font. Work-branch run 48639826875 passed all
 waited for a computer, before any step), and the main run 48650841190 (macOS re-run: the
 same) passed all 15 jobs and released v0.47.0.
 
+## Milestone 47b: Joined letters and right-to-left (**Done**)
+
+Arabic and Hebrew texts read right to left, with numbers and other words in
+their own order; Arabic letters join; marks sit on their letters; the
+font's ligatures and kerning work in every script. The font's own rules
+are compiled into the outline font by Studio and applied by the engine,
+the way HarfBuzz applies them. Decisions in
+[ADR 0073](docs/adr/0073-joined-letters-and-right-to-left.md); the guide is
+[docs/text.md](docs/text.md#right-to-left-and-joined-letters). Milestone 47
+is now in four parts: 47c Indic and South-East Asian scripts, 47d Chinese,
+Japanese and Korean.
+
+- [x] `engine/text`: Unicode 15.1 character data (generated from ICU's
+      `ppucd.txt`), the bidirectional algorithm (all of Unicode's 91 707 +
+      770 241 test cases pass; samples in the unit tests), normalization,
+      scripts, mirroring, Arabic joining.
+- [x] The shaper: clusters, marks, mirroring, Arabic joining stages,
+      GSUB and GPOS of every kind with lookup flags, mark filtering,
+      joiners, ligature components, mark attachment and fallbacks, as
+      HarfBuzz 8.3 does; limits for hostile fonts; a cache of shaped
+      paragraphs.
+- [x] Outline font format 2: letters by number, character map, GDEF kinds,
+      compiled rules per script and feature; strict decoder; version 1
+      still read; `fontbake` reads GSUB/GPOS/GDEF (warnings for what it
+      cannot read).
+- [x] Layout: paragraphs shaped, lines broken between clusters, each line
+      in reading order; bitmap fonts get reading order and mirrored
+      brackets; left-to-right bitmap texts unchanged.
+- [x] `Text.direction` (auto/ltr/rtl), protocol 19.
+- [x] Studio: Import Font character sets (with counts, ticked by what the
+      font has), the font's rules switch, the asset tooltip's rules and
+      scripts, smoke test; `px-headless --characters all --no-shaping
+      --no-kerning --shape TEXT --direction`.
+- [x] Tests: `tests/test_shaping.cpp` (1 198 texts shaped by HarfBuzz in
+      `tests/data/shaping`, made by `tools/text/make_shaping_cases.py`;
+      joining, lam-alef, marks, paragraphs, scripts, damaged and circular
+      fonts, long random texts, layout of bitmap and outline fonts in both
+      directions, format 2 and version 1 files cut at every length);
+      `tests/test_text.cpp` (Unicode data, bidi); `test_outline_fonts.cpp`
+      updated.
+- [x] Fonts picture check scene: Noto Sans Arabic and Hebrew (vendored,
+      OFL), a wrapped Arabic sentence, a number inside Arabic; the top-down
+      example has a pixel-art Arabic welcome sign.
+- [x] Docs: text.md "Right-to-left and joined letters", project-format.md
+      (format 2), multiplayer.md (protocol 19), dependencies.md (Noto,
+      Unicode data), ADR 0073.
+
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
 
 The founder's goal: Project Pixel can make **every kind of 2D game, and some
@@ -2915,16 +2966,22 @@ engine ones.
     *From the test games (M34):* the engine's own words on the screen (the
     objective line, the control hints) are always the small pixel font, next
     to a game's smooth font, and tiny in a 1280 x 720 game on a computer.
-    Split in three parts (rule 6; [ADR 0072](docs/adr/0072-outline-fonts.md)):
+    Split in four parts (rule 6; [ADR 0072](docs/adr/0072-outline-fonts.md),
+    [ADR 0073](docs/adr/0073-joined-letters-and-right-to-left.md)):
     - 47a. (**Done**) **Fonts at any size**: outline fonts made from TTF/OTF,
       drawn by the engine at any size and sharp on every screen, kerning,
       pixel-art outline fonts, a text's size, the engine's own words in the
       game's font (the M34 note).
-    - 47b. **Joined letters and right-to-left**: letters in the order a
+    - 47b. (**Done**) **Joined letters and right-to-left**: letters in the order a
       reader expects when right-to-left and left-to-right words mix
       (Arabic, Hebrew), Arabic letters joined, ligatures and marks placed
-      by the font's own rules, then the writing systems of India.
-    - 47c. **Chinese, Japanese and Korean**: fonts with tens of thousands
+      by the font's own rules (split again: the writing systems of India
+      became 47c, ADR 0073).
+    - 47c. **Indic and South-East Asian scripts**: Devanagari, Bengali,
+      Tamil and the other writing systems of India, Thai, Lao, Khmer,
+      Myanmar and the scripts of the Universal Shaping Engine: syllables,
+      letters reordered and their special forms, on 47b's engine.
+    - 47d. **Chinese, Japanese and Korean**: fonts with tens of thousands
       of letters drawn as needed, fallback fonts for letters a font lacks,
       lines broken where those languages allow.
 48. **Rich text and text effects**: colours, bold and icons inside text;

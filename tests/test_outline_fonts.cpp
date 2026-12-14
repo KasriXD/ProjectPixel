@@ -57,12 +57,26 @@ project::OutlineFont squareFont() {
     project::OutlineGlyph round = box;
     round.codepoint = U'V';
     round.commands = {{Kind::Move, 1, 0}, {Kind::Curve, 11, 0, 6, 10}};
-    font.glyphs = {space, question, round, box};
-    std::sort(font.glyphs.begin(), font.glyphs.end(),
-              [](const auto& a, const auto& b) { return a.codepoint < b.codepoint; });
-    font.kerning = {{U'O', U'V', -2}, {U'V', U'O', -2}};
+    font.glyphs = {space, question, box, round}; // letters 0..3
+    font.mapCharacters();
+    // Kerning: one rule moving O and V together by 2 units either way round.
+    project::Lookup kern;
+    kern.kind = project::LookupKind::PairPosition;
+    project::Subtable pairs;
+    pairs.pairs = {{2, 3, {0, 0, -2}, {}}, {3, 2, {0, 0, -2}, {}}};
+    kern.subtables.push_back(pairs);
+    font.shaping.positions.push_back(kern);
+    font.shaping.positionScripts.push_back({project::tag("DFLT"), {{project::tag("kern"), {0}}}});
     font.source = "Squares (a test)";
     return font;
+}
+
+// Where each letter of a laid-out line starts (font pixels).
+std::vector<float> lettersAt(const project::FontData& data, std::string_view text) {
+    std::vector<float> x;
+    for (const render::PlacedGlyph& g : render::layoutText(data, text).glyphs)
+        x.push_back(g.dest.x);
+    return x;
 }
 
 } // namespace
@@ -81,8 +95,13 @@ TEST_CASE("Outline fonts: the file round-trips, and the decoder refuses what is 
     CHECK(back->find(U'O')->commands.size() == 8);
     CHECK(back->find(U'V')->commands[1].kind == project::OutlineCommand::Kind::Curve);
     CHECK(back->find(U'V')->commands[1].cx == 6);
-    CHECK(back->kern(U'O', U'V') == -2);
-    CHECK(back->kern(U'O', U'O') == 0);
+    CHECK(back->glyphOf(U'O') == 2);
+    CHECK(back->glyphOf(U'x') == -1);
+    CHECK(back->kerningPairs() == 2);
+    REQUIRE(back->shaping.positions.size() == 1);
+    CHECK(back->shaping.positions[0].subtables[0].pairs[0].a.advance == -2);
+    CHECK(back->serial != 0);
+    CHECK(project::decodeOutlineFont(file, "again.pxfont")->serial != back->serial);
     CHECK(project::encodeOutlineFont(*back) == file);
 
     // Every shorter file is refused; so is anything after the end.
@@ -102,8 +121,11 @@ TEST_CASE("Outline fonts: the file round-trips, and the decoder refuses what is 
         CHECK_MESSAGE(r.error().message.find(words) != std::string::npos, r.error().message);
     };
     project::OutlineFont f = font;
-    std::swap(f.glyphs[0], f.glyphs[1]);
+    std::swap(f.characters[0], f.characters[1]);
     refused(f, "out of order");
+    f = font;
+    f.characters[0].glyph = 9;
+    refused(f, "names a letter that is not there");
     f = font;
     f.glyphs[2].commands[2].x = 30; // outside its box
     refused(f, "outside its box");
@@ -111,13 +133,22 @@ TEST_CASE("Outline fonts: the file round-trips, and the decoder refuses what is 
     f.glyphs[2].commands[0].kind = project::OutlineCommand::Kind::Line;
     refused(f, "does not start with a move");
     f = font;
-    std::swap(f.kerning[0], f.kerning[1]);
+    std::swap(f.shaping.positions[0].subtables[0].pairs[0], f.shaping.positions[0].subtables[0].pairs[1]);
     refused(f, "kerning pairs are out of order");
+    f = font;
+    f.shaping.positions[0].subtables[0].pairs[0].second = 7;
+    refused(f, "names letter 7");
+    f = font;
+    f.shaping.positionScripts[0].features[0].lookups = {3};
+    refused(f, "names a rule that is not there");
+    f = font;
+    f.shaping.positions[0].kind = project::LookupKind::Single;
+    refused(f, "changes them");
     f = font;
     f.unitsPerEm = 4;
     refused(f, "units per em");
     f = font;
-    f.glyphs[0].codepoint = 0xD800;
+    f.characters[0].codepoint = 0xD800;
     refused(f, "not a character");
 
     // Random damage never crashes and never reads past the end.
@@ -134,6 +165,7 @@ TEST_CASE("Outline fonts: the file round-trips, and the decoder refuses what is 
 TEST_CASE("Outline fonts: letters are drawn by covered area, holes stay empty, pixel art is on or off") {
     const project::OutlineFont font = squareFont();
     const project::OutlineGlyph& box = *font.find(U'O');
+    REQUIRE(&box == &font.glyphs[2]);
     // One pixel a unit: a 10 x 10 square with a 4 x 4 hole.
     render::GlyphBitmap b = render::rasterizeGlyph(box, 1.0f);
     REQUIRE(b.width == 10);
@@ -184,19 +216,21 @@ TEST_CASE("Outline fonts: the letter picture grows as letters are needed; kernin
     CHECK(atlas.data().detail == 2);
     CHECK(atlas.data().ascent == 48);
     CHECK(atlas.data().lineHeight == 64);
-    REQUIRE(atlas.data().find(U'?') != nullptr); // always there
-    CHECK(atlas.data().find(U'O') == nullptr);
+    // The atlas's letters are the font's letters by number (what shaping gives).
+    REQUIRE(atlas.data().find(1) != nullptr); // '?': always there
+    CHECK(atlas.data().find(2) == nullptr);
     CHECK(atlas.add("OV O"));
     CHECK_FALSE(atlas.add("VO")); // nothing new
-    const project::Glyph* o = atlas.data().find(U'O');
+    const project::Glyph* o = atlas.data().find(2);
     REQUIRE(o != nullptr);
     CHECK(o->advance == 48.0f);
     CHECK(o->source.w == 40.0f);
     CHECK(o->offset.x == 4.0f);
     CHECK(o->offset.y == 48.0f - 40.0f); // its top 40 pixels above the baseline
-    CHECK(atlas.data().kern(U'O', U'V') == -8.0f);
-    CHECK(atlas.data().find(U'x') == nullptr); // not in the font
-    CHECK_FALSE(atlas.add("x"));
+    // Kerning at the size drawn: O V moves V 8 pixels left (2 units at 4 pixels a unit), so it
+    // starts at 48 - 8 = 40 picture pixels (20 game pixels at detail 2).
+    CHECK(lettersAt(atlas.data(), "OV")[1] - lettersAt(atlas.data(), "OO")[1] == -4.0f);
+    CHECK_FALSE(atlas.add("x")); // not in the font: '?' is used, already there
     // The letter's pixels are in the picture, white with its coverage as alpha.
     const auto& image = atlas.image();
     const auto pixel = [&](int x, int y) {
@@ -212,19 +246,22 @@ TEST_CASE("Outline fonts: the letter picture grows as letters are needed; kernin
 
     // Many big letters: the picture grows, letters keep their places.
     font.glyphs.clear();
+    font.characters.clear();
+    font.shaping = {};
     for (char32_t c = U'A'; c <= U'Z'; ++c) {
         project::OutlineGlyph g = squareFont().glyphs[1];
         g.codepoint = c;
         font.glyphs.push_back(g);
     }
+    font.mapCharacters();
     render::OutlineAtlas big(font, 200, 1);
     const Vec2i before{big.image().width, big.image().height};
     CHECK(big.add("A"));
-    const Rect a = big.data().find(U'A')->source;
+    const Rect a = big.data().find(0)->source;
     CHECK(big.add("BCDEFGHIJKLMNOPQRSTUVWXYZ"));
     CHECK(big.grew());
     CHECK((big.image().width > before.x || big.image().height > before.y));
-    CHECK(big.data().find(U'A')->source == a);
+    CHECK(big.data().find(0)->source == a);
     CHECK(big.dropped() == 0);
 
     // Pixel art: whole pixels for letters, advances and kerning.
@@ -232,8 +269,9 @@ TEST_CASE("Outline fonts: the letter picture grows as letters are needed; kernin
     font.smooth = false;
     render::OutlineAtlas pixelArt(font, 5, 1); // 5/16 pixels a unit
     CHECK(pixelArt.add("OV"));
-    CHECK(pixelArt.data().find(U'O')->advance == 4.0f); // 12 * 5/16 = 3.75
-    CHECK(pixelArt.data().kern(U'O', U'V') == -1.0f);   // -0.625
+    CHECK(pixelArt.data().find(2)->advance == 4.0f); // 12 * 5/16 = 3.75
+    // Kerning -0.625 pixels rounds to -1 (pixel art moves by whole pixels).
+    CHECK(lettersAt(pixelArt.data(), "OV")[1] - lettersAt(pixelArt.data(), "OO")[1] == -1.0f);
     for (std::size_t i = 3; i < pixelArt.image().pixels.size(); i += 4) {
         const auto alpha = pixelArt.image().pixels[i];
         REQUIRE((alpha == 0 || alpha == 255));
@@ -272,7 +310,8 @@ TEST_CASE("Outline fonts: a TrueType and an OpenType font import close to stb_tr
         double difference = 0.0;
         std::size_t pixels = 0;
         for (const project::Glyph& theirs : baked->font.glyphs) {
-            const project::Glyph* ours = atlas.data().find(theirs.codepoint);
+            const project::Glyph* ours =
+                atlas.data().find(static_cast<char32_t>(imported->font.glyphOf(theirs.codepoint)));
             REQUIRE(ours != nullptr);
             CHECK(std::abs(ours->advance - theirs.advance) <= 0.5f); // stb_truetype rounds advances
             // Ours keeps the box around the outline (stb trims empty rows): compare by where they land.
@@ -318,13 +357,22 @@ TEST_CASE("Outline fonts: a TrueType and an OpenType font import close to stb_tr
     // Kerning: Inter keeps its pairs in OpenType extension lookups.
     auto inter = fontbake::importFont(bytesOf(readFile(interPath())));
     REQUIRE(inter);
-    CHECK(inter->font.kerning.size() > 1000);
-    CHECK(inter->font.kern(U'A', U'V') < 0);
-    CHECK(inter->font.kern(U'T', U'o') < 0);
-    CHECK(inter->font.kern(U'o', U'o') == 0);
+    CHECK(inter->font.kerningPairs() > 1000);
+    render::OutlineAtlas interAtlas(inter->font, 32, 1);
+    // The kerning between two letters at 32 pixels: where the second starts, less where it would.
+    const auto kernOf = [&](std::string_view two) {
+        interAtlas.add(two);
+        const auto letter = [&](char c) {
+            return interAtlas.data().find(static_cast<char32_t>(inter->font.glyphOf(static_cast<char32_t>(c))));
+        };
+        return lettersAt(interAtlas.data(), two)[1] - letter(two[1])->offset.x - letter(two[0])->advance;
+    };
+    CHECK(kernOf("AV") < 0.0f);
+    CHECK(kernOf("To") < 0.0f);
+    CHECK(kernOf("oo") == 0.0f);
     fontbake::ImportOptions none;
     none.kerning = false;
-    CHECK(fontbake::importFont(bytesOf(readFile(interPath())), none)->font.kerning.empty());
+    CHECK(fontbake::importFont(bytesOf(readFile(interPath())), none)->font.kerningPairs() == 0);
 
     // Not a font; damaged fonts; options out of range.
     const std::string ttf = readFile(interPath());
@@ -382,7 +430,7 @@ TEST_CASE("Outline fonts: texts use them at the size asked, sharp at the screen'
     const render::LoadedFont big = fonts.get(fontId, 24.0f, 2.5f, "OV");
     CHECK(big.data->size == 72);
     CHECK(big.data->detail == 3);
-    CHECK(big.data->find(U'O') != nullptr);
+    CHECK(big.data->find(2) != nullptr); // letter 2 of the square font is O
     CHECK(fonts.atlasCount() == 2);
     const int created = renderer.created;
     (void)fonts.get(fontId, 24.0f, 2.5f, "VO");

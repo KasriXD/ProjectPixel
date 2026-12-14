@@ -25,7 +25,7 @@ the programs, play a game, make your first game and play together.
   double-click `Start website` in the download ([guide](docs/website.md)).
 - **Linux and macOS:** [Building](#building) below.
 
-## Current status (version 0.47.0)
+## Current status (version 0.47.1)
 
 Milestones 0 (engineering foundation), 1 (engine prototype), 2 (Luau
 scripting), 3 (Studio foundation), 4 (multiplayer prototype), 5 (visual
@@ -109,9 +109,10 @@ every graphics chip, the classic renderer and the browser), 44 (screen effects: 
 distortion and old-screen looks over the whole picture, several at once, changed from scripts, previewed in
 Studio, and a player setting to turn them off), 45 (soft light and shadows: spotlights, a sun, light in
 bands, shadow casters with soft-edged shadows, and layers the darkness does not cover), 46 (normal maps:
-light that follows the shape of a drawing, Studio's Normal Map window, coloured shadows and finer light) and
+light that follows the shape of a drawing, Studio's Normal Map window, coloured shadows and finer light),
 47a (fonts at any size: font files imported as outline fonts the engine draws sharp at any size, kerning, the
-engine's own words in the game's font) are complete. See
+engine's own words in the game's font) and 47b (joined letters and right-to-left: Arabic and Hebrew in reading
+order, Arabic letters joined, marks, ligatures and kerning by the font's own rules) are complete. See
 [ROADMAP.md](ROADMAP.md) for detail.
 
 | Area | Status |

@@ -685,7 +685,8 @@ void drawText(const Scene& scene, const DrawItem& item, const Camera2D& camera, 
     const float scale = text.scale > 0.0f ? text.scale : 1.0f;
     const bool whole = options.screenArea.w <= 0.0f || options.screenArea.h <= 0.0f;
     const float pixelScale = text.screen ? scale * (whole ? 1.0f : options.screenScale) : scale * camera.zoom;
-    const LoadedFont font = options.fonts->get(text.font, text.size, pixelScale, text.text);
+    const LoadedFont font =
+        options.fonts->get(text.font, text.size, pixelScale, text.text, render::directionOf(text.direction));
     const TextLayout layout = layoutText(*font.data, text);
     const TextPlacement at = placeText(scene, item.entity, text, layout, camera, options);
     const Rect box{at.topLeft.x, at.topLeft.y, layout.size.x * at.pixelScale, layout.size.y * at.pixelScale};

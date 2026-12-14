@@ -9,6 +9,7 @@
 #   scene     - entities, components, scenes
 #   physics   - collision world (kinematic AABB movement, triggers)
 #   project   - versioned project/scene file formats (JSON)
+#   text      - Unicode properties, right-to-left order (bidi), shaping text with outline fonts
 #   scripting - Luau sandbox, limits, gameplay API, Script lifecycle
 #   runtime   - headless game simulation (fixed tick, input actions, gameplay systems)
 #   net       - multiplayer: transports, protocol, snapshot replication, game server and client
@@ -27,6 +28,7 @@ add_subdirectory(avatar)
 add_subdirectory(scene)
 add_subdirectory(physics)
 add_subdirectory(project)
+add_subdirectory(text)
 add_subdirectory(scripting)
 add_subdirectory(runtime)
 add_subdirectory(net)

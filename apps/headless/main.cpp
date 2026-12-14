@@ -25,6 +25,7 @@
 #include "px/core/FileSystem.hpp"
 #include "px/core/Log.hpp"
 #include "px/core/Sandbox.hpp"
+#include "px/core/Utf8.hpp"
 #include "px/core/Version.hpp"
 #include "px/fontbake/FontBaker.hpp"
 #include "px/project/Animation.hpp"
@@ -39,6 +40,7 @@
 #include "px/scene/ComponentInfo.hpp"
 #include "px/scripting/ApiReference.hpp"
 #include "px/scripting/Graph.hpp"
+#include "px/text/Shaper.hpp"
 #if defined(PX_HAVE_PLATFORM)
 #include "px/online/PackageCheck.hpp"
 #include "px/online/PlatformClient.hpp"
@@ -131,6 +133,10 @@ struct Options {
     bool pixel = false;     // --pixel: an outline font drawn as pixel art
     int threshold = 128;    // --threshold N: pixel art's coverage at which a pixel is on
     std::string characters; // --characters 20-7E,A0-FF,...: the characters to keep (hex ranges)
+    bool noShaping = false; // --no-shaping: leave out the font's rules (joined letters, ligatures, marks)
+    bool noKerning = false; // --no-kerning
+    std::string shapeText;  // --shape TEXT: print how the imported font shapes TEXT (to compare with other shapers)
+    std::string direction = "auto"; // --direction auto|ltr|rtl (with --shape)
     // Normal maps (docs/lighting.md#normal-maps).
     std::string makeNormalMap;           // --make-normal-map PICTURE.png --output MAP.png
     assets::NormalMapSettings normalMap; // --strength X --bevel X --bumps X --invert --smoothing N --tiles WxH
@@ -180,7 +186,8 @@ void printUsage() {
         "                   [--detail N] [--texture-id GUID] [--source TEXT]\n"
         "                                            (a bitmap font: NAME.png and NAME.font.json)\n"
         "       px-headless --import-font FONT.ttf --output NAME.pxfont [--size N] [--pixel] [--threshold N]\n"
-        "                   [--characters 20-7E,A0-FF,...] [--source TEXT]\n"
+        "                   [--characters 20-7E,A0-FF,...|all] [--source TEXT] [--no-shaping] [--no-kerning]\n"
+        "                   [--shape TEXT [--direction auto|ltr|rtl]]\n"
         "                                            (an outline font, drawn at any size)\n"
         "       px-headless --make-normal-map PICTURE.png --output MAP.png [--strength X] [--bevel X]\n"
         "                   [--bumps X] [--invert] [--smoothing N] [--tiles WxH]\n"
@@ -343,6 +350,16 @@ std::optional<Options> parseArgs(int argc, char** argv) {
             if (!parseInt(needValue(), o.threshold)) return std::nullopt;
         } else if (arg == "--characters") {
             if (!take(o.characters)) return std::nullopt;
+        } else if (arg == "--no-shaping") {
+            o.noShaping = true;
+        } else if (arg == "--no-kerning") {
+            o.noKerning = true;
+        } else if (arg == "--shape") {
+            if (!take(o.shapeText)) return std::nullopt;
+        } else if (arg == "--direction") {
+            if (!take(o.direction) || (o.direction != "auto" && o.direction != "ltr" && o.direction != "rtl")) {
+                return std::nullopt;
+            }
         } else if (arg == "--make-normal-map") {
             if (!take(o.makeNormalMap)) return std::nullopt;
         } else if (arg == "--strength" || arg == "--bevel" || arg == "--bumps") {
@@ -992,7 +1009,11 @@ int importFontCommand(const Options& o) {
     options.size = o.fontSize;
     options.smooth = !o.pixel;
     options.threshold = o.threshold;
-    if (!o.characters.empty()) {
+    options.shaping = !o.noShaping;
+    options.kerning = !o.noKerning;
+    if (o.characters == "all") {
+        options.ranges.clear(); // every character the font has
+    } else if (!o.characters.empty()) {
         auto ranges = parseCharacters(o.characters);
         if (!ranges) {
             log::error("--characters: not hexadecimal characters and ranges like 20-7E,A0-FF: {}", o.characters);
@@ -1015,9 +1036,49 @@ int importFontCommand(const Options& o) {
         return 1;
     }
     std::printf("%s: %zu letters (%s), %zu kerning pairs, %zu bytes\n", imported->familyName.c_str(),
-                imported->font.glyphs.size(), o.pixel ? "pixel art" : "smooth", imported->font.kerning.size(),
+                imported->font.glyphs.size(), o.pixel ? "pixel art" : "smooth", imported->font.kerningPairs(),
                 file.size());
+    std::printf("%zu rules (%zu letter rules, %zu position rules)\n", imported->font.ruleCount(),
+                imported->font.shaping.substitutions.size(), imported->font.shaping.positions.size());
+    for (const std::string& w : imported->warnings)
+        std::printf("Warning: %s\n", w.c_str());
     if (!imported->missing.empty()) std::printf("%zu characters are not in the font\n", imported->missing.size());
+    if (!o.shapeText.empty()) {
+        // Each line one run, as other shapers are given it:
+        // [font's letter number=character index@x,y+advance|...].
+        project::OutlineFont font = imported->font;
+        std::size_t lineStart = 0;
+        while (lineStart <= o.shapeText.size()) {
+            std::size_t lineEnd = o.shapeText.find('\n', lineStart);
+            if (lineEnd == std::string::npos) lineEnd = o.shapeText.size();
+            const std::string_view piece = std::string_view(o.shapeText).substr(lineStart, lineEnd - lineStart);
+            lineStart = lineEnd + 1;
+            std::u32string chars;
+            for (std::size_t pos = 0; pos < piece.size();)
+                chars.push_back(utf8::next(piece, pos));
+            font.serial = 0;
+            text::Script script = text::kScriptCommon;
+            for (char32_t c : chars) {
+                const text::Script s = text::script(c);
+                if (s != text::kScriptCommon && s != text::kScriptInherited && s != text::kScriptUnknown) {
+                    script = s;
+                    break;
+                }
+            }
+            bool rtl = o.direction == "rtl";
+            if (o.direction == "auto") rtl = text::resolveBidi(chars).level == 1;
+            const auto glyphs = text::shapeRun(font, chars, 0, chars.size(), rtl, script);
+            std::string line = "[";
+            for (std::size_t i = 0; i < glyphs.size(); ++i) {
+                const text::ShapedGlyph& g = glyphs[i];
+                if (i > 0) line += "|";
+                line += std::format("{}={}", imported->fontGlyphs[g.glyph], g.cluster);
+                if (g.x != 0 || g.y != 0) line += std::format("@{},{}", g.x, g.y);
+                line += std::format("+{}", g.advance);
+            }
+            std::printf("%s]\n", line.c_str());
+        }
+    }
     return 0;
 }
 

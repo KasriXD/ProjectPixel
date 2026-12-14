@@ -253,6 +253,118 @@
       }
     },
     {
+      "id": "e89d3ad0-d161-5bf1-85c0-137a93278440",
+      "name": "Arabic",
+      "components": {
+        "Transform": {
+          "position": [196, 92],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Text": {
+          "text": "مرحبا بالعالم، لا بِسْمِ",
+          "font": "6860dc04-e1e8-54a4-90a2-a3ee5ef125ed",
+          "scale": 1,
+          "color": "#a0e8ff",
+          "anchor": "top-left",
+          "align": "left",
+          "wrapWidth": 0,
+          "lineSpacing": 0,
+          "shadow": "#00000000",
+          "background": "#00000000",
+          "padding": 2,
+          "layer": 100,
+          "screen": false,
+          "visible": true
+        }
+      }
+    },
+    {
+      "id": "be5a307f-0977-5a70-bb0f-afbb885095b0",
+      "name": "Hebrew",
+      "components": {
+        "Transform": {
+          "position": [196, 112],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Text": {
+          "text": "שָׁלוֹם עולם",
+          "font": "85070eb2-39bd-559e-a08e-44c20c26938f",
+          "size": 11,
+          "scale": 1,
+          "color": "#ffffff",
+          "anchor": "top-left",
+          "align": "left",
+          "wrapWidth": 0,
+          "lineSpacing": 0,
+          "shadow": "#00000000",
+          "background": "#00000000",
+          "padding": 2,
+          "layer": 100,
+          "screen": false,
+          "visible": true
+        }
+      }
+    },
+    {
+      "id": "2d3f7b05-31c3-54c5-a7f2-7c9465be55bf",
+      "name": "Arabic Wrapped",
+      "components": {
+        "Transform": {
+          "position": [196, 128],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Text": {
+          "text": "هذه جملة طويلة تلتف داخل صندوقها",
+          "font": "6860dc04-e1e8-54a4-90a2-a3ee5ef125ed",
+          "size": 9,
+          "scale": 1,
+          "color": "#ffe0a0",
+          "anchor": "top-left",
+          "align": "right",
+          "wrapWidth": 100,
+          "lineSpacing": 0,
+          "shadow": "#00000000",
+          "background": "#00000000",
+          "padding": 2,
+          "layer": 100,
+          "screen": false,
+          "visible": true
+        }
+      }
+    },
+    {
+      "id": "75fd60e4-d0e2-5c5e-a0d2-5e1ec9099fba",
+      "name": "Mixed",
+      "components": {
+        "Transform": {
+          "position": [8, 156],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Text": {
+          "text": "النتيجة 120 نقطة",
+          "font": "6860dc04-e1e8-54a4-90a2-a3ee5ef125ed",
+          "size": 10,
+          "scale": 1,
+          "color": "#d0ffd0",
+          "anchor": "top-left",
+          "align": "left",
+          "direction": "rtl",
+          "wrapWidth": 0,
+          "lineSpacing": 0,
+          "shadow": "#00000000",
+          "background": "#00000000",
+          "padding": 2,
+          "layer": 100,
+          "screen": false,
+          "visible": true
+        }
+      }
+    },
+    {
       "id": "75736172-dfb7-55d0-bdb5-5cfbd59fb88b",
       "name": "Corner",
       "components": {

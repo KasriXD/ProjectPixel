@@ -1,5 +1,8 @@
 #include "px/fontbake/FontBaker.hpp"
 
+#include "Layout.hpp"
+#include "px/text/Unicode.hpp"
+
 #include <stb_truetype.h>
 
 #include <algorithm>
@@ -23,6 +26,26 @@ std::vector<CharRange> defaultRanges() {
         {0x20AC, 0x20AC}, // euro sign
         {0xFFFD, 0xFFFD}, // replacement character (shown for broken text)
     };
+}
+
+const std::vector<CharacterSet>& characterSets() {
+    // The direction marks and joiners go with right-to-left writing systems.
+    static const std::vector<CharacterSet> sets{
+        {"Latin, Greek and Cyrillic", defaultRanges()},
+        {"Accents as separate marks", {{0x300, 0x36F}}},
+        {"Arabic",
+         {{0x600, 0x6FF},
+          {0x750, 0x77F},
+          {0x870, 0x89F},
+          {0x8A0, 0x8FF},
+          {0xFB50, 0xFDFF},
+          {0xFE70, 0xFEFF},
+          {0x200C, 0x200F},
+          {0x202A, 0x202E},
+          {0x2066, 0x2069}}},
+        {"Hebrew", {{0x591, 0x5FF}, {0xFB1D, 0xFB4F}, {0x200C, 0x200F}, {0x202A, 0x202E}, {0x2066, 0x2069}}},
+    };
+    return sets;
 }
 
 namespace {
@@ -364,160 +387,6 @@ std::vector<project::OutlineCommand> outlineOf(const stbtt_vertex* v, int count)
 
 namespace {
 
-// OpenType's pair positioning (the GPOS table's "kern" feature), which
-// stb_truetype reads only partly (not inside extension lookups, as Inter
-// keeps it). Every read is checked against the table's end.
-class Gpos {
-public:
-    Gpos(std::span<const std::uint8_t> table) : m_t(table) {}
-
-    // Font units between each pair of `glyphs` (stb_truetype's glyph indices)
-    // the font moves, keyed by their positions in `glyphs`.
-    std::map<std::pair<std::size_t, std::size_t>, int> kerning(const std::vector<int>& glyphs) {
-        std::map<std::pair<std::size_t, std::size_t>, int> out;
-        for (std::size_t i = 0; i < glyphs.size(); ++i)
-            m_position.emplace(glyphs[i], i);
-        if (u16(0) != 1) return out;
-        const std::size_t features = u16(6), lookups = u16(8);
-        std::vector<int> used; // lookup indices the "kern" feature names, in order
-        const std::size_t featureCount = u16(features);
-        for (std::size_t f = 0; f < featureCount && f < 512; ++f) {
-            const std::size_t record = features + 2 + f * 6;
-            if (u32(record) != 0x6B65726Eu) continue; // "kern"
-            const std::size_t feature = features + u16(record + 4);
-            const std::size_t count = u16(feature + 2);
-            for (std::size_t k = 0; k < count && k < 512; ++k)
-                used.push_back(static_cast<int>(u16(feature + 4 + k * 2)));
-        }
-        std::sort(used.begin(), used.end());
-        used.erase(std::unique(used.begin(), used.end()), used.end());
-        const std::size_t lookupCount = u16(lookups);
-        for (int index : used) {
-            if (static_cast<std::size_t>(index) >= lookupCount) continue;
-            const std::size_t lookup = lookups + u16(lookups + 2 + static_cast<std::size_t>(index) * 2);
-            std::size_t type = u16(lookup);
-            const std::size_t subtables = u16(lookup + 4);
-            std::set<std::pair<std::size_t, std::size_t>> done; // pairs an earlier subtable of this lookup set
-            std::set<std::size_t> doneFirst;                    // first letters a class-based subtable covered
-            for (std::size_t s = 0; s < subtables && s < 512 && m_ok; ++s) {
-                std::size_t sub = lookup + u16(lookup + 6 + s * 2);
-                std::size_t subType = type;
-                if (type == 9) { // extension: the real subtable further on
-                    subType = u16(sub + 2);
-                    sub += u32(sub + 4);
-                }
-                if (subType != 2) continue;
-                pairs(sub, out, done, doneFirst);
-            }
-        }
-        if (!m_ok) out.clear();
-        return out;
-    }
-
-private:
-    std::size_t u16(std::size_t at) {
-        if (at + 2 > m_t.size()) {
-            m_ok = false;
-            return 0;
-        }
-        return (std::size_t{m_t[at]} << 8) | m_t[at + 1];
-    }
-    std::size_t u32(std::size_t at) { return (u16(at) << 16) | u16(at + 2); }
-    int s16(std::size_t at) { return static_cast<std::int16_t>(static_cast<std::uint16_t>(u16(at))); }
-
-    // The coverage index of `glyph`, or -1.
-    long coverage(std::size_t at, int glyph) {
-        const std::size_t format = u16(at), count = u16(at + 2);
-        if (format == 1) {
-            for (std::size_t i = 0; i < count && m_ok; ++i) {
-                if (u16(at + 4 + i * 2) == static_cast<std::size_t>(glyph)) return static_cast<long>(i);
-            }
-        } else if (format == 2) {
-            for (std::size_t i = 0; i < count && m_ok; ++i) {
-                const std::size_t r = at + 4 + i * 6;
-                if (static_cast<std::size_t>(glyph) >= u16(r) && static_cast<std::size_t>(glyph) <= u16(r + 2)) {
-                    return static_cast<long>(u16(r + 4) + static_cast<std::size_t>(glyph) - u16(r));
-                }
-            }
-        }
-        return -1;
-    }
-    std::size_t glyphClass(std::size_t at, int glyph) {
-        const std::size_t format = u16(at);
-        const auto g = static_cast<std::size_t>(glyph);
-        if (format == 1) {
-            const std::size_t start = u16(at + 2), count = u16(at + 4);
-            return g >= start && g < start + count ? u16(at + 6 + (g - start) * 2) : 0;
-        }
-        if (format == 2) {
-            const std::size_t count = u16(at + 2);
-            for (std::size_t i = 0; i < count && m_ok; ++i) {
-                const std::size_t r = at + 4 + i * 6;
-                if (g >= u16(r) && g <= u16(r + 2)) return u16(r + 4);
-            }
-        }
-        return 0;
-    }
-    static std::size_t valueSize(std::size_t format) {
-        return static_cast<std::size_t>(std::popcount(format & 0xFF)) * 2;
-    }
-    // The x advance inside a value record (bit 2), or 0.
-    int xAdvance(std::size_t record, std::size_t format) {
-        if ((format & 4) == 0) return 0;
-        return s16(record + static_cast<std::size_t>(std::popcount(format & 3)) * 2);
-    }
-
-    void pairs(std::size_t sub, std::map<std::pair<std::size_t, std::size_t>, int>& out,
-               std::set<std::pair<std::size_t, std::size_t>>& done, std::set<std::size_t>& doneFirst) {
-        const std::size_t format = u16(sub);
-        const std::size_t cover = sub + u16(sub + 2);
-        const std::size_t vf1 = u16(sub + 4), vf2 = u16(sub + 6);
-        const std::size_t size1 = valueSize(vf1), size2 = valueSize(vf2);
-        for (const auto& [glyph, a] : m_position) {
-            if (doneFirst.contains(a)) continue;
-            const long index = coverage(cover, glyph);
-            if (index < 0) continue;
-            if (format == 1) {
-                const std::size_t setCount = u16(sub + 8);
-                if (static_cast<std::size_t>(index) >= setCount) continue;
-                const std::size_t set = sub + u16(sub + 10 + static_cast<std::size_t>(index) * 2);
-                const std::size_t count = u16(set);
-                for (std::size_t i = 0; i < count && m_ok; ++i) {
-                    const std::size_t record = set + 2 + i * (2 + size1 + size2);
-                    const auto second = m_position.find(static_cast<int>(u16(record)));
-                    if (second == m_position.end()) continue;
-                    const std::pair key{a, second->second};
-                    if (!done.insert(key).second) continue;
-                    const int value = xAdvance(record + 2, vf1);
-                    if (value != 0) out[key] += value;
-                }
-            } else if (format == 2) {
-                // Every second letter is covered once the first is: later
-                // subtables of this lookup do not apply to it.
-                doneFirst.insert(a);
-                const std::size_t classDef1 = sub + u16(sub + 8), classDef2 = sub + u16(sub + 10);
-                const std::size_t class1Count = u16(sub + 12), class2Count = u16(sub + 14);
-                const std::size_t c1 = glyphClass(classDef1, glyph);
-                if (c1 >= class1Count) continue;
-                for (const auto& [glyph2, b] : m_position) {
-                    const std::pair key{a, b};
-                    if (done.contains(key)) continue;
-                    const std::size_t c2 = glyphClass(classDef2, glyph2);
-                    if (c2 >= class2Count) continue;
-                    const std::size_t record = sub + 16 + (c1 * class2Count + c2) * (size1 + size2);
-                    const int value = xAdvance(record, vf1);
-                    if (value != 0) out[key] += value;
-                }
-            }
-            if (!m_ok) return;
-        }
-    }
-
-    std::span<const std::uint8_t> m_t;
-    std::map<int, std::size_t> m_position;
-    bool m_ok = true;
-};
-
 // The table `tag` of the first font in `d` (tablesInside checked the directory).
 std::span<const std::uint8_t> findTable(std::span<const std::uint8_t> d, std::uint32_t tag) {
     std::size_t font = 0;
@@ -530,7 +399,141 @@ std::span<const std::uint8_t> findTable(std::span<const std::uint8_t> d, std::ui
     return {};
 }
 
+// Numbers the rules' letters again (only the kept letters, in the font's
+// order): `number` gives each of the font's letters its new number (-1: not
+// kept), `keptBefore` how many kept letters come before it. A range of the
+// font's letters becomes the range of the kept letters in it.
+void remapShaping(project::ShapingTables& tables, const std::vector<int>& number, const std::vector<int>& keptBefore) {
+    using project::GlyphId;
+    const auto keptGlyph = [&](GlyphId g) { return number[g] >= 0; };
+    const auto to = [&](GlyphId g) { return static_cast<GlyphId>(number[g]); };
+    for (project::GlyphSet& set : tables.sets) {
+        std::vector<project::GlyphRange> ranges;
+        for (const project::GlyphRange& r : set.ranges) {
+            const int first = keptBefore[r.first], last = keptBefore[std::size_t{r.last} + 1] - 1;
+            if (first > last) continue;
+            if (!ranges.empty() && ranges.back().last + 1 >= first) {
+                ranges.back().last = static_cast<GlyphId>(std::max<int>(ranges.back().last, last));
+            } else {
+                ranges.push_back({static_cast<GlyphId>(first), static_cast<GlyphId>(last)});
+            }
+        }
+        set.ranges = std::move(ranges);
+    }
+    const auto classes = [&](std::vector<project::ClassRange>& list) {
+        std::vector<project::ClassRange> out;
+        for (const project::ClassRange& r : list) {
+            const int first = keptBefore[r.first], last = keptBefore[std::size_t{r.last} + 1] - 1;
+            if (first > last) continue;
+            if (!out.empty() && out.back().cls == r.cls && out.back().last + 1 == first) {
+                out.back().last = static_cast<GlyphId>(last);
+            } else {
+                out.push_back({static_cast<GlyphId>(first), static_cast<GlyphId>(last), r.cls});
+            }
+        }
+        list = std::move(out);
+    };
+    for (auto* table : {&tables.substitutions, &tables.positions}) {
+        for (project::Lookup& l : *table) {
+            for (project::Subtable& s : l.subtables) {
+                std::erase_if(s.singles, [&](const auto& p) { return !keptGlyph(p.first) || !keptGlyph(p.second); });
+                for (auto& [from, glyph] : s.singles) {
+                    from = to(from);
+                    glyph = to(glyph);
+                }
+                std::erase_if(s.sequences, [&](const auto& p) {
+                    return !keptGlyph(p.first) ||
+                           !std::all_of(p.second.begin(), p.second.end(), [&](GlyphId g) { return keptGlyph(g); });
+                });
+                for (auto& [from, glyphs] : s.sequences) {
+                    from = to(from);
+                    for (GlyphId& g : glyphs)
+                        g = to(g);
+                }
+                std::erase_if(s.ligatures, [&](const project::LigatureRule& r) {
+                    return !keptGlyph(r.glyph) || !std::all_of(r.components.begin(), r.components.end(),
+                                                               [&](GlyphId g) { return keptGlyph(g); });
+                });
+                for (project::LigatureRule& r : s.ligatures) {
+                    r.glyph = to(r.glyph);
+                    for (GlyphId& g : r.components)
+                        g = to(g);
+                }
+                std::erase_if(s.values, [&](const auto& p) { return !keptGlyph(p.first); });
+                for (auto& [g, v] : s.values)
+                    g = to(g);
+                std::erase_if(s.pairs,
+                              [&](const project::PairRule& p) { return !keptGlyph(p.first) || !keptGlyph(p.second); });
+                for (project::PairRule& p : s.pairs) {
+                    p.first = to(p.first);
+                    p.second = to(p.second);
+                }
+                for (project::PairClasses& c : s.pairClasses) {
+                    classes(c.firstClasses);
+                    classes(c.secondClasses);
+                }
+                std::erase_if(s.cursive, [&](const project::CursiveGlyph& c) { return !keptGlyph(c.glyph); });
+                for (project::CursiveGlyph& c : s.cursive)
+                    c.glyph = to(c.glyph);
+                std::erase_if(s.marks, [&](const project::MarkGlyph& m) { return !keptGlyph(m.glyph); });
+                for (project::MarkGlyph& m : s.marks)
+                    m.glyph = to(m.glyph);
+                std::erase_if(s.bases, [&](const project::BaseGlyph& b) { return !keptGlyph(b.glyph); });
+                for (project::BaseGlyph& b : s.bases)
+                    b.glyph = to(b.glyph);
+            }
+        }
+    }
+}
+
+bool hasFeature(const std::vector<project::ScriptFeatures>& scripts, std::uint32_t feature) {
+    for (const auto& s : scripts) {
+        for (const auto& f : s.features) {
+            if (f.tag == feature && !f.lookups.empty()) return true;
+        }
+    }
+    return false;
+}
+
+// Adds a rule to a feature of a script (made when missing), and of every other script too.
+void addFeature(std::vector<project::ScriptFeatures>& scripts, std::uint32_t script, std::uint32_t feature,
+                std::uint16_t lookup) {
+    if (std::none_of(scripts.begin(), scripts.end(), [&](const auto& s) { return s.tag == script; })) {
+        scripts.push_back({script, {}});
+    }
+    for (auto& s : scripts) {
+        auto f = std::find_if(s.features.begin(), s.features.end(), [&](const auto& x) { return x.tag == feature; });
+        if (f == s.features.end()) {
+            s.features.push_back({feature, {}});
+            f = std::prev(s.features.end());
+        }
+        f->lookups.push_back(lookup);
+    }
+}
+
 } // namespace
+
+Result<std::vector<std::size_t>> charactersInSets(std::span<const std::uint8_t> ttf) {
+    if (ttf.size() < 12 || ttf.size() > static_cast<std::size_t>(std::numeric_limits<int>::max()))
+        return makeError(ErrorCode::InvalidData, "This is not a font file");
+    const int offset = tablesInside(ttf) ? stbtt_GetFontOffsetForIndex(ttf.data(), 0) : -1;
+    stbtt_fontinfo info;
+    if (offset < 0 || stbtt_InitFont(&info, ttf.data(), offset) == 0) {
+        return makeError(ErrorCode::InvalidData, "This is not a TrueType or OpenType font");
+    }
+    std::vector<std::size_t> counts;
+    for (const CharacterSet& set : characterSets()) {
+        std::size_t n = 0;
+        for (const auto& [first, last] : set.ranges) {
+            // Joiners and direction marks are shared by several sets: they say nothing of the font.
+            if (first >= 0x200C && last <= 0x2069) continue;
+            for (char32_t c = first; c <= last; ++c)
+                n += stbtt_FindGlyphIndex(&info, static_cast<int>(c)) > 0 ? 1 : 0;
+        }
+        counts.push_back(n);
+    }
+    return counts;
+}
 
 Result<ImportedFont> importFont(std::span<const std::uint8_t> ttf, const ImportOptions& options) {
     if (options.size < 1 || options.size > project::kMaxOutlineSize) {
@@ -571,98 +574,190 @@ Result<ImportedFont> importFont(std::span<const std::uint8_t> ttf, const ImportO
     if (source.size() > 4096) source.resize(4096);
     font.source = source;
 
-    std::vector<int> glyphIndex; // stb_truetype's index of each letter, for kerning
-    for (const auto& [first, last] : options.ranges) {
-        for (char32_t c = first; c <= last && c >= first; ++c) {
-            if (c >= 0xD800 && c <= 0xDFFF) continue;
-            if (font.glyphs.size() >= project::kMaxOutlineGlyphs) break;
-            const int glyph = stbtt_FindGlyphIndex(&info, static_cast<int>(c));
-            if (glyph == 0) {
-                imported.missing.push_back(c);
-                continue;
-            }
-            project::OutlineGlyph g;
-            g.codepoint = c;
-            int advance = 0, bearing = 0;
-            stbtt_GetGlyphHMetrics(&info, glyph, &advance, &bearing);
-            g.advance = static_cast<std::int16_t>(std::clamp(advance, 0, 32767));
-            stbtt_vertex* vertices = nullptr;
-            const int count = stbtt_GetGlyphShape(&info, glyph, &vertices);
-            g.commands = outlineOf(vertices, count);
-            stbtt_FreeShape(&info, vertices);
-            if (g.commands.size() > project::kMaxOutlineCommands) {
-                return makeError(ErrorCode::LimitExceeded, "The letter U+{:04X} has {} outline steps; at most {}",
-                                 static_cast<std::uint32_t>(c), g.commands.size(), project::kMaxOutlineCommands);
-            }
-            if (!g.commands.empty()) {
-                g.xMin = g.yMin = 32767;
-                g.xMax = g.yMax = -32768;
-                const auto grow = [&](std::int16_t x, std::int16_t y) {
-                    g.xMin = std::min(g.xMin, x);
-                    g.yMin = std::min(g.yMin, y);
-                    g.xMax = std::max(g.xMax, x);
-                    g.yMax = std::max(g.yMax, y);
-                };
-                for (const auto& cmd : g.commands) {
-                    grow(cmd.x, cmd.y);
-                    if (cmd.kind == project::OutlineCommand::Kind::Curve) grow(cmd.cx, cmd.cy);
+    // The characters asked for (all the font has when no ranges are given) and their letters.
+    std::vector<std::pair<char32_t, int>> characters;
+    const auto ask = [&](char32_t c) {
+        if (c >= 0xD800 && c <= 0xDFFF) return;
+        const int glyph = stbtt_FindGlyphIndex(&info, static_cast<int>(c));
+        if (glyph > 0) {
+            characters.emplace_back(c, glyph);
+        } else if (!options.ranges.empty()) {
+            imported.missing.push_back(c);
+        }
+    };
+    if (options.ranges.empty()) {
+        for (char32_t c = 0x20; c <= 0x10FFFF; ++c)
+            ask(c);
+    } else {
+        for (const auto& [first, last] : options.ranges) {
+            for (char32_t c = first; c <= last && c >= first && c <= 0x10FFFF; ++c)
+                ask(c);
+        }
+    }
+    std::sort(characters.begin(), characters.end());
+    characters.erase(std::unique(characters.begin(), characters.end(),
+                                 [](const auto& a, const auto& b) { return a.first == b.first; }),
+                     characters.end());
+    std::sort(imported.missing.begin(), imported.missing.end());
+    imported.missing.erase(std::unique(imported.missing.begin(), imported.missing.end()), imported.missing.end());
+    if (characters.empty()) return makeError(ErrorCode::InvalidData, "The font has none of the characters asked for");
+
+    // The font's rules (joining, ligatures, marks, kerning), read in its own glyph numbers.
+    const std::size_t fontGlyphs = static_cast<std::size_t>(std::max(info.numGlyphs, 0));
+    layout::FontLayout rules;
+    if (options.shaping) {
+        rules = layout::readLayout(findTable(ttf, 0x47444546u), findTable(ttf, 0x47535542u),
+                                   findTable(ttf, 0x47504F53u), fontGlyphs, options.kerning); // GDEF GSUB GPOS
+    } else {
+        rules.kinds.assign(fontGlyphs, project::GlyphKind::Unknown);
+        rules.markClasses.assign(fontGlyphs, 0);
+    }
+    imported.warnings = rules.warnings;
+    project::ShapingTables& tables = rules.tables;
+
+    // The letters kept: those of the characters, and every form the rules make from them.
+    std::vector<char> kept(fontGlyphs, 0);
+    std::vector<project::GlyphKind> kind(fontGlyphs, project::GlyphKind::Unknown);
+    // The font's own glyph 0 (".notdef") stays letter 0: characters drawn as nothing use it, and no
+    // rule matches it (any other letter there would take part in ligatures and kerning).
+    if (fontGlyphs > 0) kept[0] = 1;
+    for (const auto& [c, g] : characters) {
+        if (static_cast<std::size_t>(g) >= fontGlyphs) continue;
+        kept[static_cast<std::size_t>(g)] = 1;
+        if (kind[static_cast<std::size_t>(g)] == project::GlyphKind::Unknown) {
+            kind[static_cast<std::size_t>(g)] = text::isMark(c) ? project::GlyphKind::Mark : project::GlyphKind::Base;
+        }
+    }
+    for (bool changed = true; changed;) {
+        changed = false;
+        const auto add = [&](project::GlyphId g, project::GlyphKind k) {
+            if (kept[g] != 0) return;
+            kept[g] = 1;
+            kind[g] = k;
+            changed = true;
+        };
+        for (const project::Lookup& l : tables.substitutions) {
+            for (const project::Subtable& s : l.subtables) {
+                for (const auto& [from, to] : s.singles) {
+                    if (kept[from] != 0) add(to, kind[from]);
                 }
-            }
-            font.glyphs.push_back(std::move(g));
-            glyphIndex.push_back(glyph);
-        }
-    }
-    if (font.glyphs.empty()) return makeError(ErrorCode::InvalidData, "The font has none of the characters asked for");
-
-    // Sorted, without letters asked for twice (overlapping ranges).
-    std::vector<std::size_t> order(font.glyphs.size());
-    for (std::size_t i = 0; i < order.size(); ++i)
-        order[i] = i;
-    std::stable_sort(order.begin(), order.end(),
-                     [&](std::size_t a, std::size_t b) { return font.glyphs[a].codepoint < font.glyphs[b].codepoint; });
-    std::vector<project::OutlineGlyph> glyphs;
-    std::vector<int> indices;
-    for (std::size_t i : order) {
-        if (!glyphs.empty() && glyphs.back().codepoint == font.glyphs[i].codepoint) continue;
-        glyphs.push_back(std::move(font.glyphs[i]));
-        indices.push_back(glyphIndex[i]);
-    }
-    font.glyphs = std::move(glyphs);
-
-    // Kerning (the font's kern table or OpenType pair positioning) between
-    // the letters of Latin, Greek and Cyrillic: every pair is asked, so the
-    // set stays small enough to ask quickly.
-    if (options.kerning) {
-        std::vector<std::size_t> kernable;
-        for (std::size_t i = 0; i < font.glyphs.size(); ++i) {
-            if (font.glyphs[i].codepoint < 0x530 ||
-                (font.glyphs[i].codepoint >= 0x2018 && font.glyphs[i].codepoint <= 0x2026)) {
-                kernable.push_back(i);
-            }
-        }
-        std::vector<int> kernGlyphs;
-        for (std::size_t i : kernable)
-            kernGlyphs.push_back(indices[i]);
-        // OpenType pair positioning first; the old kern table when there is none.
-        std::map<std::pair<std::size_t, std::size_t>, int> pairs;
-        if (const auto gpos = findTable(ttf.subspan(0), 0x47504F53u); !gpos.empty()) { // "GPOS"
-            pairs = Gpos(gpos).kerning(kernGlyphs);
-        }
-        if (pairs.empty()) {
-            for (std::size_t a = 0; a < kernable.size(); ++a) {
-                for (std::size_t b = 0; b < kernable.size(); ++b) {
-                    const int value = stbtt_GetGlyphKernAdvance(&info, kernGlyphs[a], kernGlyphs[b]);
-                    if (value != 0) pairs[{a, b}] = value;
+                for (const auto& [from, to] : s.sequences) {
+                    if (kept[from] == 0) continue;
+                    for (project::GlyphId g : to)
+                        add(g, kind[from]);
+                }
+                for (const project::LigatureRule& lig : s.ligatures) {
+                    if (std::all_of(lig.components.begin(), lig.components.end(),
+                                    [&](project::GlyphId g) { return kept[g] != 0; })) {
+                        add(lig.glyph, project::GlyphKind::Ligature);
+                    }
                 }
             }
         }
-        for (const auto& [key, value] : pairs) { // in (left, right) order: kernable is sorted
-            if (value == 0) continue;
-            if (font.kerning.size() >= project::kMaxOutlineKerning) break;
-            font.kerning.push_back({font.glyphs[kernable[key.first]].codepoint,
-                                    font.glyphs[kernable[key.second]].codepoint,
-                                    static_cast<std::int16_t>(std::clamp(value, -32768, 32767))});
+    }
+    // New numbers: the kept letters in the font's order.
+    std::vector<int> number(fontGlyphs, -1);
+    std::vector<int> keptBefore(fontGlyphs + 1, 0); // kept letters before each of the font's numbers
+    std::vector<int> fontGlyph;
+    for (std::size_t g = 0; g < fontGlyphs; ++g) {
+        keptBefore[g + 1] = keptBefore[g] + (kept[g] != 0 ? 1 : 0);
+        if (kept[g] == 0) continue;
+        number[g] = static_cast<int>(fontGlyph.size());
+        fontGlyph.push_back(static_cast<int>(g));
+    }
+    if (fontGlyph.size() > project::kMaxOutlineGlyphs) {
+        return makeError(ErrorCode::LimitExceeded, "The font would have {} letters; at most {}", fontGlyph.size(),
+                         project::kMaxOutlineGlyphs);
+    }
+    remapShaping(tables, number, keptBefore);
+    imported.fontGlyphs = fontGlyph;
+
+    // The old kern table, when the rules have no kerning of their own.
+    if (options.kerning && !hasFeature(tables.positionScripts, project::tag("kern"))) {
+        const int length = stbtt_GetKerningTableLength(&info);
+        if (length > 0) {
+            std::vector<stbtt_kerningentry> entries(static_cast<std::size_t>(length));
+            entries.resize(static_cast<std::size_t>(stbtt_GetKerningTable(&info, entries.data(), length)));
+            project::Subtable pairs;
+            for (const stbtt_kerningentry& e : entries) {
+                if (e.advance == 0 || e.glyph1 < 0 || e.glyph2 < 0 ||
+                    static_cast<std::size_t>(e.glyph1) >= fontGlyphs ||
+                    static_cast<std::size_t>(e.glyph2) >= fontGlyphs) {
+                    continue;
+                }
+                const int a = number[static_cast<std::size_t>(e.glyph1)],
+                          b = number[static_cast<std::size_t>(e.glyph2)];
+                if (a < 0 || b < 0) continue;
+                project::PairRule p;
+                p.first = static_cast<project::GlyphId>(a);
+                p.second = static_cast<project::GlyphId>(b);
+                p.a.advance = static_cast<std::int16_t>(std::clamp(e.advance, -32768, 32767));
+                pairs.pairs.push_back(p);
+            }
+            std::sort(pairs.pairs.begin(), pairs.pairs.end(), [](const auto& x, const auto& y) {
+                return x.first != y.first ? x.first < y.first : x.second < y.second;
+            });
+            pairs.pairs.erase(
+                std::unique(pairs.pairs.begin(), pairs.pairs.end(),
+                            [](const auto& x, const auto& y) { return x.first == y.first && x.second == y.second; }),
+                pairs.pairs.end());
+            if (!pairs.pairs.empty()) {
+                project::Lookup kern;
+                kern.kind = project::LookupKind::PairPosition;
+                kern.subtables.push_back(std::move(pairs));
+                const auto index = static_cast<std::uint16_t>(tables.positions.size());
+                tables.positions.push_back(std::move(kern));
+                addFeature(tables.positionScripts, project::tag("DFLT"), project::tag("kern"), index);
+            }
         }
+    }
+    font.shaping = std::move(tables);
+
+    // The letters themselves.
+    font.glyphs.reserve(fontGlyph.size());
+    for (int glyph : fontGlyph) {
+        project::OutlineGlyph g;
+        int advance = 0, bearing = 0;
+        stbtt_GetGlyphHMetrics(&info, glyph, &advance, &bearing);
+        g.advance = static_cast<std::int16_t>(std::clamp(advance, 0, 32767));
+        stbtt_vertex* vertices = nullptr;
+        const int count = stbtt_GetGlyphShape(&info, glyph, &vertices);
+        g.commands = outlineOf(vertices, count);
+        stbtt_FreeShape(&info, vertices);
+        if (g.commands.size() > project::kMaxOutlineCommands) {
+            return makeError(ErrorCode::LimitExceeded, "The font's letter {} has {} outline steps; at most {}", glyph,
+                             g.commands.size(), project::kMaxOutlineCommands);
+        }
+        if (!g.commands.empty()) {
+            g.xMin = g.yMin = 32767;
+            g.xMax = g.yMax = -32768;
+            const auto grow = [&](std::int16_t x, std::int16_t y) {
+                g.xMin = std::min(g.xMin, x);
+                g.yMin = std::min(g.yMin, y);
+                g.xMax = std::max(g.xMax, x);
+                g.yMax = std::max(g.yMax, y);
+            };
+            for (const auto& cmd : g.commands) {
+                grow(cmd.x, cmd.y);
+                if (cmd.kind == project::OutlineCommand::Kind::Curve) grow(cmd.cx, cmd.cy);
+            }
+        }
+        const auto at = static_cast<std::size_t>(glyph);
+        // The font's own classes; without them, what the characters are (as HarfBuzz does).
+        // A letter the font's classes leave out is in none: Component, which no rule skips (as in
+        // HarfBuzz); Unknown would make the shaper guess from the character.
+        g.kind = !rules.hasGlyphClasses                           ? kind[at]
+                 : rules.kinds[at] == project::GlyphKind::Unknown ? project::GlyphKind::Component
+                                                                  : rules.kinds[at];
+        g.markClass = rules.markClasses[at];
+        font.glyphs.push_back(std::move(g));
+    }
+    for (const auto& [c, g] : characters) {
+        const int n = number[static_cast<std::size_t>(g)];
+        if (n < 0) continue;
+        font.characters.push_back({c, static_cast<project::GlyphId>(n)});
+        if (font.glyphs[static_cast<std::size_t>(n)].codepoint == 0)
+            font.glyphs[static_cast<std::size_t>(n)].codepoint = c;
     }
     return imported;
 }

@@ -5,8 +5,9 @@ above a character, the score in a corner of the screen. Text is drawn with **out
 (the shapes of the letters, drawn sharp at any size) or **bitmap fonts**
 (pictures of letters at one size), both made in Studio from a normal font
 file. Sound is in [audio.md](audio.md); the decisions behind fonts are
-[ADR 0035](adr/0035-bitmap-fonts.md) and
-[ADR 0072](adr/0072-outline-fonts.md).
+[ADR 0035](adr/0035-bitmap-fonts.md),
+[ADR 0072](adr/0072-outline-fonts.md) and
+[ADR 0073](adr/0073-joined-letters-and-right-to-left.md).
 
 ## The Text component
 
@@ -21,6 +22,7 @@ Studio: **Create > Text**, or drop a font in the Scene view. Fields:
 | `color` | the letters' colour |
 | `anchor` | which point of the text sits at the entity's position (see below) |
 | `align` | how the lines of a text of several lines line up: `left`, `center`, `right` |
+| `direction` | `auto` (the first strong letter decides: Arabic or Hebrew reads right to left), `ltr` or `rtl` ([below](#right-to-left-and-joined-letters)) |
 | `wrapWidth` | longer lines break at spaces (0: only at new lines) |
 | `lineSpacing` | extra pixels between lines |
 | `shadow` | a one-pixel drop shadow in this colour (transparent: none) |
@@ -94,8 +96,7 @@ needed at a size, into a picture of letters kept while the game runs, so:
   pixel as 3 screen pixels gets letters drawn 3 times as large, not a small
   picture made blurry);
 - **kerning** is kept: pairs such as `AV`, `To` or `Wa` sit as close as the
-  font's designer wanted (Studio's **Kerning** box; the letters of Latin,
-  Greek and Cyrillic);
+  font's designer wanted (Studio's **Kerning** box), in every script;
 - **pixel art** fonts stay crisp: tick **Pixel art** and every pixel is
   fully on or off at the game's own pixels, with letters, spaces and
   kerning on whole pixels (Press Start 2P at 8 or 16 pixels looks exactly
@@ -104,20 +105,69 @@ needed at a size, into a picture of letters kept while the game runs, so:
   arithmetic in the engine, no graphics chip and no system font code.
 
 The size Studio asks for is the size texts use when they ask for none (and
-the size the engine's own words use, below). The letters kept are Latin
-(ASCII, Latin-1, Latin Extended-A), Greek, Cyrillic and a few punctuation
-marks; joined and right-to-left writing and Chinese, Japanese and Korean
-come in the next parts of [Milestone 47](../ROADMAP.md). A text that grows
+the size the engine's own words use, below). Studio also asks which
+characters to keep: Latin, Greek and Cyrillic; accents as separate marks;
+Arabic; Hebrew; or everything in the font. It ticks the writing systems the
+font is made for and shows how many characters of each it has. Chinese,
+Japanese and Korean come in a later part of
+[Milestone 47](../ROADMAP.md). A text that grows
 smoothly (a size tweened from 10 to 40) gets a picture for each whole size
 it passes; pictures not drawn for two seconds are let go.
 
 From the command line:
 
-    px-headless --import-font MyFont.ttf --output fonts/myfont.pxfont [--size 16] [--pixel] [--threshold 128] [--characters 20-7E,A0-FF]
+    px-headless --import-font MyFont.ttf --output fonts/myfont.pxfont [--size 16] [--pixel] [--threshold 128] [--characters 20-7E,A0-FF|all] [--no-shaping] [--no-kerning]
 
 (add it to `project.json` as a `font` asset; `--characters` takes
-hexadecimal characters and ranges, `--threshold` is how much of a pixel a
-pixel-art letter must cover to be on).
+hexadecimal characters and ranges, or `all`, `--threshold` is how much of a
+pixel a pixel-art letter must cover to be on, `--no-shaping` leaves out the
+font's rules for joined letters and marks, `--no-kerning` its kerning).
+`--shape TEXT [--direction auto|ltr|rtl]` also prints how the engine shapes
+each line of TEXT with the font (to compare with other shapers).
+
+### Right-to-left and joined letters
+
+![Arabic with joined letters, lam-alef and vowel marks, Hebrew with points, a wrapped Arabic sentence aligned right, and a number inside Arabic, all in Noto Sans outline fonts](images/right-to-left.png)
+
+Arabic and Hebrew read **right to left**, and Arabic letters **join**: each
+letter has up to four shapes (alone, at the start of a word, in the middle,
+at the end), lam and alef become one letter (لا), and vowel marks sit on
+the letters they belong to. Outline fonts carry the font's own rules for
+all of this (OpenType's GSUB, GPOS and GDEF tables), compiled by Studio
+into the `.pxfont` file; the engine applies them itself, the same way on
+every device, so a game needs nothing more than a font made for the
+language and the text:
+
+- **Direction.** Each paragraph reads in the direction of its first strong
+  letter (`direction` `auto`), or as the Text says (`ltr`, `rtl`). Inside
+  it, words of the other direction and numbers keep their own order:
+  `النتيجة 120 نقطة` shows 120 left to right inside the Arabic. This is
+  Unicode's bidirectional algorithm, checked against all of Unicode's
+  test cases. Brackets turn round in right-to-left text.
+- **Joined letters.** Arabic letters take their joined shapes, with the
+  font's ligatures and the zero-width joiner and non-joiner (U+200D,
+  U+200C) respected. A font without the rules (or imported with
+  `--no-shaping`) still joins Arabic if it has Unicode's ready-made joined
+  shapes, as many older fonts do.
+- **Marks.** Accents, Arabic vowels and Hebrew points are put on their
+  letters where the font says (marks on marks too), and kept with their
+  letter when a line breaks.
+- **Ligatures and kerning.** The font's standard ligatures (such as "fi"
+  in many Latin fonts) and kerning in every script.
+- **Lines.** Long texts wrap at spaces as before; each line is then shown
+  in reading order, right to left in a right-to-left paragraph. A text's
+  `align` is kept as it is: a right-to-left text usually wants `right`.
+- **Bitmap and pixel fonts.** Bitmap fonts get the reading order and the
+  turned brackets too (one picture a character, no joining); texts with
+  only left-to-right letters are laid out exactly as before.
+
+The engine's shaping is checked against HarfBuzz (the shaper browsers use)
+on Arabic, Hebrew and Latin texts: the same letters, the same places. Find
+fonts made for a language (Noto has one for nearly every script) and
+import them; the [fonts test scene](test-games.md) shows Noto Sans Arabic
+and Noto Sans Hebrew, and the top-down example has a pixel-art Arabic sign.
+Indic and South-East Asian scripts (which reorder letters) come in the
+next part of Milestone 47.
 
 ### The engine's own words
 
@@ -188,16 +238,18 @@ out with each of them divided by the detail.
 
 ### The outline font file
 
-`*.pxfont` files start with `PXOF` and a version (1), then the font's
+`*.pxfont` files start with `PXOF` and a version (2), then the font's
 measurements in font units (units per em, ascent, descent, line gap),
 whether it is smooth, its pixel-art threshold, its own size, the source
-text, each letter (its codepoint, how far the pen moves, the box around
-it, its outline as moves, lines and quadratic curves), and the kerning
-pairs; numbers are little-endian. Engines read it strictly: letters and
-pairs in order, every point inside its letter's box, at most 65 535
-letters, 4 096 outline steps a letter and 65 536 pairs, 32 MiB, nothing
-after the end; anything else refuses the file with a message that names
-it. See [project-format.md](project-format.md#outline-fonts).
+text, each letter (how far the pen moves, the box around it, what kind of
+letter it is, its outline as moves, lines and quadratic curves), which
+letter each character shows, and the font's rules for joining, ligatures,
+marks and kerning; numbers are little-endian. Engines read it strictly:
+everything in order, every letter and rule a number names must exist,
+every point inside its letter's box, at most 65 535 letters and 4 096
+outline steps a letter, 32 MiB, nothing after the end; anything else
+refuses the file with a message that names it. Version 1 files (0.47.0)
+are still read. See [project-format.md](project-format.md#outline-fonts).
 
 ## Why games carry no font files
 
@@ -216,12 +268,18 @@ engine's own code. See [security.md](security.md).
 
 - A bitmap font has one size (make another for another size, or use an
   outline font). No bold or italic of the same font (import each file).
-- Left-to-right scripts only so far: no Arabic or Hebrew shaping, and no
-  Chinese, Japanese or Korean in the built-in font or an outline font yet
-  (the next parts of Milestone 47); a bitmap font can hold them, up to its
-  limits.
-- Kerning is kept only between Latin, Greek and Cyrillic letters, and only
-  pair kerning (no ligatures such as "fi").
+- No Indic or South-East Asian shaping yet (Devanagari, Thai and others
+  reorder letters: the next part of Milestone 47), and no Chinese,
+  Japanese or Korean in the built-in font or an outline font yet; a bitmap
+  font can hold them, up to its limits.
+- One font a text: letters the font does not have are shown as `?` (or
+  nothing, for a missing accent). Noto's Arabic and Hebrew fonts have no
+  Latin letters: other fonts as fallbacks come with Milestone 47's last
+  part.
+- Lines break at spaces only (not inside long words of scripts without
+  spaces); `align` does not follow the direction by itself.
+- Vertical writing and the font's optional features (small capitals,
+  old-style numbers, stylistic sets) are not offered.
 - Outline fonts' letters are drawn on the processor the first time each is
   needed at a size (a few milliseconds for a whole alphabet); a size's
   picture of letters stops growing at 4096 x 4096 pixels.

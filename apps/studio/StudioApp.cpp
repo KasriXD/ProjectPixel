@@ -1087,7 +1087,7 @@ void StudioApp::importFiles(const std::vector<std::filesystem::path>& files) {
         std::transform(ext.begin(), ext.end(), ext.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
         if (ext == ".ttf" || ext == ".otf" || ext == ".ttc") {
             // Fonts are baked at a size first: ask for it.
-            m_fontToImport = file;
+            prepareFontImport(file);
             m_openFontModal = true;
             // Fonts follow the game's look: smooth with 2x detail in a smooth game.
             const bool smoothLook = m_project && m_project->manifest().settings.display.look == project::Look::Smooth;
@@ -1107,6 +1107,30 @@ void StudioApp::importFiles(const std::vector<std::filesystem::path>& files) {
         assetsChanged();
         notify(std::format("Imported {} file{}", imported, imported == 1 ? "" : "s"));
     }
+}
+
+void StudioApp::prepareFontImport(const std::filesystem::path& file) {
+    m_fontToImport = file;
+    const auto& sets = fontbake::characterSets();
+    m_fontSets.assign(sets.size(), 0);
+    m_fontSets[0] = 1; // Latin, Greek and Cyrillic
+    m_fontSetCounts.clear();
+    m_fontEverything = false;
+    std::ifstream in(file, std::ios::binary);
+    if (!in) return;
+    const std::vector<std::uint8_t> bytes{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    auto counts = fontbake::charactersInSets(bytes);
+    if (!counts) return;
+    m_fontSetCounts = std::move(counts.value());
+    // Tick what the font is made for: a set it has a good part of (an Arabic font often has few
+    // Latin letters: those are kept only if it has most of them).
+    for (std::size_t i = 0; i < sets.size(); ++i) {
+        std::size_t size = 0;
+        for (const auto& [first, last] : sets[i].ranges)
+            if (!(first >= 0x200C && last <= 0x2069)) size += last - first + 1;
+        m_fontSets[i] = m_fontSetCounts[i] * 3 >= size ? 1 : 0;
+    }
+    if (std::none_of(m_fontSets.begin(), m_fontSets.end(), [](char c) { return c != 0; })) m_fontSets[0] = 1;
 }
 
 void StudioApp::assetsChanged() {
@@ -2172,8 +2196,34 @@ void StudioApp::drawModals() {
                 ImGui::TextDisabled("Letters made at the size above.");
             }
         }
-        ImGui::TextDisabled("Latin, Greek and Cyrillic letters are included.");
+        // Which characters to keep: the writing systems the font has are ticked
+        // (docs/text.md#right-to-left-and-joined-letters).
         ImGui::Spacing();
+        ImGui::TextUnformatted("Characters to keep");
+        const auto& sets = fontbake::characterSets();
+        m_fontSets.resize(sets.size(), 0);
+        if (m_fontOutline) ImGui::Checkbox("Everything in the font", &m_fontEverything);
+        const bool everything = m_fontOutline && m_fontEverything;
+        if (everything) ImGui::BeginDisabled();
+        for (std::size_t i = 0; i < sets.size(); ++i) {
+            bool on = m_fontSets[i] != 0;
+            const std::string label = i < m_fontSetCounts.size() ? std::format("{} ({} in this font)##set{}",
+                                                                               sets[i].name, m_fontSetCounts[i], i)
+                                                                 : std::format("{}##set{}", sets[i].name, i);
+            if (ImGui::Checkbox(label.c_str(), &on)) m_fontSets[i] = on ? 1 : 0;
+        }
+        if (everything) ImGui::EndDisabled();
+        if (m_fontOutline) {
+            ImGui::Checkbox("The font's rules (joined letters, ligatures, marks)", &m_fontShaping);
+            ImGui::TextDisabled(m_fontShaping ? "Arabic letters join, accents sit on their letters."
+                                              : "Each character is its own letter (Arabic joins only if the font "
+                                                "has Unicode's joined forms).");
+        }
+        std::vector<fontbake::CharRange> ranges;
+        for (std::size_t i = 0; i < sets.size(); ++i)
+            if (m_fontSets[i] != 0) ranges.insert(ranges.end(), sets[i].ranges.begin(), sets[i].ranges.end());
+        ImGui::Spacing();
+        if (!everything && ranges.empty()) ImGui::BeginDisabled();
         if (ImGui::Button("Make Font")) {
             if (m_project) {
                 Result<assets::AssetId> id = assets::AssetId{};
@@ -2182,9 +2232,12 @@ void StudioApp::drawModals() {
                     options.size = m_fontSize;
                     options.smooth = m_fontSmooth;
                     options.kerning = m_fontKerning;
+                    options.shaping = m_fontShaping;
+                    options.ranges = everything ? std::vector<fontbake::CharRange>{} : ranges;
                     id = m_project->importOutlineFont(m_fontToImport, options);
                 } else {
                     fontbake::BakeOptions options;
+                    options.ranges = ranges;
                     options.pixelSize = m_fontSize;
                     options.smooth = m_fontSmooth;
                     options.detail = m_fontDetail;
@@ -2200,6 +2253,7 @@ void StudioApp::drawModals() {
             }
             ImGui::CloseCurrentPopup();
         }
+        if (!everything && ranges.empty()) ImGui::EndDisabled();
         ImGui::SameLine();
         if (ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape)) ImGui::CloseCurrentPopup();
         ImGui::EndPopup();
@@ -2712,16 +2766,18 @@ void StudioApp::runSmokeTest() {
                 if (!inter) return fail("Studio has no Inter to make an outline font of");
                 auto imported = fontbake::importFont(
                     std::span(reinterpret_cast<const std::uint8_t*>(inter->content.data()), inter->content.size()));
-                if (!imported || imported->font.kerning.empty()) return fail("Inter did not become an outline font");
+                if (!imported || imported->font.kerningPairs() == 0)
+                    return fail("Inter did not become an outline font");
                 render::OutlineAtlas small(imported->font, 12, 1);
                 render::OutlineAtlas big(imported->font, 48, 2);
-                if (!small.add("Fonts") || !big.add("Fonts") || big.data().find(U'F') == nullptr ||
-                    big.data().find(U'F')->source.h <= small.data().find(U'F')->source.h * 4) {
+                const auto f = static_cast<char32_t>(imported->font.glyphOf(U'F')); // atlases hold letters by number
+                if (!small.add("Fonts") || !big.add("Fonts") || big.data().find(f) == nullptr ||
+                    big.data().find(f)->source.h <= small.data().find(f)->source.h * 4) {
                     return fail("an outline font was not drawn larger at a larger size");
                 }
                 log::info("Smoke test: Inter as an outline font, {} letters, {} kerning pairs",
-                          imported->font.glyphs.size(), imported->font.kerning.size());
-                m_fontToImport = "Inter-SemiBold.ttf";
+                          imported->font.glyphs.size(), imported->font.kerningPairs());
+                prepareFontImport("Inter-SemiBold.ttf"); // not a file: every set offered, Latin ticked
                 m_fontOutline = true;
                 m_openFontModal = true;
                 m_fontModalShown = false;
@@ -2828,6 +2884,10 @@ void StudioApp::runSmokeTest() {
         }
         case 10: {
             if (!m_fontModalShown) return fail("the Import Font window did not open");
+            // It offers the writing systems to keep (docs/text.md#right-to-left-and-joined-letters).
+            if (m_fontSets.size() != fontbake::characterSets().size() || m_fontSets[0] == 0 || !m_fontShaping) {
+                return fail("the Import Font window does not offer the character sets and the font's rules");
+            }
             m_fontModalCancel = true;
             // The scene view worked the two screen effects out.
             if (m_viewport->sceneStats().effects != 2) {

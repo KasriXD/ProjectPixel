@@ -340,7 +340,24 @@ void AssetsPanel::draw(StudioApp& app) {
             tip += std::format("\nOutline font ({}): drawn at any size; texts without a size use {} px\n{} letters, "
                                "{} kerning pairs",
                                outline.smooth ? "smooth" : "pixel art", outline.size, outline.glyphs.size(),
-                               outline.kerning.size());
+                               outline.kerningPairs());
+            // Its rules (docs/text.md#right-to-left-and-joined-letters) and the scripts they are for.
+            if (outline.ruleCount() > 0) {
+                std::vector<std::string> scripts;
+                for (const auto* list : {&outline.shaping.substitutionScripts, &outline.shaping.positionScripts}) {
+                    for (const project::ScriptFeatures& s : *list) {
+                        const std::string name = project::tagName(s.tag);
+                        if (name != "DFLT" && std::find(scripts.begin(), scripts.end(), name) == scripts.end()) {
+                            scripts.push_back(name);
+                        }
+                    }
+                }
+                std::string list;
+                for (const std::string& s : scripts)
+                    list += (list.empty() ? "" : ", ") + s;
+                tip += std::format("\n{} rules (joined letters, ligatures, marks, kerning){}", outline.ruleCount(),
+                                   list.empty() ? std::string() : " for " + list);
+            }
             if (!outline.source.empty()) tip += "\n" + outline.source;
         } else if (hovered && entry.type == assets::AssetType::Font && app.fonts() != nullptr) {
             const render::LoadedFont font = app.fonts()->get(entry.id);

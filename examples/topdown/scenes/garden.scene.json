@@ -170,6 +170,33 @@
       }
     },
     {
+      "id": "33bb7f8d-175b-5480-82d5-b8797b64b1be",
+      "name": "Welcome Sign Words",
+      "components": {
+        "Transform": {
+          "position": [58, 192],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Text": {
+          "text": "أهلا وسهلا",
+          "font": "5a3e3832-c423-5a07-aa99-d0e7788d648e",
+          "scale": 1,
+          "color": "#fff3b0",
+          "anchor": "bottom",
+          "align": "center",
+          "wrapWidth": 0,
+          "lineSpacing": 0,
+          "shadow": "#1d2b53",
+          "background": "#1d2b53b0",
+          "padding": 1,
+          "layer": 5,
+          "screen": false,
+          "visible": true
+        }
+      }
+    },
+    {
       "id": "92c09bdf-57d1-595a-8c88-c69d65ca413b",
       "name": "Gold Key",
       "components": {

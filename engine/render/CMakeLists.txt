@@ -33,7 +33,8 @@ px_add_module(render
         px::shading
         px::avatar
         px::scene
-        px::project)
+        px::project
+        px::text)
 target_include_directories(px_render PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
 # Screen effects on the processor must do each multiply and add as its own
 # rounded step, as the GPU renderer's effects shader does ("precise"), so both

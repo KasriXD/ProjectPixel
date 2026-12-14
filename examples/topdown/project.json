@@ -4,7 +4,7 @@
   "id": "8d84fb05-499b-53f3-84b6-f87e60b72457",
   "name": "Example Top-down",
   "description": "Explore a little garden from above: collect the gems, find the gold key to open the gate and reach the stairs, and watch out for spike traps and the beetle. It is an example that comes with Project Pixel: open it in Studio to see how it is made.",
-  "engineVersion": "0.47.0",
+  "engineVersion": "0.47.1",
   "startScene": "b9f8e06c-3d0c-5b71-ba7e-438fe1ef1ccc",
   "settings": {
     "gameType": "topdown",
@@ -299,6 +299,12 @@
       "type": "scene",
       "name": "Garden",
       "path": "scenes/garden.scene.json"
+    },
+    {
+      "id": "5a3e3832-c423-5a07-aa99-d0e7788d648e",
+      "type": "font",
+      "name": "Noto Sans Arabic (pixel art)",
+      "path": "fonts/welcome_arabic.pxfont"
     }
   ]
 }

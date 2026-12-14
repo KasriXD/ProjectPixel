@@ -43,11 +43,13 @@ add_executable(px_tests
     test_screen_effects.cpp
     test_shadows.cpp
     test_normal_maps.cpp
-    test_outline_fonts.cpp)
+    test_outline_fonts.cpp
+    test_shaping.cpp
+    test_text.cpp)
 
 target_link_libraries(px_tests PRIVATE
     px_doctest
-    px::core px::crypto px::assets px::shading px::avatar px::scene px::physics px::project px::scripting px::runtime px::net px::audio px::render
+    px::core px::crypto px::assets px::shading px::text px::avatar px::scene px::physics px::project px::scripting px::runtime px::net px::audio px::render
     px::editor px::fontbake)
 target_compile_definitions(px_tests PRIVATE
     PX_EXAMPLES_DIR="${PX_EXAMPLES_DIR}"

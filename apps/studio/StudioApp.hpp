@@ -244,6 +244,8 @@ public:
     // Puts the clip on the entity's Animator (adding one), as one undo step.
     void useAnimation(assets::AssetId clip, scene::Entity entity);
     void importFiles(const std::vector<std::filesystem::path>& files);
+    // Reads which writing systems a font has, for the Import Font window.
+    void prepareFontImport(const std::filesystem::path& file);
     void assetsChanged(); // textures and script info must be refreshed
     void notify(std::string text, bool error = false);
     void openPath(const std::filesystem::path& path); // in the system's file manager or editor
@@ -389,6 +391,10 @@ private:
     int m_fontDetail = 1; // picture pixels per game pixel (docs/high-resolution.md#detail)
     bool m_fontOutline = true; // an outline font (any size) rather than a bitmap font
     bool m_fontKerning = true;
+    bool m_fontShaping = true;                // keep the font's rules (joined letters, marks)
+    bool m_fontEverything = false;            // every character the font has
+    std::vector<char> m_fontSets;             // which of fontbake::characterSets() to keep
+    std::vector<std::size_t> m_fontSetCounts; // how many characters of each the font has (empty: unknown)
     bool m_fontModalShown = false;  // the smoke test: the window was drawn
     bool m_fontModalCancel = false; // the smoke test: close it
     bool m_openFontModal = false;
