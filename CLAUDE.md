@@ -784,6 +784,14 @@ changing; never claim a result that was not tested** (say "untested" or
     so on a slow runner the first check can come after 20 s. Re-run passed.
     If it happens again: a game-level "silent for N s" check in GameServer
     (clients send input every tick) would make it exact.
+  - The iOS check failed once (M47b branch run 49312809874) on the
+    launcher's account page held upright: its safe area was still the
+    sideways one (left 186 px), so the page was 233 points wide; the
+    re-run passed. Watch it: the launcher may need to re-read the safe area
+    after a turn.
+  - Studio's own text boxes (Inspector, Explorer) show letters outside
+    its Latin interface font as "?" (Arabic, Hebrew; later Indic and CJK):
+    the Scene view draws them right. Worth fixing with 47d's fallback fonts.
   - Once, a full ASan run reported `unit_tests` failed (output lost); two
     reruns passed. Watch for a flaky test under load.
   - The touch pause button (top right) can overlap a game's own top-right

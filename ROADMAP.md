@@ -2840,6 +2840,26 @@ Japanese and Korean.
       (format 2), multiplayer.md (protocol 19), dependencies.md (Noto,
       Unicode data), ADR 0073.
 
+Verified: all 48 tests (`ctest`), ASan+UBSan (all 48) and the Windows
+build with MinGW. Shaping was compared with HarfBuzz 8.3 on random texts:
+Noto Sans Arabic (hinted and unhinted), Noto Naskh Arabic and Noto Sans
+Hebrew 2000 of 2000 the same each, DejaVu Sans 3000 of 3000; Inter differs
+only where it has no letter for a mark (shown hidden here, a dotted box
+there). Under Xvfb the fonts scene showed joined Arabic with its marks,
+pointed Hebrew, the wrapped Arabic sentence aligned right and the number
+in its place inside Arabic (also at 40 pixels); the top-down example's
+pixel-art Arabic sign read well. In Studio on a copy of the fonts scene,
+the Scene view drew both scripts, the Explorer's search found the Arabic
+texts and the Properties showed Direction (auto). Studio's own text boxes
+show Arabic and Hebrew letters as "?" (its interface font is Latin only).
+Work-branch run 49312809874 passed all 15 jobs after a fix to the sandbox
+test (it bound a fixed port that another test can hold; Linux GCC failed
+on it in run 49310006313) and an iOS re-run (the iPhone turned upright
+while the launcher still had the sideways safe area, so the account page
+was too narrow; then GitHub cancelled two re-runs before any step); the
+main run 49335440986 (iOS re-run: cancelled before any step) passed all
+15 jobs and released v0.47.1.
+
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
 
 The founder's goal: Project Pixel can make **every kind of 2D game, and some
