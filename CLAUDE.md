@@ -6,7 +6,7 @@ the code and CI fit together, and what was learned the hard way. **Read it
 all before doing anything.** Then read the parts of `ROADMAP.md`,
 `ARCHITECTURE.md`, `CONTRIBUTING.md` and `docs/` that the task touches.
 
-Last updated: 2026-12-14, after Milestone 47b (v0.47.1). **Next: Milestone 47c.**
+Last updated: 2026-12-14, after Milestone 47c (v0.47.2). **Next: Milestone 47d.**
 Update this file whenever a rule, a habit or the state changes (at least
 the "Where we are" section after every milestone).
 
@@ -109,19 +109,45 @@ changing; never claim a result that was not tested** (say "untested" or
 
 ## 5. Where we are (update after every milestone)
 
-- **Version 0.47.1.** Milestones 0-46, 47a and 47b are done. Milestone 47
-  (Fonts) is split in four (ROADMAP.md, ADR 0072, ADR 0073): 47a fonts at
-  any size (done), 47b joined letters and right-to-left (done), **next:
-  47c "Indic and South-East Asian scripts"** (HarfBuzz's Indic, USE,
-  Khmer, Myanmar, Thai shapers on 47b's engine; v0.47.2), then 47d
-  Chinese, Japanese, Korean (letters drawn as needed, fallback fonts, line
-  breaking; v0.47.3). The four test games are permanent checks, also on
+- **Version 0.47.2.** Milestones 0-46, 47a, 47b and 47c are done.
+  Milestone 47 (Fonts) is split in four (ROADMAP.md, ADR 0072-0074): 47a
+  fonts at any size, 47b joined letters and right-to-left, 47c Indic and
+  South-East Asian scripts (all done), **next: 47d "Chinese, Japanese,
+  Korean"** (letters drawn as needed, fallback fonts, line breaking;
+  v0.47.3). Studio's Latin-only text boxes (known issue below) fit there. The four test games are permanent checks, also on
   phones (rule 4).
 - **The real-iPhone test app (TestFlight) waits for launch**: it needs a
   paid Apple Developer account, and he has an iPhone 14 Pro and no Mac
   (his decision, 2026-12-06). The Android test app is the CI artifact
   `android-apk`.
 - Recent milestones, so you know what exists:
+  - **47c Indic and South-East Asian scripts** (ADR 0074,
+    docs/text.md#indic-and-south-east-asian-scripts): HarfBuzz 8.3's
+    Indic, Khmer, Myanmar, Thai/Lao and USE shapers ported in
+    `engine/text/src/ShaperIndic.cpp`, `ShaperKhmer.cpp` (Khmer+Myanmar),
+    `ShaperUse.cpp` (USE + Thai/Lao), `ShaperInternal.hpp` (Run, Planner,
+    pauses, `findRunSyllables`, `sortMerging` = HB's buffer sort with
+    cluster merges, `preprocessVowelConstraints`); `Syllables.cpp` keeps
+    HB's Ragel grammars as text and builds state machines (`Grammar`
+    Indic/Khmer/Myanmar/Use; syllable = serial<<4 | kind). Unicode data:
+    `tools/text_indic_tables.py` (port of gen-indic-table/gen-use-table,
+    reads ppucd + `third_party/unicode/ms-use`), `shapingCategories(c)`,
+    `vowelConstraints(first)`. **HB quirk copied**: ChainRuleSet/RuleSet
+    with > 4 rules pre-filters by the next 1-2 letters with the input
+    matcher (`Engine::applyContext`; changes ဉ‍န). Thai PUA fallback only
+    when the font's chosen GSUB script is not 'thai'. Importer keeps
+    `nukt akhn rphf rkrf pref blwf abvf half pstf vatu cjct cfar pres abvs
+    blws psts haln rvrn stch`, first record of a duplicated feature, `dflt`
+    language fallback. Noto Sans for 15 scripts in `third_party/fonts/noto`
+    (unhinted, OFL); `tests/data/shaping/<script>.txt` 400 texts each from
+    `tools/text/make_shaping_cases.py` (SYLLABIC list); scratch compare
+    of 20 000 random texts per script = 0 differences (Javanese font not
+    vendored). `fontbake::CharacterSet::needsRules` (Studio: outline only,
+    sets a font lacks fold under "Other writing systems"),
+    `fontbake::sharedCharacters` (space, joiners/marks, 25CC, danda don't
+    count). Fonts scene: Devanagari/Thai/Khmer/Sinhala lines top right
+    (4 more fonts); top-down example: pixel-art Hindi line
+    (`fonts/welcome_hindi.pxfont`, `test_packages` counts 3 fonts).
   - **47b Joined letters and right-to-left** (ADR 0073,
     docs/text.md#right-to-left-and-joined-letters): new module
     `engine/text` (px::text; core, project): `Unicode.hpp` (UCD 15.1 from
@@ -746,18 +772,15 @@ changing; never claim a result that was not tested** (say "untested" or
     side (top-down example uses it); `settings.display.orientation` per
     game (Android `setRequestedOrientation` via JNI, iOS hint +
     `requestGeometryUpdate`); `px-player --window-size WxH --safe-area L,T,R,B`.
-- **Pointers for Milestone 47c:** read ADR 0073 and docs/text.md first.
-  The shaper (`engine/text/src/Shaper.cpp`) is a port of HarfBuzz's
-  generic and Arabic shapers; 47c adds HarfBuzz's Indic, USE, Khmer,
-  Myanmar and Thai shapers on it (syllable state machines, reordering,
-  per-script features such as `nukt akhn rphf blwf half pstf vatu cjct`,
-  `pref abvs blws psts haln`), needs more Unicode properties (Indic
-  syllabic and positional categories, USE categories) in the generator,
-  and must stay checked against HarfBuzz with `tools/text/make_shaping_cases.py`
-  (Noto Sans Devanagari, Bengali, Tamil, Thai, Khmer, Myanmar from
-  notofonts.github.io raw files: add alphabets and fonts there). The
-  scratchpad comparison used random strings shaped by both through
-  `px-headless --shape`.
+- **Pointers for Milestone 47d:** read ADR 0072-0074 and docs/text.md
+  first. CJK fonts have tens of thousands of letters (Noto Sans CJK is a
+  CFF OpenType font of ~16 MB; stb reads CFF): the `.pxfont` and the
+  atlas (`OutlineAtlas`, 4096 a side, letters keep their places) must
+  cope (letters drawn as needed, atlases letting go of letters); fallback
+  fonts for letters a font lacks (one font a text today: `glyphOf` -1 =
+  '?'); line breaking where CJK allows (and dictionary-free breaks for
+  Thai/Lao/Khmer/Burmese are a known gap); vertical writing is not
+  promised. Studio's Latin-only interface font (known issue) fits here.
 - **Known open issues** (keep honest about them):
   - Nothing has been tried on a **real phone**, gamepad or Mac yet (see the
     "Blockers and open items" table at the top of ROADMAP.md).
@@ -858,10 +881,12 @@ changing; never claim a result that was not tested** (say "untested" or
   - Outline fonts are proven equal in both renderers on lavapipe and
     emulated screens only, never on a real phone; letters are drawn on
     the processor the first time each is needed at a size; no Indic or
-    South-East Asian shaping until 47c, no CJK or fallback fonts until
-    47d; one font a text; lines break at spaces only; `align` does not
-    follow the direction. Shaping is proven against HarfBuzz 8.3 on
-    Arabic, Hebrew and Latin only (no Nastaliq/cursive font was tried).
+    CJK or fallback fonts until 47d; one font a text; lines break at
+    spaces only (Thai, Lao, Khmer, Burmese need a dictionary); `align`
+    does not follow the direction. Shaping is proven against HarfBuzz 8.3
+    on Arabic, Hebrew, Latin and 15 Indic/South-East Asian scripts with
+    Noto fonts only (no Nastaliq/cursive font, no old-spec Indic font, no
+    Tibetan/Mongolian font tried).
   - Smooth movement is untried on a real phone or a 120 Hz screen;
     pictures are drawn up to one tick behind; pixel-art sampling can mix
     in a pixel of the next frame at a sprite sheet frame's edge when
@@ -891,7 +916,7 @@ changing; never claim a result that was not tested** (say "untested" or
    line for anything a phone check must see.
 5. **ADR**: a new `docs/adr/00NN-name.md` (copy the style of the last one:
    Context, Decision, Consequences) and a line in `docs/adr/README.md`.
-   The last one is **0073**.
+   The last one is **0074**.
 6. **Version**: the minor version is the milestone number (Milestone 30 =
    `0.30.0`). Change it in:
    - `CMakeLists.txt` (`project(... VERSION x.y.z)`),

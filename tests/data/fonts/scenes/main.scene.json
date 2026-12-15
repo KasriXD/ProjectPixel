@@ -365,6 +365,118 @@
       }
     },
     {
+      "id": "b562d389-d85d-5e96-8496-e74338fc668a",
+      "name": "Devanagari",
+      "components": {
+        "Transform": {
+          "position": [200, 4],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Text": {
+          "text": "नमस्ते धर्म क्षत्रिय कि",
+          "font": "396151e1-bf25-5809-8e70-e013951d6eb4",
+          "size": 10,
+          "scale": 1,
+          "color": "#ffd0a0",
+          "anchor": "top-left",
+          "align": "left",
+          "wrapWidth": 0,
+          "lineSpacing": 0,
+          "shadow": "#00000000",
+          "background": "#00000000",
+          "padding": 2,
+          "layer": 100,
+          "screen": false,
+          "visible": true
+        }
+      }
+    },
+    {
+      "id": "f79035d2-267b-55d5-865f-79ae1c06fea0",
+      "name": "Thai",
+      "components": {
+        "Transform": {
+          "position": [200, 19],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Text": {
+          "text": "สวัสดี น้ำ ป่า",
+          "font": "dbed3b83-3605-55e4-b3ed-b2fcd933f451",
+          "size": 10,
+          "scale": 1,
+          "color": "#c0ffc0",
+          "anchor": "top-left",
+          "align": "left",
+          "wrapWidth": 0,
+          "lineSpacing": 0,
+          "shadow": "#00000000",
+          "background": "#00000000",
+          "padding": 2,
+          "layer": 100,
+          "screen": false,
+          "visible": true
+        }
+      }
+    },
+    {
+      "id": "bb941afa-8852-5aa0-9aa8-be734b449e3f",
+      "name": "Khmer",
+      "components": {
+        "Transform": {
+          "position": [200, 33],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Text": {
+          "text": "សួស្តី ស្រី",
+          "font": "b4f7e3c6-bca8-5635-bf07-c2be2b7f4eea",
+          "size": 9,
+          "scale": 1,
+          "color": "#ffc0e0",
+          "anchor": "top-left",
+          "align": "left",
+          "wrapWidth": 0,
+          "lineSpacing": 0,
+          "shadow": "#00000000",
+          "background": "#00000000",
+          "padding": 2,
+          "layer": 100,
+          "screen": false,
+          "visible": true
+        }
+      }
+    },
+    {
+      "id": "4f799ff6-0699-5f49-94b5-04f33b602127",
+      "name": "Sinhala",
+      "components": {
+        "Transform": {
+          "position": [262, 33],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Text": {
+          "text": "ශ්‍රී ලංකා",
+          "font": "40925160-484a-5bc6-a7b6-d6781901260b",
+          "size": 9,
+          "scale": 1,
+          "color": "#c0e0ff",
+          "anchor": "top-left",
+          "align": "left",
+          "wrapWidth": 0,
+          "lineSpacing": 0,
+          "shadow": "#00000000",
+          "background": "#00000000",
+          "padding": 2,
+          "layer": 100,
+          "screen": false,
+          "visible": true
+        }
+      }
+    },
+    {
       "id": "75736172-dfb7-55d0-bdb5-5cfbd59fb88b",
       "name": "Corner",
       "components": {

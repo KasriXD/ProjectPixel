@@ -197,6 +197,33 @@
       }
     },
     {
+      "id": "20498af5-b748-5ede-aa86-fbed05fa1fdd",
+      "name": "Welcome Sign Words (Hindi)",
+      "components": {
+        "Transform": {
+          "position": [58, 164],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Text": {
+          "text": "स्वागत है",
+          "font": "a6b1a407-e0db-5f82-840c-070183c0d98b",
+          "scale": 1,
+          "color": "#fff3b0",
+          "anchor": "bottom",
+          "align": "center",
+          "wrapWidth": 0,
+          "lineSpacing": 0,
+          "shadow": "#1d2b53",
+          "background": "#1d2b53b0",
+          "padding": 1,
+          "layer": 5,
+          "screen": false,
+          "visible": true
+        }
+      }
+    },
+    {
       "id": "92c09bdf-57d1-595a-8c88-c69d65ca413b",
       "name": "Gold Key",
       "components": {

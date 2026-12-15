@@ -1,6 +1,7 @@
 #pragma once
 
 #include <cstdint>
+#include <span>
 #include <string_view>
 
 // The few properties of characters that putting text in order and joining
@@ -115,5 +116,25 @@ enum class ArabicForm : std::uint8_t { Alone, Final, Initial, Medial };
 // The presentation form of a letter (0: none). `second`: alef after lam (a lam-alef ligature).
 [[nodiscard]] char32_t arabicForm(char32_t letter, ArabicForm form, char32_t second = 0);
 [[nodiscard]] std::string_view unicodeVersion();
+
+// What the shapers of Indian and South-East Asian scripts need to know of a
+// letter (HarfBuzz's numbers, engine/text/src/ShaperIndic.cpp):
+struct ShapingCategories {
+    std::uint8_t indic = 0;     // its kind for the Indic, Khmer and Myanmar shapers (0: other)
+    std::uint8_t position = 14; // where it goes in a syllable (14: wherever it is)
+    std::uint8_t use = 0;       // its kind for the Universal Shaping Engine (0: other)
+};
+[[nodiscard]] ShapingCategories shapingCategories(char32_t c);
+// Vowel letters followed by a sign that together look like another vowel: a
+// dotted circle goes between them (Microsoft's list). `kept`: letters after
+// the first that stay before the circle; `third` is 0 for a pair.
+struct VowelConstraint {
+    char32_t first = 0;
+    char32_t second = 0;
+    char32_t third = 0;
+    std::uint8_t kept = 0;
+};
+// The sequences that start with `first` (none: empty).
+[[nodiscard]] std::span<const VowelConstraint> vowelConstraints(char32_t first);
 
 } // namespace px::text

@@ -4,6 +4,7 @@
 #include <array>
 #include <cstdint>
 #include <tuple>
+#include <vector>
 
 namespace px::text {
 namespace {
@@ -105,5 +106,30 @@ char32_t arabicForm(char32_t letter, ArabicForm form, char32_t second) {
 }
 
 std::string_view unicodeVersion() { return kUnicodeVersion; }
+
+ShapingCategories shapingCategories(char32_t c) {
+    if (c > 0x10FFFF) return {};
+    const auto it = std::upper_bound(kShapingStarts.begin(), kShapingStarts.end(), static_cast<std::uint32_t>(c));
+    const std::uint16_t v = kShapingValues[static_cast<std::size_t>(it - kShapingStarts.begin()) - 1];
+    return {static_cast<std::uint8_t>(v & 0x3F), static_cast<std::uint8_t>((v >> 6) & 0xF),
+            static_cast<std::uint8_t>(v >> 10)};
+}
+
+std::span<const VowelConstraint> vowelConstraints(char32_t first) {
+    static const std::vector<VowelConstraint> all = [] {
+        std::vector<VowelConstraint> v;
+        for (const auto& k : kVowelConstraints) {
+            v.push_back({static_cast<char32_t>(k[0]), static_cast<char32_t>(k[1]), static_cast<char32_t>(k[2]),
+                         static_cast<std::uint8_t>(k[3])});
+        }
+        return v;
+    }();
+    const auto lo = std::lower_bound(all.begin(), all.end(), first,
+                                     [](const VowelConstraint& a, char32_t f) { return a.first < f; });
+    auto hi = lo;
+    while (hi != all.end() && hi->first == first)
+        ++hi;
+    return {all.data() + (lo - all.begin()), static_cast<std::size_t>(hi - lo)};
+}
 
 } // namespace px::text

@@ -74,8 +74,14 @@ struct ImportedFont {
 struct CharacterSet {
     const char* name;
     std::vector<CharRange> ranges;
+    // Letters that combine and move by the font's rules: only an outline font
+    // with its rules shows them right (a bitmap font draws each by itself).
+    bool needsRules = false;
 };
 [[nodiscard]] const std::vector<CharacterSet>& characterSets();
+// Whether a set's range is one several sets share (joiners, direction marks,
+// the space, the dotted circle, the danda): it says nothing of what a font is made for.
+[[nodiscard]] bool sharedCharacters(char32_t first, char32_t last);
 // How many characters of each of characterSets() a font has (Studio shows
 // them, and ticks the sets a font is made for). An error for a file that is
 // not a font.

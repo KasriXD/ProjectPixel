@@ -29,7 +29,8 @@ std::vector<CharRange> defaultRanges() {
 }
 
 const std::vector<CharacterSet>& characterSets() {
-    // The direction marks and joiners go with right-to-left writing systems.
+    // The direction marks and joiners go with right-to-left writing systems; every
+    // writing system's set has the space.
     static const std::vector<CharacterSet> sets{
         {"Latin, Greek and Cyrillic", defaultRanges()},
         {"Accents as separate marks", {{0x300, 0x36F}}},
@@ -42,10 +43,42 @@ const std::vector<CharacterSet>& characterSets() {
           {0xFE70, 0xFEFF},
           {0x200C, 0x200F},
           {0x202A, 0x202E},
-          {0x2066, 0x2069}}},
-        {"Hebrew", {{0x591, 0x5FF}, {0xFB1D, 0xFB4F}, {0x200C, 0x200F}, {0x202A, 0x202E}, {0x2066, 0x2069}}},
+          {0x2066, 0x2069},
+          {0x20, 0x20}}},
+        {"Hebrew",
+         {{0x591, 0x5FF}, {0xFB1D, 0xFB4F}, {0x200C, 0x200F}, {0x202A, 0x202E}, {0x2066, 0x2069}, {0x20, 0x20}}},
+        // Indian and South-East Asian scripts: their letters combine and move by the
+        // font's rules (docs/text.md#indic-and-south-east-asian-scripts). The joiners
+        // choose forms, the dotted circle stands in for a missing letter, and the
+        // other Indian scripts use Devanagari's full stops (danda).
+        {"Devanagari (Hindi, Marathi, Nepali)",
+         {{0x900, 0x97F}, {0xA8E0, 0xA8FF}, {0x1CD0, 0x1CFF}, {0x20, 0x20}, {0x200C, 0x200D}, {0x25CC, 0x25CC}},
+         true},
+        {"Bengali", {{0x980, 0x9FF}, {0x964, 0x965}, {0x20, 0x20}, {0x200C, 0x200D}, {0x25CC, 0x25CC}}, true},
+        {"Gurmukhi (Punjabi)",
+         {{0xA00, 0xA7F}, {0x964, 0x965}, {0x20, 0x20}, {0x200C, 0x200D}, {0x25CC, 0x25CC}},
+         true},
+        {"Gujarati", {{0xA80, 0xAFF}, {0x964, 0x965}, {0x20, 0x20}, {0x200C, 0x200D}, {0x25CC, 0x25CC}}, true},
+        {"Oriya (Odia)", {{0xB00, 0xB7F}, {0x964, 0x965}, {0x20, 0x20}, {0x200C, 0x200D}, {0x25CC, 0x25CC}}, true},
+        {"Tamil", {{0xB80, 0xBFF}, {0x964, 0x965}, {0x20, 0x20}, {0x200C, 0x200D}, {0x25CC, 0x25CC}}, true},
+        {"Telugu", {{0xC00, 0xC7F}, {0x964, 0x965}, {0x20, 0x20}, {0x200C, 0x200D}, {0x25CC, 0x25CC}}, true},
+        {"Kannada", {{0xC80, 0xCFF}, {0x964, 0x965}, {0x20, 0x20}, {0x200C, 0x200D}, {0x25CC, 0x25CC}}, true},
+        {"Malayalam", {{0xD00, 0xD7F}, {0x964, 0x965}, {0x20, 0x20}, {0x200C, 0x200D}, {0x25CC, 0x25CC}}, true},
+        {"Sinhala", {{0xD80, 0xDFF}, {0x20, 0x20}, {0x200C, 0x200D}, {0x25CC, 0x25CC}}, true},
+        {"Thai", {{0xE00, 0xE7F}, {0x20, 0x20}, {0x200C, 0x200D}, {0x25CC, 0x25CC}}, true},
+        {"Lao", {{0xE80, 0xEFF}, {0x20, 0x20}, {0x200C, 0x200D}, {0x25CC, 0x25CC}}, true},
+        {"Myanmar (Burmese)",
+         {{0x1000, 0x109F}, {0xA9E0, 0xA9FF}, {0xAA60, 0xAA7F}, {0x20, 0x20}, {0x200C, 0x200D}, {0x25CC, 0x25CC}},
+         true},
+        {"Khmer", {{0x1780, 0x17FF}, {0x19E0, 0x19FF}, {0x20, 0x20}, {0x200C, 0x200D}, {0x25CC, 0x25CC}}, true},
+        {"Balinese", {{0x1B00, 0x1B7F}, {0x20, 0x20}, {0x200C, 0x200D}, {0x25CC, 0x25CC}}, true},
     };
     return sets;
+}
+
+bool sharedCharacters(char32_t first, char32_t last) {
+    return (first == 0x20 && last == 0x20) || (first >= 0x200C && last <= 0x2069) ||
+           (first == 0x25CC && last == 0x25CC) || (first >= 0x964 && last <= 0x965);
 }
 
 namespace {
@@ -525,8 +558,9 @@ Result<std::vector<std::size_t>> charactersInSets(std::span<const std::uint8_t> 
     for (const CharacterSet& set : characterSets()) {
         std::size_t n = 0;
         for (const auto& [first, last] : set.ranges) {
-            // Joiners and direction marks are shared by several sets: they say nothing of the font.
-            if (first >= 0x200C && last <= 0x2069) continue;
+            // Joiners, direction marks, the dotted circle and the danda are shared by
+            // several sets: they say nothing of the font.
+            if (sharedCharacters(first, last)) continue;
             for (char32_t c = first; c <= last; ++c)
                 n += stbtt_FindGlyphIndex(&info, static_cast<int>(c)) > 0 ? 1 : 0;
         }

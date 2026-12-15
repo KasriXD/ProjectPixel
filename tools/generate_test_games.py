@@ -1788,7 +1788,9 @@ def make_fonts():
     camera, screen texts, and the engine's objective line in Inter; Arabic
     (joined letters, lam-alef, marks) and Hebrew (points) right to left in
     Noto Sans, a wrapped Arabic sentence and a line mixing both directions
-    (docs/text.md#right-to-left-and-joined-letters). The letters are drawn
+    (docs/text.md#right-to-left-and-joined-letters); Devanagari, Thai, Khmer
+    and Sinhala letters that combine and move
+    (docs/text.md#indic-and-south-east-asian-scripts). The letters are drawn
     by the engine's own code into pictures both renderers draw: the
     pictures must be the same."""
     p = Project("fonts", out=ROOT / "tests" / "data")
@@ -1801,6 +1803,17 @@ def make_fonts():
     hebrew = p.outline_font("noto_hebrew", "Noto Sans Hebrew", 12,
                             source=ROOT / "third_party/fonts/noto/NotoSansHebrew-Regular.ttf",
                             characters="20-7E,591-5FF")
+    # Indian and South-East Asian scripts (docs/text.md#indic-and-south-east-asian-scripts):
+    # one of each kind of shaper (Indic, Thai, Khmer, the Universal Shaping Engine).
+    noto = ROOT / "third_party/fonts/noto"
+    devanagari = p.outline_font("noto_devanagari", "Noto Sans Devanagari", 12,
+                                source=noto / "NotoSansDevanagari-Regular.ttf", characters="20,900-97F,200C-200D,25CC")
+    thai = p.outline_font("noto_thai", "Noto Sans Thai", 12, source=noto / "NotoSansThai-Regular.ttf",
+                          characters="20,E00-E7F,25CC")
+    khmer = p.outline_font("noto_khmer", "Noto Sans Khmer", 12, source=noto / "NotoSansKhmer-Regular.ttf",
+                           characters="20,1780-17FF,200C-200D,25CC")
+    sinhala = p.outline_font("noto_sinhala", "Noto Sans Sinhala", 12, source=noto / "NotoSansSinhala-Regular.ttf",
+                             characters="20,D80-DFF,200C-200D,25CC")
     grow = p.script("grow_text.luau", "Grow Text", OWN_SCRIPTS)
     rules = p.script("font_rules.luau", "Font Rules", OWN_SCRIPTS)
 
@@ -1835,6 +1848,14 @@ def make_fonts():
              Text={"size": 9, "wrapWidth": 100, "align": "right", "color": "#ffe0a0"}),
         text("mixed", "Mixed", [8, 156], "النتيجة 120 نقطة", arabic,
              Text={"size": 10, "direction": "rtl", "color": "#d0ffd0"}),
+        # Letters that combine and move: a reph and conjuncts (धर्म क्षत्रिय), a vowel sign drawn
+        # before its consonant (कि), Thai tone marks over vowels (น้ำ), a Khmer subscript
+        # consonant (ស្រី) and Sinhala's joined ශ්‍රී.
+        text("devanagari", "Devanagari", [200, 4], "नमस्ते धर्म क्षत्रिय कि", devanagari,
+             Text={"size": 10, "color": "#ffd0a0"}),
+        text("thai", "Thai", [200, 19], "สวัสดี น้ำ ป่า", thai, Text={"size": 10, "color": "#c0ffc0"}),
+        text("khmer", "Khmer", [200, 33], "សួស្តី ស្រី", khmer, Text={"size": 9, "color": "#ffc0e0"}),
+        text("sinhala", "Sinhala", [262, 33], "ශ්\u200dරී ලංකා", sinhala, Text={"size": 9, "color": "#c0e0ff"}),
         entity(p, "corner", "Corner", {"Transform": {"position": [-4, -4]}, "Text": {
             "text": "screen text", "font": inter, "size": 9, "screen": True, "anchor": "bottom-right",
             "color": "#ffd0f0"}}),
@@ -1846,9 +1867,10 @@ def make_fonts():
         "format": "px.project", "formatVersion": 2, "id": p.id("project"), "name": "Test: Fonts",
         "description": "Inter as an outline font at many sizes (one growing and shrinking), kerning, Swedish and "
                        "Russian letters, Press Start 2P as pixel-art letters, wrapped and screen texts, the "
-                       "objective line in Inter, and Arabic and Hebrew right to left in Noto Sans: the fonts' "
+                       "objective line in Inter, Arabic and Hebrew right to left, and Devanagari, Thai, Khmer and "
+                       "Sinhala letters that combine, in Noto Sans: the fonts' "
                        "picture checks (docs/text.md#outline-fonts).",
-        "engineVersion": "0.47.1", "startScene": scene,
+        "engineVersion": "0.47.2", "startScene": scene,
         "settings": {"gameType": "topdown", "tickRate": 60,
                      "display": {"virtualResolution": [320, 180], "scaling": "letterbox", "windowScale": 3,
                                  "uiFont": inter},

@@ -2,6 +2,10 @@ px_add_module(text
     SOURCES
         src/Bidi.cpp
         src/Shaper.cpp
+        src/ShaperIndic.cpp
+        src/ShaperKhmer.cpp
+        src/ShaperUse.cpp
+        src/Syllables.cpp
         src/Unicode.cpp
     DEPS
         px::core

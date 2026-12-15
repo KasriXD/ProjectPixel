@@ -27,11 +27,18 @@ using project::PositionValue;
 using project::Subtable;
 using project::tag;
 
+// The features the shapers turn on (engine/text: HarfBuzz's lists); a font's
+// others (small capitals, swashes...) are for a reader to choose, which games
+// do not do.
 bool keepSubstitutionFeature(std::uint32_t t) {
-    static constexpr std::array kKept{tag("ccmp"), tag("locl"), tag("rlig"), tag("rclt"), tag("calt"),
-                                      tag("clig"), tag("liga"), tag("isol"), tag("fina"), tag("fin2"),
-                                      tag("fin3"), tag("medi"), tag("med2"), tag("init"), tag("mset"),
-                                      tag("rtlm"), tag("ltrm"), tag("ltra"), tag("rtla"), tag("RQD ")};
+    static constexpr std::array kKept{tag("rvrn"), tag("ccmp"), tag("locl"), tag("rlig"), tag("rclt"), tag("calt"),
+                                      tag("clig"), tag("liga"), tag("isol"), tag("fina"), tag("fin2"), tag("fin3"),
+                                      tag("medi"), tag("med2"), tag("init"), tag("mset"), tag("stch"), tag("rtlm"),
+                                      tag("ltrm"), tag("ltra"), tag("rtla"), tag("RQD "),
+                                      // Indian and South-East Asian scripts (Indic, Khmer, Myanmar, USE).
+                                      tag("nukt"), tag("akhn"), tag("rphf"), tag("rkrf"), tag("pref"), tag("blwf"),
+                                      tag("abvf"), tag("half"), tag("pstf"), tag("vatu"), tag("cjct"), tag("cfar"),
+                                      tag("pres"), tag("abvs"), tag("blws"), tag("psts"), tag("haln")};
     return std::find(kKept.begin(), kKept.end(), t) != kKept.end();
 }
 
@@ -232,8 +239,12 @@ RawFeatures readFeatures(const Table& t, bool positioning) {
         const std::size_t table = scriptList + t.u16(record + 4);
         std::size_t langSys = t.u16(table);
         if (langSys == 0) {
-            if (t.u16(table + 2) == 0) continue;
-            langSys = t.u16(table + 4 + 4); // the first language's
+            // No default: a language tagged "dflt" (some fonts do that), as HarfBuzz looks for.
+            const std::size_t languages = t.u16(table + 2);
+            for (std::size_t k = 0; k < languages && langSys == 0; ++k) {
+                if (t.u32(table + 4 + k * 6) == tag("dflt")) langSys = t.u16(table + 4 + k * 6 + 4);
+            }
+            if (langSys == 0) continue;
         }
         langSys += table;
         const std::size_t required = t.u16(langSys + 2);
@@ -249,14 +260,11 @@ RawFeatures readFeatures(const Table& t, bool positioning) {
             project::FeatureLookups f;
             if (!featureLookups(t.u16(langSys + 6 + k * 2), f)) continue;
             if (!(positioning ? keepPositionFeature(f.tag) : keepSubstitutionFeature(f.tag))) continue;
-            // A feature named twice (two records with one tag): one list.
+            // A feature named twice (two records with one tag): the first counts, as in
+            // HarfBuzz (hb_ot_layout_collect_features_map) and other shapers.
             auto same = std::find_if(script.features.begin(), script.features.end(),
                                      [&](const project::FeatureLookups& g) { return g.tag == f.tag; });
-            if (same != script.features.end()) {
-                same->lookups.insert(same->lookups.end(), f.lookups.begin(), f.lookups.end());
-            } else {
-                script.features.push_back(std::move(f));
-            }
+            if (same == script.features.end()) script.features.push_back(std::move(f));
         }
         for (project::FeatureLookups& f : script.features) {
             std::sort(f.lookups.begin(), f.lookups.end());

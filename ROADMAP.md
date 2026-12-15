@@ -5,7 +5,7 @@ Status key: **Done** (implemented and verified), **Partial**, **Planned**.
 
 ## Current focus
 
-Milestones 0-46 and 47a are done. Milestone 29 (every screen shape) draws every
+Milestones 0-46, 47a, 47b and 47c are done. Milestone 29 (every screen shape) draws every
 game **inside the screen's safe area** (away from notches, rounded corners
 and home bars), lets a game **show more of the world** on screens shaped
 unlike it (`"fit": "expand"`: a 320 x 180 game is 400 x 180 on a 20:9
@@ -109,7 +109,11 @@ Milestone 47b (joined letters and right-to-left) shows Arabic and Hebrew
 correctly: right to left with numbers and other words in their own order,
 Arabic letters joined, vowel marks on their letters, ligatures and kerning
 by the font's own rules, the same as the shaper browsers use.
-Next: Milestone 47c (Indic and South-East Asian scripts).
+Milestone 47c (Indic and South-East Asian scripts) shows Hindi and the
+other languages of India, Sinhala, Thai, Lao, Khmer, Burmese and Balinese
+correctly: letters combined and moved where they are drawn, as HarfBuzz
+does.
+Next: Milestone 47d (Chinese, Japanese and Korean).
 
 ## Blockers and open items
 
@@ -2860,6 +2864,64 @@ was too narrow; then GitHub cancelled two re-runs before any step); the
 main run 49335440986 (iOS re-run: cancelled before any step) passed all
 15 jobs and released v0.47.1.
 
+## Milestone 47c: Indic and South-East Asian scripts (**Done**)
+
+Hindi and the other languages of India, Sinhala, Thai, Lao, Khmer, Burmese,
+Balinese and the other scripts of the Universal Shaping Engine: letters
+combine into clusters and are drawn where they belong (a vowel sign before
+its consonant, the reph above, consonants under others), as HarfBuzz 8.3
+does. Decisions in
+[ADR 0074](docs/adr/0074-indic-and-south-east-asian-scripts.md); the guide is
+[docs/text.md](docs/text.md#indic-and-south-east-asian-scripts).
+
+- [x] Unicode data: Indic syllabic and positional categories (UCD 15.1) and
+      Microsoft's USE additions (`ms-use` from HarfBuzz 8.3, pinned) in
+      `tools/generate_unicode_tables.py`, turned into HarfBuzz's Indic,
+      Khmer, Myanmar and USE categories; vowel constraints.
+- [x] Syllables: HarfBuzz's four Ragel grammars kept as text and turned
+      into state machines (`engine/text/src/Syllables.cpp`); broken
+      syllables get a dotted circle.
+- [x] The planner: GSUB pauses with callbacks, per-syllable features,
+      manual joiners, "would substitute", three ways of zeroing marks;
+      HarfBuzz's fast path for big contextual rule sets copied (it changes
+      results with a ZWJ).
+- [x] The shapers: Indic (all its scripts' configs, old and new
+      specifications, initial and final reordering), Khmer, Myanmar,
+      Thai/Lao (SARA AM, the private-use fallback for old fonts) and the
+      Universal Shaping Engine (including its Arabic-joining scripts).
+- [x] Importer: these scripts' features kept; a feature named twice counts
+      its first record; a `dflt` language when a script has no default.
+- [x] Fonts: Noto Sans Devanagari, Bengali, Gurmukhi, Gujarati, Oriya,
+      Tamil, Telugu, Kannada, Malayalam, Sinhala, Thai, Lao, Khmer,
+      Myanmar and Balinese vendored (unhinted, OFL, hashes in
+      `third_party/fonts/noto/README.md`).
+- [x] Studio: the Import Font window offers each writing system (outline
+      fonts only; sets a font lacks fold away), smoke test checks them.
+- [x] Tests: `tests/test_shaping.cpp`: 15 x 400 texts shaped by HarfBuzz
+      (`tools/text/make_shaping_cases.py`), categories and syllables,
+      letters that move (कि, र्क, the dotted circle, ក្រ, ကြ, ဉ‍န, กำ,
+      ශ්‍රී), the Thai private-use fallback, fonts imported with only
+      their writing system shaping the same.
+- [x] Fonts picture check scene: Devanagari, Thai, Khmer and Sinhala lines;
+      the top-down example's welcome sign has a pixel-art Hindi line.
+- [x] Docs: text.md "Indic and South-East Asian scripts", ADR 0074,
+      dependencies.md.
+
+Verified: all 48 tests (`ctest`), ASan+UBSan (all 48) and the Windows
+build with MinGW. Shaping was compared with HarfBuzz 8.3 on 20 000 random
+texts in each of Devanagari, Bengali, Gurmukhi, Gujarati, Oriya, Tamil,
+Telugu, Kannada, Malayalam, Sinhala, Khmer, Myanmar, Balinese, Javanese,
+Thai and Lao (Noto Sans fonts): no difference in letters, places or
+clusters; Arabic (Noto Sans and Naskh) and Hebrew stayed the same as
+HarfBuzz. Under Xvfb the fonts scene showed Devanagari with its reph and
+joined consonants, Thai tone marks over vowels, a Khmer subscript and
+Sinhala's joined shri; the top-down example's Hindi and Arabic signs read
+well while the hero walked with the arrow keys; in Studio (a copy of the
+example) the Scene view drew the Hindi sign, the Import Font window ticked
+Devanagari for Noto Sans Devanagari and Thai for Noto Sans Thai, folded
+the writing systems the font lacks at the end, greyed Thai out for a
+bitmap font, and made the Thai outline font (123 letters, 19 rules).
+
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
 
 The founder's goal: Project Pixel can make **every kind of 2D game, and some
@@ -2997,7 +3059,7 @@ engine ones.
       (Arabic, Hebrew), Arabic letters joined, ligatures and marks placed
       by the font's own rules (split again: the writing systems of India
       became 47c, ADR 0073).
-    - 47c. **Indic and South-East Asian scripts**: Devanagari, Bengali,
+    - 47c. (**Done**) **Indic and South-East Asian scripts**: Devanagari, Bengali,
       Tamil and the other writing systems of India, Thai, Lao, Khmer,
       Myanmar and the scripts of the Universal Shaping Engine: syllables,
       letters reordered and their special forms, on 47b's engine.

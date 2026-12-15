@@ -1127,7 +1127,7 @@ void StudioApp::prepareFontImport(const std::filesystem::path& file) {
     for (std::size_t i = 0; i < sets.size(); ++i) {
         std::size_t size = 0;
         for (const auto& [first, last] : sets[i].ranges)
-            if (!(first >= 0x200C && last <= 0x2069)) size += last - first + 1;
+            if (!fontbake::sharedCharacters(first, last)) size += last - first + 1;
         m_fontSets[i] = m_fontSetCounts[i] * 3 >= size ? 1 : 0;
     }
     if (std::none_of(m_fontSets.begin(), m_fontSets.end(), [](char c) { return c != 0; })) m_fontSets[0] = 1;
@@ -2205,23 +2205,49 @@ void StudioApp::drawModals() {
         if (m_fontOutline) ImGui::Checkbox("Everything in the font", &m_fontEverything);
         const bool everything = m_fontOutline && m_fontEverything;
         if (everything) ImGui::BeginDisabled();
-        for (std::size_t i = 0; i < sets.size(); ++i) {
+        // Sets a font has none of are folded away at the end, under "Other writing systems" (there are many).
+        const auto setRow = [&](std::size_t i) {
             bool on = m_fontSets[i] != 0;
             const std::string label = i < m_fontSetCounts.size() ? std::format("{} ({} in this font)##set{}",
                                                                                sets[i].name, m_fontSetCounts[i], i)
                                                                  : std::format("{}##set{}", sets[i].name, i);
+            // Letters that combine need an outline font's rules (a bitmap font draws each alone).
+            const bool cannot = sets[i].needsRules && !m_fontOutline;
+            if (cannot) ImGui::BeginDisabled();
             if (ImGui::Checkbox(label.c_str(), &on)) m_fontSets[i] = on ? 1 : 0;
+            if (cannot) {
+                ImGui::EndDisabled();
+                if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled)) {
+                    ImGui::SetTooltip("Its letters combine and move: only an outline font shows them right.");
+                }
+            }
+        };
+        const auto folded = [&](std::size_t i) {
+            return !m_fontSetCounts.empty() && (i >= m_fontSetCounts.size() || m_fontSetCounts[i] == 0) &&
+                   m_fontSets[i] == 0;
+        };
+        for (std::size_t i = 0; i < sets.size(); ++i)
+            if (!folded(i)) setRow(i);
+        bool anyFolded = false;
+        for (std::size_t i = 0; i < sets.size(); ++i)
+            anyFolded = anyFolded || folded(i);
+        if (anyFolded && ImGui::TreeNode("Other writing systems (not in this font)")) {
+            for (std::size_t i = 0; i < sets.size(); ++i)
+                if (folded(i)) setRow(i);
+            ImGui::TreePop();
         }
         if (everything) ImGui::EndDisabled();
         if (m_fontOutline) {
             ImGui::Checkbox("The font's rules (joined letters, ligatures, marks)", &m_fontShaping);
-            ImGui::TextDisabled(m_fontShaping ? "Arabic letters join, accents sit on their letters."
+            ImGui::TextDisabled(m_fontShaping ? "Arabic letters join, Indian and South-East Asian letters combine, "
+                                                "accents sit on their letters."
                                               : "Each character is its own letter (Arabic joins only if the font "
-                                                "has Unicode's joined forms).");
+                                                "has Unicode's joined forms; Indian scripts stay apart).");
         }
         std::vector<fontbake::CharRange> ranges;
         for (std::size_t i = 0; i < sets.size(); ++i)
-            if (m_fontSets[i] != 0) ranges.insert(ranges.end(), sets[i].ranges.begin(), sets[i].ranges.end());
+            if (m_fontSets[i] != 0 && (m_fontOutline || !sets[i].needsRules))
+                ranges.insert(ranges.end(), sets[i].ranges.begin(), sets[i].ranges.end());
         ImGui::Spacing();
         if (!everything && ranges.empty()) ImGui::BeginDisabled();
         if (ImGui::Button("Make Font")) {
@@ -2887,6 +2913,11 @@ void StudioApp::runSmokeTest() {
             // It offers the writing systems to keep (docs/text.md#right-to-left-and-joined-letters).
             if (m_fontSets.size() != fontbake::characterSets().size() || m_fontSets[0] == 0 || !m_fontShaping) {
                 return fail("the Import Font window does not offer the character sets and the font's rules");
+            }
+            // Indian and South-East Asian scripts are offered too (docs/text.md#indic-and-south-east-asian-scripts).
+            if (std::ranges::count_if(fontbake::characterSets(),
+                                      [](const fontbake::CharacterSet& s) { return s.needsRules; }) < 15) {
+                return fail("the Import Font window does not offer the Indian and South-East Asian scripts");
             }
             m_fontModalCancel = true;
             // The scene view worked the two screen effects out.

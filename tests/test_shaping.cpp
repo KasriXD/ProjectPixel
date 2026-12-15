@@ -8,8 +8,12 @@
 #include "px/text/Shaper.hpp"
 #include "px/text/Unicode.hpp"
 
+// The syllable grammars are the shaper's own (not part of the module's interface).
+#include "../engine/text/src/Syllables.hpp"
+
 #include <doctest.h>
 
+#include <algorithm>
 #include <format>
 #include <fstream>
 #include <map>
@@ -39,10 +43,12 @@ std::u32string u32(std::string_view s) {
     return out;
 }
 
+// "latin" is Inter; any other name is Noto Sans of that script ("devanagari": NotoSansDevanagari).
 std::string fontPath(std::string_view name) {
-    if (name == "arabic") return std::string(PX_SOURCE_DIR) + "/third_party/fonts/noto/NotoSansArabic-Regular.ttf";
-    if (name == "hebrew") return std::string(PX_SOURCE_DIR) + "/third_party/fonts/noto/NotoSansHebrew-Regular.ttf";
-    return std::string(PX_SOURCE_DIR) + "/third_party/fonts/inter/Inter-Regular.ttf";
+    if (name == "latin") return std::string(PX_SOURCE_DIR) + "/third_party/fonts/inter/Inter-Regular.ttf";
+    std::string family(name);
+    family[0] = static_cast<char>(family[0] - 'a' + 'A');
+    return std::string(PX_SOURCE_DIR) + "/third_party/fonts/noto/NotoSans" + family + "-Regular.ttf";
 }
 
 // Fonts imported once (every character the font has), with each letter's number in the font itself.
@@ -88,13 +94,9 @@ std::string shapedAsHarfBuzz(const fontbake::ImportedFont& f, const std::u32stri
     return line + "]";
 }
 
-} // namespace
-
-TEST_CASE("Shaping matches HarfBuzz: Arabic, Hebrew and Latin texts") {
-    // tests/data/shaping/*.txt: texts shaped by HarfBuzz 8.3 (tools/text/make_shaping_cases.py),
-    // hand-picked words and 400 random strings a script: joined letters, lam-alef, marks on
-    // letters and on marks, joiners, kerning, ligatures, mirrored brackets.
-    for (const std::string name : {"arabic", "hebrew", "latin"}) {
+// tests/data/shaping/NAME.txt: texts shaped by HarfBuzz 8.3 (tools/text/make_shaping_cases.py).
+void checkAgainstHarfBuzz(const std::string& name) {
+    {
         CAPTURE(name);
         const fontbake::ImportedFont& f = imported(name.c_str());
         std::ifstream in(std::string(PX_TEST_DATA_DIR) + "/shaping/" + name + ".txt");
@@ -122,6 +124,198 @@ TEST_CASE("Shaping matches HarfBuzz: Arabic, Hebrew and Latin texts") {
         }
         MESSAGE(name << ": " << same << " of " << cases << " the same as HarfBuzz");
         CHECK(cases >= 390);
+    }
+}
+
+} // namespace
+
+TEST_CASE("Shaping matches HarfBuzz: Arabic, Hebrew and Latin texts") {
+    // Hand-picked words and 400 random strings a script: joined letters, lam-alef, marks on
+    // letters and on marks, joiners, kerning, ligatures, mirrored brackets.
+    for (const char* name : {"arabic", "hebrew", "latin"})
+        checkAgainstHarfBuzz(name);
+}
+
+TEST_CASE("Shaping matches HarfBuzz: Indic and South-East Asian texts") {
+    // Hand-picked words and 400 random strings of each script's letters (more viramas and
+    // joiners than in real text, so long syllables, broken ones and dotted circles happen):
+    // the Indic shaper (nine scripts), the Universal Shaping Engine (Sinhala, Balinese),
+    // Khmer, Myanmar, Thai and Lao.
+    for (const char* name : {"devanagari", "bengali", "gurmukhi", "gujarati", "oriya", "tamil", "telugu", "kannada",
+                             "malayalam", "sinhala", "khmer", "myanmar", "thai", "lao", "balinese"})
+        checkAgainstHarfBuzz(name);
+}
+
+TEST_CASE("Shaping: Indic and Universal Shaping Engine categories and syllables") {
+    using text::shapingCategories;
+    // HarfBuzz's numbers: Indic C 1, H 4, M 7, Ra 15; positions PRE_M 2, BASE_C 4, BELOW_C 8, AFTER_SUB 9.
+    CHECK(shapingCategories(0x0915).indic == 1); // KA
+    CHECK(shapingCategories(0x0915).position == 4);
+    CHECK(shapingCategories(0x094D).indic == 4);  // virama
+    CHECK(shapingCategories(0x0930).indic == 15); // RA
+    CHECK(shapingCategories(0x093F).indic == 7);  // vowel sign I: a matra drawn before the letter
+    CHECK(shapingCategories(0x093F).position == 2);
+    CHECK(shapingCategories(0x093E).position == 9);
+    CHECK(shapingCategories(0x17D2).indic == 4);  // Khmer coeng
+    CHECK(shapingCategories(0x17C1).indic == 22); // Khmer E: VPre
+    CHECK(shapingCategories(0x103C).indic == 36); // Myanmar medial RA: MR
+    CHECK(shapingCategories(0x0D9A).use == 1);    // Sinhala KA: USE base
+    CHECK(shapingCategories(0x1B44).use == 12);   // Balinese adeg adeg: USE halant
+    CHECK(shapingCategories(0x0041).indic == 0);  // not Indic: X
+    CHECK(shapingCategories(0x0041).position == 14);
+
+    // Vowels written as two that look like another vowel (DEVANAGARI A + AA = AA).
+    const auto a = text::vowelConstraints(0x0905);
+    CHECK(std::any_of(a.begin(), a.end(), [](const text::VowelConstraint& v) { return v.second == 0x093E; }));
+    const auto ra = text::vowelConstraints(0x0930);
+    REQUIRE(ra.size() == 1);
+    CHECK(ra[0].second == 0x094D);
+    CHECK(ra[0].third == 0x0907);
+    CHECK(ra[0].kept == 1);
+    CHECK(text::vowelConstraints(0x0915).empty());
+
+    // Syllables: (serial << 4) | kind, kinds in the grammar's order (Indic: consonant 0, broken 4).
+    const auto syllables = [](text::detail::Grammar g, std::vector<std::uint8_t> cats) {
+        std::vector<std::uint8_t> out(cats.size());
+        text::detail::findSyllables(g, cats, out);
+        return out;
+    };
+    using text::detail::Grammar;
+    // A matra with no letter (broken), then KA VIRAMA SSA I (one syllable: kshi), then KA.
+    CHECK(syllables(Grammar::Indic, {7, 1, 4, 1, 7, 1}) ==
+          std::vector<std::uint8_t>{0x14, 0x20, 0x20, 0x20, 0x20, 0x30});
+    // Khmer: KA COENG RO E is one consonant syllable.
+    CHECK(syllables(Grammar::Khmer, {1, 4, 15, 22}) == std::vector<std::uint8_t>{0x10, 0x10, 0x10, 0x10});
+    // Myanmar: KA MEDIAL-RA E.
+    CHECK(syllables(Grammar::Myanmar, {1, 36, 22}) == std::vector<std::uint8_t>{0x10, 0x10, 0x10});
+    // USE: a lone vowel sign (broken, kind 7), then base, halant, base, vowel (one standard cluster, kind 2).
+    CHECK(syllables(Grammar::Use, {35, 1, 12, 1, 35}) == std::vector<std::uint8_t>{0x17, 0x22, 0x22, 0x22, 0x22});
+}
+
+TEST_CASE("Shaping: Indic and South-East Asian letters move where they are drawn") {
+    const auto shape = [](const char* name, std::string_view s) {
+        const project::OutlineFont& font = imported(name).font;
+        const std::u32string chars = u32(s);
+        return text::shapeRun(font, chars, 0, chars.size(), false, text::script(chars[0]));
+    };
+    const auto glyphOf = [](const char* name, char32_t c) { return imported(name).font.glyphOf(c); };
+
+    // कि: the I matra is written after KA but drawn before it; one cluster.
+    const auto ki = shape("devanagari", "कि");
+    REQUIRE(ki.size() == 2);
+    CHECK(static_cast<int>(ki[1].glyph) == glyphOf("devanagari", U'क'));
+    CHECK(static_cast<int>(ki[0].glyph) != glyphOf("devanagari", U'क'));
+    CHECK(ki[0].cluster == 0);
+    CHECK(ki[1].cluster == 0);
+    // र्क: RA VIRAMA at the start becomes the reph, drawn after (above) KA.
+    const auto rk = shape("devanagari", "र्क");
+    REQUIRE(rk.size() == 2);
+    CHECK(static_cast<int>(rk[0].glyph) == glyphOf("devanagari", U'क'));
+    CHECK(static_cast<int>(rk[1].glyph) != glyphOf("devanagari", U'र'));
+    // अा: a vowel and a vowel sign that would look like आ are shown apart, a dotted circle between.
+    const auto aa = shape("devanagari", "\u0905\u093E");
+    REQUIRE(aa.size() == 3);
+    CHECK(static_cast<int>(aa[1].glyph) == glyphOf("devanagari", 0x25CC));
+    // A lone vowel sign (a broken syllable) sits on a dotted circle too.
+    const auto lone = shape("bengali", "\u09BF");
+    REQUIRE(lone.size() == 2);
+    CHECK(static_cast<int>(lone[1].glyph) == glyphOf("bengali", 0x25CC));
+
+    // Khmer ក្រ: the coeng RO is drawn before KA.
+    const auto kro = shape("khmer", "ក្រ");
+    REQUIRE(kro.size() >= 2);
+    CHECK(static_cast<int>(kro.back().glyph) == glyphOf("khmer", U'ក'));
+    // Myanmar ကြ: the medial RA is drawn around (before) KA.
+    const auto kra = shape("myanmar", "ကြ");
+    REQUIRE(kra.size() == 2);
+    CHECK(static_cast<int>(kra[1].glyph) == glyphOf("myanmar", U'က'));
+    // HarfBuzz 8.3 looks at the next letter first in big rule sets, so a ZWJ between
+    // keeps NYA's short form from being chosen; browsers show it so, and so does the engine.
+    const auto nya = shape("myanmar", "ဉန");
+    const auto nyaJoined = shape("myanmar", "ဉ\u200Dန");
+    CHECK(static_cast<int>(nya[0].glyph) != glyphOf("myanmar", U'ဉ'));
+    CHECK(static_cast<int>(nyaJoined[0].glyph) == glyphOf("myanmar", U'ဉ'));
+
+    // Thai กำ: SARA AM is NIKHAHIT and SARA AA, one cluster with KO KAI.
+    const auto kam = shape("thai", "กำ");
+    REQUIRE(kam.size() == 3);
+    CHECK(static_cast<int>(kam[0].glyph) == glyphOf("thai", U'ก'));
+    CHECK(static_cast<int>(kam[2].glyph) == glyphOf("thai", 0x0E32));
+    for (const auto& g : kam)
+        CHECK(g.cluster == 0);
+
+    // Sinhala ශ්‍රී (the Universal Shaping Engine): one cluster.
+    const auto shri = shape("sinhala", "ශ්\u200Dරී");
+    REQUIRE(!shri.empty());
+    for (const auto& g : shri)
+        CHECK(g.cluster == 0);
+
+    // An old Thai font without Thai rules: a tone mark on a tall consonant (ป่) is
+    // moved down and left by picking the font's private-use letter for it (HarfBuzz's way).
+    project::OutlineFont old = imported("thai").font;
+    old.shaping = {};
+    old.serial = 0;
+    const int moved = glyphOf("thai", U'ก');
+    old.characters.push_back({0xF705, static_cast<project::GlyphId>(moved)});
+    std::sort(
+        old.characters.begin(), old.characters.end(),
+        [](const project::CharacterGlyph& a, const project::CharacterGlyph& b) { return a.codepoint < b.codepoint; });
+    const std::u32string poEk = u32("ป่");
+    const auto shifted = text::shapeRun(old, poEk, 0, poEk.size(), false, text::script(poEk[0]));
+    REQUIRE(shifted.size() == 2);
+    CHECK(static_cast<int>(shifted[1].glyph) == moved);
+    // With the font's own Thai rules the letter is left as it is.
+    const auto kept = shape("thai", "ป่");
+    REQUIRE(kept.size() == 2);
+    CHECK(static_cast<int>(kept[1].glyph) != moved);
+}
+
+TEST_CASE("Shaping: a font imported with only its writing system's characters shapes the same") {
+    const auto& sets = fontbake::characterSets();
+    const auto findSet = [&](std::string_view start) {
+        const auto it = std::find_if(sets.begin(), sets.end(), [&](const fontbake::CharacterSet& s) {
+            return std::string_view(s.name).starts_with(start);
+        });
+        REQUIRE(it != sets.end());
+        return static_cast<std::size_t>(it - sets.begin());
+    };
+    const struct {
+        const char* font;
+        const char* set;
+        const char* text;
+    } cases[] = {{"devanagari", "Devanagari", "क्षत्रिय र्कि"},
+                 {"tamil", "Tamil", "ஸ்ரீ கொ"},
+                 {"thai", "Thai", "กำ ป่"},
+                 {"khmer", "Khmer", "ក្រុម"},
+                 {"myanmar", "Myanmar", "ကြွ"}};
+    for (const auto& c : cases) {
+        CAPTURE(c.font);
+        const std::string ttf = readFile(fontPath(c.font));
+        const std::span bytes(reinterpret_cast<const std::uint8_t*>(ttf.data()), ttf.size());
+        // Studio would tick this set (the font has a good part of it) and not, say, Arabic.
+        const auto counts = fontbake::charactersInSets(bytes);
+        REQUIRE(counts);
+        const std::size_t i = findSet(c.set);
+        CHECK(sets[i].needsRules);
+        CHECK((*counts)[i] > 40);
+        CHECK((*counts)[findSet("Arabic")] == 0);
+        fontbake::ImportOptions options;
+        options.ranges = sets[i].ranges;
+        auto part = fontbake::importFont(bytes, options);
+        REQUIRE(part);
+        CHECK(part->font.glyphs.size() < imported(c.font).font.glyphs.size());
+        // The same letters of the font, in the same places (letters reached only by the rules are kept).
+        const std::u32string chars = u32(c.text);
+        const auto all = text::shapeRun(imported(c.font).font, chars, 0, chars.size(), false, text::script(chars[0]));
+        const auto some = text::shapeRun(part->font, chars, 0, chars.size(), false, text::script(chars[0]));
+        REQUIRE(all.size() == some.size());
+        for (std::size_t k = 0; k < all.size(); ++k) {
+            CHECK(imported(c.font).fontGlyphs[all[k].glyph] == part->fontGlyphs[some[k].glyph]);
+            CHECK(all[k].cluster == some[k].cluster);
+            CHECK(all[k].advance == some[k].advance);
+            CHECK(all[k].x == some[k].x);
+            CHECK(all[k].y == some[k].y);
+        }
     }
 }
 

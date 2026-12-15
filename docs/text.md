@@ -166,8 +166,57 @@ on Arabic, Hebrew and Latin texts: the same letters, the same places. Find
 fonts made for a language (Noto has one for nearly every script) and
 import them; the [fonts test scene](test-games.md) shows Noto Sans Arabic
 and Noto Sans Hebrew, and the top-down example has a pixel-art Arabic sign.
-Indic and South-East Asian scripts (which reorder letters) come in the
-next part of Milestone 47.
+
+### Indic and South-East Asian scripts
+
+![Devanagari with a reph and joined consonants, Thai with tone marks over vowels, Khmer with a consonant written under another, and Sinhala's joined shri, in Noto Sans outline fonts](images/indic-scripts.png)
+
+The scripts of India and South-East Asia (Hindi and the other Indian
+languages, Sinhala, Thai, Lao, Khmer, Burmese, Balinese and many more)
+are not written one letter after another. Letters **combine** into new
+shapes, and some are **drawn somewhere else** than where they are typed:
+
+- In Hindi, `कि` is typed KA then the vowel sign I, but the vowel sign is
+  drawn **before** KA. `र्` at the start of a cluster becomes a small hook
+  (the reph) drawn **above** the end of the cluster: `धर्म`. Consonants
+  joined by a virama (्) become one shape: `क्ष`, `त्र`.
+- Tamil, Bengali and Malayalam vowel signs can wrap round their consonant
+  (drawn partly before, partly after).
+- In Thai, tone marks sit above vowel marks (`น้ำ`), and SARA AM splits
+  into a ring above and a vowel after.
+- In Khmer and Burmese, a consonant can be written **under** another
+  (`ស្រី`), and Burmese's medial RA wraps round its consonant (`ကြ`).
+
+The engine does all of this as HarfBuzz 8.3 does, with its five shapers
+for these scripts (Indic, Khmer, Myanmar, Thai and Lao, and the Universal
+Shaping Engine for the rest), using the font's own rules. You only need a
+font made for the language: import it with **its writing system ticked**
+in the Import Font window (an outline font, with "The font's rules" on)
+and type the text as people type it.
+
+- **A cluster stays together.** A consonant with its vowel signs and
+  marks is one cluster: a line never breaks inside it, and it is drawn as
+  the font says.
+- **A sign without its letter** (a vowel sign at the start of a word, for
+  example) is shown on a dotted circle `◌`, as in browsers, so a typing
+  mistake is easy to see.
+- **The joiners** (U+200D zero-width joiner, U+200C non-joiner) choose
+  between joined and separate forms, as the language needs: `ශ්‍රී` in
+  Sinhala.
+- **Only outline fonts.** A bitmap font has one picture a character, so it
+  cannot combine letters: Studio does not offer these writing systems for
+  bitmap fonts.
+- **Pixel art too.** An outline font imported as pixel art keeps the rules:
+  the top-down example's welcome sign has a Hindi line in a pixel-art
+  Noto Sans Devanagari next to its Arabic one.
+
+The engine's shaping was compared with HarfBuzz 8.3 on 20 000 random texts
+in each of Devanagari, Bengali, Gurmukhi, Gujarati, Oriya, Tamil, Telugu,
+Kannada, Malayalam, Sinhala, Thai, Lao, Khmer, Myanmar, Balinese and
+Javanese: the same letters, in the same places, in the same clusters, every
+time. The tests keep 400 texts of each of 15 of them (with Noto Sans fonts in
+`third_party/fonts/noto`). The [fonts test scene](test-games.md) shows
+Devanagari, Thai, Khmer and Sinhala.
 
 ### The engine's own words
 
@@ -268,10 +317,14 @@ engine's own code. See [security.md](security.md).
 
 - A bitmap font has one size (make another for another size, or use an
   outline font). No bold or italic of the same font (import each file).
-- No Indic or South-East Asian shaping yet (Devanagari, Thai and others
-  reorder letters: the next part of Milestone 47), and no Chinese,
-  Japanese or Korean in the built-in font or an outline font yet; a bitmap
-  font can hold them, up to its limits.
+- No Chinese, Japanese or Korean in the built-in font or an outline font
+  yet (the next part of Milestone 47); a bitmap font can hold them, up to
+  its limits.
+- Indian and South-East Asian scripts were checked with Noto Sans fonts;
+  a font made for an older way of writing a script (before OpenType's
+  newer Indic rules) is shaped as HarfBuzz does, but untried. Thai, Lao,
+  Khmer and Burmese write without spaces between words: lines break only
+  at spaces (breaking between words there needs a dictionary).
 - One font a text: letters the font does not have are shown as `?` (or
   nothing, for a missing accent). Noto's Arabic and Hebrew fonts have no
   Latin letters: other fonts as fallbacks come with Milestone 47's last

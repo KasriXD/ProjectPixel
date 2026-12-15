@@ -16,4 +16,17 @@ test files are in `tests/data/unicode/` and `tests/test_text.cpp` runs them.
 To check every case, point `PX_BIDI_CHARACTER_TEST` and `PX_BIDI_TEST` at the
 whole files and run `px_tests -tc="*bidirectional*"`.
 
-Licence: the Unicode License v3 ([LICENSE.txt](LICENSE.txt)).
+The Indic and South-East Asian shapers' categories (Indic syllabic and
+positional categories, the Universal Shaping Engine's categories and the
+vowel sequences that get a dotted circle) also read Microsoft's additions,
+as HarfBuzz 8.3 does (`tools/text_indic_tables.py`), kept in `ms-use/`:
+
+| File | Where from | SHA-256 |
+|---|---|---|
+| `ms-use/IndicSyllabicCategory-Additional.txt` | https://raw.githubusercontent.com/harfbuzz/harfbuzz/8.3.0/src/ms-use/IndicSyllabicCategory-Additional.txt | `22dd33cd8a2ad1a3488ae9c619898b87565054304fbe0fafa8e3e617330cdadf` |
+| `ms-use/IndicPositionalCategory-Additional.txt` | https://raw.githubusercontent.com/harfbuzz/harfbuzz/8.3.0/src/ms-use/IndicPositionalCategory-Additional.txt | `ddfa23d559bcd3791fd4a965753c3b75d500c12d6cbf05dc15a7cc2df7569da8` |
+| `ms-use/IndicShapingInvalidCluster.txt` | https://raw.githubusercontent.com/harfbuzz/harfbuzz/8.3.0/src/ms-use/IndicShapingInvalidCluster.txt | `02024d4289864665721e14ec99eb320ce187f289514b793449b4f6a8ddaf5944` |
+| `ms-use/COPYING` | https://raw.githubusercontent.com/harfbuzz/harfbuzz/8.3.0/src/ms-use/COPYING | `c2cfccb812fe482101a8f04597dfc5a9991a6b2748266c47ac91b6a5aae15383` |
+
+Licence: the Unicode License v3 ([LICENSE.txt](LICENSE.txt)); the `ms-use`
+files: MIT License, Microsoft Corporation ([ms-use/COPYING](ms-use/COPYING)).
