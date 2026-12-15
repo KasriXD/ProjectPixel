@@ -2921,6 +2921,9 @@ example) the Scene view drew the Hindi sign, the Import Font window ticked
 Devanagari for Noto Sans Devanagari and Thai for Noto Sans Thai, folded
 the writing systems the font lacks at the end, greyed Thai out for a
 bitmap font, and made the Thai outline font (123 letters, 19 rules).
+Work-branch run 49424919138 passed all 15 jobs (the iOS job was cancelled
+by GitHub before any step and passed on its re-run); the main run
+49434932068 passed all 15 jobs and released v0.47.2.
 
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
 
