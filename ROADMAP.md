@@ -2973,7 +2973,18 @@ each language allows: the last part of Milestone 47. Decisions in
 - [x] Docs: text.md "Chinese, Japanese and Korean", "Fallback fonts",
       "Where lines break"; project-format.md; ADR 0075.
 
-Verified: PENDING.
+Verified: all 48 tests (`ctest`), ASan+UBSan (all 48) and the Windows
+build with MinGW passed here; the full Unicode LineBreakTest (10 274 cases)
+passes. Real input under Xvfb: Studio drew the top-down sign "欢迎 ようこそ
+환영" with Korean from the fallback font, its Properties text box showed the
+same words from the computer's fonts, and Project Settings added and
+reordered fallback fonts; the player showed the sign and logged "Fallback
+fonts: ... from 1 other font" while the hero walked. The fonts scene's CJK
+line and wrapped Chinese box were looked at in screenshots. Typing CJK in
+the chat was not tried. CI: branch run 49821620618 (14 jobs passed; iOS
+cancelled twice by GitHub with no runner, no steps) and main run
+49831364442: all 15 jobs green (macOS and iOS re-run after GitHub cancelled
+them before any step); release v0.47.3 made.
 
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
 
