@@ -79,6 +79,10 @@ struct DisplaySettings {
     // line, the control hints, "LEVEL COMPLETE!"; docs/text.md#the-engines-own-words).
     // Unset: the small pixel font. Written only when set.
     std::optional<assets::AssetId> uiFont;
+    // Fonts for the letters a text's font lacks (docs/text.md#fallback-fonts):
+    // outline fonts, tried in order (a Chinese font, then a Korean one...).
+    // At most 8. Written only when there are some.
+    std::vector<assets::AssetId> fallbackFonts;
     // Landscape or Portrait for Auto (by the resolution's shape); Any stays Any.
     [[nodiscard]] Orientation heldAs() const {
         if (orientation != Orientation::Auto) return orientation;

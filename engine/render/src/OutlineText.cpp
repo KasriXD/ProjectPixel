@@ -143,8 +143,13 @@ constexpr int kMaxAtlas = 4096;
 } // namespace
 
 GlyphBitmap rasterizeGlyph(const project::OutlineGlyph& glyph, float pixelsPerUnit, int threshold) {
+    return rasterizeGlyph(glyph, glyph.commands, pixelsPerUnit, threshold);
+}
+
+GlyphBitmap rasterizeGlyph(const project::OutlineGlyph& glyph, std::span<const project::OutlineCommand> steps,
+                           float pixelsPerUnit, int threshold) {
     GlyphBitmap out;
-    if (glyph.commands.empty() || !(pixelsPerUnit > 0.0f)) return out;
+    if (steps.empty() || !(pixelsPerUnit > 0.0f)) return out;
     const float s = pixelsPerUnit;
     const int x0 = static_cast<int>(std::floor(static_cast<float>(glyph.xMin) * s));
     const int x1 = static_cast<int>(std::ceil(static_cast<float>(glyph.xMax) * s));
@@ -164,7 +169,7 @@ GlyphBitmap rasterizeGlyph(const project::OutlineGlyph& glyph, float pixelsPerUn
     Point start{};
     Point pen{};
     bool open = false;
-    for (const project::OutlineCommand& c : glyph.commands) {
+    for (const project::OutlineCommand& c : steps) {
         const Point p = at(c.x, c.y);
         switch (c.kind) {
         case project::OutlineCommand::Kind::Move:
@@ -231,7 +236,8 @@ bool OutlineAtlas::place(project::GlyphId id) {
     if (id >= m_font.glyphs.size()) return false;
     const project::OutlineGlyph* g = &m_font.glyphs[id];
     const bool pixelArt = !m_font.smooth;
-    const GlyphBitmap b = rasterizeGlyph(*g, m_scale, pixelArt ? m_font.threshold : 0);
+    std::vector<project::OutlineCommand> scratch;
+    const GlyphBitmap b = rasterizeGlyph(*g, m_font.outline(id, scratch), m_scale, pixelArt ? m_font.threshold : 0);
     project::Glyph glyph;
     glyph.codepoint = id;
     glyph.advance = static_cast<float>(g->advance) * m_scale;
@@ -246,8 +252,13 @@ bool OutlineAtlas::place(project::GlyphId id) {
         }
         while (m_shelfX + b.width + kSpacing > m_image.width || m_shelfY + b.height + kSpacing > m_image.height) {
             if (m_image.width >= kMaxAtlas && m_image.height >= kMaxAtlas) {
-                ++m_dropped;
-                return false;
+                // Full: start again with the letters in use, once a scene.
+                if (!restart()) {
+                    ++m_dropped;
+                    return false;
+                }
+                // Starting again drew the letters in use, this one among them.
+                return m_data.find(id) != nullptr;
             }
             const int oldWidth = m_image.width;
             grow();
@@ -287,6 +298,39 @@ bool OutlineAtlas::place(project::GlyphId id) {
     return true;
 }
 
+void OutlineAtlas::newScene() {
+    m_inUse.clear();
+    m_restartedThisScene = false;
+}
+
+bool OutlineAtlas::restart() {
+    if (m_restartedThisScene) return false;
+    m_restartedThisScene = true;
+    ++m_restarts;
+    // The same size, cleared: a font that filled the picture once will again.
+    std::fill(m_image.pixels.begin(), m_image.pixels.end(), std::uint8_t{0});
+    m_data.glyphs.clear();
+    m_tried.clear();
+    m_shelfX = m_shelfY = m_shelfHeight = 0;
+    m_dropped = 0;
+    m_grew = true; // a new texture: what was drawn before keeps the old one
+    std::vector<project::GlyphId> keep = m_inUse;
+    std::sort(keep.begin(), keep.end());
+    keep.erase(std::unique(keep.begin(), keep.end()), keep.end());
+    m_inUse = keep;
+    // "?" first (what missing letters are shown as), then the letters in use;
+    // the letter being placed now is among them.
+    const int question = m_font.glyphOf(U'?');
+    if (question >= 0) keep.insert(keep.begin(), static_cast<project::GlyphId>(question));
+    for (project::GlyphId id : keep) {
+        const auto it = std::lower_bound(m_tried.begin(), m_tried.end(), id);
+        if (it != m_tried.end() && *it == id) continue;
+        m_tried.insert(it, id);
+        (void)place(id);
+    }
+    return true;
+}
+
 std::vector<std::u32string> textParagraphs(std::string_view text) {
     std::vector<std::u32string> out(1);
     std::size_t pos = 0;
@@ -307,17 +351,33 @@ bool OutlineAtlas::add(std::string_view text, text::Direction direction) {
     for (const std::u32string& paragraph : textParagraphs(text)) {
         if (paragraph.empty()) continue;
         const auto shaped = text::shapeParagraph(m_font, paragraph, direction);
-        for (const text::ShapedGlyph& g : shaped->glyphs) {
-            if (g.hidden) continue;
-            const auto it = std::lower_bound(m_tried.begin(), m_tried.end(), g.glyph);
-            if (it != m_tried.end() && *it == g.glyph) continue;
-            m_tried.insert(it, g.glyph);
-            if (place(g.glyph)) changed = true;
-        }
+        const bool grew = m_grew;
+        changed = addGlyphs(shaped->glyphs, 0) || changed;
+        m_grew = m_grew || grew;
+    }
+    return changed;
+}
+
+bool OutlineAtlas::addGlyphs(std::span<const text::ShapedGlyph> glyphs, std::uint8_t face) {
+    m_grew = false;
+    bool changed = false;
+    for (const text::ShapedGlyph& g : glyphs) {
+        if (g.hidden || g.face != face) continue;
+        m_inUse.push_back(g.glyph);
+        const auto it = std::lower_bound(m_tried.begin(), m_tried.end(), g.glyph);
+        if (it != m_tried.end() && *it == g.glyph) continue;
+        m_tried.insert(it, g.glyph);
+        if (place(g.glyph)) changed = true;
     }
     if (m_dropped > 0 && changed) {
-        log::warn("A font at {} pixels has more letters than fit in one 4096 x 4096 picture: {} are not drawn", m_size,
-                  m_dropped);
+        log::warn("A font at {} pixels has more letters in one scene than fit in one 4096 x 4096 picture: {} are not "
+                  "drawn",
+                  m_size, m_dropped);
+    }
+    // A long text drawn every scene: keep the list of letters in use short.
+    if (m_inUse.size() > 4 * 65536) {
+        std::sort(m_inUse.begin(), m_inUse.end());
+        m_inUse.erase(std::unique(m_inUse.begin(), m_inUse.end()), m_inUse.end());
     }
     return changed;
 }

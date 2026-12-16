@@ -1,12 +1,15 @@
 #include <doctest.h>
 
 #include "px/core/FileSystem.hpp"
+#include "px/core/Utf8.hpp"
 #include "px/fontbake/FontBaker.hpp"
 #include "px/project/OutlineFont.hpp"
+#include "px/project/Project.hpp"
 #include "px/render/OutlineText.hpp"
 #include "px/render/Text.hpp"
 
 #include <cmath>
+#include <format>
 #include <fstream>
 #include <random>
 #include <sstream>
@@ -92,9 +95,25 @@ TEST_CASE("Outline fonts: the file round-trips, and the decoder refuses what is 
     CHECK(back->glyphs.size() == 4);
     CHECK(back->source == "Squares (a test)");
     REQUIRE(back->find(U'O') != nullptr);
-    CHECK(back->find(U'O')->commands.size() == 8);
-    CHECK(back->find(U'V')->commands[1].kind == project::OutlineCommand::Kind::Curve);
-    CHECK(back->find(U'V')->commands[1].cx == 6);
+    // Version 3 keeps the outlines packed until a letter is drawn.
+    CHECK(back->find(U'O')->commands.empty());
+    CHECK(back->find(U'O')->packedSteps == 8);
+    CHECK(back->find(U' ')->blank());
+    CHECK_FALSE(back->find(U'O')->blank());
+    std::vector<project::OutlineCommand> scratch;
+    const auto sameSteps = [](std::span<const project::OutlineCommand> a, std::span<const project::OutlineCommand> b) {
+        return std::equal(a.begin(), a.end(), b.begin(), b.end(), [](const auto& x, const auto& y) {
+            return x.kind == y.kind && x.x == y.x && x.y == y.y &&
+                   (x.kind != project::OutlineCommand::Kind::Curve || (x.cx == y.cx && x.cy == y.cy));
+        });
+    };
+    for (project::GlyphId i = 0; i < 4; ++i)
+        CHECK(sameSteps(back->outline(i, scratch), font.glyphs[i].commands));
+    const auto v = back->outline(3, scratch);
+    REQUIRE(v.size() == 2);
+    CHECK(v[1].kind == project::OutlineCommand::Kind::Curve);
+    CHECK(v[1].cx == 6);
+    CHECK(back->outline(9, scratch).empty());
     CHECK(back->glyphOf(U'O') == 2);
     CHECK(back->glyphOf(U'x') == -1);
     CHECK(back->kerningPairs() == 2);
@@ -103,6 +122,31 @@ TEST_CASE("Outline fonts: the file round-trips, and the decoder refuses what is 
     CHECK(back->serial != 0);
     CHECK(project::decodeOutlineFont(file, "again.pxfont")->serial != back->serial);
     CHECK(project::encodeOutlineFont(*back) == file);
+
+    // Packed outlines take far fewer bytes than version 2's (a byte a step's
+    // kind, two bytes a number): the square O is 8 steps.
+    std::vector<std::uint8_t> packedO;
+    project::packOutline(font.glyphs[2], font.glyphs[2].commands, packedO);
+    CHECK(packedO.size() == 2 + 16);
+    std::size_t at = 0;
+    CHECK(project::unpackOutline(packedO, at, 8, font.glyphs[2], scratch).empty());
+    CHECK(at == packedO.size());
+    // Stray bits after the last kind, a kind 3, a number in too many bytes: refused.
+    std::vector<std::uint8_t> odd;
+    project::packOutline(font.glyphs[3], font.glyphs[3].commands, odd);
+    odd[0] |= 0x40;
+    at = 0;
+    CHECK(project::unpackOutline(odd, at, 2, font.glyphs[3], scratch) == "stray bits after its steps");
+    odd[0] = 0x0F; // a move, then kind 3
+    at = 0;
+    CHECK(project::unpackOutline(odd, at, 2, font.glyphs[3], scratch) == "an unknown outline step");
+    const std::vector<std::uint8_t> long0{0x00, 0x80, 0x00, 0x00};
+    at = 0;
+    CHECK(project::unpackOutline(long0, at, 1, font.glyphs[3], scratch) ==
+          "a point written in more bytes than it needs");
+    const std::vector<std::uint8_t> long4{0x00, 0x80, 0x80, 0x80, 0x01, 0x00};
+    at = 0;
+    CHECK(project::unpackOutline(long4, at, 1, font.glyphs[3], scratch) == "a point written in more than three bytes");
 
     // Every shorter file is refused; so is anything after the end.
     for (std::size_t n = 0; n < file.size(); ++n) {
@@ -160,6 +204,44 @@ TEST_CASE("Outline fonts: the file round-trips, and the decoder refuses what is 
             damaged[random() % damaged.size()] = static_cast<std::uint8_t>(random());
         (void)project::decodeOutlineFont(damaged, "damaged.pxfont");
     }
+}
+
+TEST_CASE("Outline fonts: version 2 files are still read, and saved again as version 3 with the same letters") {
+    // The top-down example's Arabic sign was made by 0.47.1 (version 2).
+    std::ifstream in(std::string(PX_SOURCE_DIR) + "/examples/topdown/fonts/welcome_arabic.pxfont", std::ios::binary);
+    const std::vector<std::uint8_t> file{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    REQUIRE(file.size() > 6);
+    REQUIRE(file[4] == 2);
+    auto v2 = project::decodeOutlineFont(file, "welcome_arabic.pxfont");
+    REQUIRE(v2);
+    const std::vector<std::uint8_t> again = project::encodeOutlineFont(*v2);
+    CHECK(again[4] == project::kOutlineFontVersion);
+    CHECK(again.size() < file.size());
+    auto v3 = project::decodeOutlineFont(again, "again.pxfont");
+    REQUIRE(v3);
+    REQUIRE(v3->glyphs.size() == v2->glyphs.size());
+    std::vector<project::OutlineCommand> scratch;
+    std::size_t steps = 0;
+    for (std::size_t i = 0; i < v2->glyphs.size(); ++i) {
+        const auto& a = v2->glyphs[i].commands;
+        const auto b = v3->outline(static_cast<project::GlyphId>(i), scratch);
+        REQUIRE(a.size() == b.size());
+        for (std::size_t k = 0; k < a.size(); ++k) {
+            CHECK(a[k].kind == b[k].kind);
+            CHECK(a[k].x == b[k].x);
+            CHECK(a[k].y == b[k].y);
+            if (a[k].kind == project::OutlineCommand::Kind::Curve) {
+                CHECK(a[k].cx == b[k].cx);
+                CHECK(a[k].cy == b[k].cy);
+            }
+        }
+        steps += a.size();
+        // The same pixels either way.
+        CHECK(render::rasterizeGlyph(v2->glyphs[i], 0.05f).coverage ==
+              render::rasterizeGlyph(v3->glyphs[i], b, 0.05f).coverage);
+    }
+    CHECK(steps > 100);
+    CHECK(project::encodeOutlineFont(*v3) == again);
 }
 
 TEST_CASE("Outline fonts: letters are drawn by covered area, holes stay empty, pixel art is on or off") {
@@ -263,6 +345,48 @@ TEST_CASE("Outline fonts: the letter picture grows as letters are needed; kernin
     CHECK((big.image().width > before.x || big.image().height > before.y));
     CHECK(big.data().find(0)->source == a);
     CHECK(big.dropped() == 0);
+
+    // A font with thousands of letters (Chinese) at a large size fills the
+    // picture: it lets go of its letters and starts again with those in use.
+    font.glyphs.clear();
+    for (char32_t c = 0x4E00; c < 0x4E00 + 400; ++c) {
+        project::OutlineGlyph g = squareFont().glyphs[1];
+        g.codepoint = c;
+        font.glyphs.push_back(g);
+    }
+    font.glyphs[0].codepoint = U'?';
+    font.mapCharacters();
+    render::OutlineAtlas full(font, 512, 1); // letters of 321 x 321 pixels: 144 fit
+    const auto letters = [](char32_t from, int n) {
+        std::string s;
+        for (int i = 0; i < n; ++i)
+            utf8::append(s, from + static_cast<char32_t>(i));
+        return s;
+    };
+    CHECK(full.add(letters(0x4E01, 50)));
+    CHECK(full.restarts() == 0); // (the picture grew in steps, so fewer than 144 fit in it)
+    full.newScene();
+    CHECK(full.add(letters(0x4E01 + 100, 100)));
+    CHECK(full.restarts() == 1);
+    CHECK(full.grew());
+    CHECK(full.dropped() == 0);
+    CHECK(full.image().width == 4096);
+    CHECK(full.image().height == 4096);
+    CHECK(full.letters() <= 144);
+    CHECK(full.data().find(0) != nullptr); // "?" is always there
+    for (int i = 100; i < 200; ++i)
+        CHECK(full.data().find(static_cast<char32_t>(i + 1)) != nullptr);
+    CHECK(full.data().find(1) == nullptr); // let go of
+    // A scene with more letters than fit: started again once, the rest not drawn.
+    full.newScene();
+    CHECK(full.add(letters(0x4E01 + 200, 199)));
+    CHECK(full.restarts() == 2);
+    CHECK(full.dropped() > 0);
+    CHECK(full.letters() == 144);
+    // A letter asked for again in a later scene is drawn then.
+    full.newScene();
+    CHECK(full.add(letters(0x4E01, 1)));
+    CHECK(full.data().find(1) != nullptr);
 
     // Pixel art: whole pixels for letters, advances and kerning.
     font = squareFont();
@@ -460,4 +584,232 @@ TEST_CASE("Outline fonts: texts use them at the size asked, sharp at the screen'
     REQUIRE(files.writeText("fonts/square.pxfont", "PXOF broken"));
     render::FontCache again(renderer, textures, files, registry);
     CHECK(again.get(fontId, 24.0f, 1.0f, "O").data == again.builtIn().data);
+}
+
+TEST_CASE("Fallback fonts: letters a text's font lacks come from the next font that has them") {
+    MemoryFileSystem files;
+    assets::AssetRegistry registry;
+    const assets::AssetId mainId{*Guid::parse("aaaaaaaa-0000-4000-8000-000000004711")};
+    const assets::AssetId otherId{*Guid::parse("aaaaaaaa-0000-4000-8000-000000004712")};
+    // The other font: only "你" (a box twice as wide as the square font's O).
+    project::OutlineFont other = squareFont();
+    other.glyphs.resize(3);
+    other.glyphs[2].codepoint = 0x4F60;
+    other.glyphs[2].advance = 16;
+    other.glyphs[1].codepoint = 0x4E2D; // "中" in place of "?"
+    other.shaping = {};
+    other.mapCharacters();
+    const auto write = [&](const assets::AssetId& id, const project::OutlineFont& font, const std::string& path) {
+        const std::vector<std::uint8_t> file = project::encodeOutlineFont(font);
+        REQUIRE(files.writeText(path, std::string_view(reinterpret_cast<const char*>(file.data()), file.size())));
+        assets::AssetEntry entry;
+        entry.id = id;
+        entry.type = assets::AssetType::Font;
+        entry.name = path;
+        entry.path = path;
+        REQUIRE(registry.add(entry));
+    };
+    write(mainId, squareFont(), "fonts/square.pxfont");
+    write(otherId, other, "fonts/other.pxfont");
+
+    class Textures final : public render::IRenderer2D {
+    public:
+        int created = 0;
+        std::vector<Vec2i> sizes;
+        render::TextureHandle createTexture(const assets::Image& image, assets::TextureFilter) override {
+            sizes.push_back({image.width, image.height});
+            return static_cast<render::TextureHandle>(++created);
+        }
+        void updateTexture(render::TextureHandle, const assets::Image&) override {}
+        void destroyTexture(render::TextureHandle) override {}
+        Vec2i textureSize(render::TextureHandle t) const override { return sizes[t - 1]; }
+        void beginFrame(Color) override {}
+        void drawSprite(const render::SpriteDraw&) override {}
+        void fillRect(const Rect&, Color) override {}
+        void drawRect(const Rect&, Color) override {}
+        void drawDebugText(Vec2, std::string_view, Color) override {}
+        void endFrame() override {}
+    } renderer;
+    render::TextureCache textures(renderer, files, registry);
+    render::FontCache fonts(renderer, textures, files, registry);
+    const std::string text = "O\xe4\xbd\xa0"; // O你
+
+    // Without fallback fonts the missing letter is the font's "?".
+    render::LoadedFont alone = fonts.get(mainId, 16.0f, 1.0f, text);
+    REQUIRE(alone.data != nullptr);
+    CHECK(alone.data->fallbacks.empty());
+    render::TextLayout l = render::layoutText(*alone.data, text);
+    REQUIRE(l.glyphs.size() == 2);
+    CHECK(l.glyphs[1].face == 0);
+    CHECK(l.size.x == 24.0f); // O and "?", 12 each
+
+    // With one, "你" is drawn from it: its own advance, its own picture, on the same line.
+    fonts.setFallbacks({assets::AssetId{}, otherId, mainId, otherId});
+    CHECK(fonts.fallbacks().size() == 2); // nil ids dropped
+    fonts.beginScene();
+    render::LoadedFont both = fonts.get(mainId, 16.0f, 1.0f, text);
+    REQUIRE(both.data != nullptr);
+    REQUIRE(both.data->fallbacks.size() == 1); // the text's own font is not its own fallback
+    CHECK(both.textureOf(1) != render::kNoTexture);
+    CHECK(both.textureOf(1) != both.textureOf(0));
+    CHECK(both.textureOf(5) == render::kNoTexture);
+    l = render::layoutText(*both.data, text);
+    REQUIRE(l.glyphs.size() == 2);
+    CHECK(l.glyphs[0].face == 0);
+    CHECK(l.glyphs[1].face == 1);
+    CHECK(l.glyphs[1].dest.x == 12.0f + 1.0f);
+    CHECK(l.glyphs[1].dest.y == l.glyphs[0].dest.y);
+    CHECK(l.size.x == 28.0f); // 12 + 16
+
+    // A text the font covers needs no other font.
+    fonts.beginScene();
+    render::LoadedFont plain = fonts.get(mainId, 16.0f, 1.0f, "OV");
+    CHECK(plain.data->fallbacks.empty());
+
+    // The built-in pixel font has fallbacks too, drawn at its own size.
+    fonts.beginScene();
+    render::LoadedFont builtIn = fonts.get({}, 0.0f, 1.0f, "A" + text);
+    REQUIRE(builtIn.data != nullptr);
+    REQUIRE(builtIn.data->fallbacks.size() == 2);
+    l = render::layoutText(*builtIn.data, "A" + text);
+    REQUIRE(l.glyphs.size() == 3);
+    CHECK(l.glyphs[0].face == 0);
+    CHECK(l.glyphs[1].face == 0); // the pixel font has its own O
+    CHECK(l.glyphs[2].face == 1); // 你 from the first font in the list that has it
+
+    // Lines may end between Chinese characters drawn by a fallback font.
+    fonts.beginScene();
+    render::LoadedFont wrapped = fonts.get(mainId, 16.0f, 1.0f, "\xe4\xbd\xa0\xe4\xbd\xa0\xe4\xbd\xa0");
+    render::TextLayoutOptions options;
+    options.wrapWidth = 40.0f;
+    l = render::layoutText(*wrapped.data, "\xe4\xbd\xa0\xe4\xbd\xa0\xe4\xbd\xa0", options);
+    CHECK(l.lines == 2);
+    CHECK(l.size.x == 32.0f);
+}
+
+TEST_CASE("Fallback fonts: the project setting lists outline fonts only, written only when set") {
+    const auto manifest = [](std::string_view display, std::string_view assets) {
+        return std::string(R"({"format": "px.project", "formatVersion": 2, "name": "Fonts",
+  "id": "dddddddd-0000-4000-8000-000000000001", "startScene": "dddddddd-0000-4000-8000-000000000002",
+  "settings": {"display": {"virtualResolution": [320, 180])") +
+               std::string(display) + R"(}},
+  "assets": [{"id": "dddddddd-0000-4000-8000-000000000002", "type": "scene", "path": "scenes/main.scene.json"},
+             {"id": "dddddddd-0000-4000-8000-000000000003", "type": "font", "path": "fonts/a.pxfont"},
+             {"id": "dddddddd-0000-4000-8000-000000000004", "type": "font", "path": "fonts/b.pxfont"})" +
+               std::string(assets) + "]}";
+    };
+    auto none = project::parseProjectManifest(manifest("", ""), "project.json");
+    REQUIRE(none);
+    CHECK(none->settings.display.fallbackFonts.empty());
+    CHECK(project::serializeProjectManifest(none.value()).find("fallbackFonts") == std::string::npos);
+
+    auto two = project::parseProjectManifest(
+        manifest(
+            R"(, "fallbackFonts": ["dddddddd-0000-4000-8000-000000000004", "dddddddd-0000-4000-8000-000000000003"])",
+            ""),
+        "project.json");
+    REQUIRE(two);
+    REQUIRE(two->settings.display.fallbackFonts.size() == 2);
+    CHECK(two->settings.display.fallbackFonts[0].toString() == "dddddddd-0000-4000-8000-000000000004");
+    auto again = project::parseProjectManifest(project::serializeProjectManifest(two.value()), "project.json");
+    REQUIRE(again);
+    CHECK(again->settings.display.fallbackFonts == two->settings.display.fallbackFonts);
+
+    const auto refused = [&](std::string_view display, std::string_view assets, std::string_view words) {
+        auto bad = project::parseProjectManifest(manifest(display, assets), "project.json");
+        REQUIRE_FALSE(bad);
+        CHECK(bad.error().message.find("fallbackFonts") != std::string::npos);
+        CHECK_MESSAGE(bad.error().message.find(words) != std::string::npos, bad.error().message);
+    };
+    refused(R"(, "fallbackFonts": "dddddddd-0000-4000-8000-000000000003")", "", "list of fonts");
+    refused(R"(, "fallbackFonts": ["dddddddd-0000-4000-8000-000000000003", "dddddddd-0000-4000-8000-000000000003"])",
+            "", "twice");
+    refused(R"(, "fallbackFonts": ["dddddddd-0000-4000-8000-000000000009"])", "", "not listed");
+    refused(R"(, "fallbackFonts": ["dddddddd-0000-4000-8000-000000000005"])",
+            R"(, {"id": "dddddddd-0000-4000-8000-000000000005", "type": "font", "path": "fonts/c.font.json"})",
+            "not an outline font");
+    std::string many = R"(, "fallbackFonts": [)";
+    for (int i = 0; i < 9; ++i)
+        many += std::format(R"({}"dddddddd-0000-4000-8000-00000000001{}")", i == 0 ? "" : ", ", i);
+    refused(many + "]", "", "at most 8");
+}
+
+TEST_CASE("Chinese, Japanese and Korean: big fonts import only what a game uses, and lines break between characters") {
+    const std::string noto = std::string(PX_SOURCE_DIR) + "/third_party/fonts/noto/";
+    const std::string sc = readFile(noto + "NotoSansSC-Regular.otf"); // OpenType with CFF outlines
+    const std::string kr = readFile(noto + "NotoSansKR-Regular.otf");
+
+    // What each font is made for (Studio's Import Font window shows these counts).
+    const auto& sets = fontbake::characterSets();
+    const auto counts = fontbake::charactersInSets(bytesOf(sc));
+    REQUIRE(counts);
+    const auto countOf = [&](const std::vector<std::size_t>& in, std::string_view start) {
+        for (std::size_t i = 0; i < sets.size(); ++i)
+            if (std::string_view(sets[i].name).starts_with(start)) return in[i];
+        FAIL("no set ", start);
+        return std::size_t{0};
+    };
+    CHECK(countOf(*counts, "Chinese, simplified: 3755") == 3755); // the space is shared: not counted
+    CHECK(countOf(*counts, "Korean: 2350") < 100);                // the Hangul letters only, no syllables
+    const auto korean = fontbake::charactersInSets(bytesOf(kr));
+    REQUIRE(korean);
+    CHECK(countOf(*korean, "Korean: 2350") >= 2350);
+    for (const auto& set : sets) {
+        if (set.big) {
+            std::size_t n = 0;
+            for (const auto& [first, last] : set.ranges)
+                n += last - first + 1;
+            CHECK_MESSAGE(n > 5000, set.name); // only the big ones are never ticked by themselves
+        }
+    }
+    const std::u32string used = U"你好世界";
+    CHECK(fontbake::fontHasCharacters(bytesOf(sc), used).value() == 4);
+    CHECK(fontbake::fontHasCharacters(bytesOf(kr), std::u32string_view(U"안녕")).value() == 2);
+    CHECK(fontbake::fontHasCharacters(bytesOf(sc), std::u32string_view(U"안녕")).value() == 0);
+
+    // A sentence's characters only: a small file (the kerning's classes are
+    // cut down to the letters kept), the letters drawn like the font's own.
+    const std::u32string sentence = U"这是一段很长的中文句子，在框里换行。";
+    fontbake::ImportOptions options;
+    options.ranges = {{0x20, 0x20}};
+    for (char32_t c : sentence)
+        options.ranges.push_back({c, c});
+    options.size = 12;
+    auto imported = fontbake::importFont(bytesOf(sc), options);
+    REQUIRE(imported);
+    CHECK(imported->missing.empty());
+    const std::vector<std::uint8_t> file = project::encodeOutlineFont(imported->font);
+    CHECK(file.size() < 16 * 1024);
+    auto decoded = project::decodeOutlineFont(file, "sentence.pxfont");
+    REQUIRE(decoded);
+    std::vector<project::OutlineCommand> scratch;
+    const project::GlyphId zhong = static_cast<project::GlyphId>(decoded->glyphOf(U'中'));
+    CHECK(decoded->outline(zhong, scratch).size() > 8);
+
+    // Laid out: 12-pixel characters, 4 to a 50-pixel line, never "。" first on a line.
+    render::OutlineAtlas atlas(*decoded, 12, 1);
+    std::string text;
+    for (char32_t c : sentence)
+        utf8::append(text, c);
+    atlas.add(text);
+    render::TextLayoutOptions wrap;
+    wrap.wrapWidth = 50.0f;
+    const render::TextLayout layout = render::layoutText(atlas.data(), text, wrap);
+    CHECK(layout.lines == 5); // 这是一段 / 很长的中 / 文句子， / 在框里 / 换行。
+    CHECK(layout.size.x <= 50.0f);
+
+    // Kerning cut down to the letters kept still kerns them as the whole font does.
+    fontbake::ImportOptions few;
+    few.ranges = {{U'A', U'A'}, {U'V', U'V'}, {U'T', U'T'}, {U'o', U'o'}};
+    auto small = fontbake::importFont(bytesOf(readFile(interPath())), few);
+    auto whole = fontbake::importFont(bytesOf(readFile(interPath())));
+    REQUIRE(small);
+    REQUIRE(whole);
+    render::OutlineAtlas a(small->font, 32, 1), b(whole->font, 32, 1);
+    for (std::string_view two : {"AV", "To", "VA", "oT", "AT"}) {
+        a.add(two);
+        b.add(two);
+        CHECK(lettersAt(a.data(), two) == lettersAt(b.data(), two));
+    }
+    CHECK(project::encodeOutlineFont(small->font).size() < 16 * 1024);
 }

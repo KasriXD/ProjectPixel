@@ -25,7 +25,7 @@ the programs, play a game, make your first game and play together.
   double-click `Start website` in the download ([guide](docs/website.md)).
 - **Linux and macOS:** [Building](#building) below.
 
-## Current status (version 0.47.2)
+## Current status (version 0.47.3)
 
 Milestones 0 (engineering foundation), 1 (engine prototype), 2 (Luau
 scripting), 3 (Studio foundation), 4 (multiplayer prototype), 5 (visual
@@ -112,9 +112,10 @@ bands, shadow casters with soft-edged shadows, and layers the darkness does not 
 light that follows the shape of a drawing, Studio's Normal Map window, coloured shadows and finer light),
 47a (fonts at any size: font files imported as outline fonts the engine draws sharp at any size, kerning, the
 engine's own words in the game's font), 47b (joined letters and right-to-left: Arabic and Hebrew in reading
-order, Arabic letters joined, marks, ligatures and kerning by the font's own rules) and 47c (Indian and
+order, Arabic letters joined, marks, ligatures and kerning by the font's own rules), 47c (Indian and
 South-East Asian scripts: Devanagari, Bengali, Tamil, Thai, Khmer, Myanmar and more, their letters combined and
-moved as HarfBuzz does) are complete. See
+moved as HarfBuzz does) and 47d (Chinese, Japanese and Korean: big fonts kept small and drawn as needed,
+fallback fonts for letters a font lacks, lines broken where each language allows) are complete. See
 [ROADMAP.md](ROADMAP.md) for detail.
 
 | Area | Status |
@@ -136,7 +137,7 @@ moved as HarfBuzz does) are complete. See
 | High-resolution mode: a Smooth look beside the pixel-perfect one, pictures and fonts with more detail (sharp on phones and large screens), smaller copies of smooth pictures (mipmaps) for clean shrinking, clean edges between smooth tiles, movement by screen pixels; Studio's Look setting and a picture's Smooth and Detail | Implemented; the HD test game uses it, compared picture by picture with both renderers, also on a small phone's screen. **Not yet tried on a real phone or high-DPI monitor** ([guide](docs/high-resolution.md)) |
 | Test games: an HD platformer (smooth art at 1280 x 720, a smooth font), a top-down shooter (sprites turning to any angle, waves, multiplayer), a physics puzzle (crates to push and stack, pressure plates, a heavy block kicked by a piston, a bouncing ball) and an isometric island (diamond cells, a plateau with stairs, walking behind trees, hopping), generated like the examples | Implemented; played to the end in the tests, in a simulated network and on the emulated Android phone and simulated iPhone in CI. **Not yet played by a person** ([guide](docs/test-games.md)) |
 | Sound: effects and music from scripts (`Sound.play`, `entity:playSound`, `Sound.playMusic`, ...) and sound sources, heard from where they happen, mixed by the engine (32 voices, music and effects volumes), sent to each player in multiplayer; WAV, Ogg Vorbis and QOA, stored as QOA by the platform; volume settings in the player; listening in Studio | Implemented; the examples' playthroughs are mixed and checked in CI, the real player plays through SDL's disk driver, unit tests cover decoders (fuzzed), mixer, scripts and network. **Not yet heard by a person on a speaker** ([guide](docs/audio.md)) |
-| Text: a Text component in the world or on the screen (the HUD, only to its player in multiplayer), UTF-8 with wrapping, alignment, shadows and boxes; a built-in pixel font (Latin, Greek, Cyrillic) and fonts made in Studio from TrueType/OpenType files | Implemented; verified by screenshots of both examples, layout and fonts unit tested ([guide](docs/text.md)) |
+| Text: a Text component in the world or on the screen (the HUD, only to its player in multiplayer), UTF-8 with wrapping, alignment, shadows and boxes; a built-in pixel font (Latin, Greek, Cyrillic) and fonts made in Studio from TrueType/OpenType files; outline fonts at any size with the font's rules (Arabic and Hebrew right to left, Indian and South-East Asian scripts, Chinese, Japanese and Korean), fallback fonts, lines broken by Unicode's rules | Implemented; verified by screenshots of both examples and the fonts test scene, shaping checked against HarfBuzz, line breaking against Unicode's tests. **Not tried on a real phone** ([guide](docs/text.md)) |
 | Entity/component scene model with stable ids, parent/child hierarchy | Implemented, unit tested |
 | Studio (desktop editor): projects, Explorer, Scene view, Properties, Assets, Output, a code editor for scripts (colours, suggestions, errors at the line, find and replace, the API beside it), undo, play/stop | Implemented; a game was built in it from an empty project and runs in `px-player`. Used on Linux (X11) and on a Windows 11 PC (Direct3D 11); builds and passes its smoke test in CI on Windows and macOS. **Not yet used on a real Mac** ([guide](docs/studio.md)) |
 | Text chat in games: a chat box (Enter) and quick phrases (Tab), words on the word list and contact details hidden with #, limits, mute and report (with what the player said, as the server heard it), blocks kept apart; the creator's setting (anything, quick phrases only, off); `Chat.send`, `Chat.sendTo`, `Chat.onMessage` | Implemented; unit tested, players over the loopback network, real game servers started by the platform, two player windows typing with real keys, Studio driven with the mouse and keyboard ([guide](docs/chat.md)) |

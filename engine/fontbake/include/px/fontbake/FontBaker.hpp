@@ -77,6 +77,9 @@ struct CharacterSet {
     // Letters that combine and move by the font's rules: only an outline font
     // with its rules shows them right (a bitmap font draws each by itself).
     bool needsRules = false;
+    // Thousands of characters (Chinese, Japanese, Korean): Studio ticks it
+    // only when asked, so a game does not carry a 10 MB font by surprise.
+    bool big = false;
 };
 [[nodiscard]] const std::vector<CharacterSet>& characterSets();
 // Whether a set's range is one several sets share (joiners, direction marks,
@@ -86,6 +89,9 @@ struct CharacterSet {
 // them, and ticks the sets a font is made for). An error for a file that is
 // not a font.
 [[nodiscard]] Result<std::vector<std::size_t>> charactersInSets(std::span<const std::uint8_t> ttf);
+// How many of `characters` a font has.
+[[nodiscard]] Result<std::size_t> fontHasCharacters(std::span<const std::uint8_t> ttf,
+                                                    std::span<const char32_t> characters);
 
 // Turns `ttf` (TrueType or OpenType, the first font of a collection) into an
 // outline font (docs/text.md#outline-fonts): the letters' outlines in font

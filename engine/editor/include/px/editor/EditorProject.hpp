@@ -116,6 +116,11 @@ public:
     // size (fonts/<name>.pxfont, docs/text.md#outline-fonts), and registers it.
     [[nodiscard]] Result<assets::AssetId> importOutlineFont(const std::filesystem::path& source,
                                                             const fontbake::ImportOptions& options);
+    // Every character other than plain English letters that the project's
+    // saved scenes, prefabs, settings and scripts hold, sorted: Import Font
+    // can keep only these (a Chinese game uses a few hundred of a font's
+    // 30 000 letters, docs/text.md#chinese-japanese-and-korean).
+    [[nodiscard]] std::vector<char32_t> charactersUsed() const;
     // Copies an asset from the starter library (see Library.hpp) into the
     // project, keeping its id, unless the project already has that id.
     [[nodiscard]] Result<assets::AssetId> addLibraryAsset(const project::LibraryAsset& asset,

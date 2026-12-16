@@ -370,15 +370,21 @@ void PlayerApp::drawChat() {
     const Vec2i res = uiScreen();
     const float width = static_cast<float>(res.x);
     const float height = static_cast<float>(res.y);
-    const project::FontData& font = render::builtInFontData();
-    const render::LoadedFont loaded = m_fonts->builtIn();
+    // The built-in pixel font, with the game's fallback fonts for letters it
+    // lacks (players write in their own languages, docs/text.md#fallback-fonts).
+    const float screen = std::max(m_uiScale.screenPerPixel, 1.0f);
+    const auto fontFor = [&](std::string_view text) { return m_fonts->get({}, 0.0f, screen, text); };
+    const auto measure = [&](std::string_view text, const render::TextLayoutOptions& options) {
+        return render::layoutText(*fontFor(text).data, text, options);
+    };
     const double now = m_platform->secondsSinceStart();
     const float wrap = std::min(width - 16, 260.0f);
 
     const auto draw = [&](Vec2 at, std::string_view text, Color color, float wrapWidth) {
         render::TextLayoutOptions options;
         options.wrapWidth = wrapWidth;
-        const render::TextLayout layout = render::layoutText(font, text, options);
+        const render::LoadedFont loaded = fontFor(text);
+        const render::TextLayout layout = render::layoutText(*loaded.data, text, options);
         scene::Text style;
         style.color = color;
         style.shadow = kChatShadow;
@@ -422,7 +428,7 @@ void PlayerApp::drawChat() {
         const std::string full = prefix + l->line.text;
         render::TextLayoutOptions options;
         options.wrapWidth = wrap;
-        const float h = static_cast<float>(std::max(1, render::layoutText(font, full, options).lines)) * kLine;
+        const float h = static_cast<float>(std::max(1, measure(full, options).lines)) * kLine;
         placed.push_back({l, full, prefix, h});
         total += h;
     }
@@ -487,8 +493,8 @@ void PlayerApp::drawChat() {
                 shownDraft = onTop ? "Type, then Send" : freeChat() ? "Type, then Enter. Tab: phrases" : shownDraft;
             } else if (!composing.empty()) {
                 render::TextLayoutOptions plain;
-                const float before = render::layoutText(font, shownDraft.substr(0, composeAt), plain).size.x;
-                const float word = render::layoutText(font, composing, plain).size.x;
+                const float before = measure(shownDraft.substr(0, composeAt), plain).size.x;
+                const float word = measure(composing, plain).size.x;
                 r.fillRect({box.x + 3 + before, box.y + box.h - 2, std::max(2.0f, word), 1}, kChatAccent);
             }
         }

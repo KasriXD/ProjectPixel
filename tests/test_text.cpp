@@ -1,5 +1,6 @@
 #include "px/core/Utf8.hpp"
 #include "px/text/Bidi.hpp"
+#include "px/text/LineBreak.hpp"
 #include "px/text/Unicode.hpp"
 
 #include <doctest.h>
@@ -237,4 +238,82 @@ TEST_CASE("Unicode's own bidirectional test cases") {
     const int classCases = runBidiTest(std::string(PX_TEST_DATA_DIR) + "/unicode/BidiTest-sample.txt");
     CHECK(classCases > 2000);
     if (const char* all = std::getenv("PX_BIDI_TEST")) MESSAGE("all class cases: " << runBidiTest(all));
+}
+
+namespace {
+
+// Runs Unicode's LineBreakTest lines in `path` ("× 0041 ÷ 0020 ..."): where
+// a line may break between every pair. Returns the number of cases (each
+// failure is reported).
+int runLineBreakTest(const std::string& path) {
+    std::ifstream in(path);
+    REQUIRE(in.good());
+    std::string line;
+    int cases = 0;
+    int failures = 0;
+    while (std::getline(in, line)) {
+        line = line.substr(0, line.find('#'));
+        if (line.find_first_not_of(" \t") == std::string::npos) continue;
+        std::vector<char32_t> text;
+        std::vector<bool> expected; // a break before each character after the first
+        std::istringstream words(line);
+        std::string w;
+        bool breakNext = false;
+        while (words >> w) {
+            if (w == "\xC3\xB7") { // ÷
+                breakNext = true;
+            } else if (w == "\xC3\x97") { // ×
+                breakNext = false;
+            } else {
+                if (!text.empty()) expected.push_back(breakNext);
+                text.push_back(static_cast<char32_t>(std::stoul(w, nullptr, 16)));
+            }
+        }
+        ++cases;
+        const std::vector<Break> got = lineBreaks(text);
+        bool ok = got.size() == text.size();
+        for (std::size_t i = 1; ok && i < text.size(); ++i)
+            ok = (got[i] != Break::None) == expected[i - 1];
+        if (!ok && ++failures <= 10) {
+            std::string seen;
+            for (std::size_t i = 1; i < got.size(); ++i)
+                seen += got[i] == Break::None ? "x " : "/ ";
+            MESSAGE("failed: " << line << " got " << seen);
+        }
+    }
+    CHECK(failures == 0);
+    return cases;
+}
+
+std::vector<std::size_t> breaksIn(std::string_view s) {
+    const auto text = chars(s);
+    const auto b = lineBreaks(text);
+    std::vector<std::size_t> out;
+    for (std::size_t i = 0; i < b.size(); ++i)
+        if (b[i] != Break::None) out.push_back(i);
+    return out;
+}
+
+} // namespace
+
+TEST_CASE("Line breaking: Unicode's own test cases, and where Chinese, Japanese and Korean lines break") {
+    // A sample of Unicode's LineBreakTest (15.1); the whole file is checked
+    // when PX_LINE_BREAK_TEST names it (third_party/unicode/README.md).
+    CHECK(runLineBreakTest(std::string(PX_TEST_DATA_DIR) + "/unicode/LineBreakTest-sample.txt") > 1000);
+    if (const char* all = std::getenv("PX_LINE_BREAK_TEST")) MESSAGE("all cases: " << runLineBreakTest(all));
+
+    // English: after spaces and hyphens; numbers stay whole.
+    CHECK(breaksIn("a well-known $1.50 fee") == std::vector<std::size_t>{2, 7, 13, 19});
+    // Chinese: between any two characters, but not before 。 or ， and not after 「.
+    CHECK(breaksIn("你好，世界。") == std::vector<std::size_t>{1, 3, 4});
+    CHECK(breaksIn("他说「好」") == std::vector<std::size_t>{1, 2});
+    // Japanese: small kana and the long vowel mark do not start a line.
+    CHECK(breaksIn("ちょっとコーヒー") == std::vector<std::size_t>{3, 4, 6});
+    // Korean: at spaces (between syllables too, as UAX #14 says by default).
+    CHECK(breaksIn("안녕 세계").front() == 1);
+    // A line separator ends the line; marks stay with their letters.
+    const auto sep = lineBreaks(chars("a\u2028b"));
+    CHECK(sep[2] == Break::Mandatory);
+    CHECK(breaksIn("e\u0301 f") == std::vector<std::size_t>{3});
+    CHECK(lineBreaks(std::span<const char32_t>{}).empty());
 }

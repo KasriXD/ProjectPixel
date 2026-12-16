@@ -25,6 +25,13 @@ Joining joining(char32_t c) { return static_cast<Joining>((rangeValue(c) >> 10) 
 Script script(char32_t c) { return static_cast<Script>((rangeValue(c) >> 16) & 0xFF); }
 bool drawsNothing(char32_t c) { return ((rangeValue(c) >> 13) & 1) != 0; }
 
+LineBreakProperties lineBreakProperties(char32_t c) {
+    if (c > 0x10FFFF) c = 0x10FFFF;
+    const auto it = std::upper_bound(kLineBreakStarts.begin(), kLineBreakStarts.end(), static_cast<std::uint32_t>(c));
+    const std::uint8_t v = kLineBreakValues[static_cast<std::size_t>(it - kLineBreakStarts.begin()) - 1];
+    return {static_cast<LineBreakClass>(v & 0x3F), (v & 0x40) != 0, (v & 0x80) != 0};
+}
+
 bool isMark(char32_t c) {
     const Category k = category(c);
     return k == Category::Mn || k == Category::Mc || k == Category::Me;

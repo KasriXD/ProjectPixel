@@ -108,9 +108,8 @@ The size Studio asks for is the size texts use when they ask for none (and
 the size the engine's own words use, below). Studio also asks which
 characters to keep: Latin, Greek and Cyrillic; accents as separate marks;
 Arabic; Hebrew; or everything in the font. It ticks the writing systems the
-font is made for and shows how many characters of each it has. Chinese,
-Japanese and Korean come in a later part of
-[Milestone 47](../ROADMAP.md). A text that grows
+font is made for and shows how many characters of each it has (Chinese,
+Japanese and Korean: [below](#chinese-japanese-and-korean)). A text that grows
 smoothly (a size tweened from 10 to 40) gets a picture for each whole size
 it passes; pictures not drawn for two seconds are let go.
 
@@ -218,6 +217,97 @@ time. The tests keep 400 texts of each of 15 of them (with Noto Sans fonts in
 `third_party/fonts/noto`). The [fonts test scene](test-games.md) shows
 Devanagari, Thai, Khmer and Sinhala.
 
+### Chinese, Japanese and Korean
+
+![A line in Inter whose Chinese, Japanese and Korean letters come from Noto Sans SC and KR, a Chinese sentence wrapped between its characters, and the top-down example's pixel-art welcome sign](images/chinese-japanese-korean.png)
+
+Chinese, Japanese and Korean fonts have tens of thousands of letters (Noto
+Sans SC has 31 036), and a game usually needs a few hundred of them. The
+engine copes with both:
+
+- **Keep only what the game uses.** In the Import Font window, tick
+  **Characters the game's texts and scripts use**: Studio reads every scene,
+  prefab and script of the game and keeps just those characters (it shows
+  how many there are, and how many the font has). A sign with two words
+  makes a font of a few kilobytes. Add the common sets too when players
+  type in chat or the game builds texts from parts:
+  - **Chinese, simplified**: 3755 common characters (GB 2312 level 1), or
+    all 6763;
+  - **Chinese, traditional**: 5401 common characters (Big5 level 1);
+  - **Japanese**: kana, and 2965 common kanji (JIS level 1), or 6355;
+  - **Korean**: 2350 common Hangul syllables (KS X 1001), or all 11 172;
+  - Chinese, Japanese and Korean punctuation and full-width letters.
+
+  The sets marked "all" are never ticked by themselves: a whole font is
+  several megabytes, which players download with the game (see
+  [performance.md](performance.md#budgets)).
+- **Big fonts open quickly.** The `.pxfont` file packs each letter's shape
+  into a few bytes (version 3, about half the size of before), and the
+  engine unpacks a letter only when a text first needs it.
+- **Letters drawn as needed.** As for every outline font, each letter is
+  drawn the first time it is shown at a size. When a size's picture of
+  letters is full (4096 x 4096 pixels: thousands of letters),
+  the engine starts it again with only the letters on screen, so a game can
+  show any number of different characters over time.
+- **No rules needed.** These scripts are written one letter after another
+  (no joining), so a font's rules matter less; kerning and the font's
+  full-width forms are kept.
+- **Pixel art too.** Import with **Pixel art** ticked: the top-down
+  example's welcome sign says 欢迎 ようこそ 환영 in pixel-art Noto Sans SC
+  and KR next to its Arabic and Hindi lines. Chinese characters need about
+  12 game pixels to be readable.
+
+The repository has Noto Sans SC (Simplified Chinese, with Japanese kana)
+and Noto Sans KR (Korean, with kana and 8 000 Chinese characters) in
+`third_party/fonts/noto`. For Japanese texts use a Japanese font (Noto Sans
+JP), and for Traditional Chinese a Traditional one (Noto Sans TC): the same
+character is drawn a little differently in each country.
+
+Vertical writing (top to bottom, as in some Japanese books) is not offered.
+
+### Fallback fonts
+
+One font rarely has every letter: Inter has no Chinese, Noto Sans Arabic
+has no Latin letters. A game can list **fonts for other writing systems** in
+**Project Settings** (`settings.display.fallbackFonts`): when a text's own
+font lacks a letter, the engine draws it from the first font in the list
+that has it, on the text's own line, at the text's size and with the text's
+colour. So a scoreboard in Inter can show a player's Korean name, and the
+chat (in the small pixel font) shows Chinese.
+
+- Only **outline fonts** can stand in (at most 8, tried in their order).
+- Each letter goes to one font; accents and marks stay with the letter
+  before them, and the font's rules work inside each font's part of the
+  line.
+- The fallback font's letters sit on the text's baseline; a font with taller
+  or shorter letters looks a little different next to the text's own.
+- The engine's own words and the player's chat use them too, and Studio's
+  Scene view shows them. Studio's own text boxes (Inspector,
+  Explorer) draw letters its interface font lacks from the computer's own
+  fonts (Microsoft YaHei, Malgun Gothic and others on Windows; Noto or
+  WenQuanYi on Linux), without joining or right-to-left order.
+- Without a fallback font, missing letters show as `?` (missing marks show
+  as nothing).
+
+### Where lines break
+
+A text with a **wrap width** breaks into lines where Unicode's line
+breaking rules (UAX #14, Unicode 15.1) allow, as browsers do:
+
+- English and most languages break **after spaces and hyphens**
+  (`well-` / `known`); "$1.50", "12:30" and "3.14" stay whole.
+- Chinese and Japanese break **between any two characters**, but a line
+  never starts with a closing mark (`。`, `，`, `」`, `ー`, small kana such as
+  `ょ`) and never ends with an opening one (`「`, `（`).
+- Korean, which writes spaces between words, breaks at spaces.
+- A word longer than the line breaks where it must.
+- Thai, Lao, Khmer and Burmese write words without spaces; breaking between
+  their words needs a dictionary, so they break only at spaces.
+- A line separator (U+2028) always starts a new line.
+
+The engine passes all 10 274 of Unicode's own line breaking tests
+(`third_party/unicode`).
+
 ### The engine's own words
 
 The engine writes a few words on the game's screen itself: the objective
@@ -287,18 +377,19 @@ out with each of them divided by the detail.
 
 ### The outline font file
 
-`*.pxfont` files start with `PXOF` and a version (2), then the font's
+`*.pxfont` files start with `PXOF` and a version (3), then the font's
 measurements in font units (units per em, ascent, descent, line gap),
 whether it is smooth, its pixel-art threshold, its own size, the source
 text, each letter (how far the pen moves, the box around it, what kind of
-letter it is, its outline as moves, lines and quadratic curves), which
+letter it is, its outline as moves, lines and quadratic curves, packed into
+small numbers), which
 letter each character shows, and the font's rules for joining, ligatures,
 marks and kerning; numbers are little-endian. Engines read it strictly:
 everything in order, every letter and rule a number names must exist,
 every point inside its letter's box, at most 65 535 letters and 4 096
 outline steps a letter, 32 MiB, nothing after the end; anything else
-refuses the file with a message that names it. Version 1 files (0.47.0)
-are still read. See [project-format.md](project-format.md#outline-fonts).
+refuses the file with a message that names it. Version 1 (0.47.0) and
+version 2 (0.47.1, 0.47.2) files are still read. See [project-format.md](project-format.md#outline-fonts).
 
 ## Why games carry no font files
 
@@ -317,20 +408,19 @@ engine's own code. See [security.md](security.md).
 
 - A bitmap font has one size (make another for another size, or use an
   outline font). No bold or italic of the same font (import each file).
-- No Chinese, Japanese or Korean in the built-in font or an outline font
-  yet (the next part of Milestone 47); a bitmap font can hold them, up to
-  its limits.
+- The built-in pixel font has no Chinese, Japanese or Korean letters: list
+  an outline font as a [fallback font](#fallback-fonts). Vertical writing
+  is not offered.
 - Indian and South-East Asian scripts were checked with Noto Sans fonts;
   a font made for an older way of writing a script (before OpenType's
   newer Indic rules) is shaped as HarfBuzz does, but untried. Thai, Lao,
   Khmer and Burmese write without spaces between words: lines break only
   at spaces (breaking between words there needs a dictionary).
-- One font a text: letters the font does not have are shown as `?` (or
-  nothing, for a missing accent). Noto's Arabic and Hebrew fonts have no
-  Latin letters: other fonts as fallbacks come with Milestone 47's last
-  part.
-- Lines break at spaces only (not inside long words of scripts without
-  spaces); `align` does not follow the direction by itself.
+- Letters no font of the game has are shown as `?` (or nothing, for a
+  missing accent). Fallback fonts follow the list's order, not the
+  text's language (a Japanese name in a list that starts with a Chinese
+  font is drawn in the Chinese font's style).
+- `align` does not follow the direction by itself.
 - Vertical writing and the font's optional features (small capitals,
   old-style numbers, stylistic sets) are not offered.
 - Outline fonts' letters are drawn on the processor the first time each is

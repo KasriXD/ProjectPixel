@@ -8,7 +8,9 @@
 #include "px/render/TextureCache.hpp"
 #include "px/scene/Components.hpp"
 #include "px/text/Bidi.hpp"
+#include "px/text/Shaper.hpp"
 
+#include <array>
 #include <map>
 #include <memory>
 #include <string_view>
@@ -26,6 +28,12 @@ inline constexpr Guid kBuiltInFontTexture{0x707864656661'4c74ULL, 0x80666f6e7400
 struct LoadedFont {
     const project::FontData* data = nullptr;
     TextureHandle texture = kNoTexture;
+    // The pictures of its fallback fonts' letters (FontData::fallbacks), as
+    // ready for this text.
+    std::array<TextureHandle, text::kMaxFaces - 1> fallbacks{};
+    [[nodiscard]] TextureHandle textureOf(std::uint8_t face) const {
+        return face == 0 ? texture : face <= fallbacks.size() ? fallbacks[face - 1] : kNoTexture;
+    }
 };
 
 // The built-in font ("Pixel Default", baked from Press Start 2P at 8 px).
@@ -50,6 +58,11 @@ public:
     // Outline fonts shape the text (`direction`: as the Text says) to know its letters.
     [[nodiscard]] LoadedFont get(assets::AssetId id, float size, float screenPixels, std::string_view text,
                                  text::Direction direction = text::Direction::Auto);
+    // Fonts for the letters a text's font lacks (the project's
+    // settings.display.fallbackFonts, docs/text.md#fallback-fonts): outline
+    // fonts, tried in order. At most 8; others are left out.
+    void setFallbacks(std::vector<assets::AssetId> fonts);
+    [[nodiscard]] const std::vector<assets::AssetId>& fallbacks() const { return m_fallbackIds; }
     // Whether `id` is an outline font that loaded.
     [[nodiscard]] bool isOutline(assets::AssetId id);
     // The outline font itself (nullptr: not one, or it did not load).
@@ -71,18 +84,23 @@ private:
     std::unordered_map<assets::AssetId, std::unique_ptr<project::FontData>> m_fonts;
     std::unordered_set<assets::AssetId> m_failed;
     TextureHandle m_builtInTexture = kNoTexture;
+    std::unique_ptr<project::FontData> m_builtInData;
 
     struct Atlas {
         std::unique_ptr<OutlineAtlas> atlas;
         TextureHandle texture = kNoTexture;
-        // Textures the picture outgrew: what was drawn with them this frame
-        // may still be waiting to be shown (FrameRecorder), so they are
-        // freed with the cache.
-        std::vector<TextureHandle> outgrown;
+        // Textures the picture outgrew (or started again without), with the
+        // scene it happened in: what that scene drew with them may still be
+        // waiting to be shown (FrameRecorder), so they are freed two scenes on.
+        std::vector<std::pair<TextureHandle, std::uint64_t>> outgrown;
         std::uint64_t lastScene = 0;
     };
     std::uint64_t m_scene = 0;
     bool m_outlineLogged = false;
+    bool m_fallbackLogged = false;
+    std::vector<assets::AssetId> m_fallbackIds;
+    Atlas& atlasFor(assets::AssetId id, const project::OutlineFont& font, int pixels, int detail);
+    void refresh(Atlas& a, const project::OutlineFont& font, bool changed);
     const project::OutlineFont* outline(assets::AssetId id);
     std::unordered_map<assets::AssetId, std::unique_ptr<project::OutlineFont>> m_outlines;
     std::map<std::tuple<assets::AssetId, int, int>, Atlas> m_atlases; // (font, size, detail)
@@ -92,6 +110,9 @@ private:
 struct PlacedGlyph {
     Rect source;
     Rect dest;
+    // Whose picture it is in: 0 the text's own font, k its fallback font k
+    // (LoadedFont::fallbacks[k - 1], docs/text.md#fallback-fonts).
+    std::uint8_t face = 0;
 };
 
 struct TextLayout {

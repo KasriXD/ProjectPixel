@@ -1866,7 +1866,7 @@ void fallbackMarks(const OutlineFont& font, std::vector<Item>& items, bool right
             Item& it = items[m];
             if (it.attach != 0 || it.advance != 0) break;
             const project::OutlineGlyph& g = font.glyphs[it.glyph];
-            if (g.commands.empty()) continue;
+            if (g.blank()) continue;
             const Place place = placeOf(combiningClassOf(it));
             if (place == Place::None) continue;
             std::int32_t x = 0;
@@ -2223,7 +2223,34 @@ std::vector<ShapedGlyph> shapeRun(const OutlineFont& font, std::span<const char3
 
 namespace {
 
-std::shared_ptr<ShapedParagraph> shapeUncached(const OutlineFont& font, std::u32string_view text, Direction direction) {
+// Which font of `faces` each character is drawn with.
+std::vector<std::uint8_t> chooseFaces(const Faces& faces, std::span<const char32_t> chars) {
+    std::vector<std::uint8_t> out(chars.size(), 0);
+    if (faces.fonts.size() < 2) return out;
+    const std::size_t count = std::min(faces.fonts.size(), kMaxFaces);
+    const auto has = [&](std::size_t f, char32_t c) {
+        if (faces.fonts[f] == nullptr) return f == 0 && faces.bitmap != nullptr && faces.bitmap->find(c) != nullptr;
+        return faces.fonts[f]->glyphOf(c) >= 0;
+    };
+    for (std::size_t i = 0; i < chars.size(); ++i) {
+        const char32_t c = chars[i];
+        if (c == U'\t') continue; // the text's own font measures tabs
+        // Marks, joiners and variation selectors stay with the letter before them.
+        if (i > 0 && (isMark(c) || drawsNothing(c))) {
+            out[i] = out[i - 1];
+            continue;
+        }
+        for (std::size_t f = 0; f < count; ++f) {
+            if (has(f, c)) {
+                out[i] = static_cast<std::uint8_t>(f);
+                break;
+            }
+        }
+    }
+    return out;
+}
+
+std::shared_ptr<ShapedParagraph> shapeUncached(const Faces& faces, std::u32string_view text, Direction direction) {
     auto out = std::make_shared<ShapedParagraph>();
     const std::span<const char32_t> chars(text.data(), text.size());
     BidiParagraph bidi;
@@ -2235,14 +2262,28 @@ std::shared_ptr<ShapedParagraph> shapeUncached(const OutlineFont& font, std::u32
     }
     out->level = bidi.level;
     const std::vector<Script> scripts = resolveScripts(chars);
+    const std::vector<std::uint8_t> face = chooseFaces(faces, chars);
     const auto isSpace = [](char32_t c) { return c == U' ' || c == U'\t'; };
     std::size_t i = 0;
     while (i < chars.size()) {
         std::size_t e = i + 1;
-        while (e < chars.size() && bidi.levels[e] == bidi.levels[i] && scripts[e] == scripts[i])
+        while (e < chars.size() && bidi.levels[e] == bidi.levels[i] && scripts[e] == scripts[i] && face[e] == face[i])
             ++e;
         const bool rtl = (bidi.levels[i] & 1) != 0;
-        std::vector<ShapedGlyph> glyphs = shapeRun(font, chars, i, e, rtl, scripts[i]);
+        std::vector<ShapedGlyph> glyphs;
+        if (const OutlineFont* font = faces.fonts.empty() ? nullptr : faces.fonts[face[i]]) {
+            glyphs = shapeRun(*font, chars, i, e, rtl, scripts[i]);
+            for (ShapedGlyph& g : glyphs)
+                g.face = face[i];
+        } else {
+            // A bitmap font: a letter a character, in the order shown.
+            for (std::size_t k = i; k < e; ++k) {
+                ShapedGlyph g;
+                g.cluster = static_cast<std::uint32_t>(k);
+                glyphs.push_back(g);
+            }
+            if (rtl) std::reverse(glyphs.begin(), glyphs.end());
+        }
         // Clusters in reading order: groups of glyphs with the same cluster.
         std::vector<std::pair<std::size_t, std::size_t>> groups; // [from, to) in `glyphs`
         for (std::size_t g = 0; g < glyphs.size();) {
@@ -2306,17 +2347,34 @@ constexpr std::size_t kCacheBytes = 4u << 20;
 
 std::shared_ptr<const ShapedParagraph> shapeParagraph(const OutlineFont& font, std::u32string_view text,
                                                       Direction direction) {
-    if (font.serial == 0 || text.size() > 4096) return shapeUncached(font, text, direction);
+    const OutlineFont* one[] = {&font};
+    return shapeParagraph(Faces{one, nullptr}, text, direction);
+}
+
+std::shared_ptr<const ShapedParagraph> shapeParagraph(const Faces& faces, std::u32string_view text,
+                                                      Direction direction) {
+    // The key: each font's serial, the direction, the characters.
+    std::vector<std::uint64_t> serials;
+    bool cached = text.size() <= 4096 && !faces.fonts.empty() && faces.fonts.size() <= kMaxFaces;
+    for (std::size_t f = 0; cached && f < faces.fonts.size(); ++f) {
+        const std::uint64_t s = faces.fonts[f] != nullptr           ? faces.fonts[f]->serial
+                                : f == 0 && faces.bitmap != nullptr ? faces.bitmap->serial
+                                                                    : 0;
+        cached = s != 0;
+        serials.push_back(s);
+    }
+    if (!cached) return shapeUncached(faces, text, direction);
     thread_local ShapeCache cache;
-    std::string key(sizeof(font.serial) + 1 + text.size() * sizeof(char32_t), '\0');
-    std::memcpy(key.data(), &font.serial, sizeof(font.serial));
-    key[sizeof(font.serial)] = static_cast<char>(direction);
-    if (!text.empty()) std::memcpy(key.data() + sizeof(font.serial) + 1, text.data(), text.size() * sizeof(char32_t));
+    const std::size_t head = serials.size() * sizeof(std::uint64_t);
+    std::string key(head + 1 + text.size() * sizeof(char32_t), '\0');
+    std::memcpy(key.data(), serials.data(), head);
+    key[head] = static_cast<char>(direction);
+    if (!text.empty()) std::memcpy(key.data() + head + 1, text.data(), text.size() * sizeof(char32_t));
     if (auto it = cache.map.find(key); it != cache.map.end()) {
         cache.order.splice(cache.order.begin(), cache.order, it->second);
         return it->second->value;
     }
-    std::shared_ptr<const ShapedParagraph> value = shapeUncached(font, text, direction);
+    std::shared_ptr<const ShapedParagraph> value = shapeUncached(faces, text, direction);
     const std::size_t size =
         key.size() + value->glyphs.size() * sizeof(ShapedGlyph) + value->clusters.size() * sizeof(ShapedCluster) + 128;
     cache.order.push_front({key, value});

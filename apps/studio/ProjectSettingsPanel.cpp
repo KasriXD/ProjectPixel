@@ -3,6 +3,7 @@
 
 #include "px/core/Keys.hpp"
 #include "px/project/Budgets.hpp"
+#include "px/project/OutlineFont.hpp"
 #include "px/project/Package.hpp"
 
 #include <imgui.h>
@@ -11,6 +12,7 @@
 #include <algorithm>
 #include <cmath>
 #include <format>
+#include <optional>
 #include <sstream>
 
 namespace px::studio {
@@ -222,6 +224,45 @@ void ProjectSettingsPanel::draw(StudioApp& app, bool& open) {
         ui::helpMarker("The objective line, the control hints, LEVEL COMPLETE! and the number of players are the "
                        "engine's own words. They use the small pixel font unless you choose one of the game's fonts "
                        "here: an outline font is drawn sharp at the size of those words on every screen.");
+    }
+    // Fonts that stand in for letters a text's font lacks (docs/text.md#fallback-fonts).
+    {
+        auto& fallbacks = m_edit.settings.display.fallbackFonts;
+        ImGui::TextUnformatted("Fonts for other writing systems");
+        ui::helpMarker("When a text's own font lacks a letter (a Chinese, Japanese or Korean character in a Latin "
+                       "font, say), the engine draws it from the first font in this list that has it, on the text's "
+                       "own line and at its size. Only outline fonts (.pxfont) can stand in. Without one, missing "
+                       "letters show as \"?\". At most 8 fonts; the order is the order they are tried in.");
+        std::optional<std::size_t> remove;
+        std::optional<std::size_t> up;
+        for (std::size_t i = 0; i < fallbacks.size(); ++i) {
+            ImGui::PushID(static_cast<int>(i));
+            const auto* entry = m_edit.assets.find(fallbacks[i]);
+            ImGui::BulletText("%zu. %s", i + 1, entry != nullptr ? entry->name.c_str() : "(a font that is gone)");
+            ImGui::SameLine();
+            ImGui::BeginDisabled(i == 0);
+            if (ImGui::SmallButton("Up")) up = i;
+            ImGui::EndDisabled();
+            ImGui::SameLine();
+            if (ImGui::SmallButton("Remove")) remove = i;
+            ImGui::PopID();
+        }
+        if (up) std::swap(fallbacks[*up], fallbacks[*up - 1]);
+        if (remove) fallbacks.erase(fallbacks.begin() + static_cast<std::ptrdiff_t>(*remove));
+        ImGui::BeginDisabled(fallbacks.size() >= 8);
+        ImGui::SetNextItemWidth(em * 18.0f);
+        if (ImGui::BeginCombo("##addFallback", "Add a font...")) {
+            bool any = false;
+            for (const auto& entry : m_edit.assets.entries()) {
+                if (entry.type != assets::AssetType::Font || !project::isOutlineFontPath(entry.path)) continue;
+                if (std::find(fallbacks.begin(), fallbacks.end(), entry.id) != fallbacks.end()) continue;
+                any = true;
+                if (ImGui::Selectable(entry.name.c_str())) fallbacks.push_back(entry.id);
+            }
+            if (!any) ImGui::TextDisabled("No other outline fonts: import one with Assets > Import Font.");
+            ImGui::EndCombo();
+        }
+        ImGui::EndDisabled();
     }
 
     ImGui::SeparatorText("Budgets for cheap phones");

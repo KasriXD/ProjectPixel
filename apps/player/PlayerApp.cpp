@@ -763,6 +763,7 @@ void PlayerApp::makeGameMedia() {
     m_fonts.reset();
     m_textures = std::make_unique<render::TextureCache>(m_platform->renderer(), *m_files, m_game.manifest.assets);
     m_fonts = std::make_unique<render::FontCache>(m_platform->renderer(), *m_textures, *m_files, m_game.manifest.assets);
+    m_fonts->setFallbacks(m_game.manifest.settings.display.fallbackFonts);
     m_avatars = std::make_unique<render::AvatarTextures>(m_platform->renderer());
     if (!m_shapes) m_shapes = std::make_unique<render::ShapeTextures>(gfx());
     m_sounds = std::make_unique<audio::SoundLibrary>(*m_files, m_game.manifest.assets);

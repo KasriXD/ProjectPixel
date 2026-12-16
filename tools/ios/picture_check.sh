@@ -103,6 +103,11 @@ for entry in "${games[@]}"; do
     grep -q "Outline fonts: letters drawn by the engine" "$out/$name-gpu.log" ||
       failed "the outline fonts of $name were not drawn (no \"Outline fonts:\" line)"
   fi
+  # Fallback fonts (docs/text.md#fallback-fonts): Chinese, Japanese and Korean in an Inter text.
+  if [ "$name" = fonts ]; then
+    grep -q "Fallback fonts: letters the text's font lacks drawn from" "$out/$name-gpu.log" ||
+      failed "the fonts scene's fallback fonts were not used (no \"Fallback fonts:\" line)"
+  fi
   if echo "$line" | grep -q "^Renderer: classic (metal); the GPU renderer cannot run here: .*hardware requirements for SDL_GPU Metal"; then
     # The simulator: the fallback, chosen by itself (above); the game played to the end with it,
     # screen effects worked out on the processor (docs/screen-effects.md#where-effects-run).

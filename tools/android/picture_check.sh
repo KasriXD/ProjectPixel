@@ -203,6 +203,11 @@ for entry in "${games[@]}"; do
       failed "the outline fonts of $name were not drawn (no \"Outline fonts:\" line)"
     grep -m1 "Outline fonts:" "$out/$name-gpu.log" | sed 's/.*Outline fonts:/Outline fonts:/'
   fi
+  # Fallback fonts (docs/text.md#fallback-fonts): Chinese, Japanese and Korean in an Inter text.
+  if [ "$name" = fonts ]; then
+    grep -q "Fallback fonts: letters the text's font lacks drawn from" "$out/$name-gpu.log" ||
+      failed "the fonts scene's fallback fonts were not used (no \"Fallback fonts:\" line)"
+  fi
   driver=$(echo "$line" | sed -nE 's/^Renderer: GPU \(([a-z0-9]+).*/\1/p')
   [ -n "$driver" ] || failed "the GPU renderer did not draw $name on the phone ($line)"
   read -r sw sh <<< "$(echo "$screen" | sed -nE 's/^Screen ([0-9]+)x([0-9]+).*/\1 \2/p')"

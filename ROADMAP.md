@@ -113,7 +113,11 @@ Milestone 47c (Indic and South-East Asian scripts) shows Hindi and the
 other languages of India, Sinhala, Thai, Lao, Khmer, Burmese and Balinese
 correctly: letters combined and moved where they are drawn, as HarfBuzz
 does.
-Next: Milestone 47d (Chinese, Japanese and Korean).
+Milestone 47d (Chinese, Japanese and Korean) shows Chinese, Japanese and
+Korean from fonts with tens of thousands of letters (kept small: only the
+letters a game uses, drawn as needed), lets a text borrow letters its font
+lacks from fallback fonts, and breaks lines where each language allows.
+Next: Milestone 48 (rich text and text effects).
 
 ## Blockers and open items
 
@@ -2925,6 +2929,52 @@ Work-branch run 49424919138 passed all 15 jobs (the iOS job was cancelled
 by GitHub before any step and passed on its re-run); the main run
 49434932068 passed all 15 jobs and released v0.47.2.
 
+## Milestone 47d: Chinese, Japanese and Korean (**Done**)
+
+Chinese, Japanese and Korean from fonts with tens of thousands of letters,
+fallback fonts for letters a text's font lacks, and lines broken where
+each language allows: the last part of Milestone 47. Decisions in
+[ADR 0075](docs/adr/0075-chinese-japanese-korean.md); the guide is
+[docs/text.md](docs/text.md#chinese-japanese-and-korean).
+
+- [x] `.pxfont` version 3: outlines packed (2-bit step kinds, points as
+      zigzag differences in 1-3 bytes), checked strictly when read and
+      unpacked one letter at a time when first drawn; versions 1 and 2
+      still read. Noto Sans SC as a whole: 10.5 MB instead of 17.9 MB.
+- [x] Importer: kerning class matrices cut down to the classes of the kept
+      letters (a sign's 8 Chinese letters: 161 KB before, 2.3 KB now);
+      Chinese, Japanese and Korean character sets from the national
+      standards (GB 2312, Big5, JIS X 0208, KS X 1001, all Hangul, all
+      ideographs, kana, punctuation; `tools/text/make_cjk_sets.py`).
+- [x] Atlases let go of letters: a full 4096 x 4096 picture starts again
+      (once a scene) with the letters in use; old textures freed two
+      scenes later.
+- [x] Fallback fonts: `settings.display.fallbackFonts` (at most 8 outline
+      fonts); the shaper picks a font for each letter and shapes each
+      font's part; layout on the text's baseline; also for the built-in
+      and bitmap fonts, the engine's words and the chat; log "Fallback
+      fonts: ..." (both phone picture checks read it).
+- [x] Unicode line breaking (UAX #14, Unicode 15.1, all 10 274 of its
+      tests) in `engine/text`, used by every text layout.
+- [x] Studio: Project Settings "Fonts for other writing systems"; Import
+      Font offers the CJK sets (the whole ones never ticked by themselves)
+      and "Characters the game's texts and scripts use"; Studio's own text
+      boxes draw letters its fonts lack from the computer's fonts (the
+      old "?" known issue); smoke test checks the sets.
+- [x] Fonts: Noto Sans SC and KR (OFL) vendored.
+- [x] Fonts picture check scene: a line in Inter with Chinese, Japanese
+      and Korean from fallback fonts and a wrapped Chinese sentence; the
+      top-down example's welcome sign says 欢迎 ようこそ 환영 in pixel-art
+      Noto Sans SC with Korean from a fallback font.
+- [x] Tests: v3 round trip and damaged packed outlines, the v2 example font
+      re-saved as v3 with the same letters, atlas restarts, fallback fonts
+      (outline, built-in, wrapping), the project setting, CJK imports and
+      kerning cut down, line breaking (Unicode's tests and CJK cases).
+- [x] Docs: text.md "Chinese, Japanese and Korean", "Fallback fonts",
+      "Where lines break"; project-format.md; ADR 0075.
+
+Verified: PENDING.
+
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
 
 The founder's goal: Project Pixel can make **every kind of 2D game, and some
@@ -3045,7 +3095,7 @@ engine ones.
     today the darkness covers every layer.
 46. (**Done**) **Lighting: normal maps and colour**: lighting that follows the shape of
     a drawing, coloured light at high resolution.
-47. **Fonts**: normal font files (TTF/OTF) at any size; every writing system
+47. (**Done**) **Fonts**: normal font files (TTF/OTF) at any size; every writing system
     (letters joined and ordered correctly, right-to-left, Chinese, Japanese,
     Korean).
     *From the test games (M34):* the engine's own words on the screen (the
@@ -3066,7 +3116,7 @@ engine ones.
       Tamil and the other writing systems of India, Thai, Lao, Khmer,
       Myanmar and the scripts of the Universal Shaping Engine: syllables,
       letters reordered and their special forms, on 47b's engine.
-    - 47d. **Chinese, Japanese and Korean**: fonts with tens of thousands
+    - 47d. (**Done**) **Chinese, Japanese and Korean**: fonts with tens of thousands
       of letters drawn as needed, fallback fonts for letters a font lacks,
       lines broken where those languages allow.
 48. **Rich text and text effects**: colours, bold and icons inside text;

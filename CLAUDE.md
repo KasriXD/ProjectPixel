@@ -6,7 +6,7 @@ the code and CI fit together, and what was learned the hard way. **Read it
 all before doing anything.** Then read the parts of `ROADMAP.md`,
 `ARCHITECTURE.md`, `CONTRIBUTING.md` and `docs/` that the task touches.
 
-Last updated: 2026-12-14, after Milestone 47c (v0.47.2). **Next: Milestone 47d.**
+Last updated: 2026-12-16, after Milestone 47d (v0.47.3). **Next: Milestone 48.**
 Update this file whenever a rule, a habit or the state changes (at least
 the "Where we are" section after every milestone).
 
@@ -109,18 +109,65 @@ changing; never claim a result that was not tested** (say "untested" or
 
 ## 5. Where we are (update after every milestone)
 
-- **Version 0.47.2.** Milestones 0-46, 47a, 47b and 47c are done.
-  Milestone 47 (Fonts) is split in four (ROADMAP.md, ADR 0072-0074): 47a
-  fonts at any size, 47b joined letters and right-to-left, 47c Indic and
-  South-East Asian scripts (all done), **next: 47d "Chinese, Japanese,
-  Korean"** (letters drawn as needed, fallback fonts, line breaking;
-  v0.47.3). Studio's Latin-only text boxes (known issue below) fit there. The four test games are permanent checks, also on
-  phones (rule 4).
+- **Version 0.47.3.** Milestones 0-47 are done (47 Fonts in four parts:
+  47a-47d, ADR 0072-0075). **Next: Milestone 48 "Rich text and text
+  effects"** (colours, bold and icons inside text; wave, shake and
+  typing-out effects; v0.48.0). The four test games are permanent checks,
+  also on phones (rule 4).
 - **The real-iPhone test app (TestFlight) waits for launch**: it needs a
   paid Apple Developer account, and he has an iPhone 14 Pro and no Mac
   (his decision, 2026-12-06). The Android test app is the CI artifact
   `android-apk`.
 - Recent milestones, so you know what exists:
+  - **47d Chinese, Japanese and Korean** (ADR 0075,
+    docs/text.md#chinese-japanese-and-korean, #fallback-fonts,
+    #where-lines-break): **.pxfont version 3** (`kOutlineFontVersion`
+    3, reads 1-3): per letter advance, box, kind, markClass, step count,
+    then packed steps (2-bit kinds 4 a byte, low bits first, zero pad;
+    zigzag varints <= 3 bytes, canonical; deltas from (xMin,yMin), curve =
+    control-pen then end-control); `OutlineGlyph::packedAt/packedSteps`,
+    `blank()`, `OutlineFont::packed`, `outline(id, scratch)` (unpack one
+    letter), `packOutline`/`unpackOutline`. `OutlineAtlas::newScene/
+    restart` (full at 4096^2: once a scene keeps only letters used since
+    newScene; `restarts()`), `addGlyphs(span, face)`, `setFallbacks`;
+    FontCache frees outgrown textures two scenes later. Importer:
+    `compactClasses` cuts PairClasses matrices to classes of kept
+    letters (8 CJK letters 161 KB -> 2.3 KB); CJK sets (`CharacterSet::big`
+    never auto-ticked) from `engine/fontbake/src/CjkSets.inc`
+    (`tools/text/make_cjk_sets.py`, Python codecs: GB2312 L1 3755/all
+    6763, Big5 L1 5401, JIS L1 2965/L1+2 6355, KS Hangul 2350, all Hangul,
+    all ideographs, kana, punctuation); `fontHasCharacters`. **Fallback
+    fonts**: `settings.display.fallbackFonts` (<= 8 .pxfont, no
+    duplicates, written only when set; `deleteAsset` refuses one);
+    `text::Faces{fonts, bitmap}`, `ShapedGlyph::face`, `kMaxFaces` 9,
+    `chooseFaces` (first face with the char; marks/joiners inherit);
+    shape cache key = all face serials (`FontData::serial` for bitmap
+    fonts, from `newOutlineFontSerial`); `FontData::fallbacks` set per
+    text by `FontCache::get(id, size, px, text)` only when the text has a
+    letter its font lacks (also built-in/bitmap fonts, at their size),
+    so lay out right after get; `PlacedGlyph::face`,
+    `LoadedFont::textureOf(face)`; `FontCache::setFallbacks` (player,
+    Studio `fonts()`), log "Fallback fonts: letters the text's font lacks
+    drawn from N other font(s)" (both phone picture checks read it in the
+    fonts scene); layoutText takes the shaped path when fallbacks are set.
+    Chat uses `fontFor(text)`. **Line breaking**: `engine/text`
+    `LineBreak.hpp` `lineBreaks(span)` (UAX #14 15.1, LB25 number
+    tailoring; table bits in `kLineBreakValues`, `lineBreakProperties`);
+    all 10 274 LineBreakTest cases (`PX_LINE_BREAK_TEST`; sample in
+    tests/data/unicode); used by both layouts (break at last allowed
+    place; mandatory after U+2028). Studio: Project Settings "Fonts for
+    other writing systems" (Up/Remove/Add, Apply and Save), Import Font
+    "Characters the game's texts and scripts use"
+    (`EditorProject::charactersUsed`), Studio's ImGui fonts merge the
+    computer's fonts (`systemFallbackFonts()`: msyh/malgun/... on
+    Windows, Noto CJK/WenQuanYi/DejaVu on Linux; log "Studio's text
+    boxes: ..."), smoke test case 10 checks the CJK sets. Noto Sans SC and
+    KR SubsetOTF 2.004 in `third_party/fonts/noto` (OFL-cjk.txt). Fonts
+    scene: Inter line "你好 こんにちは 안녕" via fallbacks SC+KR and a
+    wrapped Chinese box; top-down example sign "欢迎 ようこそ 환영"
+    (`welcome_chinese.pxfont` pixel art + fallback `welcome_korean`;
+    `test_packages` counts 5 fonts). Tests in test_outline_fonts.cpp
+    (fallbacks, setting, CJK import), test_text.cpp, test_render.cpp.
   - **47c Indic and South-East Asian scripts** (ADR 0074,
     docs/text.md#indic-and-south-east-asian-scripts): HarfBuzz 8.3's
     Indic, Khmer, Myanmar, Thai/Lao and USE shapers ported in
@@ -772,15 +819,10 @@ changing; never claim a result that was not tested** (say "untested" or
     side (top-down example uses it); `settings.display.orientation` per
     game (Android `setRequestedOrientation` via JNI, iOS hint +
     `requestGeometryUpdate`); `px-player --window-size WxH --safe-area L,T,R,B`.
-- **Pointers for Milestone 47d:** read ADR 0072-0074 and docs/text.md
-  first. CJK fonts have tens of thousands of letters (Noto Sans CJK is a
-  CFF OpenType font of ~16 MB; stb reads CFF): the `.pxfont` and the
-  atlas (`OutlineAtlas`, 4096 a side, letters keep their places) must
-  cope (letters drawn as needed, atlases letting go of letters); fallback
-  fonts for letters a font lacks (one font a text today: `glyphOf` -1 =
-  '?'); line breaking where CJK allows (and dictionary-free breaks for
-  Thai/Lao/Khmer/Burmese are a known gap); vertical writing is not
-  promised. Studio's Latin-only interface font (known issue) fits here.
+- **Pointers for Milestone 48:** rich text builds on `layoutShaped` in
+  `engine/render/src/Text.cpp` (Units per cluster, Pieces per glyph with
+  face) and the shaper's runs (split by level, script and face: a style
+  change would split runs too); read ADR 0072-0075 and docs/text.md first.
 - **Known open issues** (keep honest about them):
   - Nothing has been tried on a **real phone**, gamepad or Mac yet (see the
     "Blockers and open items" table at the top of ROADMAP.md).
@@ -812,9 +854,9 @@ changing; never claim a result that was not tested** (say "untested" or
     sideways one (left 186 px), so the page was 233 points wide; the
     re-run passed. Watch it: the launcher may need to re-read the safe area
     after a turn.
-  - Studio's own text boxes (Inspector, Explorer) show letters outside
-    its Latin interface font as "?" (Arabic, Hebrew; later Indic and CJK):
-    the Scene view draws them right. Worth fixing with 47d's fallback fonts.
+  - Studio's own text boxes take letters from the computer's fonts
+    (47d) but Dear ImGui does not shape: Arabic and Indic show unjoined,
+    in typing order; on a computer without such fonts they stay "?".
   - Once, a full ASan run reported `unit_tests` failed (output lost); two
     reruns passed. Watch for a flaky test under load.
   - The touch pause button (top right) can overlap a game's own top-right
@@ -880,9 +922,11 @@ changing; never claim a result that was not tested** (say "untested" or
     the processor.
   - Outline fonts are proven equal in both renderers on lavapipe and
     emulated screens only, never on a real phone; letters are drawn on
-    the processor the first time each is needed at a size; no Indic or
-    CJK or fallback fonts until 47d; one font a text; lines break at
-    spaces only (Thai, Lao, Khmer, Burmese need a dictionary); `align`
+    the processor the first time each is needed at a size (an atlas
+    restart redraws them all: a stall the frame it happens); Thai, Lao,
+    Khmer, Burmese lines break only at spaces (need a dictionary); no
+    vertical writing; fallback fonts follow list order, not language; the
+    chat's fallback letters were never tried with real typing; `align`
     does not follow the direction. Shaping is proven against HarfBuzz 8.3
     on Arabic, Hebrew, Latin and 15 Indic/South-East Asian scripts with
     Noto fonts only (no Nastaliq/cursive font, no old-spec Indic font, no
@@ -916,7 +960,7 @@ changing; never claim a result that was not tested** (say "untested" or
    line for anything a phone check must see.
 5. **ADR**: a new `docs/adr/00NN-name.md` (copy the style of the last one:
    Context, Decision, Consequences) and a line in `docs/adr/README.md`.
-   The last one is **0074**.
+   The last one is **0075**.
 6. **Version**: the minor version is the milestone number (Milestone 30 =
    `0.30.0`). Change it in:
    - `CMakeLists.txt` (`project(... VERSION x.y.z)`),

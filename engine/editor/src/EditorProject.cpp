@@ -4,6 +4,7 @@
 #include "px/assets/NormalMaps.hpp"
 #include "px/audio/Sound.hpp"
 #include "px/core/Log.hpp"
+#include "px/core/Utf8.hpp"
 #include "px/project/Font.hpp"
 #include "px/project/OutlineFont.hpp"
 #include "px/project/Prefab.hpp"
@@ -580,6 +581,26 @@ Result<assets::AssetId> EditorProject::importFont(const std::filesystem::path& s
     return font.id;
 }
 
+std::vector<char32_t> EditorProject::charactersUsed() const {
+    std::vector<char32_t> out;
+    std::error_code ec;
+    for (std::filesystem::recursive_directory_iterator it(m_root, ec), end; !ec && it != end; it.increment(ec)) {
+        if (!it->is_regular_file(ec)) continue;
+        const std::string ext = it->path().extension().string();
+        if (ext != ".json" && ext != ".luau") continue;
+        if (it->file_size(ec) > (8u << 20)) continue;
+        std::ifstream in(it->path(), std::ios::binary);
+        const std::string text{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+        for (std::size_t pos = 0; pos < text.size();) {
+            const char32_t c = utf8::next(text, pos);
+            if (c >= 0x80 && c != 0xFFFD) out.push_back(c);
+        }
+        std::sort(out.begin(), out.end());
+        out.erase(std::unique(out.begin(), out.end()), out.end());
+    }
+    return out;
+}
+
 Result<assets::AssetId> EditorProject::importOutlineFont(const std::filesystem::path& source,
                                                          const fontbake::ImportOptions& options) {
     const std::string fileName = source.filename().string();
@@ -925,6 +946,13 @@ Status EditorProject::deleteAsset(assets::AssetId id,
     if (m_manifest.settings.display.uiFont == id) {
         return makeError(ErrorCode::InvalidArgument,
                          "'{}' is the font of the engine's own words (Project Settings); choose another first",
+                         entry->name);
+    }
+    if (std::ranges::find(m_manifest.settings.display.fallbackFonts, id) !=
+        m_manifest.settings.display.fallbackFonts.end()) {
+        return makeError(ErrorCode::InvalidArgument,
+                         "'{}' is a fallback font (Project Settings, Fonts for other writing systems); take it out "
+                         "of the list first",
                          entry->name);
     }
     for (const auto& [openId, openScene] : openScenes) {

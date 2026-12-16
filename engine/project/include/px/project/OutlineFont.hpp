@@ -22,7 +22,7 @@
 // that way too, docs/text.md#why-games-carry-no-font-files).
 namespace px::project {
 
-inline constexpr int kOutlineFontVersion = 2; // version 1 files (0.47.0) are still read
+inline constexpr int kOutlineFontVersion = 3; // versions 1 (0.47.0) and 2 (0.47.1) are still read
 inline constexpr std::size_t kMaxOutlineGlyphs = 65535;
 inline constexpr std::size_t kMaxOutlineCommands = 4096; // in one letter
 inline constexpr std::size_t kMaxOutlineKerning = 65536; // version 1: kerning pairs
@@ -56,6 +56,16 @@ struct OutlineGlyph {
     std::vector<OutlineCommand> commands; // contours, each starting with a Move; empty for blanks such as space
     GlyphKind kind = GlyphKind::Unknown;
     std::uint8_t markClass = 0; // the font's mark attachment class (0: none)
+    // A font read from a file keeps its letters' outlines packed (version 3,
+    // docs/project-format.md#outline-fonts) and unpacks one only when it is
+    // drawn (OutlineFont::outline): a Chinese font has 30 000 letters and a
+    // game draws a few hundred. Then `commands` is empty, and these say where
+    // the letter's packed steps start in OutlineFont::packed and how many there are.
+    std::uint32_t packedAt = 0;
+    std::uint16_t packedSteps = 0;
+
+    // Whether it has no outline (a space).
+    [[nodiscard]] bool blank() const { return commands.empty() && packedSteps == 0; }
 };
 
 // Which letter shows a character (the font's character map).
@@ -239,6 +249,7 @@ struct OutlineFont {
     int threshold = 128;                    // pixel art: coverage (0..255) at which a pixel is on
     int size = 16;                          // the size texts use when they ask for none (game pixels)
     std::vector<OutlineGlyph> glyphs;       // by GlyphId
+    std::vector<std::uint8_t> packed;       // the packed outlines of letters read from a file (OutlineGlyph::packedAt)
     std::vector<CharacterGlyph> characters; // sorted by codepoint, no duplicates
     ShapingTables shaping;
     std::string source; // what it was made from (a font's name and licence)
@@ -247,6 +258,9 @@ struct OutlineFont {
     // font changed after it was read must have it set to 0 or a new number.
     std::uint64_t serial = 0;
 
+    // A letter's outline: its commands, or, for a letter read from a file,
+    // its packed steps unpacked into `scratch` (empty: a blank or no such letter).
+    [[nodiscard]] std::span<const OutlineCommand> outline(GlyphId glyph, std::vector<OutlineCommand>& scratch) const;
     // The letter of a character (nullptr: the font has none).
     [[nodiscard]] const OutlineGlyph* find(char32_t codepoint) const;
     // The number of the letter of a character (-1: none).
@@ -261,10 +275,21 @@ struct OutlineFont {
 
 // The file: "PXOF", then the numbers above, little-endian (docs/project-format.md#outline-fonts).
 [[nodiscard]] std::vector<std::uint8_t> encodeOutlineFont(const OutlineFont& font);
+// Version 3's packed outline of one letter (docs/project-format.md#outline-fonts):
+// the steps' kinds, two bits each, then each point as the difference from the
+// one before (from the box's bottom-left corner), zigzag-coded in 1 to 3 bytes
+// of 7 bits. Appends to `out`.
+void packOutline(const OutlineGlyph& box, std::span<const OutlineCommand> steps, std::vector<std::uint8_t>& out);
+// Reads `count` packed steps at `bytes[pos]` into `out` (cleared first) and
+// moves `pos` past them. Empty string: they are well made (the first a move,
+// every point inside `box`); otherwise what is wrong.
+[[nodiscard]] std::string unpackOutline(std::span<const std::uint8_t> bytes, std::size_t& pos, std::size_t count,
+                                        const OutlineGlyph& box, std::vector<OutlineCommand>& out);
 // A new number for OutlineFont::serial.
 [[nodiscard]] std::uint64_t newOutlineFontSerial();
 // Refuses anything out of order, out of range, or past the end, with a
-// message that names `sourceName`. Reads versions 1 and 2.
+// message that names `sourceName`. Reads versions 1 to 3. Every letter's
+// outline is checked here; version 3's stay packed (OutlineFont::outline).
 [[nodiscard]] Result<OutlineFont> decodeOutlineFont(std::span<const std::uint8_t> bytes, std::string_view sourceName);
 // Whether a file name is an outline font's (".pxfont").
 [[nodiscard]] bool isOutlineFontPath(std::string_view path);

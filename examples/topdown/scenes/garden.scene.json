@@ -224,6 +224,33 @@
       }
     },
     {
+      "id": "f6965d4a-1685-50a1-8408-4248f621a7c3",
+      "name": "Welcome Sign Words (Chinese, Japanese, Korean)",
+      "components": {
+        "Transform": {
+          "position": [138, 160],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Text": {
+          "text": "欢迎 ようこそ 환영",
+          "font": "ede4c33e-9b08-52ba-85a4-4d1d4f7a9ac4",
+          "scale": 1,
+          "color": "#fff3b0",
+          "anchor": "bottom",
+          "align": "center",
+          "wrapWidth": 0,
+          "lineSpacing": 0,
+          "shadow": "#1d2b53",
+          "background": "#1d2b53b0",
+          "padding": 1,
+          "layer": 5,
+          "screen": false,
+          "visible": true
+        }
+      }
+    },
+    {
       "id": "92c09bdf-57d1-595a-8c88-c69d65ca413b",
       "name": "Gold Key",
       "components": {

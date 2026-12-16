@@ -178,7 +178,8 @@ TEST_CASE("Packages: the platform's check validates, re-encodes images and simul
     };
     auto fine = withFont(0);
     REQUIRE_MESSAGE(fine.ok(), (fine.ok() ? "" : fine.error().message));
-    CHECK(fine->fonts == 3); // the example's own (its Arabic and Hindi signs' outline fonts) and this one
+    CHECK(fine->fonts ==
+          5); // the example's own (its Arabic, Hindi, Chinese and Korean signs' outline fonts) and this one
     auto outside = withFont(4000);
     REQUIRE_FALSE(outside.ok());
     CHECK(contains(outside.error().message, "outside"));

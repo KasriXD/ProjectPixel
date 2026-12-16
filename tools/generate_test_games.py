@@ -1790,7 +1790,9 @@ def make_fonts():
     Noto Sans, a wrapped Arabic sentence and a line mixing both directions
     (docs/text.md#right-to-left-and-joined-letters); Devanagari, Thai, Khmer
     and Sinhala letters that combine and move
-    (docs/text.md#indic-and-south-east-asian-scripts). The letters are drawn
+    (docs/text.md#indic-and-south-east-asian-scripts); Chinese, Japanese and
+    Korean from fallback fonts, and a Chinese sentence wrapped between its
+    characters (docs/text.md#chinese-japanese-and-korean). The letters are drawn
     by the engine's own code into pictures both renderers draw: the
     pictures must be the same."""
     p = Project("fonts", out=ROOT / "tests" / "data")
@@ -1814,6 +1816,17 @@ def make_fonts():
                            characters="20,1780-17FF,200C-200D,25CC")
     sinhala = p.outline_font("noto_sinhala", "Noto Sans Sinhala", 12, source=noto / "NotoSansSinhala-Regular.ttf",
                              characters="20,D80-DFF,200C-200D,25CC")
+    # Chinese, Japanese and Korean (docs/text.md#chinese-japanese-and-korean): Noto Sans SC and KR
+    # as fallback fonts (docs/text.md#fallback-fonts) for texts in Inter, with only the
+    # characters these texts use (as Studio's "Characters the game's texts and scripts use").
+    cjk_line = "你好 こんにちは 안녕"
+    cjk_wrapped = "这是一段很长的中文句子，在框里换行。"
+    used = sorted({c for c in cjk_line + cjk_wrapped if ord(c) > 0x7F})
+    cjk_characters = ",".join(["20", "3002", "FF0C"] + [f"{ord(c):X}" for c in used])
+    chinese = p.outline_font("noto_sc", "Noto Sans SC", 12, source=noto / "NotoSansSC-Regular.otf",
+                             characters=cjk_characters)
+    korean = p.outline_font("noto_kr", "Noto Sans KR", 12, source=noto / "NotoSansKR-Regular.otf",
+                            characters=cjk_characters)
     grow = p.script("grow_text.luau", "Grow Text", OWN_SCRIPTS)
     rules = p.script("font_rules.luau", "Font Rules", OWN_SCRIPTS)
 
@@ -1856,6 +1869,11 @@ def make_fonts():
         text("thai", "Thai", [200, 19], "สวัสดี น้ำ ป่า", thai, Text={"size": 10, "color": "#c0ffc0"}),
         text("khmer", "Khmer", [200, 33], "សួស្តី ស្រី", khmer, Text={"size": 9, "color": "#ffc0e0"}),
         text("sinhala", "Sinhala", [262, 33], "ශ්\u200dරී ලංකා", sinhala, Text={"size": 9, "color": "#c0e0ff"}),
+        # Inter has no Chinese, Japanese or Korean letters: they come from the fallback fonts,
+        # on Inter's line. A Chinese sentence wraps between characters, never before "。".
+        text("cjk", "Chinese Japanese Korean", [200, 47], cjk_line, inter, Text={"size": 10, "color": "#ffe0c0"}),
+        text("cjk_wrapped", "Chinese Wrapped", [100, 100], cjk_wrapped, inter,
+             Text={"size": 9, "wrapWidth": 84, "background": "#30204080", "padding": 2, "color": "#e0ffe0"}),
         entity(p, "corner", "Corner", {"Transform": {"position": [-4, -4]}, "Text": {
             "text": "screen text", "font": inter, "size": 9, "screen": True, "anchor": "bottom-right",
             "color": "#ffd0f0"}}),
@@ -1867,13 +1885,14 @@ def make_fonts():
         "format": "px.project", "formatVersion": 2, "id": p.id("project"), "name": "Test: Fonts",
         "description": "Inter as an outline font at many sizes (one growing and shrinking), kerning, Swedish and "
                        "Russian letters, Press Start 2P as pixel-art letters, wrapped and screen texts, the "
-                       "objective line in Inter, Arabic and Hebrew right to left, and Devanagari, Thai, Khmer and "
-                       "Sinhala letters that combine, in Noto Sans: the fonts' "
+                       "objective line in Inter, Arabic and Hebrew right to left, Devanagari, Thai, Khmer and "
+                       "Sinhala letters that combine, and Chinese, Japanese and Korean from fallback fonts, in "
+                       "Noto Sans: the fonts' "
                        "picture checks (docs/text.md#outline-fonts).",
-        "engineVersion": "0.47.2", "startScene": scene,
+        "engineVersion": "0.47.3", "startScene": scene,
         "settings": {"gameType": "topdown", "tickRate": 60,
                      "display": {"virtualResolution": [320, 180], "scaling": "letterbox", "windowScale": 3,
-                                 "uiFont": inter},
+                                 "uiFont": inter, "fallbackFonts": [chinese, korean]},
                      "scripting": {"apiVersion": 1}},
         "input": {"actions": {"move_left": ["Left", "A"], "move_right": ["Right", "D"]}},
     })

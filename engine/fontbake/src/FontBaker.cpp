@@ -28,6 +28,37 @@ std::vector<CharRange> defaultRanges() {
     };
 }
 
+namespace {
+
+struct CjkBitmap {
+    char32_t first;
+    char32_t last;
+    std::size_t count;
+    const char* hex; // bit i of byte i/8: character first + i
+};
+
+#include "CjkSets.inc"
+
+std::vector<CharRange> cjkRanges(const CjkBitmap& set, std::vector<CharRange> more = {}) {
+    std::vector<CharRange> out;
+    const auto nibble = [](char c) { return c <= '9' ? c - '0' : c - 'a' + 10; };
+    const std::size_t n = set.last - set.first + 1;
+    for (std::size_t i = 0; i < n; ++i) {
+        const int byte = nibble(set.hex[(i / 8) * 2]) * 16 + nibble(set.hex[(i / 8) * 2 + 1]);
+        if ((byte >> (i % 8) & 1) == 0) continue;
+        const char32_t c = set.first + static_cast<char32_t>(i);
+        if (!out.empty() && out.back().second + 1 == c) {
+            out.back().second = c;
+        } else {
+            out.emplace_back(c, c);
+        }
+    }
+    out.insert(out.end(), more.begin(), more.end());
+    return out;
+}
+
+} // namespace
+
 const std::vector<CharacterSet>& characterSets() {
     // The direction marks and joiners go with right-to-left writing systems; every
     // writing system's set has the space.
@@ -72,6 +103,34 @@ const std::vector<CharacterSet>& characterSets() {
          true},
         {"Khmer", {{0x1780, 0x17FF}, {0x19E0, 0x19FF}, {0x20, 0x20}, {0x200C, 0x200D}, {0x25CC, 0x25CC}}, true},
         {"Balinese", {{0x1B00, 0x1B7F}, {0x20, 0x20}, {0x200C, 0x200D}, {0x25CC, 0x25CC}}, true},
+        // Chinese, Japanese and Korean (docs/text.md#chinese-japanese-and-korean): the
+        // national standards' common characters (tools/text/make_cjk_sets.py), and all of them.
+        {"Chinese, Japanese and Korean punctuation, full-width letters",
+         {{0x3000, 0x303F}, {0xFF00, 0xFFEF}, {0x20, 0x20}}},
+        {"Japanese kana (hiragana and katakana)", {{0x3040, 0x30FF}, {0x31F0, 0x31FF}, {0x20, 0x20}}},
+        {"Chinese, simplified: 3755 common characters (GB 2312 level 1)", cjkRanges(kGb2312Level1, {{0x20, 0x20}})},
+        {"Chinese, simplified: all 6763 of GB 2312", cjkRanges(kGb2312, {{0x20, 0x20}}), false, true},
+        {"Chinese, traditional: 5401 common characters (Big5 level 1)", cjkRanges(kBig5Level1, {{0x20, 0x20}})},
+        {"Japanese kanji: 2965 common (JIS level 1)", cjkRanges(kJisLevel1, {{0x20, 0x20}})},
+        {"Japanese kanji: 6355 (JIS levels 1 and 2)", cjkRanges(kJisLevels12, {{0x20, 0x20}}), false, true},
+        {"Korean: 2350 common Hangul syllables (KS X 1001)", cjkRanges(kKsHangul, {{0x3131, 0x318E}, {0x20, 0x20}})},
+        {"Korean: all 11172 Hangul syllables and letters",
+         {{0xAC00, 0xD7A3}, {0x1100, 0x11FF}, {0x3131, 0x318E}, {0xA960, 0xA97F}, {0xD7B0, 0xD7FF}, {0x20, 0x20}},
+         false,
+         true},
+        {"Chinese characters: all (CJK Unified Ideographs and extensions)",
+         {{0x2E80, 0x2FDF},
+          {0x31C0, 0x31EF},
+          {0x3400, 0x4DBF},
+          {0x4E00, 0x9FFF},
+          {0xF900, 0xFAFF},
+          {0x20000, 0x2A6DF},
+          {0x2A700, 0x2EBEF},
+          {0x2F800, 0x2FA1F},
+          {0x30000, 0x323AF},
+          {0x20, 0x20}},
+         false,
+         true},
     };
     return sets;
 }
@@ -432,6 +491,43 @@ std::span<const std::uint8_t> findTable(std::span<const std::uint8_t> d, std::ui
     return {};
 }
 
+// Drops the classes no kept letter is in from a pair positioning's matrix
+// (class 0, the letters in no range, always stays): a Chinese font's kerning
+// has hundreds of classes a side, and a game keeps a few of its letters.
+void compactClasses(project::PairClasses& c) {
+    const auto used = [](const std::vector<project::ClassRange>& ranges, std::size_t count) {
+        std::vector<int> number(count, -1);
+        number[0] = 0;
+        for (const project::ClassRange& r : ranges)
+            if (r.cls < count) number[r.cls] = 0;
+        int next = 0;
+        for (int& n : number)
+            if (n == 0) n = next++;
+        return std::pair{number, next};
+    };
+    const auto [first, firstCount] = used(c.firstClasses, c.firstCount);
+    const auto [second, secondCount] = used(c.secondClasses, c.secondCount);
+    if (firstCount == c.firstCount && secondCount == c.secondCount) return;
+    std::vector<project::PositionValue> values(static_cast<std::size_t>(firstCount) * secondCount * 2);
+    for (std::size_t i = 0; i < c.firstCount; ++i) {
+        if (first[i] < 0) continue;
+        for (std::size_t j = 0; j < c.secondCount; ++j) {
+            if (second[j] < 0) continue;
+            const std::size_t from = (i * c.secondCount + j) * 2;
+            const std::size_t to = (static_cast<std::size_t>(first[i]) * secondCount + second[j]) * 2;
+            values[to] = c.values[from];
+            values[to + 1] = c.values[from + 1];
+        }
+    }
+    for (project::ClassRange& r : c.firstClasses)
+        r.cls = static_cast<std::uint16_t>(first[r.cls]);
+    for (project::ClassRange& r : c.secondClasses)
+        r.cls = static_cast<std::uint16_t>(second[r.cls]);
+    c.values = std::move(values);
+    c.firstCount = static_cast<std::uint16_t>(firstCount);
+    c.secondCount = static_cast<std::uint16_t>(secondCount);
+}
+
 // Numbers the rules' letters again (only the kept letters, in the font's
 // order): `number` gives each of the font's letters its new number (-1: not
 // kept), `keptBefore` how many kept letters come before it. A range of the
@@ -504,6 +600,7 @@ void remapShaping(project::ShapingTables& tables, const std::vector<int>& number
                 for (project::PairClasses& c : s.pairClasses) {
                     classes(c.firstClasses);
                     classes(c.secondClasses);
+                    compactClasses(c);
                 }
                 std::erase_if(s.cursive, [&](const project::CursiveGlyph& c) { return !keptGlyph(c.glyph); });
                 for (project::CursiveGlyph& c : s.cursive)
@@ -545,6 +642,20 @@ void addFeature(std::vector<project::ScriptFeatures>& scripts, std::uint32_t scr
 }
 
 } // namespace
+
+Result<std::size_t> fontHasCharacters(std::span<const std::uint8_t> ttf, std::span<const char32_t> characters) {
+    if (ttf.size() < 12 || ttf.size() > static_cast<std::size_t>(std::numeric_limits<int>::max()))
+        return makeError(ErrorCode::InvalidData, "This is not a font file");
+    const int offset = tablesInside(ttf) ? stbtt_GetFontOffsetForIndex(ttf.data(), 0) : -1;
+    stbtt_fontinfo info;
+    if (offset < 0 || stbtt_InitFont(&info, ttf.data(), offset) == 0) {
+        return makeError(ErrorCode::InvalidData, "This is not a TrueType or OpenType font");
+    }
+    std::size_t n = 0;
+    for (char32_t c : characters)
+        n += stbtt_FindGlyphIndex(&info, static_cast<int>(c)) > 0 ? 1 : 0;
+    return n;
+}
 
 Result<std::vector<std::size_t>> charactersInSets(std::span<const std::uint8_t> ttf) {
     if (ttf.size() < 12 || ttf.size() > static_cast<std::size_t>(std::numeric_limits<int>::max()))

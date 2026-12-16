@@ -71,6 +71,106 @@ std::size_t OutlineFont::kerningPairs() const {
     return n;
 }
 
+void packOutline(const OutlineGlyph& box, std::span<const OutlineCommand> steps, std::vector<std::uint8_t>& out) {
+    // The kinds, four to a byte (the first in the lowest bits).
+    for (std::size_t i = 0; i < steps.size(); i += 4) {
+        std::uint8_t b = 0;
+        for (std::size_t k = 0; k < 4 && i + k < steps.size(); ++k)
+            b = static_cast<std::uint8_t>(b | (static_cast<unsigned>(steps[i + k].kind) << (2 * k)));
+        out.push_back(b);
+    }
+    int px = box.xMin;
+    int py = box.yMin;
+    const auto put = [&](int v) {
+        // Zigzag: small differences either way take one byte.
+        std::uint32_t z = v >= 0 ? static_cast<std::uint32_t>(v) << 1 : (static_cast<std::uint32_t>(-v) << 1) - 1;
+        while (z >= 0x80) {
+            out.push_back(static_cast<std::uint8_t>((z & 0x7F) | 0x80));
+            z >>= 7;
+        }
+        out.push_back(static_cast<std::uint8_t>(z));
+    };
+    const auto point = [&](int x, int y) {
+        put(x - px);
+        put(y - py);
+        px = x;
+        py = y;
+    };
+    for (const OutlineCommand& c : steps) {
+        if (c.kind == OutlineCommand::Kind::Curve) point(c.cx, c.cy);
+        point(c.x, c.y);
+    }
+}
+
+std::string unpackOutline(std::span<const std::uint8_t> bytes, std::size_t& pos, std::size_t count,
+                          const OutlineGlyph& box, std::vector<OutlineCommand>& out) {
+    out.clear();
+    if (count > kMaxOutlineCommands) return std::format("{} outline steps; at most {}", count, kMaxOutlineCommands);
+    const std::size_t kindBytes = (count + 3) / 4;
+    if (kindBytes > bytes.size() - std::min(pos, bytes.size())) return "the file ends inside its outline";
+    out.resize(count);
+    for (std::size_t i = 0; i < count; ++i) {
+        const unsigned kind = (bytes[pos + i / 4] >> (2 * (i % 4))) & 3u;
+        if (kind > 2) return "an unknown outline step";
+        out[i].kind = static_cast<OutlineCommand::Kind>(kind);
+    }
+    // Bits after the last step are zero, so each outline has one way to be written.
+    if (count % 4 != 0 && (bytes[pos + kindBytes - 1] >> (2 * (count % 4))) != 0) return "stray bits after its steps";
+    if (count > 0 && out[0].kind != OutlineCommand::Kind::Move) return "an outline that does not start with a move";
+    pos += kindBytes;
+    int px = box.xMin;
+    int py = box.yMin;
+    std::string problem;
+    const auto get = [&]() -> int {
+        std::uint32_t z = 0;
+        for (int shift = 0; shift < 21; shift += 7) {
+            if (pos >= bytes.size()) {
+                problem = "the file ends inside its outline";
+                return 0;
+            }
+            const std::uint8_t b = bytes[pos++];
+            z |= static_cast<std::uint32_t>(b & 0x7F) << shift;
+            if ((b & 0x80) == 0) {
+                if (b == 0 && shift > 0) problem = "a point written in more bytes than it needs";
+                return (z & 1) != 0 ? -static_cast<int>((z + 1) >> 1) : static_cast<int>(z >> 1);
+            }
+        }
+        problem = "a point written in more than three bytes";
+        return 0;
+    };
+    // Every point inside the letter's box: the drawing code relies on it.
+    const auto point = [&](std::int16_t& x, std::int16_t& y) {
+        const int nx = px + get();
+        const int ny = py + get();
+        if (!problem.empty()) return false;
+        if (nx < box.xMin || nx > box.xMax || ny < box.yMin || ny > box.yMax) {
+            problem = "an outline point outside its box";
+            return false;
+        }
+        x = static_cast<std::int16_t>(nx);
+        y = static_cast<std::int16_t>(ny);
+        px = nx;
+        py = ny;
+        return true;
+    };
+    for (OutlineCommand& c : out) {
+        if (c.kind == OutlineCommand::Kind::Curve && !point(c.cx, c.cy)) break;
+        if (!point(c.x, c.y)) break;
+    }
+    if (!problem.empty()) out.clear();
+    return problem;
+}
+
+std::span<const OutlineCommand> OutlineFont::outline(GlyphId glyph, std::vector<OutlineCommand>& scratch) const {
+    if (glyph >= glyphs.size()) return {};
+    const OutlineGlyph& g = glyphs[glyph];
+    if (!g.commands.empty() || g.packedSteps == 0) return g.commands;
+    std::size_t pos = g.packedAt;
+    // Checked when the font was read; a font changed in memory since is drawn blank, not read past its end.
+    if (!unpackOutline(packed, pos, g.packedSteps, g, scratch).empty()) scratch.clear();
+    return scratch;
+}
+
 bool isOutlineFontPath(std::string_view path) { return path.ends_with(".pxfont"); }
 
 bool isOutlineFont(const assets::AssetRegistry& assets, assets::AssetId id) {
@@ -111,6 +211,7 @@ public:
     }
     void count(std::size_t n) { u32(static_cast<std::uint32_t>(n)); }
     void bytes(std::string_view s) { m_out.insert(m_out.end(), s.begin(), s.end()); }
+    void raw(std::span<const std::uint8_t> s) { m_out.insert(m_out.end(), s.begin(), s.end()); }
     void value(const PositionValue& v) {
         i16(v.x);
         i16(v.y);
@@ -147,6 +248,11 @@ public:
     std::uint32_t u32(const char* what) {
         const std::uint32_t lo = u16(what);
         return lo | (u16(what) << 16);
+    }
+    [[nodiscard]] std::size_t position() const { return m_at; }
+    void skip(std::size_t n) {
+        need(n, "a letter's outline");
+        m_at += n;
     }
     std::string text(std::size_t n, const char* what) {
         need(n, what);
@@ -757,6 +863,8 @@ std::vector<std::uint8_t> encodeOutlineFont(const OutlineFont& font) {
     w.count(font.characters.size());
     w.count(font.source.size());
     w.bytes(font.source);
+    std::vector<OutlineCommand> scratch;
+    std::vector<std::uint8_t> packed;
     for (const OutlineGlyph& g : font.glyphs) {
         w.i16(g.advance);
         w.i16(g.xMin);
@@ -765,16 +873,11 @@ std::vector<std::uint8_t> encodeOutlineFont(const OutlineFont& font) {
         w.i16(g.yMax);
         w.u8(static_cast<std::uint32_t>(g.kind));
         w.u8(g.markClass);
-        w.u16(static_cast<std::uint32_t>(g.commands.size()));
-        for (const OutlineCommand& c : g.commands) {
-            w.u8(static_cast<std::uint32_t>(c.kind));
-            w.i16(c.x);
-            w.i16(c.y);
-            if (c.kind == OutlineCommand::Kind::Curve) {
-                w.i16(c.cx);
-                w.i16(c.cy);
-            }
-        }
+        const auto steps = font.outline(static_cast<GlyphId>(&g - font.glyphs.data()), scratch);
+        w.u16(static_cast<std::uint32_t>(steps.size()));
+        packed.clear();
+        packOutline(g, steps, packed);
+        w.raw(packed);
     }
     for (const CharacterGlyph& c : font.characters) {
         w.u32(c.codepoint);
@@ -862,6 +965,7 @@ Result<OutlineFont> decodeOutlineFont(std::span<const std::uint8_t> bytes, std::
                 bad("the file ends inside its letters");
             }
             font.glyphs.resize(glyphCount);
+            std::vector<OutlineCommand> scratch;
             for (std::uint32_t i = 0; i < glyphCount; ++i) {
                 OutlineGlyph& g = font.glyphs[i];
                 const std::string name = std::format("letter {}", i);
@@ -870,7 +974,22 @@ Result<OutlineFont> decodeOutlineFont(std::span<const std::uint8_t> bytes, std::
                 if (kind > 4) bad(std::format("{} is of an unknown kind ({})", name, kind));
                 g.kind = static_cast<GlyphKind>(kind);
                 g.markClass = static_cast<std::uint8_t>(r.u8("a letter's mark class"));
-                readCommands(r, g, name);
+                if (version == 2) {
+                    readCommands(r, g, name);
+                } else {
+                    const std::uint32_t steps = r.u16("a letter's outline");
+                    const std::size_t at = r.position();
+                    std::size_t pos = at;
+                    const std::string problem = unpackOutline(bytes, pos, steps, g, scratch);
+                    if (!problem.empty()) bad(std::format("{} has {}", name, problem));
+                    if (steps > 0) {
+                        g.packedAt = static_cast<std::uint32_t>(font.packed.size());
+                        g.packedSteps = static_cast<std::uint16_t>(steps);
+                        font.packed.insert(font.packed.end(), bytes.begin() + static_cast<std::ptrdiff_t>(at),
+                                           bytes.begin() + static_cast<std::ptrdiff_t>(pos));
+                    }
+                    r.skip(pos - at);
+                }
             }
             font.characters.reserve(characterCount);
             for (std::uint32_t i = 0; i < characterCount; ++i) {

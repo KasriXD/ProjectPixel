@@ -270,6 +270,16 @@ TEST_CASE("Text layout: lines, wrapping, alignment, padding and missing letters"
     auto wrapped = layoutText(font, "AB CA BC AAAAAAAAA", wrap);
     CHECK(wrapped.lines == 6); // "AB" / "CA" / "BC" / "AAAA" / "AAAA" / "A" (three letters need 24)
     CHECK(wrapped.size.x <= 22.0f);
+    // Lines end where Unicode's rules allow (docs/text.md#where-lines-break):
+    // after a hyphen, between Chinese characters, but never before "。".
+    auto hyphen = layoutText(font, "AB-CA", wrap);
+    CHECK(hyphen.lines == 2); // "AB-" / "CA"
+    CHECK(hyphen.size.x == 15.0f);
+    CHECK(hyphen.glyphs[3].dest == Rect{0, 8, 4, 6});
+    auto chinese = layoutText(font, "\xe4\xbd\xa0\xe5\xa5\xbd\xe4\xb8\x96\xe7\x95\x8c\xe3\x80\x82", wrap); // 你好世界。
+    CHECK(chinese.lines == 2); // "你好世" / "界。" (drawn as "?")
+    CHECK(chinese.glyphs[3].dest == Rect{0, 8, 4, 6});
+    CHECK(chinese.size.x == 15.0f);
     // Alignment and padding.
     TextLayoutOptions centred;
     centred.align = 0.5f;

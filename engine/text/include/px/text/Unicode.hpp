@@ -117,6 +117,65 @@ enum class ArabicForm : std::uint8_t { Alone, Final, Initial, Medial };
 [[nodiscard]] char32_t arabicForm(char32_t letter, ArabicForm form, char32_t second = 0);
 [[nodiscard]] std::string_view unicodeVersion();
 
+// Line_Break classes (UAX #14, docs/text.md#where-lines-break), in the
+// order of tools/generate_unicode_tables.py's list.
+enum class LineBreakClass : std::uint8_t {
+    XX,
+    BK,
+    CR,
+    LF,
+    NL,
+    SP,
+    ZW,
+    WJ,
+    GL,
+    CB,
+    CM,
+    ZWJ,
+    BA,
+    BB,
+    B2,
+    HY,
+    CL,
+    CP,
+    EX,
+    IN,
+    NS,
+    OP,
+    QU,
+    IS,
+    NU,
+    PO,
+    PR,
+    SY,
+    AI,
+    AL,
+    CJ,
+    EB,
+    EM,
+    H2,
+    H3,
+    HL,
+    ID,
+    JL,
+    JV,
+    JT,
+    RI,
+    SA,
+    AK,
+    AP,
+    AS,
+    VF,
+    VI,
+    SG
+};
+struct LineBreakProperties {
+    LineBreakClass cls = LineBreakClass::XX;
+    bool eastAsianWide = false; // East_Asian_Width F, W or H
+    bool pictograph = false;    // Extended_Pictographic
+};
+[[nodiscard]] LineBreakProperties lineBreakProperties(char32_t c);
+
 // What the shapers of Indian and South-East Asian scripts need to know of a
 // letter (HarfBuzz's numbers, engine/text/src/ShaperIndic.cpp):
 struct ShapingCategories {

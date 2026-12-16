@@ -3,8 +3,8 @@
   "formatVersion": 2,
   "id": "a1fdfae9-109a-5a98-b2c8-f4c57a658ab3",
   "name": "Test: Fonts",
-  "description": "Inter as an outline font at many sizes (one growing and shrinking), kerning, Swedish and Russian letters, Press Start 2P as pixel-art letters, wrapped and screen texts, the objective line in Inter, Arabic and Hebrew right to left, and Devanagari, Thai, Khmer and Sinhala letters that combine, in Noto Sans: the fonts' picture checks (docs/text.md#outline-fonts).",
-  "engineVersion": "0.47.2",
+  "description": "Inter as an outline font at many sizes (one growing and shrinking), kerning, Swedish and Russian letters, Press Start 2P as pixel-art letters, wrapped and screen texts, the objective line in Inter, Arabic and Hebrew right to left, Devanagari, Thai, Khmer and Sinhala letters that combine, and Chinese, Japanese and Korean from fallback fonts, in Noto Sans: the fonts' picture checks (docs/text.md#outline-fonts).",
+  "engineVersion": "0.47.3",
   "startScene": "30cb4db2-9a17-56ec-9daa-9a87ad391280",
   "settings": {
     "gameType": "topdown",
@@ -13,7 +13,11 @@
       "virtualResolution": [320, 180],
       "scaling": "letterbox",
       "windowScale": 3,
-      "uiFont": "2f5ff19c-a31f-5401-a283-1f95f7238a17"
+      "uiFont": "2f5ff19c-a31f-5401-a283-1f95f7238a17",
+      "fallbackFonts": [
+        "f698aa83-4a76-58b2-b5b7-90cd35db4a71",
+        "80475827-d8bc-5e43-ba18-9f695636ab81"
+      ]
     },
     "scripting": {
       "apiVersion": 1
@@ -79,6 +83,18 @@
       "type": "font",
       "name": "Noto Sans Sinhala",
       "path": "fonts/noto_sinhala.pxfont"
+    },
+    {
+      "id": "f698aa83-4a76-58b2-b5b7-90cd35db4a71",
+      "type": "font",
+      "name": "Noto Sans SC",
+      "path": "fonts/noto_sc.pxfont"
+    },
+    {
+      "id": "80475827-d8bc-5e43-ba18-9f695636ab81",
+      "type": "font",
+      "name": "Noto Sans KR",
+      "path": "fonts/noto_kr.pxfont"
     },
     {
       "id": "f9154e3e-834d-57d8-9d8d-f8e85a2ddaf5",

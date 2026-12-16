@@ -134,7 +134,13 @@ public:
     // Why the GPU renderer is not drawing (empty when it is, or was not asked for).
     [[nodiscard]] const std::string& gpuUnavailable() const { return m_gpuWhy; }
     [[nodiscard]] render::TextureCache* textures() { return m_textures.get(); }
-    [[nodiscard]] render::FontCache* fonts() { return m_fonts.get(); }
+    // The fonts, with the project's fallback fonts as its settings say now.
+    [[nodiscard]] render::FontCache* fonts() {
+        if (m_fonts && m_project && m_fonts->fallbacks() != m_project->manifest().settings.display.fallbackFonts) {
+            m_fonts->setFallbacks(m_project->manifest().settings.display.fallbackFonts);
+        }
+        return m_fonts.get();
+    }
     [[nodiscard]] render::AvatarTextures* avatars() { return m_avatars.get(); }
     // Sound: the project's sounds, the mixer and whether a device plays it.
     [[nodiscard]] audio::SoundLibrary* sounds() { return m_sounds.get(); }
@@ -347,6 +353,7 @@ private:
     std::string m_gpuWhy;
     bool m_imguiReady = false;
     ImFont* m_monoFont = nullptr;
+    std::vector<std::vector<char>> m_systemFonts; // the computer's fonts for letters Studio's own lack
     ImFont* m_boldFont = nullptr;
     Icons m_icons;
     std::unique_ptr<render::AvatarTextures> m_accountAvatars; // the profile button's
@@ -395,6 +402,9 @@ private:
     bool m_fontEverything = false;            // every character the font has
     std::vector<char> m_fontSets;             // which of fontbake::characterSets() to keep
     std::vector<std::size_t> m_fontSetCounts; // how many characters of each the font has (empty: unknown)
+    std::vector<char32_t> m_fontUsedCharacters; // the project's own (EditorProject::charactersUsed)
+    std::size_t m_fontUsedInFont = 0;           // how many of them the font has
+    bool m_fontUsed = false;                    // keep the characters the game uses
     bool m_fontModalShown = false;  // the smoke test: the window was drawn
     bool m_fontModalCancel = false; // the smoke test: close it
     bool m_openFontModal = false;

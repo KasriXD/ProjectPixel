@@ -3,6 +3,7 @@
 #include "JsonUtil.hpp"
 
 #include "px/core/Version.hpp"
+#include "px/project/OutlineFont.hpp"
 
 #include <array>
 #include <cmath>
@@ -149,6 +150,20 @@ ProjectSettings readSettings(const Json& j, const std::string& path) {
                  std::format("unknown look '{}'; use \"pixel\" or \"smooth\"", look));
         }
         if (assets::AssetId font; d.optional("uiFont", font)) settings.display.uiFont = font;
+        if (const Json* fallbacks = d.find("fallbackFonts")) {
+            const std::string fallbackPath = detail::childPath(displayPath, "fallbackFonts");
+            if (!fallbacks->is_array()) fail(fallbackPath, "expected a list of fonts");
+            if (fallbacks->size() > 8) fail(fallbackPath, "at most 8 fonts");
+            for (std::size_t i = 0; i < fallbacks->size(); ++i) {
+                assets::AssetId font;
+                detail::readValue((*fallbacks)[i], detail::indexPath(fallbackPath, i), font);
+                if (std::find(settings.display.fallbackFonts.begin(), settings.display.fallbackFonts.end(), font) !=
+                    settings.display.fallbackFonts.end()) {
+                    fail(detail::indexPath(fallbackPath, i), "this font is in the list twice");
+                }
+                settings.display.fallbackFonts.push_back(font);
+            }
+        }
         if (std::string movement; d.optional("movement", movement)) {
             if (const auto parsed = parseMovement(movement)) {
                 settings.display.movement = *parsed;
@@ -454,6 +469,19 @@ ProjectManifest readManifest(Json& root) {
                  std::format("asset '{}' is a {}, not a font", entry->name, assets::assetTypeName(entry->type)));
         }
     }
+    for (std::size_t i = 0; i < m.settings.display.fallbackFonts.size(); ++i) {
+        const assets::AssetId font = m.settings.display.fallbackFonts[i];
+        const std::string where = std::format("settings.display.fallbackFonts[{}]", i);
+        const auto* entry = m.assets.find(font);
+        if (entry == nullptr) {
+            fail(where, std::format("refers to asset {}, which is not listed in \"assets\"", font.toString()));
+        }
+        if (entry->type != assets::AssetType::Font || !isOutlineFontPath(entry->path)) {
+            fail(where, std::format("asset '{}' is not an outline font (.pxfont): only those can stand in for "
+                                    "letters a text's font lacks",
+                                    entry->name));
+        }
+    }
     r.finish();
     return m;
 }
@@ -603,6 +631,12 @@ std::string serializeProjectManifest(const ProjectManifest& m) {
     if (m.settings.display.look != Look::Pixel) display["look"] = std::string(lookName(m.settings.display.look));
     if (m.settings.display.movement) display["movement"] = std::string(movementName(*m.settings.display.movement));
     if (m.settings.display.uiFont) display["uiFont"] = detail::toJson(*m.settings.display.uiFont);
+    if (!m.settings.display.fallbackFonts.empty()) {
+        Json fonts = Json::array();
+        for (const assets::AssetId& f : m.settings.display.fallbackFonts)
+            fonts.push_back(detail::toJson(f));
+        display["fallbackFonts"] = std::move(fonts);
+    }
     if (m.settings.display.phoneScreenScale != 1.0f || m.settings.display.tabletScreenScale != 1.0f) {
         Json scale = Json::object();
         // Two decimals: 1.35, not 1.350000023841858.

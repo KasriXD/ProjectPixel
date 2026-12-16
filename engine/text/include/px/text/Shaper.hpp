@@ -1,5 +1,6 @@
 #pragma once
 
+#include "px/project/Font.hpp"
 #include "px/project/OutlineFont.hpp"
 #include "px/text/Bidi.hpp"
 #include "px/text/Unicode.hpp"
@@ -29,6 +30,10 @@ struct ShapedGlyph {
     std::int32_t x = 0;        // where it is drawn, from the pen (right)
     std::int32_t y = 0;        // (up)
     bool hidden = false;       // takes room but is not drawn (a space the font lacks)
+    // Which of the paragraph's fonts it is a letter of (Faces::fonts; 0: the
+    // text's own). A bitmap font's letters have glyph 0: the character is the
+    // cluster's, and nothing is moved.
+    std::uint8_t face = 0;
 };
 
 // Shapes `text[start, end)`, one run: one direction and one script. The rest
@@ -63,10 +68,25 @@ struct ShapedParagraph {
     std::vector<ShapedCluster> clusters; // in reading order
 };
 
+// The fonts a paragraph is shaped with (docs/text.md#fallback-fonts): the
+// text's own font first, then fonts for the letters it lacks. Each character
+// takes the first that has it (marks and joiners the one before them; one
+// none has: the text's own, which shows "?").
+struct Faces {
+    // nullptr first: the text's own font is a bitmap font, `bitmap`.
+    std::span<const project::OutlineFont* const> fonts;
+    const project::FontData* bitmap = nullptr;
+};
+inline constexpr std::size_t kMaxFaces = 9; // a text's own font and at most 8 fallback fonts
+
 // Shapes a paragraph: bidi levels, script runs, each run shaped. A font read
 // from a file (OutlineFont::serial != 0) remembers the last few hundred
 // paragraphs it shaped, per thread, so texts drawn every frame are shaped once.
 [[nodiscard]] std::shared_ptr<const ShapedParagraph>
 shapeParagraph(const project::OutlineFont& font, std::u32string_view text, Direction direction = Direction::Auto);
+// The same with fallback fonts: runs are split where the font changes too.
+// Remembered when every font has a serial (OutlineFont::serial, FontData::serial).
+[[nodiscard]] std::shared_ptr<const ShapedParagraph> shapeParagraph(const Faces& faces, std::u32string_view text,
+                                                                    Direction direction = Direction::Auto);
 
 } // namespace px::text

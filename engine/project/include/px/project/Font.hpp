@@ -50,6 +50,13 @@ struct FontData {
     // (Glyph::codepoint holds a GlyphId), not characters. Not saved.
     const OutlineFont* outline = nullptr;
     float unitScale = 0.0f;
+    // Fonts for the letters this one lacks (docs/text.md#fallback-fonts): their
+    // letters at the same size, each in a picture of its own (PlacedGlyph::face).
+    // Set by render::FontCache for each text it is asked for. Not saved.
+    std::vector<const FontData*> fallbacks;
+    // A number of its own while it is loaded (0: none), so shaped texts can be
+    // remembered (text::shapeParagraph).
+    std::uint64_t serial = 0;
 
     // The glyph of a character (an outline font's: of a letter number), or nullptr.
     [[nodiscard]] const Glyph* find(char32_t codepoint) const;

@@ -4,7 +4,7 @@
   "id": "8d84fb05-499b-53f3-84b6-f87e60b72457",
   "name": "Example Top-down",
   "description": "Explore a little garden from above: collect the gems, find the gold key to open the gate and reach the stairs, and watch out for spike traps and the beetle. It is an example that comes with Project Pixel: open it in Studio to see how it is made.",
-  "engineVersion": "0.47.2",
+  "engineVersion": "0.47.3",
   "startScene": "b9f8e06c-3d0c-5b71-ba7e-438fe1ef1ccc",
   "settings": {
     "gameType": "topdown",
@@ -14,6 +14,9 @@
       "scaling": "integer",
       "windowScale": 3,
       "fit": "expand",
+      "fallbackFonts": [
+        "62653997-d9df-5cf4-9d6e-d5913da1e127"
+      ],
       "screenScale": {
         "phones": 1.5
       }
@@ -311,6 +314,18 @@
       "type": "font",
       "name": "Noto Sans Devanagari (pixel art)",
       "path": "fonts/welcome_hindi.pxfont"
+    },
+    {
+      "id": "ede4c33e-9b08-52ba-85a4-4d1d4f7a9ac4",
+      "type": "font",
+      "name": "Noto Sans SC (pixel art)",
+      "path": "fonts/welcome_chinese.pxfont"
+    },
+    {
+      "id": "62653997-d9df-5cf4-9d6e-d5913da1e127",
+      "type": "font",
+      "name": "Noto Sans KR (pixel art)",
+      "path": "fonts/welcome_korean.pxfont"
     }
   ]
 }

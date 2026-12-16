@@ -35,15 +35,58 @@
 #include <imgui_stdlib.h>
 
 #include <algorithm>
-#include <set>
 #include <cctype>
 #include <cmath>
+#include <cstdlib>
+#include <filesystem>
 #include <format>
 #include <fstream>
+#include <set>
 
 namespace px::studio {
 
 namespace {
+
+// The computer's own fonts with letters Studio's interface fonts lack, in the
+// order Dear ImGui tries them: Chinese first (its fonts also have Japanese
+// kana), then Japanese, Korean, then the rest. Only files that exist and are
+// at most 64 MB; at most 8.
+std::vector<std::vector<char>> systemFallbackFonts() {
+    std::vector<std::string> candidates;
+#if defined(_WIN32)
+    const char* windows = std::getenv("WINDIR");
+    const std::string fonts = std::string(windows != nullptr ? windows : "C:\\Windows") + "\\Fonts\\";
+    for (const char* name : {"msyh.ttc", "simsun.ttc", "YuGothM.ttc", "meiryo.ttc", "malgun.ttf", "segoeui.ttf",
+                             "Nirmala.ttf", "LeelawUI.ttf", "mmrtext.ttf"})
+        candidates.push_back(fonts + name);
+#elif defined(__APPLE__)
+    for (const char* path : {"/System/Library/Fonts/PingFang.ttc", "/System/Library/Fonts/Hiragino Sans GB.ttc",
+                             "/System/Library/Fonts/AppleSDGothicNeo.ttc",
+                             "/System/Library/Fonts/Supplemental/Arial Unicode.ttf", "/Library/Fonts/Arial Unicode.ttf",
+                             "/System/Library/Fonts/Kohinoor.ttc", "/System/Library/Fonts/Thonburi.ttc"})
+        candidates.emplace_back(path);
+#else
+    for (const char* path :
+         {"/usr/share/fonts/opentype/noto/NotoSansCJK-Regular.ttc", "/usr/share/fonts/noto-cjk/NotoSansCJK-Regular.ttc",
+          "/usr/share/fonts/google-noto-cjk/NotoSansCJK-Regular.ttc", "/usr/share/fonts/truetype/wqy/wqy-zenhei.ttc",
+          "/usr/share/fonts/truetype/wqy/wqy-microhei.ttc", "/usr/share/fonts/truetype/droid/DroidSansFallbackFull.ttf",
+          "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf"})
+        candidates.emplace_back(path);
+#endif
+    std::vector<std::vector<char>> out;
+    for (const std::string& path : candidates) {
+        if (out.size() >= 8) break;
+        std::error_code error;
+        const auto size = std::filesystem::file_size(std::filesystem::path(path), error);
+        if (error || size < 12 || size > (64u << 20)) continue;
+        std::ifstream in(std::filesystem::path(path), std::ios::binary);
+        std::vector<char> bytes(static_cast<std::size_t>(size));
+        if (!in.read(bytes.data(), static_cast<std::streamsize>(bytes.size()))) continue;
+        log::info("Studio's text boxes: letters its own fonts lack drawn from {}", path);
+        out.push_back(std::move(bytes));
+    }
+    return out;
+}
 
 constexpr const char* kDockSpace = "StudioDockSpace";
 // Bump when the default layouts or panel names change, so saved layouts
@@ -323,14 +366,35 @@ StudioApp::Status StudioApp::initWindowAndUi() {
         return io.Fonts->AddFontFromMemoryTTF(const_cast<char*>(data->content.data()),
                                               static_cast<int>(data->content.size()), size, &config);
     };
+    // Letters Inter and JetBrains Mono lack (Chinese, Japanese, Korean, Arabic,
+    // Hebrew, Indian scripts...) come from the computer's own fonts, so the
+    // Inspector and Explorer show a game's texts instead of "?". Dear ImGui
+    // draws each letter the first time it is needed, so big fonts cost little.
+    // Studio runs on the creator's computer: players' devices never read font
+    // files (docs/text.md#why-games-carry-no-font-files).
+    m_systemFonts = systemFallbackFonts();
+    const auto mergeSystemFonts = [&io, this](float size) {
+        for (const std::vector<char>& file : m_systemFonts) {
+            ImFontConfig config;
+            config.MergeMode = true;
+            config.FontDataOwnedByAtlas = false; // kept in m_systemFonts
+            config.OversampleH = 1;
+            config.PixelSnapH = true;
+            (void)io.Fonts->AddFontFromMemoryTTF(const_cast<char*>(file.data()), static_cast<int>(file.size()), size,
+                                                 &config);
+        }
+    };
     ImFont* uiFont = addFont("Inter-Regular.ttf", 16.0f);
     if (uiFont == nullptr) {
         ImFontConfig font;
         font.SizePixels = 15.0f;
         uiFont = io.Fonts->AddFontDefaultVector(&font);
     }
+    mergeSystemFonts(16.0f);
     m_boldFont = addFont("Inter-SemiBold.ttf", 16.0f);
+    if (m_boldFont != nullptr) mergeSystemFonts(16.0f);
     m_monoFont = addFont("JetBrainsMono-Regular.ttf", 15.0f);
+    if (m_monoFont != nullptr) mergeSystemFonts(15.0f);
     if (m_boldFont == nullptr) m_boldFont = uiFont;
     if (m_monoFont == nullptr) m_monoFont = uiFont;
     if (!ImGui_ImplSDL3_InitForSDLRenderer(m_window, m_sdlRenderer)) return Status::Failure;
@@ -1116,9 +1180,15 @@ void StudioApp::prepareFontImport(const std::filesystem::path& file) {
     m_fontSets[0] = 1; // Latin, Greek and Cyrillic
     m_fontSetCounts.clear();
     m_fontEverything = false;
+    m_fontUsedCharacters = m_project ? m_project->charactersUsed() : std::vector<char32_t>{};
+    m_fontUsedInFont = 0;
     std::ifstream in(file, std::ios::binary);
     if (!in) return;
     const std::vector<std::uint8_t> bytes{std::istreambuf_iterator<char>(in), std::istreambuf_iterator<char>()};
+    if (auto has = fontbake::fontHasCharacters(bytes, m_fontUsedCharacters)) m_fontUsedInFont = *has;
+    // A game with words in other writing systems keeps their characters (a few
+    // hundred Chinese characters rather than thousands).
+    m_fontUsed = m_fontUsedInFont > 0;
     auto counts = fontbake::charactersInSets(bytes);
     if (!counts) return;
     m_fontSetCounts = std::move(counts.value());
@@ -1128,7 +1198,8 @@ void StudioApp::prepareFontImport(const std::filesystem::path& file) {
         std::size_t size = 0;
         for (const auto& [first, last] : sets[i].ranges)
             if (!fontbake::sharedCharacters(first, last)) size += last - first + 1;
-        m_fontSets[i] = m_fontSetCounts[i] * 3 >= size ? 1 : 0;
+        // Big sets (thousands of Chinese characters) only when asked.
+        m_fontSets[i] = !sets[i].big && m_fontSetCounts[i] * 3 >= size ? 1 : 0;
     }
     if (std::none_of(m_fontSets.begin(), m_fontSets.end(), [](char c) { return c != 0; })) m_fontSets[0] = 1;
 }
@@ -2236,6 +2307,17 @@ void StudioApp::drawModals() {
                 if (folded(i)) setRow(i);
             ImGui::TreePop();
         }
+        if (!m_fontUsedCharacters.empty()) {
+            ImGui::Checkbox(std::format("Characters the game's texts and scripts use ({}, {} in this font)",
+                                        m_fontUsedCharacters.size(), m_fontUsedInFont)
+                                .c_str(),
+                            &m_fontUsed);
+            if (ImGui::IsItemHovered()) {
+                ImGui::SetTooltip("From the saved scenes and scripts. A game in Chinese, Japanese or Korean often "
+                                  "needs a few hundred of a font's thousands of letters: make the font again when "
+                                  "new words need more.");
+            }
+        }
         if (everything) ImGui::EndDisabled();
         if (m_fontOutline) {
             ImGui::Checkbox("The font's rules (joined letters, ligatures, marks)", &m_fontShaping);
@@ -2248,6 +2330,15 @@ void StudioApp::drawModals() {
         for (std::size_t i = 0; i < sets.size(); ++i)
             if (m_fontSets[i] != 0 && (m_fontOutline || !sets[i].needsRules))
                 ranges.insert(ranges.end(), sets[i].ranges.begin(), sets[i].ranges.end());
+        if (m_fontUsed) {
+            for (char32_t c : m_fontUsedCharacters) {
+                if (!ranges.empty() && ranges.back().second + 1 == c) {
+                    ranges.back().second = c;
+                } else {
+                    ranges.emplace_back(c, c);
+                }
+            }
+        }
         ImGui::Spacing();
         if (!everything && ranges.empty()) ImGui::BeginDisabled();
         if (ImGui::Button("Make Font")) {
@@ -2919,6 +3010,21 @@ void StudioApp::runSmokeTest() {
                                       [](const fontbake::CharacterSet& s) { return s.needsRules; }) < 15) {
                 return fail("the Import Font window does not offer the Indian and South-East Asian scripts");
             }
+            // And Chinese, Japanese and Korean, whose whole sets are never ticked by
+            // themselves (docs/text.md#chinese-japanese-and-korean).
+            for (std::size_t i = 0; i < m_fontSets.size(); ++i) {
+                if (fontbake::characterSets()[i].big && m_fontSets[i] != 0)
+                    return fail(
+                        std::format("the Import Font window ticked '{}' by itself", fontbake::characterSets()[i].name));
+            }
+            if (std::ranges::count_if(fontbake::characterSets(),
+                                      [](const fontbake::CharacterSet& s) { return s.big; }) < 4) {
+                return fail("the Import Font window does not offer Chinese, Japanese and Korean");
+            }
+            // Studio's own text boxes draw letters its fonts lack from the computer's fonts.
+            log::info("Smoke test: Studio's text boxes take letters from {} of the computer's fonts ({})",
+                      m_systemFonts.size(),
+                      ImGui::GetIO().Fonts->Fonts[0]->IsGlyphInFont(0x4F60) ? "with Chinese" : "without Chinese");
             m_fontModalCancel = true;
             // The scene view worked the two screen effects out.
             if (m_viewport->sceneStats().effects != 2) {

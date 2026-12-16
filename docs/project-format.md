@@ -101,6 +101,7 @@ the game) is the game's picture on a website: Studio and
 | `settings.display.look` | no (`"pixel"`) | the game's look: `"pixel"` (pixel art, scaled by whole numbers) or `"smooth"` (high-resolution art); Studio's imports and new fonts follow it, and so does `movement` unless it is given; written only when `"smooth"` ([high-resolution.md](high-resolution.md)) |
 | `settings.display.movement` | no (as the look: `"pixel"` for the Pixel look, `"smooth"` for the Smooth look) | how things move on the screen: `"pixel"` (by whole game pixels) or `"smooth"` (by the screen's pixels and between ticks, pixel-art sprites drawn with pixel-art sampling); only drawing changes, never the game; written only when it differs from what the look gives ([smooth-movement.md](smooth-movement.md)) |
 | `settings.display.uiFont` | no (the small pixel font) | a font asset for the engine's own words on the game's screen: the objective line, the control hints, "LEVEL COMPLETE!", the touch buttons' labels ([text.md](text.md#the-engines-own-words)); written only when set; engines before 0.47.0 refuse it |
+| `settings.display.fallbackFonts` | no (none) | a list of at most 8 outline font assets (`*.pxfont`, no font twice) that stand in for letters a text's own font lacks, tried in order ([text.md](text.md#fallback-fonts)); written only when not empty; engines before 0.47.3 refuse it |
 | `settings.touchControls.show` | no (`true`) | `false`: no built-in touch controls on phones (the game draws its own; the pause button stays) ([input-devices.md](input-devices.md#your-layout)) |
 | `settings.touchControls.stick` | no (automatic) | the joystick's (or direction pad's) resting place: `"at": [x, y]`, its centre as a share of the screen (0 to 1), and `"size"`, its width in millimetres (14 to 40) |
 | `settings.touchControls.buttons` | no (one for each of the first four actions that are not `move_`) | up to 8 buttons: `"action"` (one of the project's actions, once each), and optionally `"label"` (up to 8 letters), `"at"` and `"size"` (6 to 30 mm). The whole `touchControls` object is written only when not the default |
@@ -149,12 +150,15 @@ An outline font (`*.pxfont`, [text.md](text.md#outline-fonts)) is binary,
 little-endian. Version 2 (0.47.1) keeps the letters by number, which
 characters they show, and the font's rules for joining letters, ligatures,
 marks and kerning, compiled from the font's OpenType tables
-([text.md](text.md#right-to-left-and-joined-letters)):
+([text.md](text.md#right-to-left-and-joined-letters)). Version 3 (0.47.3)
+packs each letter's outline into fewer bytes, so a font with tens of
+thousands of letters stays small and opens quickly
+([text.md](text.md#chinese-japanese-and-korean)):
 
 | Bytes | What |
 |---|---|
 | 4 | `PXOF` |
-| 2 | version: 2 (engines from 0.47.1 also read version 1, below) |
+| 2 | version: 3 (engines from 0.47.3 also read versions 1 and 2, below) |
 | 2 | units per em (16 to 16384) |
 | 2 + 2 + 2 | ascent, descent, line gap (font units, not negative; ascent + descent above 0) |
 | 1 | 1 smooth, 0 pixel art |
@@ -162,13 +166,26 @@ marks and kerning, compiled from the font's OpenType tables
 | 2 | the size texts use when they ask for none (1 to 512 game pixels) |
 | 4 + 4 + 4 | the number of letters (at most 65 535), of characters, the source text's length (at most 4096) |
 | n | the source text (UTF-8: what it was made from, its licence) |
-| each letter | advance (2, signed), box xMin, yMin, xMax, yMax (2 each, signed), kind (1: 0 unknown, 1 base, 2 ligature, 3 mark, 4 none of these, as OpenType's GDEF classes), mark class (1), the number of outline steps (2, at most 4096), then each step: kind (1: 0 move, 1 line, 2 quadratic curve), x, y (2 each), and for a curve its control point cx, cy |
+| each letter | advance (2, signed), box xMin, yMin, xMax, yMax (2 each, signed), kind (1: 0 unknown, 1 base, 2 ligature, 3 mark, 4 none of these, as OpenType's GDEF classes), mark class (1), the number of outline steps (2, at most 4096), then the packed steps (below) |
 | each character | codepoint (4), its letter's number (2) |
 | 4, then each set | sets of letters the rules name: the number of ranges (2), each first and last letter (2 + 2), in order, not overlapping |
 | 2, then each rule | the rules that change letters (GSUB): kind (1: 1 single, 2 multiple, 4 ligature, 6 in a context, 8 backwards), flags (2, OpenType's lookup flags), a set of marks (2; 65535 none), the number of parts (2, at most 1024), then each part (below) |
 | 2, then each rule | the rules that move letters (GPOS), the same way: kind 11 one letter, 12 pairs (kerning), 13 joined at points (cursive), 14 mark on a letter, 15 mark on a ligature, 16 mark on a mark, 18 in a context |
 | 2, then each script | the scripts of the letter rules: tag (4, such as `arab`), the number of features (2), each: tag (4, such as `init`), the number of rules (2), the rules' numbers (2 each) |
 | 2, then each script | the same for the moving rules (`kern`, `mark`, ...) |
+
+**Packed steps.** First each step's kind in 2 bits (0 move, 1 line, 2
+quadratic curve; 3 is refused), four to a byte, the first step in the
+lowest bits; unused bits of the last byte must be 0. Then the points, each
+x then y as the difference from the point before (the first from the
+letter's box corner xMin, yMin), a curve's control point first and then its
+end (the end as the difference from the control point). Each difference is
+a "zigzag" number (0, -1, 1, -2, 2 ... as 0, 1, 2, 3, 4 ...) in 1 to 3
+bytes, 7 bits a byte, the lowest bits first, the top bit of a byte saying
+another byte follows; a number written in more bytes than it needs, or in
+more than 3, is refused. The first step must be a move. The engine checks
+every step when it reads the file and keeps the packed bytes; a letter's
+outline is unpacked when the letter is first drawn.
 
 A part of a rule, by kind: single and backwards rules hold (letter,
 replacement) pairs (2 + 2, sorted; a backwards rule first holds its context
@@ -200,6 +217,11 @@ order, then kerning pairs (left and right codepoints, 4 each, then the font
 units added between them, 2), and no rules: the engine turns its pairs into
 one kerning rule. Engines before 0.47.0 do not know `.pxfont` fonts;
 0.47.0 refuses version 2 files ("update Project Pixel").
+
+**Version 2** (0.47.1 and 0.47.2) is version 3 with each step written out:
+kind (1: 0 move, 1 line, 2 quadratic curve), x, y (2 each), and for a curve
+its control point cx, cy. Studio and `px-headless --import-font` write
+version 3; engines before 0.47.3 refuse it ("update Project Pixel").
 
 ## Scene files
 
@@ -432,6 +454,7 @@ nothing else stored in the scene.
 | 1 | 0.10 | Initial format; `sound` and `font` assets and the `Text` and `AudioSource` components were added compatibly (older engines refuse projects that use them) | |
 | outline 1 | 0.47 | Outline fonts (`*.pxfont`), `Text.size` and `settings.display.uiFont`, added compatibly | |
 | outline 2 | 0.47.1 | The font's rules (joined letters, ligatures, marks, kerning) and letters by number; `Text.direction`, added compatibly | Version 1 files are read as they are; Studio's Import Font makes version 2 |
+| outline 3 | 0.47.3 | Packed outlines (big fonts: Chinese, Japanese, Korean) and `settings.display.fallbackFonts`, added compatibly | Versions 1 and 2 are read as they are; Studio's Import Font makes version 3 |
 
 | Project format | Engine | Change | Migration |
 |---|---|---|---|

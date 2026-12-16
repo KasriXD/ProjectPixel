@@ -5,7 +5,12 @@ points, and the Indic and South-East Asian scripts' reordered vowels,
 conjuncts and stacked letters. The engine's tests compare its shaping with
 HarfBuzz on them (tests/data/shaping), and the `fonts` test scene and the
 examples show some of them (docs/text.md#right-to-left-and-joined-letters,
-docs/text.md#indic-and-south-east-asian-scripts).
+docs/text.md#indic-and-south-east-asian-scripts,
+docs/text.md#chinese-japanese-and-korean). Noto Sans SC (Simplified
+Chinese, with Japanese kana) and KR (Korean, with kana and 8 000 Chinese
+characters) are OpenType files with CFF outlines, 8.3 and 4.6 MB: the
+region subsets of Noto Sans CJK; Japanese and Traditional Chinese texts in
+the tests use them too.
 
 | File | Where from | Version | SHA-256 |
 |---|---|---|---|
@@ -26,5 +31,7 @@ docs/text.md#indic-and-south-east-asian-scripts).
 | `NotoSansTamil-Regular.ttf` | https://raw.githubusercontent.com/notofonts/notofonts.github.io/main/fonts/NotoSansTamil/unhinted/ttf/NotoSansTamil-Regular.ttf | 2.004 | `6634d9cc97a726e670df41281dd32b167a6b9b71f2036e19671ff08fdde0c292` |
 | `NotoSansTelugu-Regular.ttf` | https://raw.githubusercontent.com/notofonts/notofonts.github.io/main/fonts/NotoSansTelugu/unhinted/ttf/NotoSansTelugu-Regular.ttf | 2.005 | `dcb86a5da09365a2d73d725e429403dca988e6d50c1b1d564579a25dbc18bd29` |
 | `NotoSansThai-Regular.ttf` | https://raw.githubusercontent.com/notofonts/notofonts.github.io/main/fonts/NotoSansThai/unhinted/ttf/NotoSansThai-Regular.ttf | 2.002 | `d4303fe9c63ebb72759ca8b6d2040c8ae81689f7d08d7b91c656154382b49313` |
+| `NotoSansSC-Regular.otf` | https://raw.githubusercontent.com/notofonts/noto-cjk/main/Sans/SubsetOTF/SC/NotoSansSC-Regular.otf | 2.004 | `faa6c9df652116dde789d351359f3d7e5d2285a2b2a1f04a2d7244df706d5ea9` |
+| `NotoSansKR-Regular.otf` | https://raw.githubusercontent.com/notofonts/noto-cjk/main/Sans/SubsetOTF/KR/NotoSansKR-Regular.otf | 2.004 | `69975a0ac8472717870aefeab0a4d52739308d90856b9955313b2ad5e0148d68` |
 
-Licence: SIL Open Font License 1.1, one file per font: [OFL-arabic.txt](OFL-arabic.txt), [OFL-hebrew.txt](OFL-hebrew.txt), [OFL-balinese.txt](OFL-balinese.txt), [OFL-bengali.txt](OFL-bengali.txt), [OFL-devanagari.txt](OFL-devanagari.txt), [OFL-gujarati.txt](OFL-gujarati.txt), [OFL-gurmukhi.txt](OFL-gurmukhi.txt), [OFL-kannada.txt](OFL-kannada.txt), [OFL-khmer.txt](OFL-khmer.txt), [OFL-lao.txt](OFL-lao.txt), [OFL-malayalam.txt](OFL-malayalam.txt), [OFL-myanmar.txt](OFL-myanmar.txt), [OFL-oriya.txt](OFL-oriya.txt), [OFL-sinhala.txt](OFL-sinhala.txt), [OFL-tamil.txt](OFL-tamil.txt), [OFL-telugu.txt](OFL-telugu.txt), [OFL-thai.txt](OFL-thai.txt).
+Licence: SIL Open Font License 1.1, one file per font: [OFL-arabic.txt](OFL-arabic.txt), [OFL-hebrew.txt](OFL-hebrew.txt), [OFL-balinese.txt](OFL-balinese.txt), [OFL-bengali.txt](OFL-bengali.txt), [OFL-devanagari.txt](OFL-devanagari.txt), [OFL-gujarati.txt](OFL-gujarati.txt), [OFL-gurmukhi.txt](OFL-gurmukhi.txt), [OFL-kannada.txt](OFL-kannada.txt), [OFL-khmer.txt](OFL-khmer.txt), [OFL-lao.txt](OFL-lao.txt), [OFL-malayalam.txt](OFL-malayalam.txt), [OFL-myanmar.txt](OFL-myanmar.txt), [OFL-oriya.txt](OFL-oriya.txt), [OFL-sinhala.txt](OFL-sinhala.txt), [OFL-tamil.txt](OFL-tamil.txt), [OFL-telugu.txt](OFL-telugu.txt), [OFL-thai.txt](OFL-thai.txt), [OFL-cjk.txt](OFL-cjk.txt) (Noto Sans SC and KR, from https://raw.githubusercontent.com/notofonts/noto-cjk/main/Sans/LICENSE).

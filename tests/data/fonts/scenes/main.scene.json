@@ -477,6 +477,62 @@
       }
     },
     {
+      "id": "3f6ae145-4da4-5b44-a51e-1e1533cba1d5",
+      "name": "Chinese Japanese Korean",
+      "components": {
+        "Transform": {
+          "position": [200, 47],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Text": {
+          "text": "你好 こんにちは 안녕",
+          "font": "2f5ff19c-a31f-5401-a283-1f95f7238a17",
+          "size": 10,
+          "scale": 1,
+          "color": "#ffe0c0",
+          "anchor": "top-left",
+          "align": "left",
+          "wrapWidth": 0,
+          "lineSpacing": 0,
+          "shadow": "#00000000",
+          "background": "#00000000",
+          "padding": 2,
+          "layer": 100,
+          "screen": false,
+          "visible": true
+        }
+      }
+    },
+    {
+      "id": "33b361f7-5ed2-5621-9d1c-2a0a7febca25",
+      "name": "Chinese Wrapped",
+      "components": {
+        "Transform": {
+          "position": [100, 100],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Text": {
+          "text": "这是一段很长的中文句子，在框里换行。",
+          "font": "2f5ff19c-a31f-5401-a283-1f95f7238a17",
+          "size": 9,
+          "scale": 1,
+          "color": "#e0ffe0",
+          "anchor": "top-left",
+          "align": "left",
+          "wrapWidth": 84,
+          "lineSpacing": 0,
+          "shadow": "#00000000",
+          "background": "#30204080",
+          "padding": 2,
+          "layer": 100,
+          "screen": false,
+          "visible": true
+        }
+      }
+    },
+    {
       "id": "75736172-dfb7-55d0-bdb5-5cfbd59fb88b",
       "name": "Corner",
       "components": {
