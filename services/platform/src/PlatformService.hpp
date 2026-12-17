@@ -146,6 +146,7 @@ private:
     void migrateTo8();
     void migrateTo9();
     void migrateTo10();
+    void migrateTo11();
     void publishExamples();
     void publishExampleCommunity(std::int64_t owner, std::int64_t game, const std::vector<std::uint8_t>& picture);
 

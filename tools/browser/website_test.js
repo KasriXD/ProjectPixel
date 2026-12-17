@@ -10,8 +10,11 @@
 // Then avatars and Pixels: the catalog, buying and wearing an item, changing
 // the skin, the daily reward.
 // Posts with pictures, mentions, links, replies, reactions and notifications.
+// Groups: starting one, a join request accepted, a role of its own given to a
+// member, the shout (on the page and on home pages), the log, the main group
+// on a person's page, a report about a group.
 // Screenshots: visitor.png, game.png, person.png, community.png, thread.png, moderation.png, catalog.png,
-// avatar.png, pixels.png in out-dir.
+// avatar.png, pixels.png, groups.png, group.png in out-dir.
 const { chromium } = require('playwright');
 const path = require('path');
 
@@ -153,7 +156,9 @@ async function main() {
     await waitFor('their actions', async () => (await text('#person-actions')).includes('Add friend'));
     await fits('person');
     await shot('person.png');
-    log("Pixel_Examples's page: bio, two games, Add friend");
+    await waitFor('their main group', async () => (await text('#person-main-group')).includes('Project Pixel Makers'));
+    if (!(await text('#person-groups')).includes('Project Pixel Makers')) throw new Error('groups: ' + (await text('#person-groups')));
+    log("Pixel_Examples's page: bio, two games, Add friend, the example group as their main group");
 
     // A community: start it and post.
     await openPage('communities');
@@ -427,9 +432,100 @@ async function main() {
     if (!games.communities.some((c) => c.name === 'Coin Collectors')) throw new Error('the game does not list its community');
     log('Community: ask to join, a request accepted, rules, a banner, the game, a pinned post');
 
-    // Search: one box, four places to look.
+    // Groups (docs/website.md#groups): start one that people ask to join.
+    await openPage('groups');
+    await visible('#groups-page');
+    await waitFor('the example group', async () => (await text('#group-list')).includes('Project Pixel Makers'));
+    await page.click('#group-new');
+    await visible('#group-form');
+    await page.fill('#group-name', 'Speed Runners');
+    await page.fill('#group-description', 'We finish levels fast.\nPost your times in the shout.');
+    await page.click('#group-emblems .pick:nth-child(4)');
+    await page.check('input[name=new-group-join][value=approval]');
+    await page.click('#group-form button[type=submit]');
+    await visible('#group');
+    await waitFor('the group', async () => (await text('#group-title')) === 'Speed Runners');
+    await waitFor('its notice', async () => (await text('#notice')).includes('is yours'));
+    if (!(await page.getAttribute('#group-emblem', 'class')).includes('av3')) throw new Error('the emblem');
+    if (!(await text('#group-meta')).includes('your role: Owner')) throw new Error('meta: ' + (await text('#group-meta')));
+    const runners = Number((await page.evaluate(() => location.hash)).split('=')[1]);
+    // Kind asks to join; the owner lets them in on the Requests tab.
+    const asking = await api('POST', `/groups/${runners}/members`, kind.token);
+    if (!asking.requested) throw new Error('joining did not ask: ' + JSON.stringify(asking));
+    await page.reload();
+    await visible('#gtab-requests');
+    await waitFor('the badge', async () => (await text('#group-requests-badge')) === '1');
+    await page.click('#gtab-requests');
+    await waitFor('the request', async () => (await text('#group-request-list')).includes('Kind'));
+    await page.click('#group-request-list button:has-text("Accept")');
+    await waitFor('accepted', async () => (await text('#notice')).includes('Kind is in Speed Runners now'));
+    // A role of its own: Captains may shout and let people in.
+    await page.click('#gtab-roles');
+    await visible('#group-role-form');
+    await page.fill('#new-role-name', 'Captain');
+    await page.fill('#new-role-rank', '100');
+    await page.check('#new-role-permissions input[value=shout]');
+    await page.check('#new-role-permissions input[value=accept]');
+    await page.click('#group-role-form button[type=submit]');
+    await waitFor('the role', async () => (await text('#group-role-list')).includes('Captain'));
+    const roles = (await api('GET', `/groups/${runners}/roles`)).roles;
+    if (roles.map((r) => r.name).join() !== 'Owner,Admin,Captain,Member') throw new Error('roles: ' + roles.map((r) => r.name));
+    if (roles[2].permissions.join() !== 'shout,accept') throw new Error('the Captain may: ' + roles[2].permissions);
+    // ... given to Kind from the Members tab.
+    await page.click('#gtab-members');
+    await waitFor('the members', async () => (await page.$$('#group-member-list li')).length === 2);
+    await page.click('#group-member-list li[data-user=Kind] summary');
+    await page.click('#group-member-list li[data-user=Kind] button:has-text("Give the role Captain")');
+    await waitFor('the new role', async () => (await text('#notice')).includes('has the role Captain'));
+    await waitFor('the list', async () => (await text('#group-member-list li[data-user=Kind] .tag')) === 'Captain');
+    // Kind (a Captain) shouts with a link; everyone sees it on the group's page.
+    await api('PUT', `/groups/${runners}/shout`, kind.token, { text: `Race night on Friday! The course: #game=${platformer.id}` });
+    await page.reload();
+    await waitFor('the shout', async () => (await text('#group-shout')).includes('Race night'));
+    if (!(await page.isVisible(`#group-shout a[href="#game=${platformer.id}"]`))) throw new Error('no link in the shout');
+    if (!(await text('#group-shout-by')).includes('Kind')) throw new Error('shout by: ' + (await text('#group-shout-by')));
+    // The log says what happened.
+    await page.click('#gtab-log');
+    await waitFor('the log', async () => (await page.$$('#group-log li')).length === 5);
+    const story = await text('#group-log');
+    for (const line of ['started the group', 'let Kind in', 'added the role Captain', 'gave Kind the role Captain', 'shouted']) {
+      if (!story.includes(line)) throw new Error(`the log has no "${line}": ${story}`);
+    }
+    await fits('group');
+    await shot('group.png');
+    // Kind's page: the group is their main group (with their role); the shout on the owner's home page.
+    await api('PATCH', '/me', kind.token, { mainGroup: runners });
+    await page.goto(o.url + '/play#user=Kind');
+    await visible('#person');
+    await waitFor('the main group', async () => (await text('#person-main-group')).includes('Speed Runners'));
+    if (!(await text('#person-main-group')).includes('Captain')) throw new Error('main group: ' + (await text('#person-main-group')));
+    await waitFor('their groups', async () => (await text('#person-groups')).includes('Speed Runners'));
+    if (!(await text('#person-stats')).includes('1 group')) throw new Error('stats: ' + (await text('#person-stats')));
+    const kindsNews = (await api('GET', '/me/notifications', kind.token)).notifications.map((n) => n.kind);
+    if (kindsNews.filter((k) => k.startsWith('group_')).join() !== 'group_role,group_accepted') throw new Error('notifications: ' + kindsNews);
+    await openPage('home');
+    await visible('#home');
+    await waitFor('the shout at home', async () => (await text('#home-shouts')).includes('Race night'));
+    // The groups page: yours first, then everyone's.
+    await openPage('groups');
+    await visible('#groups-page');
+    await waitFor('your groups', async () => (await text('#my-groups')).includes('Speed Runners'));
+    await waitFor('all groups', async () => (await page.$$('#group-list li')).length === 2);
+    await fits('groups');
+    await shot('groups.png');
+    // A report about a group comes to the Moderation page.
+    await api('POST', `/groups/${runners}/reports`, newbie.token, { reason: 'Testing the reports' });
+    await openPage('moderation');
+    await visible('#moderation');
+    await waitFor('the report', async () => (await text('#content-reports')).includes('The group Speed Runners'));
+    await page.click('#content-reports li:has-text("Speed Runners") button:has-text("Dismiss")');
+    await confirm();
+    await waitFor('dismissed', async () => (await text('#notice')).includes('Done'));
+    log('Groups: started one, a request accepted, a Captain role given, the shout and the log, the main group, a report');
+
+    // Search: one box, five places to look.
     await page.fill('#find', 'Example');
-    await waitFor('the search menu', async () => (await page.$$('#find-menu li')).length === 4);
+    await waitFor('the search menu', async () => (await page.$$('#find-menu li')).length === 5);
     if (!(await text('#find-menu')).includes('Example in Games')) throw new Error('menu: ' + (await text('#find-menu')));
     await page.press('#find', 'Enter');
     await visible('#search-page');
@@ -448,7 +544,11 @@ async function main() {
     await waitFor('the person found', async () => (await text('#search-results')).includes('Pixel_Examples'));
     await fits('search');
     await shot('search.png');
-    log('Search: games, the catalog and people from the box at the top');
+    await page.click('#search-tabs button[data-in=groups]');
+    await waitFor('the example group found', async () => (await text('#search-results')).includes('Project Pixel Makers'));
+    await page.goto(o.url + '/play#search=groups/speed');
+    await waitFor('the group found', async () => (await text('#search-results')).includes('Speed Runners'));
+    log('Search: games, the catalog, people and groups from the box at the top');
 
     // Messages: Kind writes, Owner sees the badge, reads and answers.
     await api('POST', '/messages/Owner', kind.token, { body: 'Hi Owner! Want to collect coins together?' });

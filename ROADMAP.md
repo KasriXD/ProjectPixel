@@ -5,7 +5,7 @@ Status key: **Done** (implemented and verified), **Partial**, **Planned**.
 
 ## Current focus
 
-Milestones 0-47 and 48a are done. Milestone 29 (every screen shape) draws every
+Milestones 0-48 and 49a are done. Milestone 29 (every screen shape) draws every
 game **inside the screen's safe area** (away from notches, rounded corners
 and home bars), lets a game **show more of the world** on screens shaped
 unlike it (`"fit": "expand"`: a 320 x 180 game is 400 x 180 on a 20:9
@@ -124,7 +124,13 @@ of the game inside the text, written as tags (`[b]`, `[color=gold]`,
 Milestone 48b (text effects) makes letters wave or shake and texts type out
 letter by letter, waiting at `[pause]`, slower or faster at `[speed=N]`,
 with a typing sound, in step for every player online.
-Next: Milestone 49 (W) (groups for players and creators).
+Milestone 49a (groups) lets players and makers form teams on the website:
+members with roles in ranked order (an owner, admins, members, and roles of
+the owner's own, each allowed to shout, accept people, manage members,
+change the page or read the log), a shout on every member's home page, join
+requests, bans, a log of what happened, and a main group on people's pages.
+Next: Milestone 49b (groups for creators and in games: games owned by
+groups, published from Studio, scripts that know a player's group).
 
 ## Blockers and open items
 
@@ -3121,6 +3127,63 @@ with the lock picture's tag selected by the keyboard, Wave wrapped it in
 through the dummy audio driver (not heard). CI: branch run 50018504810 and
 main run 50024684187 (release v0.48.1) were 15/15.
 
+## Milestone 49a: (W) Groups: members, roles and a page (**Done**)
+
+Players and makers form groups on the website: a clan, a studio, a club
+([ADR 0078](docs/adr/0078-groups.md); guide:
+[website.md](docs/website.md#groups)). Milestone 49 is split in two (rule
+6): 49a is the groups themselves; 49b gives them games, Studio and scripts.
+The database moves to version 11 by itself.
+
+- [x] **Groups**: start one (a name of 3 to 40 characters, unique; what it
+      is; an emblem; who can join), own up to 5 and be in up to 100; the
+      Groups page lists yours (with your role) and all groups (biggest or
+      newest, searchable); search at the top has a Groups place.
+- [x] **Ranked roles**: Owner (255), Admin (200) and Member (1) to start;
+      the owner renames them, adds up to 20 (a rank from 1 to 254) and
+      chooses what each may do: post the shout, accept people, manage
+      members (roles, remove, ban), change the page, read the log. People
+      manage only those whose rank is below theirs; new members get the
+      lowest role; deleting a role moves its members down; handing the
+      group over keeps the old owner just below.
+- [x] **The page**: banner, emblem, description, owner, members, your role,
+      Join / Ask to join / Leave / Make it my main group / Edit / Report;
+      tabs About, Members (by role, a role filter, find by name, 100 a
+      page, a menu per member), Requests (with a count), Roles and Log.
+- [x] **The shout**: one line from the group, on its page and on members'
+      home pages ("From your groups", the newest 3 of 30 days), links work.
+- [x] **Requests, bans and the log**: open, approval or closed; bans keep
+      people out until unbanned; the log keeps the newest 2000 entries,
+      read as sentences ("Owner gave Kind the role Captain").
+- [x] **People's pages**: a main group under the name with the role, a
+      Groups list and count; Settings: the main group and whether to show
+      all groups.
+- [x] **Notifications** when a group lets you in, gives you a role or makes
+      you its owner; **reports** about groups on the Moderation page (Hide
+      the group, Show again); deleted accounts leave their groups, and a
+      group they owned goes to the highest-ranked member.
+- [x] **The example**: a new website starts the group "Project Pixel
+      Makers" with a shout and a Tester role, the examples account's main
+      group.
+- [x] **On phones**: everything 44 points to tap, checked on four phones;
+      a group's buttons get a row of their own; a **…** menu near the
+      bottom of the screen opens upwards (or the page moves a little) and
+      the search's places list (now five) scrolls, so nothing is under the
+      home bar, also with the phone held sideways.
+- [x] Tests: `tests/test_groups.cpp` (starting, joining, requests, roles and
+      ranks, bans, the shout, handing over, limits, main groups, who sees
+      someone's groups, search, the log's pages, reports, hiding, deleted
+      accounts), the example group in `test_website.cpp`; the browser test
+      starts a group, accepts a request, adds a Captain role and gives it,
+      reads the shout and the log, sets a main group, searches groups and
+      reports one; the phone check opens the groups pages, every tab, a
+      member's menu, the editor and types a shout and a new group with the
+      keyboard up on four phones.
+- [x] Guide with a screenshot, ADR 0078; the HTTP API and account data in
+      the docs.
+
+Verified: (to be filled in).
+
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
 
 The founder's goal: Project Pixel can make **every kind of 2D game, and some
@@ -3274,7 +3337,16 @@ engine ones.
     - 48b. (**Done**) **Text effects**: wave, shake and typing out (letter by letter,
       with pauses, speeds and a typing sound), on 48a's tags.
 49. **(W) Groups**: groups for players and creators, with members, roles and
-    a page.
+    a page. Split in two parts (rule 6; [ADR 0078](docs/adr/0078-groups.md)):
+    - 49a. (**Done**) **Groups: members, roles and a page**: on the platform
+      and the website: ranked roles with what each may do, the shout, join
+      requests, bans, the log, main groups on people's pages, search,
+      notifications and reports.
+    - 49b. **Groups for creators and in games**: games owned by a group,
+      published from Studio by members whose role allows it (a "games"
+      permission), "by GROUP" on game pages, earnings to the group's owner;
+      scripts that read a player's group and role in online games (with a
+      test setting in Studio); the launcher shows groups.
 
 ### Physics
 

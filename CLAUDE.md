@@ -6,7 +6,7 @@ the code and CI fit together, and what was learned the hard way. **Read it
 all before doing anything.** Then read the parts of `ROADMAP.md`,
 `ARCHITECTURE.md`, `CONTRIBUTING.md` and `docs/` that the task touches.
 
-Last updated: 2026-12-17, after Milestone 48b (v0.48.1). **Next: Milestone 49 (W).**
+Last updated: 2026-12-17, after Milestone 49a (v0.49.0). **Next: Milestone 49b.**
 Update this file whenever a rule, a habit or the state changes (at least
 the "Where we are" section after every milestone).
 
@@ -109,17 +109,75 @@ changing; never claim a result that was not tested** (say "untested" or
 
 ## 5. Where we are (update after every milestone)
 
-- **Version 0.48.1.** Milestones 0-48 are done (47 Fonts in four
+- **Version 0.49.0.** Milestones 0-48 and 49a are done (47 Fonts in four
   parts: 47a-47d, ADR 0072-0075; 48 in two: 48a rich text, ADR 0076, and
-  48b text effects, ADR 0077). **Next: Milestone 49 "(W) Groups"**
-  (groups for players and creators, with members, roles and a page;
-  v0.49.0). The four test games are permanent checks, also on phones
-  (rule 4).
+  48b text effects, ADR 0077; 49 split in two by ADR 0078: 49a groups on
+  the website, done). **Next: Milestone 49b "Groups for creators and in
+  games"** (v0.49.1; see the pointers below). The four test games are
+  permanent checks, also on phones (rule 4).
 - **The real-iPhone test app (TestFlight) waits for launch**: it needs a
   paid Apple Developer account, and he has an iPhone 14 Pro and no Mac
   (his decision, 2026-12-06). The Android test app is the CI artifact
   `android-apk`.
 - Recent milestones, so you know what exists:
+  - **49a (W) Groups: members, roles and a page** (ADR 0078,
+    docs/website.md#groups): **database version 11** (`migrateTo11`:
+    `groups` (name UNIQUE NOCASE, emblem, banner, owner_id, members,
+    join_mode open/approval/closed, shout/shout_by/shout_at, hidden,
+    hidden_note), `group_roles` (rank UNIQUE per group, permissions),
+    `group_members` (role_id), `group_requests`, `group_bans` (by_id),
+    `group_log`; `users.main_group`, `users.show_groups` (default 1);
+    `notifications.group_id`, `notifications.detail`). Server:
+    `services/platform/src/Groups.cpp/.hpp` (`registerGroupRoutes`,
+    `leaveAllGroups` (account deletion: a group goes to the highest-ranked,
+    longest-serving member, logged `inherit`, or is deleted), `hideGroup`,
+    `inGroup`, `mainGroupOf`, `groupShouts`, `startExampleGroup`).
+    Permissions (bits): shout 1, accept 2, members 4, edit 8, log 16 (JSON
+    names in that order); owner role rank 255 (`kOwnerRank`), others 1..254
+    unique, <= 20 roles; new group = Owner 255, Admin 200 (all), Member 1;
+    new members get the lowest role; deleting a role moves its members to
+    the role just below (the lowest cannot be deleted: 409); people manage
+    only lower ranks and give only lower roles; website admins count as the
+    owner (and join approval/closed groups directly, as communities); the
+    owner cannot leave; handing over gives the old owner the highest
+    non-owner role. Limits: name 3..40, description 1000/20 lines, shout
+    255/5 lines, role name 30, own 5, be in 100, 500 requests, log 2000
+    kept / 50 a page, members 100 a page; rate limits group-create 5/day,
+    group-join 60/h, group-shout 20/h. Log actions: create, rename, edit,
+    join, leave, accept, decline, remove, ban, unban, role ("Old\nNew"),
+    owner, inherit, shout, clear_shout, role_add, role_edit (detail parts
+    one a line: `name:OLD`, `rank:N`, `permissions:a+b`), role_delete.
+    Notifications group_accepted / group_role (detail = role) /
+    group_owner (`addNotification` in Communities.cpp). Reports kind
+    `group`; "Hide the group" (`/admin/groups/{id}/hide`; 404 for everyone
+    but admins). Routes: `/api/v1/groups` (GET search/sort, POST),
+    `/groups/{id}` (GET/PATCH/DELETE), `/members` (POST join or ask = 202,
+    GET `role`/`search`/`offset`, DELETE `{name}[?ban=1]`,
+    PUT `{name}/role`), `/owner`, `/bans/{name}`, `/requests[/{name}]`,
+    `/roles[/{id}]` (owner), `/shout` (PUT/DELETE), `/log?before=`,
+    `/reports`, `/users/{name}/groups` (`onlyMain` when hidden); profile
+    `mainGroup {id,name,emblem,banner,role}`, `stats.groups`, PATCH /me
+    `mainGroup`/`showGroups`; home `shouts` (newest 3 of 30 days, not
+    across blocks). Account export lists groups. `--examples` also starts
+    "Project Pixel Makers" (a shout, a Tester role) = the examples
+    account's main group. Website (play.js "Groups" block): `#groups`
+    (yours, then all; search, sort, Start a group), `#group=ID` (banner,
+    emblem, actions: Join / Ask to join / Take back / Leave / Make it my
+    main group / Edit / Report; shout box + form; tabs About, Members (role
+    filter, name search, `groupMemberMenu` per member), Requests, Roles
+    (owner's per-role editor), Log (`logSentence`)), person page main-group
+    chip + list, settings "Show the groups I'm in" + main group, home
+    shouts, search place "Groups" (the find menu has 5 places), group
+    notifications, moderation of groups; icon i-groups is a flag. Also
+    fixed for phones: a "…" menu (`placeMenu`, capture-phase `toggle`)
+    opens upwards or scrolls the page when it has no room above the home
+    bar, menus are as wide as their longest choice, the find menu's height
+    stops above the home bar (`bottomInset()` reads a probe with
+    `env(safe-area-inset-bottom)`), and on phones a group's buttons get a
+    row of their own. Tests: tests/test_groups.cpp (4 cases),
+    test_website.cpp (example group), website_test.js (a group from start
+    to report), phone_test.js (each tab, a member's menu, editing, a shout
+    and a new group typed with the keyboard up).
   - **48b Text effects** (ADR 0077, docs/text.md#text-effects,
     #typing-out): tags (rich text only) `[wave]`/`[shake]` (`=H` <= 64,
     `speed=S` <= 10; innermost counts; TextStyle fields), `[speed=N]`
@@ -903,15 +961,18 @@ changing; never claim a result that was not tested** (say "untested" or
     side (top-down example uses it); `settings.display.orientation` per
     game (Android `setRequestedOrientation` via JNI, iOS hint +
     `requestGeometryUpdate`); `px-player --window-size WxH --safe-area L,T,R,B`.
-- **Pointers for Milestone 49 (W) Groups:** a website milestone like 42:
-  communities already exist (ADR 0037, 0039, 0067; `services/platform/
-  src/Communities.cpp`, docs/website.md); groups are for people (players
-  and creators) with members, roles and a page. Database version 10 ->
-  11 (`migrateTo11`, backups in Operations.cpp), website in
-  `services/platform/web/` (play.js/play.css/play.html), tests in
-  `tests/test_*.cpp`, `website_test.js` and `phone_test.js` (run
-  `tools/browser/phone_test.sh` after website changes). The launcher may
-  show groups too (phones: `launcher_check.sh`).
+- **Pointers for Milestone 49b "Groups for creators and in games"**
+  (v0.49.1, ADR 0078 says what it holds): games owned by a group
+  (the games routes in PlatformService.cpp, `games.owner_id`; earnings in
+  Sales.cpp/Economy.cpp; Studio's Publish window); a new permission bit
+  `games` 32 in Groups.cpp's `kPermissionNames`/`kAllPermissions` and the
+  website's `PERMISSIONS`), "by GROUP" on game pages, earnings to the
+  group's owner (no group funds), scripts that read a player's group and
+  role in online games (the game server asks the platform, like saved
+  data; a script API entry in `Api.cpp`, a test setting in Studio for
+  offline play), and the launcher showing groups (phones:
+  `tools/launcher/launcher_check.sh`). Database version 11 -> 12 only if
+  a column is needed (`migrateTo12`).
 - **Known open issues** (keep honest about them):
   - Nothing has been tried on a **real phone**, gamepad or Mac yet (see the
     "Blockers and open items" table at the top of ROADMAP.md).
@@ -1029,6 +1090,10 @@ changing; never claim a result that was not tested** (say "untested" or
     switch fonts; pictures in texts do not animate; the chat, the
     objective line and Buttons do not read tags; Studio's tag buttons were
     never clicked with real input in CI (the smoke test uses their logic).
+  - Groups (49a) are checked in emulated Chromium on four phones and the
+    desktop only (no real Safari or Android Chrome); notifications and
+    shouts arrive with the 15-second poll; a group has no wall of its own
+    (a community does that) and no funds.
   - Text effects are proven equal in both renderers on lavapipe and
     emulated screens only, never on a real phone; letters only move up,
     down and sideways (no turning, growing, colour cycling); one typing
@@ -1064,7 +1129,7 @@ changing; never claim a result that was not tested** (say "untested" or
    line for anything a phone check must see.
 5. **ADR**: a new `docs/adr/00NN-name.md` (copy the style of the last one:
    Context, Decision, Consequences) and a line in `docs/adr/README.md`.
-   The last one is **0077**.
+   The last one is **0078**.
 6. **Version**: the minor version is the milestone number (Milestone 30 =
    `0.30.0`). Change it in:
    - `CMakeLists.txt` (`project(... VERSION x.y.z)`),

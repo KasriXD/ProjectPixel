@@ -53,6 +53,21 @@ void removePictureFiles(PlatformService::Context& context, const std::vector<Pic
 // never posted go.
 void collectWaitingPictures(PlatformService::Context& context);
 
+// A notification for `to` (docs/website.md#notifications): about a post in a
+// community (community, post, thread) or about a group (group, detail: a
+// role's name). Each account keeps the latest 200. Call with the database locked.
+struct Notification {
+    std::int64_t to = 0;
+    std::string kind; // "reply", "mention", "group_accepted", "group_role", "group_owner"
+    std::int64_t from = 0;
+    std::int64_t community = 0;
+    std::int64_t post = 0;
+    std::int64_t thread = 0;
+    std::int64_t group = 0;
+    std::string detail;
+};
+void addNotification(PlatformService::Context& context, const Notification& notification);
+
 // Notifications the account has not seen yet (the website's badge). Call
 // with the database locked.
 [[nodiscard]] std::int64_t unseenNotifications(PlatformService::Context& context, std::int64_t userId);

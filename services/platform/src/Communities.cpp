@@ -15,6 +15,7 @@
 // @mentions that notify the person (who chooses who may mention them).
 #include "Communities.hpp"
 
+#include "Groups.hpp"
 #include "ServiceContext.hpp"
 #include "px/core/FileSystem.hpp"
 #include "px/online/PostPicture.hpp"
@@ -138,6 +139,19 @@ std::string notBlocked(int n, const char* who) {
     return std::format("NOT EXISTS (SELECT 1 FROM blocks b WHERE (b.user_id = ?{0} AND b.blocked_id = {1}) OR "
                        "(b.user_id = {1} AND b.blocked_id = ?{0}))",
                        n, who);
+}
+
+// SQL from FROM on: the notifications of account ?n still worth showing:
+// from an account that is still there and not blocked either way, about a
+// post that is still there in a community that is not hidden, or about a
+// group that is not hidden (n, u: the sender, p, c, g).
+std::string notificationsShown(int n) {
+    return std::format(
+        "notifications n JOIN users u ON u.id = n.from_id LEFT JOIN posts p ON n.group_id = 0 AND p.id = n.post_id "
+        "LEFT JOIN communities c ON n.group_id = 0 AND c.id = n.community_id LEFT JOIN groups g ON n.group_id <> 0 "
+        "AND g.id = n.group_id WHERE n.user_id = ?{0} AND u.banned = 0 AND u.deleted = 0 AND ((n.group_id = 0 AND "
+        "p.id IS NOT NULL AND c.hidden = 0) OR (n.group_id <> 0 AND g.hidden = 0)) AND {1}",
+        n, notBlocked(n, "n.from_id"));
 }
 
 struct PostRow {
@@ -985,15 +999,7 @@ struct Communities {
     // A notification for `to` (with the database locked); each account keeps the latest few.
     void notify(std::int64_t to, const char* kind, std::int64_t from, std::int64_t community, std::int64_t post,
                 std::int64_t threadId) {
-        auto st = c.db().prepare("INSERT INTO notifications (user_id, kind, from_id, community_id, post_id, thread_id, "
-                                 "created) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)");
-        st.bind(1, to).bind(2, kind).bind(3, from).bind(4, community).bind(5, post).bind(6, threadId).bind(7, now());
-        st.run();
-        auto trim = c.db().prepare(
-            "DELETE FROM notifications WHERE user_id = ?1 AND id NOT IN (SELECT id FROM notifications WHERE "
-            "user_id = ?1 ORDER BY id DESC LIMIT ?2)");
-        trim.bind(1, to).bind(2, kMaxNotifications);
-        trim.run();
+        addNotification(c, {to, kind, from, community, post, threadId, 0, {}});
     }
 
     // Whether `who` lets `by` mention them (users.mention_policy: everyone, friends, nobody).
@@ -1273,25 +1279,29 @@ struct Communities {
         const User me = c.requireUser(req);
         std::lock_guard lock(c.dbMutex());
         auto st = c.db().prepare(std::format(
-            "SELECT n.id, n.kind, u.username, u.avatar, n.community_id, c.name, n.post_id, n.thread_id, p.body, "
-            "n.created, n.seen "
-            "FROM notifications n JOIN users u ON u.id = n.from_id JOIN posts p ON p.id = n.post_id JOIN communities c "
-            "ON "
-            "c.id = n.community_id WHERE n.user_id = ?1 AND u.banned = 0 AND u.deleted = 0 AND c.hidden = 0 AND {} "
-            "ORDER BY n.id DESC LIMIT ?2",
-            notBlocked(1, "n.from_id")));
+            "SELECT n.id, n.kind, u.username, u.avatar, n.community_id, COALESCE(c.name, ''), n.post_id, n.thread_id, "
+            "COALESCE(p.body, ''), n.created, n.seen, n.group_id, COALESCE(g.name, ''), COALESCE(g.emblem, 0), "
+            "n.detail FROM {} ORDER BY n.id DESC LIMIT ?2",
+            notificationsShown(1)));
         st.bind(1, me.id).bind(2, kMaxNotifications);
         json out = json::array();
         while (st.step()) {
-            out.push_back({{"id", st.integer(0)},
-                           {"kind", st.text(1)},
-                           {"from", {{"username", st.text(2)}, {"avatar", st.integer(3)}}},
-                           {"community", {{"id", st.integer(4)}, {"name", st.text(5)}}},
-                           {"post", st.integer(6)},
-                           {"thread", st.integer(7)},
-                           {"excerpt", excerpt(st.text(8), kExcerptLength)},
-                           {"created", st.integer(9)},
-                           {"seen", st.integer(10) != 0}});
+            json n = {{"id", st.integer(0)},
+                      {"kind", st.text(1)},
+                      {"from", {{"username", st.text(2)}, {"avatar", st.integer(3)}}},
+                      {"created", st.integer(9)},
+                      {"seen", st.integer(10) != 0}};
+            if (st.integer(11) != 0) {
+                // About a group (Groups.cpp): you were let in, given a role, or made its owner.
+                n["group"] = {{"id", st.integer(11)}, {"name", st.text(12)}, {"emblem", st.integer(13)}};
+                if (!st.text(14).empty()) n["detail"] = st.text(14);
+            } else {
+                n["community"] = {{"id", st.integer(4)}, {"name", st.text(5)}};
+                n["post"] = st.integer(6);
+                n["thread"] = st.integer(7);
+                n["excerpt"] = excerpt(st.text(8), kExcerptLength);
+            }
+            out.push_back(std::move(n));
         }
         sendJson(res, 200, {{"notifications", out}, {"unseen", unseenNotifications(c, me.id)}});
     }
@@ -1453,17 +1463,15 @@ struct Communities {
         (void)c.requireAdmin(req);
         const bool openOnly = req.get_param_value("state") != "all";
         std::lock_guard lock(c.dbMutex());
-        auto st = c.db().prepare(std::format("SELECT r.id, r.kind, r.target_id, r.community_id, COALESCE(c.name, ''), "
-                                             "a.username, r.excerpt, rep.username, "
-                                             "r.reason, r.state, r.resolution, r.created, CASE r.kind WHEN 'message' "
-                                             "THEN EXISTS (SELECT 1 FROM messages m "
-                                             "WHERE m.id = r.target_id) ELSE (c.id IS NOT NULL AND (r.kind = "
-                                             "'community' OR EXISTS (SELECT 1 FROM posts p "
-                                             "WHERE p.id = r.target_id))) END, r.pictures FROM content_reports r LEFT "
-                                             "JOIN communities c ON c.id = r.community_id "
-                                             "JOIN users a ON a.id = r.author_id JOIN users rep ON rep.id = "
-                                             "r.reporter_id {} ORDER BY r.id DESC LIMIT 500",
-                                             openOnly ? "WHERE r.state = 'open'" : ""));
+        auto st = c.db().prepare(std::format(
+            "SELECT r.id, r.kind, r.target_id, r.community_id, COALESCE(c.name, ''), a.username, r.excerpt, "
+            "rep.username, r.reason, r.state, r.resolution, r.created, CASE r.kind WHEN 'message' THEN EXISTS (SELECT "
+            "1 FROM messages m WHERE m.id = r.target_id) WHEN 'group' THEN g.id IS NOT NULL ELSE (c.id IS NOT NULL "
+            "AND (r.kind = 'community' OR EXISTS (SELECT 1 FROM posts p WHERE p.id = r.target_id))) END, r.pictures, "
+            "COALESCE(g.name, ''), COALESCE(g.hidden, 0) FROM content_reports r LEFT JOIN communities c ON c.id = "
+            "r.community_id LEFT JOIN groups g ON r.kind = 'group' AND g.id = r.target_id JOIN users a ON a.id = "
+            "r.author_id JOIN users rep ON rep.id = r.reporter_id {} ORDER BY r.id DESC LIMIT 500",
+            openOnly ? "WHERE r.state = 'open'" : ""));
         json out = json::array();
         while (st.step()) {
             out.push_back({{"id", st.integer(0)},
@@ -1480,6 +1488,11 @@ struct Communities {
                            {"created", st.integer(11)},
                            {"present", st.integer(12) != 0},
                            {"pictures", reportPictures(st.text(13)).size()}});
+            if (st.text(1) == "group") {
+                // A report about a group (Groups.cpp): its name now, and whether it is hidden.
+                out.back()["group"] = st.text(14);
+                if (st.integer(15) != 0) out.back()["hidden"] = true;
+            }
         }
         sendJson(res, 200, {{"reports", out}});
     }
@@ -1522,7 +1535,9 @@ struct Communities {
                 del.bind(1, target);
                 del.run();
                 c.audit(admin, "remove_message", std::format("message {}", target), note);
-            } else if (byId(target)) {
+            } else if (kind == "group") {
+                (void)hideGroup(c, admin, target, true, note);
+            } else if (kind == "community" && byId(target)) {
                 hide(admin, target, true, note);
             }
         }
@@ -1707,12 +1722,27 @@ void collectWaitingPictures(PlatformService::Context& context) {
     log::info("Collected {} pictures that were uploaded a day ago and never posted", files.size());
 }
 
+void addNotification(PlatformService::Context& context, const Notification& n) {
+    auto st = context.db().prepare("INSERT INTO notifications (user_id, kind, from_id, community_id, post_id, "
+                                   "thread_id, group_id, detail, created) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)");
+    st.bind(1, n.to)
+        .bind(2, n.kind)
+        .bind(3, n.from)
+        .bind(4, n.community)
+        .bind(5, n.post)
+        .bind(6, n.thread)
+        .bind(7, n.group)
+        .bind(8, n.detail)
+        .bind(9, now());
+    st.run();
+    auto trim = context.db().prepare("DELETE FROM notifications WHERE user_id = ?1 AND id NOT IN (SELECT id FROM "
+                                     "notifications WHERE user_id = ?1 ORDER BY id DESC LIMIT ?2)");
+    trim.bind(1, n.to).bind(2, kMaxNotifications);
+    trim.run();
+}
+
 std::int64_t unseenNotifications(PlatformService::Context& context, std::int64_t userId) {
-    auto st = context.db().prepare(std::format("SELECT COUNT(*) FROM notifications n JOIN users u ON u.id = n.from_id "
-                                               "JOIN posts p ON p.id = n.post_id JOIN communities c "
-                                               "ON c.id = n.community_id WHERE n.user_id = ?1 AND n.seen = 0 AND "
-                                               "u.banned = 0 AND u.deleted = 0 AND c.hidden = 0 AND {}",
-                                               notBlocked(1, "n.from_id")));
+    auto st = context.db().prepare(std::format("SELECT COUNT(*) FROM {} AND n.seen = 0", notificationsShown(1)));
     st.bind(1, userId);
     return st.step() ? st.integer(0) : 0;
 }

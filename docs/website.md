@@ -54,8 +54,9 @@ your Pixels and your **account**: your portrait and name, which open a small
 menu with **Profile**, **Avatar**, **Settings** and **Log out** (Log in when
 you are not). On a narrow window the account shows only your portrait. On
 the left, the **sidebar** with your pages: your
-name, Home, Profile, Messages, Friends, Avatar, Inventory, Communities,
-Creations, Pixels+, Settings (and Moderation for administrators), and **Log out** at
+name, Home, Profile, Messages, Notifications, Friends, Avatar, Inventory,
+Communities, Groups, Creations, Pixels+, Settings (and Moderation for
+administrators), and **Log out** at
 the bottom. On a phone (or a narrow window) the sidebar opens from the
 **☰** button; a number on it says how many new messages, friend requests
 and reports are waiting. Pages use the whole width beside the sidebar; the
@@ -63,7 +64,7 @@ search box stays in the very middle of the top bar whenever the bar has room
 for it.
 
 **Search**: type in the box at the top and pick where to look: **Games**,
-**People**, the **Catalog** or **Communities** (Enter looks in Games; the
+**People**, the **Catalog**, **Communities** or **Groups** (Enter looks in Games; the
 arrow keys choose). The results page has a tab for each, so one search can
 look everywhere.
 
@@ -73,8 +74,9 @@ look everywhere.
 | **Charts** | Trending, Playing now, Most played, Most liked and New, for all games or one kind |
 | **Games** | every published game with its picture. Pick a kind (**Platformers**, **Top-down**), search, and sort by **Popular**, **New**, **Most liked** or **Playing now** |
 | A game's page | its picture, description, who made it, plays, **likes** (the heart), its running **Servers** (with your friends on them; **Join** picks one), leaderboards, **Play** (or **Buy** for a paid game), the passes it sells (**Store**), and **Report** if something is wrong. Its maker can **Edit** the title, description and price ([store.md](store.md)) |
-| A person's page | their avatar and portrait, bio, games and communities, with **Add friend**, **Block** and **Report** |
-| **Communities** | groups for people who like the same games (below) |
+| A person's page | their avatar and portrait, their main group, bio, games, communities and groups, with **Add friend**, **Block** and **Report** |
+| **Communities** | walls of posts for people who like the same games ([below](#communities)) |
+| **Groups** | teams of players and makers, with members, roles and a shout ([below](#groups)) |
 | **Catalog** | outfits for your avatar, bought with Pixels ([avatars.md](avatars.md)) |
 | **Avatar** | dress your 2D avatar with what you own |
 | **Pixels** | your balance, the daily reward, **Pixel packs** and a tip about Pixels+ ([avatars.md](avatars.md#pixels)) |
@@ -83,11 +85,11 @@ look everywhere.
 | **Creations** | your games with their prices, what they sold and what you earned ([store.md](store.md#creations)) |
 | **Messages** | conversations with your friends ([below](#messages)) |
 | **Friends** | your friends, who is playing what, friend requests, **Message** |
-| **Settings** | your status, banner, favourite games, what your page shows, who may message you, portrait, bio, who may join your games, email, password, your data, deleting your account |
+| **Settings** | your status, banner, favourite games, what your page shows (your main group too), who may message you, portrait, bio, who may join your games, email, password, your data, deleting your account |
 | **Moderation** | for administrators: reports, banning, and what moderators did |
 
 Anyone can look around without an account. Playing, liking, posting,
-joining communities and adding friends need one.
+joining communities and groups, and adding friends need one.
 
 ### Playing
 
@@ -155,9 +157,10 @@ When you are logged in, the website opens on **Home**:
 
 Everyone has a page: click a name anywhere. It shows their avatar on a
 coloured **banner**, their **status** (a short line, such as *Making a
-speedrun game*), how many friends, games, plays of their games, likes and
-communities they have, their **favourite games**, their games, the games
-they **like**, their **friends** and their communities.
+speedrun game*), their **main group** (with their role in it), how many
+friends, games, plays of their games, likes, communities and groups they
+have, their **favourite games**, their games, the games they **like**,
+their **friends**, their communities and their groups.
 
 Change yours on **Settings** (in the sidebar):
 
@@ -165,8 +168,11 @@ Change yours on **Settings** (in the sidebar):
 - **Banner**: one of 8 colours.
 - **Favourite games**: up to 6, from your games, games you like and games
   you played; the arrow moves one up.
-- **On your page**: whether others see the games you like and your friends
-  (you always see them on your own page).
+- **On your page**: whether others see the games you like, your friends
+  and all your groups (you always see them on your own page).
+- **Main group**: one of your groups, shown under your name with your role
+  (even when you do not show the rest). **Make it my main group** on a
+  group's page does the same.
 
 ## Messages
 
@@ -262,6 +268,8 @@ a real account becomes a link to their page, and they get a
 
 **Notifications** (in the menu; the number says how many are new) lists
 mentions and replies to your posts, newest first; **Open** goes to the post.
+Groups notify you too: when a group lets you in, gives you a role or makes
+you its owner ([groups](#groups)).
 Nobody gets notifications from someone they blocked (or who blocked them),
 or from a hidden community. In **Settings**, **Who can mention you in
 posts** is **Everyone**, **Friends** or **Nobody** (the name still shows,
@@ -282,6 +290,88 @@ The owner changes these with **Edit** on the community's page:
 
 The owner and moderators can **Pin** one post: it stays at the top.
 
+## Groups
+
+A group is a team: a clan of players, a studio of people who make games
+together, a club. Communities are about talking; a group is about **who is
+in it and what each of them may do**.
+
+![A group's page: its shout, the tabs, and the log of what happened](images/website-group.png)
+
+- **Start a group** on the **Groups** page (in the sidebar): a name (3 to
+  40 characters; no two groups have the same name), what it is, an emblem
+  and who can join. You **own** it. You can own at most 5 groups and be in
+  at most 100.
+- **Join** it, or **Ask to join** when the group accepts people first.
+  **Leave** it whenever you like (the owner cannot leave: hand the group
+  over first, or delete it).
+- The **Groups** page lists your groups first (with your role), then all
+  groups, the biggest first (or the newest). Search finds groups by their
+  name and description.
+
+### Roles
+
+Every member has one **role**. A new group has three:
+
+| Role | Rank | May |
+|---|---|---|
+| **Owner** | 255 | everything, and only the owner renames the group, changes the roles, hands it over or deletes it |
+| **Admin** | 200 | post the shout, accept people, manage members, change the page, read the log |
+| **Member** | 1 | be in the group |
+
+The owner can rename them, add up to 20 roles in all (on the **Roles**
+tab: a name, a **rank** from 1 to 254 and what the role may do), and
+change or delete them. What a role may do:
+
+- **Post the shout**: the line every member sees (below).
+- **Accept people** who asked to join (the **Requests** tab).
+- **Manage members**: give roles, **remove** and **ban** people.
+- **Change the page**: the description, emblem, banner and who can join.
+- **Read the log**: the **Log** tab.
+
+**The rank keeps order**: people manage only members whose role is
+**below** theirs, and give only roles below their own (the owner gives
+any). New members get the **lowest** role. Deleting a role gives its
+members the role just below it (never a higher one); the lowest role
+cannot be deleted. **Make owner...** (in a member's menu) hands the group
+over: the old owner gets the highest role below the owner.
+
+### The shout
+
+The **shout** is a short message from the group to its members (up to 255
+characters): it is shown at the top of the group's page and on every
+member's **Home** page under **From your groups** (the newest 3 shouts of
+the last 30 days). Links in it work as in posts. Anyone whose role may
+**post the shout** writes a new one or clears it.
+
+### Requests, bans and the log
+
+- **Who can join**: **Anyone**, **People you accept** (they **Ask to join**;
+  the **Requests** tab shows them, with a number on it), or **Nobody new
+  for now**.
+- A **banned** person is removed and cannot join or ask again until
+  someone unbans them (the **Members** tab lists who is banned, for those
+  who manage members).
+- The **Log** keeps what happened: who joined, left, was let in, removed,
+  banned, given a role, the shouts, the changes to the page and the roles
+  (the newest 2000 entries).
+- The **Members** tab lists everyone by role, highest first; choose a role
+  or type the start of a name to find someone.
+
+You get a **notification** when a group lets you in, gives you a role, or
+makes you its owner. Anyone can **report** a group; the website's
+administrators can hide it.
+
+If an owner deletes their account, the member with the highest role (the
+longest-serving of them) becomes the owner; a group nobody is left in goes.
+
+A new website starts with one group, **Project Pixel Makers**, owned by
+the examples' account: it has a shout, a **Tester** role of its own, and it
+is that account's main group.
+
+Groups owning games, publishing them from Studio and scripts reading a
+player's group come in Milestone 49b.
+
 ## Moderation
 
 Reports arrive on the **Moderation** page (the number next to it says how
@@ -289,7 +379,7 @@ many are waiting):
 
 | Report about | What you can do |
 |---|---|
-| A post, a message or a community | **Dismiss** it, **Remove the post** / **Remove the message** / **Hide the community**, or **Ban** its author. A report about a post keeps a copy of its pictures (shown with the report) until it is dealt with |
+| A post, a message, a community or a group | **Dismiss** it, **Remove the post** / **Remove the message** / **Hide the community** / **Hide the group**, or **Ban** its author (a group's owner). A report about a post keeps a copy of its pictures (shown with the report) until it is dealt with; one about a group keeps its name, description and shout as they were |
 | A game | **Dismiss** it, **Hide the game**, or **Ban the owner** |
 | A person | **Dismiss** it, **Clear their page** (bio and portrait), or **Ban** them |
 
@@ -297,9 +387,9 @@ You can add a note each time; it goes into the list of **what moderators
 did** at the bottom of the page. **Ban or unban an account** there by name.
 Banned people are logged out, cannot log in, and their games disappear.
 
-Removing a post or a message cannot be undone; hiding a game or a
-community can: open its page (administrators still see it) and click
-**Show again**.
+Removing a post or a message cannot be undone; hiding a game, a
+community or a group can: open its page (administrators still see it) and
+click **Show again**.
 
 **See an account's Pixels**: type a name to see their balance, Pixels+ and
 their last 50 changes (people do not see a history on their own Pixels
@@ -356,13 +446,15 @@ screen as well as a computer:
   press **Go**. Phones can fill in and save your name and password.
 - **Menus.** **☰** opens the sidebar; tap outside it to close it. Your
   portrait (top right) opens the account menu, which always stays on the
-  screen.
+  screen. A **…** menu near the bottom of the screen opens upwards (or the
+  page moves a little), so none of its choices hides under the home bar.
 
 ### How it is tested
 
 `tools/browser/phone_test.sh` (in CI, the "Browser cross-play" job) opens
 every page and dialog of a website with people, friends, messages, a
-community and a report, on four phones: an **iPhone 14 Pro** (upright and
+community, groups (each tab of a group's page, a member's menu, editing a
+group) and a report, on four phones: an **iPhone 14 Pro** (upright and
 sideways, with the Dynamic Island and the home bar), an **iPhone SE**, an
 **Android phone** (upright and sideways) and a small **320-point** phone.
 On each it checks that nothing goes past the screen's edge, that every
@@ -422,6 +514,31 @@ in 0.12.0:
 | `GET /api/v1/admin/content-reports[?state=all]` | administrators: reports about posts and communities |
 | `POST /api/v1/admin/content-reports/{id}/resolve` `{action, note}` | `dismiss`, `remove` or `ban_author` |
 | `POST /api/v1/admin/communities/{id}/hide` `{hidden, note}` | hide a community or show it again |
+
+New in 0.49.0 (groups; the rules are in [Groups](#groups)):
+
+| Request | Does |
+|---|---|
+| `GET /api/v1/groups?search=&sort=members\|new&limit=&offset=` | groups: `id`, `name`, `description`, `emblem`, `banner`, `owner`, `members`, `joinMode`, `created`, and for the person asking `you` (`may`, `role`, `requested`, `banned`, `main`) |
+| `POST /api/v1/groups` `{name, description, emblem, joinMode}` | start one (`201`; at most 5 owned, 5 a day) |
+| `GET` / `PATCH` / `DELETE /api/v1/groups/{id}` | one group, with its `shout` (`text`, `by`, `at`) and `roles`; `PATCH` takes `name` (the owner), `description`, `emblem`, `banner`, `joinMode`; the owner deletes it |
+| `POST /api/v1/groups/{id}/members` | join (`200`), or ask to (`202 {"requested": true}`); `403 closed` / `banned` |
+| `GET /api/v1/groups/{id}/members?role=ID&search=&offset=` | members by role, highest first (100 a page, `total`); `banned` for those who manage members |
+| `DELETE /api/v1/groups/{id}/members/{name}[?ban=1]` | leave, or remove (and ban) someone below you |
+| `PUT /api/v1/groups/{id}/members/{name}/role` `{roleId}` | give a role below yours |
+| `PUT /api/v1/groups/{id}/owner` `{username}` | hand the group over to a member |
+| `DELETE /api/v1/groups/{id}/bans/{name}` | unban |
+| `GET /api/v1/groups/{id}/requests`; `POST` / `DELETE .../requests/{name}` | who asked; accept / decline (or take back your own) |
+| `GET` / `POST /api/v1/groups/{id}/roles` `{name, rank, permissions}` | the roles (`permissions`: `shout`, `accept`, `members`, `edit`, `log`); the owner adds one (`201 {roles, role}`) |
+| `PATCH` / `DELETE /api/v1/groups/{id}/roles/{role}` | the owner changes or deletes a role (its members get the role below) |
+| `PUT` / `DELETE /api/v1/groups/{id}/shout` `{text}` | post or clear the shout |
+| `GET /api/v1/groups/{id}/log?before=ID` | what happened, newest first, 50 at a time, with `more` |
+| `POST /api/v1/groups/{id}/reports` `{reason}` | report a group |
+| `GET /api/v1/users/{name}/groups` | someone's groups with `theirRole` and `main` (only the main group, with `onlyMain`, when they hide the rest) |
+| `PATCH /api/v1/me` | also `mainGroup` (a group's id or `null`) and `showGroups`; profiles carry `mainGroup` and `stats.groups` |
+| `GET /api/v1/home` | also `shouts` (`group`, `text`, `by`, `at`) |
+| `GET /api/v1/me/notifications` | also `group_accepted`, `group_role` (`detail`: the role) and `group_owner`, with `group` |
+| `POST /api/v1/admin/groups/{id}/hide` `{hidden, note}` | hide a group or show it again; content reports carry `kind: "group"` |
 
 New in 0.42.0 (posts 2.0):
 
@@ -486,6 +603,9 @@ account would become the administrator.
 - The website on your computer is for trying things out and for people on
   your Wi-Fi. For the internet it needs a server, an address and HTTPS
   ([deployment guide](deployment.md)).
+- Groups have no wall of posts or chat (a community is for that), no
+  funds of their own, and no pictures of their own (an emblem and a banner
+  colour). Groups owning games come in Milestone 49b.
 - Communities have no chat. Replies are one level deep. Pictures are PNG
   or JPEG only (no GIFs, videos or HEIC files as they are); there is no
   way to edit a post (remove it and post again).

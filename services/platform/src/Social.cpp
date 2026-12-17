@@ -4,6 +4,7 @@
 #include "Social.hpp"
 
 #include "Communities.hpp"
+#include "Groups.hpp"
 
 #include "ServiceContext.hpp"
 #include "Discover.hpp"
@@ -54,6 +55,7 @@ struct Person {
     std::string favorites;         // game ids, comma-separated, in order
     bool showLikes = true;         // others see the games they like
     bool showFriends = true;       // others see their friends
+    bool showGroups = true;        // others see all their groups (else only their main group)
 
     [[nodiscard]] PersonInfo info() const { return PersonInfo{username, avatar}; }
     [[nodiscard]] UserInfo user() const { return UserInfo{id, username, role, created, false}; }
@@ -62,8 +64,8 @@ struct Person {
 // The columns readPerson() reads, from the users table under the alias u.
 constexpr const char* kPersonColumns =
     "u.id, u.username, u.avatar, u.bio, u.join_policy, u.last_seen, u.created, u.role, u.banned, u.status, u.banner, "
-    "u.favorites, u.show_likes, u.show_friends";
-constexpr int kPersonColumnCount = 14;
+    "u.favorites, u.show_likes, u.show_friends, u.show_groups";
+constexpr int kPersonColumnCount = 15;
 
 Person readPerson(const Statement& st) {
     Person p;
@@ -81,6 +83,7 @@ Person readPerson(const Statement& st) {
     p.favorites = st.text(11);
     p.showLikes = st.integer(12) != 0;
     p.showFriends = st.integer(13) != 0;
+    p.showGroups = st.integer(14) != 0;
     return p;
 }
 
@@ -258,6 +261,13 @@ struct Social {
             {"communities", count("SELECT COUNT(*) FROM community_members m JOIN communities c ON c.id = m.community_id "
                                   "WHERE m.user_id = ?1 AND c.hidden = 0", p.id)},
         };
+        // Groups (docs/website.md#groups): the main one always, how many only when shown.
+        if (p.showGroups || self || admin) {
+            j["stats"]["groups"] = count("SELECT COUNT(*) FROM group_members m JOIN groups g ON g.id = m.group_id "
+                                         "WHERE m.user_id = ?1 AND g.hidden = 0",
+                                         p.id);
+        }
+        if (json main = mainGroupOf(c, p.id); !main.is_null()) j["mainGroup"] = std::move(main);
         // Favourite games, in their order (games nobody may see any more are skipped).
         json favorites = json::array();
         for (const std::int64_t id : favoriteIds(p.favorites)) {
@@ -300,6 +310,7 @@ struct Social {
         if (self) {
             j["showLikes"] = p.showLikes;
             j["showFriends"] = p.showFriends;
+            j["showGroups"] = p.showGroups;
             auto st = c.db().prepare("SELECT message_policy, mention_policy FROM users WHERE id = ?1");
             st.bind(1, p.id);
             const bool found = st.step();
@@ -402,6 +413,17 @@ struct Social {
         }
         const auto showLikes = flag("showLikes");
         const auto showFriends = flag("showFriends");
+        const auto showGroups = flag("showGroups");
+        // The group shown on the page (docs/website.md#your-groups): one you are in, or 0/null for none.
+        std::optional<std::int64_t> mainGroup;
+        if (body.contains("mainGroup")) {
+            if (body["mainGroup"].is_null())
+                mainGroup = 0;
+            else if (!body["mainGroup"].is_number_integer())
+                fail(400, "bad_request", "mainGroup must be a group's id, or null");
+            else
+                mainGroup = body["mainGroup"].get<std::int64_t>();
+        }
         std::optional<JoinPolicy> policy;
         if (body.contains("joinPolicy")) {
             policy = online::parseJoinPolicy(stringField(body, "joinPolicy", 20, false, "joinPolicy"));
@@ -459,7 +481,16 @@ struct Social {
                 st.bind(1, *mentionPolicy).bind(2, me.id);
                 st.run();
             }
-            for (const auto& [value, column] : {std::pair{showLikes, "show_likes"}, std::pair{showFriends, "show_friends"}}) {
+            if (mainGroup) {
+                if (*mainGroup != 0 && !inGroup(c, *mainGroup, me.id))
+                    fail(400, "bad_request", "You are not in that group");
+                auto st = c.db().prepare("UPDATE users SET main_group = ?1 WHERE id = ?2");
+                st.bind(1, *mainGroup).bind(2, me.id);
+                st.run();
+            }
+            for (const auto& [value, column] :
+                 {std::pair{showLikes, "show_likes"}, std::pair{showFriends, "show_friends"},
+                  std::pair{showGroups, "show_groups"}}) {
                 if (!value) continue;
                 auto st = c.db().prepare(std::format("UPDATE users SET {} = ?1 WHERE id = ?2", column));
                 st.bind(1, *value ? 1 : 0).bind(2, me.id);
@@ -528,6 +559,7 @@ struct Social {
         out["unreadMessages"] = unreadMessages(c, me.id);
         out["friendRequests"] = count("SELECT COUNT(*) FROM friend_requests r JOIN users u ON u.id = r.from_id WHERE "
                                       "r.to_id = ?1 AND u.banned = 0", me.id);
+        out["shouts"] = groupShouts(c, me.id); // "From your groups"
         out["continue"] = recentGames(c, me, 12);
         out["recommended"] = recommendedGames(c, me, 12);
         sendJson(res, 200, out);

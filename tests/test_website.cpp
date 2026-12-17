@@ -450,6 +450,22 @@ TEST_CASE("Website: a new website gets the example games") {
     CHECK(welcome["replyCount"] == 1);
     CHECK(web.call("GET", "/pictures/" + std::to_string(welcome["pictures"][0]["id"].get<std::int64_t>())).status ==
           200);
+    // And an example group (docs/website.md#groups): a shout and a role of its own.
+    auto groups = web.call("GET", "/groups");
+    REQUIRE(groups.body["groups"].size() == 1);
+    CHECK(groups.body["groups"][0]["name"] == "Project Pixel Makers");
+    auto group = web.call("GET", "/groups/" + std::to_string(groups.body["groups"][0]["id"].get<std::int64_t>()));
+    REQUIRE(group.ok());
+    CHECK(group.body["group"]["owner"]["username"] == "Pixel_Examples");
+    CHECK(group.body["group"]["shout"]["by"]["username"] == "Pixel_Examples");
+    REQUIRE(group.body["group"]["roles"].size() == 4);
+    CHECK(group.body["group"]["roles"][2]["name"] == "Tester");
+    CHECK(group.body["group"]["roles"][2]["permissions"] == json{"shout"});
+    // It is the examples account's main group.
+    auto examples = web.call("GET", "/users/Pixel_Examples");
+    REQUIRE(examples.ok());
+    CHECK(examples.body["profile"]["mainGroup"]["name"] == "Project Pixel Makers");
+    CHECK(examples.body["profile"]["mainGroup"]["role"]["name"] == "Owner");
 
     // Only once: a website with games is left alone the next time.
     p.service->stop();
@@ -467,6 +483,7 @@ TEST_CASE("Website: a new website gets the example games") {
     (*again)->waitForExamples();
     CHECK(PlatformClient((*again)->url()).games()->size() == 2);
     CHECK(Web{(*again)->url()}.call("GET", "/communities").body["communities"].size() == 1);
+    CHECK(Web{(*again)->url()}.call("GET", "/groups").body["groups"].size() == 1);
     (*again)->stop();
 }
 

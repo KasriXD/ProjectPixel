@@ -25,7 +25,7 @@ the programs, play a game, make your first game and play together.
   double-click `Start website` in the download ([guide](docs/website.md)).
 - **Linux and macOS:** [Building](#building) below.
 
-## Current status (version 0.48.1)
+## Current status (version 0.49.0)
 
 Milestones 0 (engineering foundation), 1 (engine prototype), 2 (Luau
 scripting), 3 (Studio foundation), 4 (multiplayer prototype), 5 (visual
@@ -117,8 +117,10 @@ South-East Asian scripts: Devanagari, Bengali, Tamil, Thai, Khmer, Myanmar and m
 moved as HarfBuzz does), 47d (Chinese, Japanese and Korean: big fonts kept small and drawn as needed,
 fallback fonts for letters a font lacks, lines broken where each language allows), 48a (rich text: words in
 colours, bold, slanted, underlined and struck through, and the game's pictures inside texts, written as tags or
-with Studio's buttons) and 48b (text effects: letters that wave or shake, and texts that type out letter by letter
-with pauses, speeds and a typing sound) are complete. See
+with Studio's buttons), 48b (text effects: letters that wave or shake, and texts that type out letter by letter
+with pauses, speeds and a typing sound) and 49a (groups on the website: players and creators start groups with
+members, roles that say what each may do, join requests, bans, a shout, a log of what happened and a page of their
+own) are complete. See
 [ROADMAP.md](ROADMAP.md) for detail.
 
 | Area | Status |

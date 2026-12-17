@@ -1,6 +1,6 @@
 # Architecture
 
-This describes the system **as it exists now** (v0.48.1). Planned parts are
+This describes the system **as it exists now** (v0.49.0). Planned parts are
 marked as such. Decisions and their alternatives are recorded in
 [docs/adr/](docs/adr/).
 
@@ -117,7 +117,9 @@ Applications compose modules:
   also serves the website (`/play`, built into it from
   `services/platform/web`: games, people's pages, communities, moderation, made for phones too: [ADR 0057](docs/adr/0057-website-on-phones.md);
   [docs/website.md](docs/website.md)) and the WebAssembly player.
-  Communities, posts and reports about them (`Communities.cpp`) and the
+  Communities, posts and reports about them (`Communities.cpp`), groups
+  with members, roles, requests, bans, a shout and a log (`Groups.cpp`,
+  [ADR 0078](docs/adr/0078-groups.md)) and the
   word list (`TextFilter.cpp`, [ADR 0037](docs/adr/0037-website-communities-and-moderation.md))
   and Pixels, the catalog and avatars (`Economy.cpp`, a ledger;
   [ADR 0038](docs/adr/0038-avatars-and-pixels.md)), the home page's rows,

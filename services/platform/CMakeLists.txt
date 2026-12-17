@@ -22,6 +22,7 @@ add_library(px_platform_service STATIC
     src/Process.cpp
     src/Social.cpp
     src/Communities.cpp
+    src/Groups.cpp
     src/Discover.cpp
     src/Economy.cpp
     src/Messages.cpp

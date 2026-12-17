@@ -1,6 +1,7 @@
 // The website (docs/website.md, docs/platform.md#browsers): games with their
 // pages, likes and leaderboards, people's pages, communities with posts,
-// friends, your account, moderation for administrators, and playing with
+// groups with members and roles, friends, your account, moderation for
+// administrators, and playing with
 // the WebAssembly player against the same game servers as the apps. Anyone
 // can look around; playing, liking, posting and friends need an account.
 // All text from the platform goes in with textContent.
@@ -9,7 +10,7 @@
 // Recommended), charts, chart=ID, search=KIND/WORDS, messages[=NAME],
 // inventory, plus (Pixels+), pixels, games, game=ID (a game's page), user=NAME,
 // communities, community=ID, post=COMMUNITY/POST (a post with its replies),
-// notifications, friends, you, moderation, login, play=ID,
+// groups, group=ID, notifications, friends, you, moderation, login, play=ID,
 // join=NAME (a friend's game). play= and join= start the player only after a
 // click on this page (see route()). Links in the platform's email:
 // verify=TOKEN confirms an address, reset=TOKEN chooses a new password
@@ -20,7 +21,7 @@
 (() => {
   const $ = (id) => document.getElementById(id);
   const sections = ['login', 'forgot-page', 'reset-page', 'home', 'charts', 'search-page', 'messages-page', 'inventory-page',
-    'plus-page', 'creations-page', 'catalog', 'details', 'person', 'communities-page', 'community', 'notifications-page',
+    'plus-page', 'creations-page', 'catalog', 'details', 'person', 'communities-page', 'community', 'groups-page', 'group', 'notifications-page',
     'moderation', 'game', 'friends', 'you', 'avatar-page', 'items-page', 'pixels-page'];
   const store = {
     get: (k) => { try { return sessionStorage.getItem(k); } catch { return null; } },
@@ -117,8 +118,9 @@
     for (const s of sections) $(s).hidden = s !== name;
     const page = name === 'details' || name === 'catalog' ? 'games'
       : name === 'community' || name === 'communities-page' ? 'communities'
-        : name === 'person' && user && location.hash === `#user=${encodeURIComponent(user.username)}` ? 'profile'
-          : name.endsWith('-page') ? name.slice(0, -5) : name;
+        : name === 'group' ? 'groups'
+          : name === 'person' && user && location.hash === `#user=${encodeURIComponent(user.username)}` ? 'profile'
+            : name.endsWith('-page') ? name.slice(0, -5) : name;
     for (const a of document.querySelectorAll('#nav a, #side-nav a')) {
       const here = a.dataset.page === page;
       a.classList.toggle('current', here);
@@ -369,7 +371,7 @@
     } else if (hash === 'home' || hash === '') {
       if (user) homePage();
       else catalog();
-    } else if ((m = /^search=(games|people|catalog|communities)\/(.{1,100})$/s.exec(hash))) {
+    } else if ((m = /^search=(games|people|catalog|communities|groups)\/(.{1,100})$/s.exec(hash))) {
       searchPage(m[1], m[2]);
     } else if (hash === 'messages') {
       user ? messagesPage('') : needLogin('#messages');
@@ -403,6 +405,8 @@
     else if ((m = /^post=(\d{1,18})\/(\d{1,18})$/.exec(hash))) communityPage(m[1], m[2]);
     else if (hash === 'notifications') user ? notificationsPage() : needLogin('#notifications');
     else if (hash === 'communities') communitiesPage();
+    else if ((m = /^group=(\d{1,18})$/.exec(hash))) groupPage(m[1]);
+    else if (hash === 'groups') groupsPage();
     else if (hash === 'items') itemsPage();
     else if ((m = /^item=([a-z0-9_]{1,64})$/.exec(hash))) itemsPage(m[1]);
     else if (hash === 'avatar') user ? avatarPage() : needLogin('#avatar');
@@ -541,6 +545,12 @@
       $('home-requests').hidden = !home.friendRequests;
       $('home-friends').replaceChildren(...home.friends.map(personTile));
       $('home-no-friends').hidden = home.friends.length > 0;
+      const shouts = home.shouts || [];
+      $('home-shouts-box').hidden = shouts.length === 0;
+      $('home-shouts').replaceChildren(...shouts.map((s) => el('li', { className: 'shout' },
+        el('a', { href: `#group=${s.group.id}`, className: 'shout-group' }, avatar(s.group.emblem), el('strong', null, s.group.name)),
+        el('p', { className: 'shout-text' }, ...richText(s.text, [])),
+        el('p', { className: 'meta' }, '\u2014 ', personLink(s.by.username), ` \u00b7 ${when(s.at)}`))));
       $('home-continue').replaceChildren(...home.continue.map((g) => gameTile(g, `Played ${when(g.lastPlayed)}`, { play: true })));
       $('home-no-continue').hidden = home.continue.length > 0;
       $('home-recommended').replaceChildren(...home.recommended.map((g) => gameTile(g, g.reason)));
@@ -1003,9 +1013,10 @@
     $('person-figure').replaceChildren();
     $('person-actions').replaceChildren();
     try {
-      const [{ profile: p }, { communities }] = await Promise.all([
+      const [{ profile: p }, { communities }, theirGroups] = await Promise.all([
         api('GET', `/api/v1/users/${name(username)}`),
         api('GET', `/api/v1/users/${name(username)}/communities`),
+        api('GET', `/api/v1/users/${name(username)}/groups`),
       ]);
       document.title = p.user.username;
       $('person-avatar').className = `avatar av${p.avatar}`;
@@ -1021,6 +1032,7 @@
       $('person-stats').replaceChildren(...[
         [st.friends, 'friend', 'friends'], [st.games, 'game', 'games'], [st.plays, 'play of their games', 'plays of their games'],
         [st.likes, 'like', 'likes'], [st.communities, 'community', 'communities'],
+        ...(st.groups === undefined ? [] : [[st.groups, 'group', 'groups']]),
       ].map(([n, one, many]) => el('li', null, el('strong', null, Number(n || 0).toLocaleString('en')), ' ', (n === 1 ? one : many))));
       $('person-bio').textContent = p.bio || '';
       $('person-bio').hidden = !p.bio;
@@ -1041,9 +1053,25 @@
       const list = $('person-communities');
       list.replaceChildren(...communities.map((c) => communityItem(c, c.theirRole)));
       $('person-no-communities').hidden = communities.length > 0;
+      drawPersonGroups(p, theirGroups);
     } catch (e) {
       message(e.message);
     }
+  }
+
+  // Their main group under their name (with their role), and the groups they show.
+  function drawPersonGroups(p, { groups, onlyMain }) {
+    const main = p.mainGroup;
+    const chip = $('person-main-group');
+    chip.hidden = !main;
+    if (main) {
+      chip.href = `#group=${main.id}`;
+      chip.replaceChildren(avatar(main.emblem), el('span', null, el('strong', null, main.name), ` \u00b7 ${main.role.name}`));
+    }
+    $('person-groups').replaceChildren(...groups.map((g) => groupItem(g, g.theirRole)));
+    $('person-no-groups').hidden = groups.length > 0 || !!onlyMain;
+    $('person-only-main').hidden = !onlyMain;
+    $('person-only-main').textContent = groups.length ? 'They show only their main group.' : 'They do not show their groups.';
   }
 
   function drawPersonActions(p) {
@@ -1337,9 +1365,564 @@
     if (!ok) return;
     await act(async () => {
       await api('DELETE', `/api/v1/communities/${c.id}`);
+      nextNotice = `${c.name} is deleted.`;
       location.hash = '#communities';
-      notice(`${c.name} is deleted.`);
     });
+  }
+
+  // --- Groups (docs/website.md#groups) ----------------------------------------------------------
+
+  // What roles may let people do: the platform's names (Groups.cpp) and how they read.
+  const PERMISSIONS = [
+    ['shout', 'Post the group\'s shout', 'post the shout'],
+    ['accept', 'Accept people who ask to join', 'accept people'],
+    ['members', 'Give roles to, remove and ban members below them', 'manage members'],
+    ['edit', 'Change the page (words, emblem, banner, who can join)', 'change the page'],
+    ['log', 'Read the log', 'read the log'],
+  ];
+  const OWNER_RANK = 255;
+  let shownGroup = null;
+  let groupTabShown = 'about';
+  let groupMembersShown = 0; // members drawn so far (the next page starts there)
+  let groupMemberTimer = 0;
+  let oldestLogEntry = 0;
+
+  const mayInGroup = (g, what) => !!(g && g.you && g.you.may.includes(what));
+  // Your rank in the group: the owner's (and an administrator's) is 255.
+  const rankInGroup = (g) => (mayInGroup(g, 'owner') ? OWNER_RANK : g && g.you && g.you.role ? g.you.role.rank : 0);
+  const permissionShort = (key) => (PERMISSIONS.find((p) => p[0] === key) || [key, key, key])[2];
+
+  // A group in a list. `theirRole`: someone's role in it (their page, your groups).
+  function groupItem(g, theirRole) {
+    const about = (g.description || '').split('\n')[0];
+    const yours = g.you && g.you.role;
+    return el('li', { dataset: { group: String(g.id) } }, avatar(g.emblem, true),
+      el('span', { className: 'grow stack' },
+        el('a', { href: `#group=${g.id}`, className: 'title' }, g.name),
+        el('span', { className: 'meta' }, `${plural(g.members, 'member', 'members')} \u00b7 owned by ${g.owner.username}`),
+        about ? el('span', { className: 'meta about' }, about) : null),
+      g.main ? el('span', { className: 'tag good' }, 'Main group') : null,
+      theirRole ? el('span', { className: 'tag' }, theirRole.name) : null,
+      !theirRole && yours ? el('span', { className: 'tag good' }, yours.name) : null,
+      !theirRole && !yours && g.joinMode === 'approval' ? el('span', { className: 'tag' }, 'Ask to join') : null,
+      !theirRole && !yours && g.joinMode === 'closed' ? el('span', { className: 'tag' }, 'Closed') : null);
+  }
+
+  async function groupsPage() {
+    show('groups-page');
+    message('');
+    document.title = 'Groups';
+    try {
+      const q = new URLSearchParams({ sort: $('group-sort').value, limit: '100' });
+      const search = $('group-search').value.trim();
+      if (search) q.set('search', search);
+      const [{ groups }, mine] = await Promise.all([
+        api('GET', '/api/v1/groups?' + q.toString()),
+        user && !search ? api('GET', `/api/v1/users/${name(user.username)}/groups`) : null,
+      ]);
+      if (shown !== 'groups-page') return;
+      const yours = mine ? mine.groups : [];
+      $('my-groups').replaceChildren(...yours.map((g) => groupItem(g, g.theirRole)));
+      $('my-groups-box').hidden = yours.length === 0;
+      $('all-groups-heading').hidden = yours.length === 0;
+      $('group-list').replaceChildren(...groups.map((g) => groupItem(g)));
+      $('no-groups').hidden = groups.length > 0;
+      $('no-groups').textContent = search ? 'No group has those words. Try other ones.' : 'No groups yet. Start the first one!';
+    } catch (e) {
+      message(e.message);
+    }
+  }
+
+  let newGroupEmblem = 0;
+  function openGroupForm() {
+    if (!user) {
+      needLogin('#groups');
+      return;
+    }
+    newGroupEmblem = Math.floor(Math.random() * 16);
+    emblemPicker($('group-emblems'), newGroupEmblem, (i) => { newGroupEmblem = i; });
+    $('group-form').hidden = false;
+    $('group-name').focus();
+  }
+
+  async function createGroup() {
+    await act(async () => {
+      const mode = document.querySelector('input[name=new-group-join]:checked');
+      const { group } = await api('POST', '/api/v1/groups', {
+        name: $('group-name').value.trim(), description: $('group-description').value, emblem: newGroupEmblem,
+        joinMode: mode ? mode.value : 'open',
+      });
+      $('group-form').hidden = true;
+      $('group-name').value = '';
+      $('group-description').value = '';
+      nextNotice = `${group.name} is yours. Invite people to join, and give roles from the Members tab.`;
+      location.hash = `#group=${group.id}`;
+    });
+  }
+
+  // A group's page; opening another group starts on its About tab, the same one keeps its tab.
+  async function groupPage(id) {
+    show('group');
+    message('');
+    $('group-edit').hidden = true;
+    const other = !shownGroup || shownGroup.id !== Number(id);
+    if (other) {
+      shownGroup = null;
+      $('group-title').textContent = '';
+      $('group-meta').textContent = '';
+      $('group-actions').replaceChildren();
+      $('group-shout-box').hidden = true;
+      $('group-shout-form').hidden = true;
+      $('group-member-search').value = '';
+      $('group-role-filter').value = '';
+      groupTab('about', false);
+    }
+    try {
+      const { group } = await api('GET', `/api/v1/groups/${id}`);
+      if (shown !== 'group') return;
+      shownGroup = group;
+      document.title = group.name;
+      drawGroup();
+      await loadGroupTab();
+    } catch (e) {
+      message(e.message);
+    }
+  }
+
+  function drawGroup() {
+    const g = shownGroup;
+    const you = g.you || { may: [] };
+    $('group-emblem').className = `avatar big av${g.emblem}`;
+    $('group-banner').className = `banner b${g.banner || 0}`;
+    $('group-title').textContent = g.name;
+    $('group-meta').replaceChildren(`${plural(g.members, 'member', 'members')} \u00b7 owned by `, personLink(g.owner.username),
+      ` \u00b7 started ${day(g.created)}` + (you.role ? ` \u00b7 your role: ${you.role.name}` : ''));
+    $('group-about').textContent = g.description || '';
+    $('group-about').hidden = !g.description;
+    $('group-no-about').hidden = !!g.description;
+    $('group-hidden').hidden = !g.hidden;
+    $('group-hidden').textContent = g.hidden ? 'Hidden by a moderator' + (g.moderationNote ? `: ${g.moderationNote}` : '') +
+      '. Only the website\'s administrators see it.' : '';
+    // The shout: what the group says to its members, here and on their home pages.
+    $('group-shout-box').hidden = !g.shout;
+    if (g.shout) {
+      $('group-shout').replaceChildren(...richText(g.shout.text, []));
+      $('group-shout-by').replaceChildren('\u2014 ', personLink(g.shout.by.username), ` \u00b7 ${when(g.shout.at)}`);
+    }
+    const mayShout = mayInGroup(g, 'shout');
+    $('group-shout-form').hidden = !mayShout;
+    $('group-shout-clear').hidden = !mayShout || !g.shout;
+    drawGroupActions();
+    // The tabs this role may open.
+    $('gtab-requests').hidden = !mayInGroup(g, 'accept') || (g.joinMode !== 'approval' && !you.requests);
+    $('group-requests-badge').textContent = String(you.requests || 0);
+    $('group-requests-badge').hidden = !you.requests;
+    $('gtab-log').hidden = !mayInGroup(g, 'log');
+    if ($(`gtab-${groupTabShown}`).hidden) groupTab('about', false);
+    const filter = $('group-role-filter');
+    const keep = filter.value;
+    filter.replaceChildren(el('option', { value: '' }, 'Every role'),
+      ...g.roles.map((r) => el('option', { value: String(r.id) }, `${r.name} (${r.members})`)));
+    filter.value = g.roles.some((r) => String(r.id) === keep) ? keep : '';
+  }
+
+  function drawGroupActions() {
+    const g = shownGroup;
+    const you = g.you || { may: [] };
+    const box = $('group-actions');
+    box.replaceChildren();
+    if (you.banned) {
+      box.append(el('span', { className: 'tag bad' }, 'Banned from this group'));
+    } else if (!you.role && you.requested) {
+      box.append(el('span', { className: 'tag' }, 'Asked to join'));
+      box.append(button('Take back', () => act(async () => {
+        await api('DELETE', `/api/v1/groups/${g.id}/requests/${name(user.username)}`);
+        await groupPage(g.id);
+      }), 'secondary'));
+    } else if (!you.role && g.joinMode === 'closed') {
+      box.append(el('span', { className: 'tag' }, 'Not taking new members'));
+    } else if (!you.role) {
+      box.append(button(g.joinMode === 'approval' ? 'Ask to join' : 'Join', () => joinGroup()));
+    } else {
+      if (you.main) box.append(el('span', { className: 'tag good' }, 'Your main group'));
+      else box.append(button('Make it my main group', () => setMainGroup(g.id), 'secondary'));
+      if (you.role.rank !== OWNER_RANK) box.append(button('Leave', () => leaveGroup(), 'secondary'));
+    }
+    if (mayInGroup(g, 'edit')) box.append(button('Edit', () => editGroup(), 'secondary'));
+    if (g.hidden && isAdmin()) {
+      box.append(button('Show again', () => act(async () => {
+        await api('POST', `/api/v1/admin/groups/${g.id}/hide`, { hidden: false, note: '' });
+        await groupPage(g.id);
+        notice('Everyone sees the group again.');
+      }), 'secondary'));
+    }
+    if (user && !(you.role && you.role.rank === OWNER_RANK)) {
+      box.append(button('Report\u2026', () => openReport(`Report ${g.name}`, `/api/v1/groups/${g.id}/reports`,
+        'What is wrong with this group? A moderator of the website reads every report.'), 'quiet'));
+    }
+  }
+
+  async function joinGroup() {
+    if (!user) {
+      needLogin(location.hash);
+      return;
+    }
+    await act(async () => {
+      const data = await api('POST', `/api/v1/groups/${shownGroup.id}/members`);
+      shownGroup = data.group;
+      drawGroup();
+      await loadGroupTab();
+      notice(data.requested ? `You asked to join ${shownGroup.name}. Someone whose role lets them accept people will answer.`
+        : `Welcome to ${shownGroup.name}!`);
+    });
+  }
+
+  async function leaveGroup() {
+    const g = shownGroup;
+    const { ok } = await ask(`Leave ${g.name}?`, 'You lose your role in it. You can join again later if the group lets you.', 'Leave');
+    if (!ok) return;
+    await act(async () => {
+      await api('DELETE', `/api/v1/groups/${g.id}/members/${name(user.username)}`);
+      await groupPage(g.id);
+      notice(`You left ${g.name}.`);
+    });
+  }
+
+  async function setMainGroup(id) {
+    await act(async () => {
+      ({ profile } = await api('PATCH', '/api/v1/me', { mainGroup: id }));
+      ({ group: shownGroup } = await api('GET', `/api/v1/groups/${id}`));
+      drawGroup();
+      notice(`${shownGroup.name} shows on your page now, with your role.`);
+    });
+  }
+
+  async function postShout() {
+    const text = $('group-shout-text').value.trim();
+    if (!text) {
+      message('Write something to shout.');
+      return;
+    }
+    await act(async () => {
+      ({ group: shownGroup } = await api('PUT', `/api/v1/groups/${shownGroup.id}/shout`, { text }));
+      $('group-shout-text').value = '';
+      drawGroup();
+      notice('Shouted: every member sees it here and on their home page.');
+    });
+  }
+
+  async function clearShout() {
+    const { ok } = await ask('Clear the shout?', 'It goes from the group\'s page and from its members\' home pages.', 'Clear');
+    if (!ok) return;
+    await act(async () => {
+      ({ group: shownGroup } = await api('DELETE', `/api/v1/groups/${shownGroup.id}/shout`));
+      drawGroup();
+    });
+  }
+
+  let editGroupEmblem = 0;
+  let editGroupBanner = 0;
+  function editGroup() {
+    const g = shownGroup;
+    const owner = mayInGroup(g, 'owner');
+    $('edit-group-name').value = g.name;
+    $('edit-group-name').disabled = !owner;
+    $('edit-group-name-label').title = owner ? '' : 'Only the owner can rename the group';
+    $('edit-group-description').value = g.description || '';
+    editGroupEmblem = g.emblem;
+    emblemPicker($('edit-group-emblems'), editGroupEmblem, (i) => { editGroupEmblem = i; });
+    editGroupBanner = g.banner || 0;
+    drawSwatches($('edit-group-banner'), editGroupBanner, (i) => { editGroupBanner = i; });
+    for (const r of document.querySelectorAll('input[name=group-join]')) r.checked = r.value === (g.joinMode || 'open');
+    $('group-delete').hidden = !owner;
+    $('group-edit').hidden = false;
+    (owner ? $('edit-group-name') : $('edit-group-description')).focus();
+  }
+
+  async function saveGroup() {
+    await act(async () => {
+      const g = shownGroup;
+      const joinMode = document.querySelector('input[name=group-join]:checked');
+      const body = { description: $('edit-group-description').value, emblem: editGroupEmblem, banner: editGroupBanner,
+        joinMode: joinMode ? joinMode.value : 'open' };
+      if (mayInGroup(g, 'owner')) body.name = $('edit-group-name').value.trim();
+      ({ group: shownGroup } = await api('PATCH', `/api/v1/groups/${g.id}`, body));
+      $('group-edit').hidden = true;
+      drawGroup();
+      notice('Saved.');
+    });
+  }
+
+  async function deleteGroup() {
+    const g = shownGroup;
+    const { ok } = await ask(`Delete ${g.name}?`, 'Its members list, roles and log go for good. Nobody can undo this.', 'Delete for good');
+    if (!ok) return;
+    await act(async () => {
+      await api('DELETE', `/api/v1/groups/${g.id}`);
+      shownGroup = null;
+      nextNotice = `${g.name} is deleted.`;
+      location.hash = '#groups';
+    });
+  }
+
+  // --- A group's tabs: About, Members, Requests, Roles, Log ---
+
+  function groupTab(which, load = true) {
+    groupTabShown = which;
+    for (const tab of ['about', 'members', 'requests', 'roles', 'log']) {
+      $(`group-${tab}-panel`).hidden = tab !== which;
+      $(`gtab-${tab}`).setAttribute('aria-selected', String(tab === which));
+    }
+    if (load && shownGroup) act(loadGroupTab);
+  }
+
+  async function loadGroupTab() {
+    if (groupTabShown === 'members') await loadGroupMembers(true);
+    else if (groupTabShown === 'requests') await loadGroupRequests();
+    else if (groupTabShown === 'roles') drawGroupRoles();
+    else if (groupTabShown === 'log') await loadGroupLog(true);
+  }
+
+  async function loadGroupMembers(fresh) {
+    const g = shownGroup;
+    if (fresh) groupMembersShown = 0;
+    const q = new URLSearchParams({ offset: String(groupMembersShown) });
+    const role = $('group-role-filter').value;
+    if (role) q.set('role', role);
+    const search = $('group-member-search').value.trim();
+    if (search) q.set('search', search);
+    const { members, total, banned } = await api('GET', `/api/v1/groups/${g.id}/members?${q.toString()}`);
+    if (shownGroup !== g) return;
+    const list = $('group-member-list');
+    if (fresh) list.replaceChildren();
+    list.append(...members.map(groupMemberItem));
+    groupMembersShown += members.length;
+    $('group-member-count').textContent = role || search ? `${plural(total, 'member', 'members')} found`
+      : plural(total, 'member', 'members');
+    $('group-more-members').hidden = groupMembersShown >= total;
+    $('group-banned-box').hidden = !banned || banned.length === 0;
+    $('group-banned-list').replaceChildren(...(banned || []).map((b) => el('li', null, avatar(b.avatar),
+      el('span', { className: 'grow stack' }, personLink(b.username),
+        el('span', { className: 'meta' }, `banned ${when(b.created)}` + (b.by ? ` by ${b.by}` : ''))),
+      button('Unban', () => act(async () => {
+        await api('DELETE', `/api/v1/groups/${g.id}/bans/${name(b.username)}`);
+        notice(`${b.username} can join ${g.name} again.`);
+        await loadGroupMembers(true);
+      }), 'secondary'))));
+  }
+
+  function groupMemberItem(m) {
+    return el('li', { dataset: { user: m.username } }, avatar(m.avatar),
+      el('span', { className: 'grow stack' }, personLink(m.username), el('span', { className: 'meta' }, `joined ${day(m.joined)}`)),
+      el('span', { className: 'tag' + (m.role.rank === OWNER_RANK ? ' good' : '') }, m.role.name),
+      groupMemberMenu(m));
+  }
+
+  // What you may do to a member: only to those whose role is below yours, and
+  // only roles below your own to give (docs/website.md#roles).
+  function groupMemberMenu(m) {
+    const g = shownGroup;
+    const mine = rankInGroup(g);
+    if (!user || m.username === user.username || !mayInGroup(g, 'members') || m.role.rank >= mine) return null;
+    const menu = el('details', { className: 'menu' }, el('summary', { ariaLabel: `More for ${m.username}` }, '\u2026'));
+    const items = el('div', { className: 'menu-items' });
+    for (const r of g.roles) {
+      if (r.rank === OWNER_RANK || r.rank >= mine || r.id === m.role.id) continue;
+      items.append(button(`Give the role ${r.name}`, () => act(async () => {
+        await api('PUT', `/api/v1/groups/${g.id}/members/${name(m.username)}/role`, { roleId: r.id });
+        await groupPage(g.id);
+        notice(`${m.username} has the role ${r.name} now.`);
+      }), 'quiet'));
+    }
+    if (mayInGroup(g, 'owner')) {
+      items.append(button('Make owner\u2026', async () => {
+        const who = g.owner.username === user.username ? 'You get' : `${g.owner.username} gets`;
+        const { ok } = await ask(`Make ${m.username} the owner of ${g.name}?`,
+          `${who} the highest role below the owner. Only the new owner can undo this.`, 'Make owner');
+        if (!ok) return;
+        await act(async () => {
+          await api('PUT', `/api/v1/groups/${g.id}/owner`, { username: m.username });
+          await groupPage(g.id);
+          notice(`${m.username} owns ${g.name} now.`);
+        });
+      }, 'quiet'));
+    }
+    const remove = (ban) => async () => {
+      const { ok } = await ask(ban ? `Ban ${m.username} from ${g.name}?` : `Remove ${m.username} from ${g.name}?`,
+        ban ? 'They are removed and cannot join or ask again until someone unbans them.' : 'They can join again later.',
+        ban ? 'Ban' : 'Remove');
+      if (!ok) return;
+      await act(async () => {
+        await api('DELETE', `/api/v1/groups/${g.id}/members/${name(m.username)}${ban ? '?ban=1' : ''}`);
+        await groupPage(g.id);
+        notice(ban ? `${m.username} is banned from ${g.name}.` : `${m.username} is no longer in ${g.name}.`);
+      });
+    };
+    items.append(button('Remove\u2026', remove(false), 'quiet'));
+    items.append(button('Ban\u2026', remove(true), 'quiet'));
+    menu.append(items);
+    return menu;
+  }
+
+  async function loadGroupRequests() {
+    const g = shownGroup;
+    const { requests } = await api('GET', `/api/v1/groups/${g.id}/requests`);
+    if (shownGroup !== g) return;
+    const answer = (r, accept) => act(async () => {
+      await api(accept ? 'POST' : 'DELETE', `/api/v1/groups/${g.id}/requests/${name(r.username)}`);
+      await groupPage(g.id);
+      notice(accept ? `${r.username} is in ${g.name} now.` : `You declined ${r.username}.`);
+    });
+    $('group-request-list').replaceChildren(...requests.map((r) => el('li', { dataset: { user: r.username } }, avatar(r.avatar),
+      el('span', { className: 'grow stack' }, personLink(r.username), el('span', { className: 'meta' }, `asked ${when(r.created)}`)),
+      button('Accept', () => answer(r, true)),
+      button('Decline', () => answer(r, false), 'secondary'))));
+    $('group-no-requests').hidden = requests.length > 0;
+  }
+
+  // Check boxes for what a role may do.
+  function permissionBoxes(box, chosen) {
+    const legend = box.querySelector('legend');
+    box.replaceChildren(...(legend ? [legend] : []), ...PERMISSIONS.map(([key, text]) => el('label', { className: 'check' },
+      el('input', { type: 'checkbox', value: key, checked: chosen.includes(key) }), ' ' + text)));
+  }
+  const checkedPermissions = (box) => [...box.querySelectorAll('input[type=checkbox]:checked')].map((i) => i.value);
+
+  // The roles, highest first: the owner edits them here; everyone else reads them.
+  function drawGroupRoles() {
+    const g = shownGroup;
+    const owner = mayInGroup(g, 'owner');
+    $('group-role-list').replaceChildren(...g.roles.map((r) => (owner ? roleEditor(r) : roleRow(r))));
+    $('group-role-form').hidden = !owner || g.roles.length >= 20;
+    if (owner && !$('group-role-form').dataset.drawn) {
+      permissionBoxes($('new-role-permissions'), []);
+      $('group-role-form').dataset.drawn = '1';
+    }
+  }
+
+  function roleCan(r) {
+    if (r.rank === OWNER_RANK) return 'Can do everything, and only the owner renames the group, changes roles, hands it over or deletes it.';
+    return r.permissions.length ? 'Can ' + r.permissions.map(permissionShort).join(', ') + '.' : 'Can join in; nothing more.';
+  }
+
+  function roleHead(r) {
+    return el('div', { className: 'role-head' }, el('strong', null, r.name),
+      el('span', { className: 'meta' }, ` \u00b7 rank ${r.rank} \u00b7 ${plural(r.members, 'member', 'members')}`),
+      r.newMembers ? el('span', { className: 'tag' }, 'New members get it') : null);
+  }
+
+  function roleRow(r) {
+    return el('li', { dataset: { role: String(r.id) } }, roleHead(r), el('p', { className: 'meta' }, roleCan(r)));
+  }
+
+  function roleEditor(r) {
+    const g = shownGroup;
+    const top = r.rank === OWNER_RANK;
+    const nameInput = el('input', { value: r.name, maxLength: 30, required: true });
+    const rankInput = el('input', { type: 'number', min: 1, max: 254, value: String(r.rank), required: true });
+    const boxes = el('fieldset', { className: 'permissions' }, el('legend', null, 'Can'));
+    if (!top) permissionBoxes(boxes, r.permissions);
+    const form = el('form', { className: 'role-form' }, roleHead(r),
+      el('div', { className: 'role-fields' }, el('label', { className: 'grow' }, 'Name ', nameInput),
+        top ? null : el('label', null, 'Rank ', rankInput)),
+      top ? el('p', { className: 'meta' }, roleCan(r)) : boxes,
+      el('div', { className: 'buttons' }, el('button', { type: 'submit' }, 'Save'),
+        top || r.newMembers ? null : button('Delete\u2026', () => deleteGroupRole(r), 'secondary')));
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      act(async () => {
+        const body = { name: nameInput.value.trim() };
+        if (!top) Object.assign(body, { rank: Number(rankInput.value), permissions: checkedPermissions(boxes) });
+        await api('PATCH', `/api/v1/groups/${g.id}/roles/${r.id}`, body);
+        await groupPage(g.id);
+        notice(`Saved the role ${body.name}.`);
+      });
+    });
+    return el('li', { dataset: { role: String(r.id) } }, form);
+  }
+
+  // A deleted role's members get the role just below it (never a higher one).
+  async function deleteGroupRole(r) {
+    const g = shownGroup;
+    const below = g.roles.find((x) => x.rank < r.rank);
+    const { ok } = await ask(`Delete the role ${r.name}?`,
+      r.members && below ? `Its ${plural(r.members, 'member gets', 'members get')} the role ${below.name}.` : 'Nobody has it.', 'Delete');
+    if (!ok) return;
+    await act(async () => {
+      await api('DELETE', `/api/v1/groups/${g.id}/roles/${r.id}`);
+      await groupPage(g.id);
+      notice(`The role ${r.name} is gone.`);
+    });
+  }
+
+  async function addGroupRole() {
+    const g = shownGroup;
+    await act(async () => {
+      await api('POST', `/api/v1/groups/${g.id}/roles`, {
+        name: $('new-role-name').value.trim(), rank: Number($('new-role-rank').value),
+        permissions: checkedPermissions($('new-role-permissions')),
+      });
+      $('new-role-name').value = '';
+      $('new-role-rank').value = '';
+      permissionBoxes($('new-role-permissions'), []);
+      await groupPage(g.id);
+      notice('Added the role. Give it to members on the Members tab.');
+    });
+  }
+
+  // What happened, newest first, as sentences.
+  async function loadGroupLog(fresh) {
+    const g = shownGroup;
+    if (fresh) oldestLogEntry = 0;
+    const { entries, more } = await api('GET', `/api/v1/groups/${g.id}/log` + (oldestLogEntry ? `?before=${oldestLogEntry}` : ''));
+    if (shownGroup !== g) return;
+    const list = $('group-log');
+    if (fresh) list.replaceChildren();
+    list.append(...entries.map((e) => el('li', null, avatar(e.by.avatar),
+      el('span', { className: 'grow' }, ...logSentence(e), el('span', { className: 'meta' }, ` \u00b7 ${when(e.at)}`)))));
+    if (entries.length) oldestLogEntry = entries[entries.length - 1].id;
+    $('group-no-log').hidden = list.children.length > 0;
+    $('group-older-log').hidden = !more;
+  }
+
+  function logSentence(e) {
+    const who = e.by.username ? personLink(e.by.username) : 'A deleted account';
+    const them = () => (e.target ? personLink(e.target) : 'someone');
+    const edited = (detail) => detail.split(',').map((part) => (part.startsWith('join:')
+      ? `who can join (${{ open: 'anyone', approval: 'people it accepts', closed: 'nobody new' }[part.slice(5)] || part.slice(5)})`
+      : { description: 'the description', emblem: 'the emblem', banner: 'the banner' }[part] || part)).join(', ');
+    const roleChanges = (detail) => detail.split('\n').map((part) => {
+      const at = part.indexOf(':');
+      const [what, value] = [part.slice(0, at), part.slice(at + 1)];
+      if (what === 'name') return `renamed from ${value}`;
+      if (what === 'rank') return `now rank ${value}`;
+      if (what === 'permissions') return value ? `can ${value.split('+').map(permissionShort).join(', ')}` : 'can do nothing extra';
+      return part;
+    }).join('; ');
+    switch (e.action) {
+      case 'create': return [who, ' started the group.'];
+      case 'rename': return [who, ` renamed the group from \u201c${e.detail}\u201d to \u201c${e.target}\u201d.`];
+      case 'edit': return [who, ` changed ${edited(e.detail)}.`];
+      case 'join': return [who, ' joined.'];
+      case 'leave': return [who, ' left.'];
+      case 'accept': return [who, ' let ', them(), ' in.'];
+      case 'decline': return [who, ' turned ', them(), ' down.'];
+      case 'remove': return [who, ' removed ', them(), '.'];
+      case 'ban': return [who, ' banned ', them(), '.'];
+      case 'unban': return [who, ' unbanned ', them(), '.'];
+      case 'role': {
+        const [from, to] = e.detail.split('\n');
+        return [who, ' gave ', them(), ` the role ${to || '?'} (was ${from || '?'}).`];
+      }
+      case 'owner': return [who, ' made ', them(), ' the owner.'];
+      case 'inherit': return [who, ' became the owner: the old owner\'s account was deleted.'];
+      case 'shout': return [who, ' shouted: ', el('q', null, e.detail)];
+      case 'clear_shout': return [who, ' cleared the shout.'];
+      case 'role_add': return [who, ` added the role ${e.target} (rank ${e.detail}).`];
+      case 'role_edit': return [who, ` changed the role ${e.target}: ${roleChanges(e.detail)}.`];
+      case 'role_delete': return [who, ` deleted the role ${e.target}; its members got ${e.detail}.`];
+      default: return [who, ` ${e.action.replace(/_/g, ' ')} ${e.target}`.trimEnd() + '.'];
+    }
   }
 
   // --- Posts 2.0: words with links and @names, pictures, reactions, replies -------------------
@@ -1348,7 +1931,7 @@
   // (#game=12 and the like) and @names. The platform counts web addresses
   // the same way (Communities.cpp countLinks) and lists the @names that
   // are accounts (only those become links).
-  const LINKS = /https?:\/\/[^\s<>"']+|www\.[^\s<>"']+|#(?:game|community|user|post|item|chart)=[A-Za-z0-9_/]+|#(?:communities|charts|items|home)\b|@[A-Za-z0-9_]{3,20}/gi;
+  const LINKS = /https?:\/\/[^\s<>"']+|www\.[^\s<>"']+|#(?:game|community|user|post|item|chart|group)=[A-Za-z0-9_/]+|#(?:communities|charts|items|home|groups)\b|@[A-Za-z0-9_]{3,20}/gi;
 
   function shortened(text) {
     return text.length > 60 ? text.slice(0, 57) + '…' : text;
@@ -1878,6 +2461,7 @@
     try {
       const { notifications } = await api('GET', '/api/v1/me/notifications');
       $('notification-list').replaceChildren(...notifications.map((n) => {
+        if (n.group) return groupNotification(n);
         const where = el('a', { href: `#community=${n.community.id}` }, n.community.name);
         const what = n.kind === 'reply' ? [' replied to your post in ', where] : [' mentioned you in ', where];
         return el('li', { className: n.seen ? '' : 'unseen' }, avatar(n.from.avatar),
@@ -1896,6 +2480,19 @@
     } catch (e) {
       message(e.message);
     }
+  }
+
+  // You were let into a group, given a role in one, or made its owner.
+  function groupNotification(n) {
+    const where = el('a', { href: `#group=${n.group.id}` }, n.group.name);
+    const what = n.kind === 'group_accepted' ? [' let you into ', where]
+      : n.kind === 'group_role' ? [` gave you the role ${n.detail || ''} in `, where]
+        : n.kind === 'group_owner' ? [' made you the owner of ', where] : [' changed something in ', where];
+    return el('li', { className: n.seen ? '' : 'unseen' }, avatar(n.group.emblem),
+      el('div', { className: 'grow' },
+        el('p', { className: 'notification-head' }, personLink(n.from.username), ...what,
+          el('span', { className: 'meta' }, ` \u00b7 ${when(n.created)}`))),
+      el('a', { className: 'button secondary small', href: `#group=${n.group.id}` }, 'Open'));
   }
 
   function drawNotificationsBadge() {
@@ -2461,10 +3058,10 @@
   }
 
 
-  // --- Search (the box at the top: one word, four places to look) ------------------------------
+  // --- Search (the box at the top: one word, five places to look) ------------------------------
 
   const FIND_PLACES = [['games', 'Games', 'games'], ['people', 'People', 'people'], ['catalog', 'Catalog', 'catalog'],
-    ['communities', 'Communities', 'communities']];
+    ['communities', 'Communities', 'communities'], ['groups', 'Groups', 'groups']];
   let findChoice = 0;
 
   function drawFindMenu() {
@@ -2484,6 +3081,12 @@
       return item;
     }));
     $('find').setAttribute('aria-activedescendant', `find-${FIND_PLACES[findChoice][0]}`);
+    // On a short screen (a phone held sideways) the list scrolls, ending above the home bar.
+    menu.style.maxHeight = '';
+    const room = Math.floor(window.innerHeight - bottomInset() - 8 - menu.getBoundingClientRect().top);
+    if (menu.getBoundingClientRect().height > room) menu.style.maxHeight = `${Math.max(96, room)}px`;
+    const active = menu.querySelector('li.active');
+    if (active) active.scrollIntoView({ block: 'nearest' });
   }
 
   function find(kind) {
@@ -2540,6 +3143,9 @@
         const lower = words.toLowerCase();
         items = shop.items.filter((i) => i.name.toLowerCase().includes(lower) || SLOT_ONE[i.slot].toLowerCase() === lower)
           .map((item) => itemTile(item));
+      } else if (kind === 'groups') {
+        const { groups } = await api('GET', `/api/v1/groups?search=${q}&limit=50`);
+        items = groups.map((g) => groupItem(g));
       } else {
         const { communities } = await api('GET', `/api/v1/communities?search=${q}&limit=50`);
         items = communities.map((c) => communityItem(c));
@@ -2844,15 +3450,18 @@
       const content = $('content-reports');
       content.replaceChildren(...r.content.map((x) => {
         const where = x.community ? el('a', { href: `#community=${x.communityId}` }, x.community) : 'a deleted community';
+        const group = x.present ? el('a', { href: `#group=${x.targetId}` }, x.group) : 'a deleted group';
         const what = x.kind === 'post' ? ['A post by ', personLink(x.author), ' in ', where]
           : x.kind === 'message' ? ['A message from ', personLink(x.author), ' to ', personLink(x.reporter)]
-            : ['The community ', where, ' (owner ', personLink(x.author), ')'];
+            : x.kind === 'group' ? ['The group ', group, ' (owner ', personLink(x.author), ')', x.hidden ? ', hidden now' : '']
+              : ['The community ', where, ' (owner ', personLink(x.author), ')'];
         const path = `/api/v1/admin/content-reports/${x.id}/resolve`;
+        const hides = x.kind === 'community' || x.kind === 'group';
         return reportItem([...what, el('span', { className: 'meta' }, ` · reported by ${x.reporter} ${when(x.created)}`)], x.reason, x.excerpt, [
           resolveButton('Dismiss', 'Dismiss the report?', 'Nothing changes.', path, 'dismiss'),
-          x.present ? resolveButton(x.kind === 'post' ? 'Remove the post' : x.kind === 'message' ? 'Remove the message' : 'Hide the community',
-            x.kind === 'community' ? 'Hide the community?' : `Remove the ${x.kind}?`,
-            x.kind === 'community' ? 'Only administrators see it until you show it again.' : 'It goes for good.', path, 'remove') : null,
+          x.present ? resolveButton(x.kind === 'post' ? 'Remove the post' : x.kind === 'message' ? 'Remove the message' : `Hide the ${x.kind}`,
+            hides ? `Hide the ${x.kind}?` : `Remove the ${x.kind}?`,
+            hides ? 'Only administrators see it until you show it again.' : 'It goes for good.', path, 'remove') : null,
           resolveButton(`Ban ${x.author}`, `Ban ${x.author}?`, 'They are logged out, cannot log in, and their games disappear. You can unban them below.',
             path, 'ban_author', 'danger'),
         ].filter(Boolean), x.pictures ? reportPictures(x) : null);
@@ -2979,6 +3588,41 @@
     if (shift) menu.style.transform = `translateX(${Math.round(shift)}px)`;
   }
 
+  // The height of the home bar (or rounded corners) at the bottom of a phone's
+  // screen: what env(safe-area-inset-bottom) is, read from a hidden probe.
+  let insetProbe = null;
+  function bottomInset() {
+    if (!insetProbe) {
+      insetProbe = el('div', { className: 'inset-probe', ariaHidden: 'true' });
+      document.body.append(insetProbe);
+    }
+    return insetProbe.getBoundingClientRect().height;
+  }
+
+  // A "…" menu opens downwards, or upwards when the screen has no room for it below
+  // (a member at the end of a list, above a phone's home bar). When it fits neither
+  // way (a phone held sideways), the page scrolls just enough to show all of it.
+  function placeMenu(details) {
+    const items = details.querySelector('.menu-items');
+    if (!items || !details.open) return;
+    items.classList.remove('up');
+    keepMenuOnScreen(items);
+    const floor = window.innerHeight - bottomInset() - 8;
+    const ceiling = document.querySelector('header').getBoundingClientRect().bottom + 8;
+    const own = details.getBoundingClientRect();
+    const r = items.getBoundingClientRect();
+    const gap = r.top - own.bottom;
+    if (r.bottom <= floor) return;
+    const top = own.top - gap - r.height; // where it starts when it opens upwards
+    // The page can scroll up unless it is at its start, where the menu has the room below.
+    if (top >= ceiling || window.scrollY >= ceiling - top) {
+      items.classList.add('up');
+      if (top < ceiling) window.scrollBy(0, top - ceiling);
+    } else {
+      window.scrollBy(0, r.bottom - floor);
+    }
+  }
+
   async function loadProfile() {
     ({ profile } = await api('GET', `/api/v1/users/${name(user.username)}`));
     setOwnAvatar(profile.avatar);
@@ -3027,7 +3671,10 @@
       for (const r of document.querySelectorAll('input[name=message-policy]')) r.checked = r.value === (profile.messagePolicy || 'friends');
       for (const r of document.querySelectorAll('input[name=mention-policy]')) r.checked = r.value === (profile.mentionPolicy || 'everyone');
       $('show-friends').checked = profile.showFriends !== false;
+      $('show-groups').checked = profile.showGroups !== false;
       drawFavorites();
+      delete $('main-group').dataset.loaded;
+      loadMainGroupChoices().catch(() => {});
       loadFavoriteChoices().catch(() => {});
       for (const r of document.querySelectorAll('input[name=join-policy]')) r.checked = r.value === profile.joinPolicy;
       drawProfile();
@@ -3098,6 +3745,16 @@
     drawFavorites();
   }
 
+  // The groups you are in, to choose your main group from.
+  async function loadMainGroupChoices() {
+    const { groups } = await api('GET', `/api/v1/users/${name(user.username)}/groups`);
+    const select = $('main-group');
+    select.replaceChildren(el('option', { value: '' }, groups.length ? 'None' : 'None (you are in no group yet)'),
+      ...groups.map((g) => el('option', { value: String(g.id) }, `${g.name} (${g.theirRole.name})`)));
+    select.value = profile.mainGroup ? String(profile.mainGroup.id) : '';
+    select.dataset.loaded = '1';
+  }
+
   async function saveProfile() {
     const policy = document.querySelector('input[name=join-policy]:checked');
     await act(async () => {
@@ -3107,6 +3764,9 @@
         showLikes: $('show-likes').checked, showFriends: $('show-friends').checked,
         messagePolicy: (document.querySelector('input[name=message-policy]:checked') || { value: 'friends' }).value,
         mentionPolicy: (document.querySelector('input[name=mention-policy]:checked') || { value: 'everyone' }).value,
+        showGroups: $('show-groups').checked,
+        // Only once the list is there: an empty list must not clear your main group.
+        ...($('main-group').dataset.loaded ? { mainGroup: $('main-group').value ? Number($('main-group').value) : null } : {}),
       }));
       setOwnAvatar(profile.avatar);
       notice('Saved.');
@@ -3576,6 +4236,28 @@
     $('community-edit').addEventListener('submit', (e) => { e.preventDefault(); saveCommunity(); });
     $('community-edit-cancel').addEventListener('click', () => { $('community-edit').hidden = true; });
     $('community-delete').addEventListener('click', deleteCommunity);
+    $('group-search').addEventListener('input', () => {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(groupsPage, 250);
+    });
+    $('group-sort').addEventListener('change', groupsPage);
+    $('group-new').addEventListener('click', openGroupForm);
+    $('group-form-cancel').addEventListener('click', () => { $('group-form').hidden = true; });
+    $('group-form').addEventListener('submit', (e) => { e.preventDefault(); createGroup(); });
+    $('group-edit').addEventListener('submit', (e) => { e.preventDefault(); saveGroup(); });
+    $('group-edit-cancel').addEventListener('click', () => { $('group-edit').hidden = true; });
+    $('group-delete').addEventListener('click', deleteGroup);
+    $('group-shout-form').addEventListener('submit', (e) => { e.preventDefault(); postShout(); });
+    $('group-shout-clear').addEventListener('click', clearShout);
+    for (const tab of ['about', 'members', 'requests', 'roles', 'log']) $(`gtab-${tab}`).addEventListener('click', () => groupTab(tab));
+    $('group-role-filter').addEventListener('change', () => act(() => loadGroupMembers(true)));
+    $('group-member-search').addEventListener('input', () => {
+      clearTimeout(groupMemberTimer);
+      groupMemberTimer = setTimeout(() => act(() => loadGroupMembers(true)), 250);
+    });
+    $('group-more-members').addEventListener('click', () => act(() => loadGroupMembers(false)));
+    $('group-older-log').addEventListener('click', () => act(() => loadGroupLog(false)));
+    $('group-role-form').addEventListener('submit', (e) => { e.preventDefault(); addGroupRole(); });
     const postDraft = composer($('post-body'), $('post-pictures'), $('post-picture-input'), $('post-mentions'));
     $('post-form').addEventListener('submit', (e) => {
       e.preventDefault();
@@ -3609,6 +4291,10 @@
       if (document.activeElement !== $('find')) $('find-menu').hidden = true;
     }, 150));
     $('find').addEventListener('keydown', findKey);
+    // (toggle does not bubble: caught on its way down.)
+    document.addEventListener('toggle', (e) => {
+      if (e.target instanceof HTMLDetailsElement && e.target.classList.contains('menu')) placeMenu(e.target);
+    }, true);
     $('message-form').addEventListener('submit', (e) => { e.preventDefault(); sendMessage(); });
     $('message-body').addEventListener('keydown', (e) => {
       if (e.key === 'Enter' && !e.shiftKey) {

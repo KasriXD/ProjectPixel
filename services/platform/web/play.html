@@ -16,6 +16,7 @@
   <symbol id="i-friends" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="8" r="3.5"/><circle cx="17" cy="9" r="2.5"/><path d="M2.5 20c.8-3.5 3.5-5.5 6.5-5.5s5.7 2 6.5 5.5M15 14.5c3 0 5.5 1.6 6.3 5"/></symbol>
   <symbol id="i-avatar" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="5" r="2.5"/><path d="M12 8v7M7 10h10M12 15l-3 6M12 15l3 6"/></symbol>
   <symbol id="i-inventory" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="7" width="16" height="13" rx="2"/><path d="M9 7V5a3 3 0 0 1 6 0v2M4 12h16"/></symbol>
+  <symbol id="i-groups" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M5 21V3.5"/><path d="M5 4.5h12.5l-2.6 4.2 2.6 4.3H5"/></symbol>
   <symbol id="i-communities" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="7" r="3"/><circle cx="5" cy="10" r="2.2"/><circle cx="19" cy="10" r="2.2"/><path d="M6.5 20c.5-3.5 2.8-5.5 5.5-5.5s5 2 5.5 5.5M1.5 18c.3-2 1.6-3.4 3.4-3.6M22.5 18c-.3-2-1.6-3.4-3.4-3.6"/></symbol>
   <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l2.6 5.6 6 .7-4.5 4.1 1.2 6L12 16.4 6.7 19.4l1.2-6L3.4 9.3l6-.7z"/></symbol>
   <symbol id="i-settings" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></symbol>
@@ -44,7 +45,7 @@
   <div class="find" role="search">
     <svg class="icon" aria-hidden="true"><use href="#i-search"/></svg>
     <input id="find" type="search" placeholder="Search" maxlength="100" autocomplete="off" spellcheck="false" enterkeyhint="search"
-      aria-label="Search games, people, the catalog and communities" aria-controls="find-menu" aria-expanded="false" aria-autocomplete="list">
+      aria-label="Search games, people, the catalog, communities and groups" aria-controls="find-menu" aria-expanded="false" aria-autocomplete="list">
     <ul id="find-menu" class="find-menu" role="listbox" hidden></ul>
   </div>
   <div class="header-end">
@@ -73,6 +74,7 @@
     <a href="#avatar" data-page="avatar" class="members-only"><svg class="icon" aria-hidden="true"><use href="#i-avatar"/></svg>Avatar</a>
     <a href="#inventory" data-page="inventory" class="members-only"><svg class="icon" aria-hidden="true"><use href="#i-inventory"/></svg>Inventory</a>
     <a href="#communities" data-page="communities"><svg class="icon" aria-hidden="true"><use href="#i-communities"/></svg>Communities</a>
+    <a href="#groups" data-page="groups"><svg class="icon" aria-hidden="true"><use href="#i-groups"/></svg>Groups</a>
     <a href="#creations" data-page="creations" class="members-only"><svg class="icon" aria-hidden="true"><use href="#i-creations"/></svg>Creations</a>
     <a href="#plus" data-page="plus" class="members-only"><svg class="icon" aria-hidden="true"><use href="#i-plus"/></svg>Pixels+</a>
     <a href="#you" data-page="you" class="members-only"><svg class="icon" aria-hidden="true"><use href="#i-settings"/></svg>Settings</a>
@@ -147,6 +149,11 @@
     <ul id="home-friends" class="friend-row"></ul>
     <p id="home-no-friends" class="empty" hidden>No friends yet. <a href="#friends">Add someone</a> to see what they play and join them.</p>
 
+    <div id="home-shouts-box" hidden>
+      <div class="row-head"><h2>From your groups</h2><a href="#groups">Groups</a></div>
+      <ul id="home-shouts" class="shouts"></ul>
+    </div>
+
     <div class="row-head"><h2>Continue</h2></div>
     <ul id="home-continue" class="game-row"></ul>
     <p id="home-no-continue" class="empty" hidden>Games you play show up here, so you can jump back in.</p>
@@ -178,6 +185,7 @@
       <button type="button" role="tab" data-in="people" aria-selected="false">People</button>
       <button type="button" role="tab" data-in="catalog" aria-selected="false">Catalog</button>
       <button type="button" role="tab" data-in="communities" aria-selected="false">Communities</button>
+      <button type="button" role="tab" data-in="groups" aria-selected="false">Groups</button>
     </div>
     <ul id="search-results"></ul>
     <p id="no-results" class="empty" hidden></p>
@@ -185,8 +193,8 @@
 
   <section id="notifications-page" hidden>
     <h1>Notifications</h1>
-    <p class="lead">When someone mentions you with @ and your name in a community, or replies to your post.
-      <a href="#you">Choose who may mention you</a>.</p>
+    <p class="lead">When someone mentions you with @ and your name in a community, or replies to your post; and when
+      a group lets you in or gives you a role. <a href="#you">Choose who may mention you</a>.</p>
     <ul id="notification-list" class="notifications"></ul>
     <p id="no-notifications" class="empty" hidden>Nothing yet. When someone mentions you or replies to your post, you see it here.</p>
   </section>
@@ -376,6 +384,7 @@
       </div>
       <span class="buttons" id="person-actions"></span>
     </div>
+    <a id="person-main-group" class="game-chip group-chip" hidden></a>
     <ul id="person-stats" class="stats"></ul>
     <p id="person-bio" class="bio"></p>
     <div id="person-favorites-box" hidden>
@@ -398,6 +407,10 @@
     <h2>Communities</h2>
     <ul id="person-communities" class="people"></ul>
     <p id="person-no-communities" class="meta" hidden>Not in any community yet.</p>
+    <h2>Groups</h2>
+    <ul id="person-groups" class="people"></ul>
+    <p id="person-no-groups" class="meta" hidden>Not in any group yet.</p>
+    <p id="person-only-main" class="meta" hidden>They show only their main group.</p>
   </section>
 
   <section id="communities-page" hidden>
@@ -529,10 +542,146 @@
     </div>
   </section>
 
+  <section id="groups-page" hidden>
+    <div class="bar">
+      <h1>Groups</h1>
+      <span class="buttons">
+        <input id="group-search" type="search" placeholder="Search" maxlength="100" aria-label="Search groups" enterkeyhint="search">
+        <select id="group-sort" aria-label="Order">
+          <option value="members">Biggest</option>
+          <option value="new">New</option>
+        </select>
+        <button type="button" id="group-new" class="members-only">Start a group</button>
+      </span>
+    </div>
+    <p class="lead">Teams of players and makers: a clan to play with, or a studio that makes games together. Roles decide who can do what.</p>
+    <form id="group-form" hidden>
+      <h2>Start a group</h2>
+      <label>Name <input id="group-name" maxlength="40" required minlength="3"></label>
+      <label>What is it? <textarea id="group-description" maxlength="1000" rows="3"></textarea></label>
+      <fieldset>
+        <legend>Emblem</legend>
+        <div id="group-emblems" class="avatar-picker"></div>
+      </fieldset>
+      <fieldset>
+        <legend>Who can join</legend>
+        <label class="check"><input type="radio" name="new-group-join" value="open" checked> Anyone</label>
+        <label class="check"><input type="radio" name="new-group-join" value="approval"> People you accept</label>
+      </fieldset>
+      <p class="meta">You will own it. It starts with three roles (Owner, Admin and Member) that you can rename, change and add to. Everyone has to follow this website's rules.</p>
+      <div class="buttons">
+        <button type="submit">Start it</button>
+        <button type="button" id="group-form-cancel" class="secondary">Cancel</button>
+      </div>
+    </form>
+    <div id="my-groups-box" hidden>
+      <h2>Your groups</h2>
+      <ul id="my-groups" class="people wide"></ul>
+    </div>
+    <h2 id="all-groups-heading">All groups</h2>
+    <ul id="group-list" class="people wide"></ul>
+    <p id="no-groups" class="lead" hidden>No groups yet.</p>
+  </section>
+
+  <section id="group" hidden>
+    <a href="#groups" class="back">&larr; Groups</a>
+    <div id="group-banner" class="banner b0"></div>
+    <div class="profile-head">
+      <span id="group-emblem" class="avatar big"></span>
+      <div class="grow">
+        <h1 id="group-title"></h1>
+        <p class="meta" id="group-meta"></p>
+      </div>
+      <span class="buttons" id="group-actions"></span>
+    </div>
+    <p id="group-hidden" class="warning" hidden></p>
+    <div id="group-shout-box" class="shout" hidden>
+      <p id="group-shout" class="shout-text"></p>
+      <p id="group-shout-by" class="meta"></p>
+    </div>
+    <form id="group-shout-form" class="post-form" hidden>
+      <label>The group's shout <textarea id="group-shout-text" maxlength="255" rows="2" placeholder="Tell every member something: it shows here and on their home pages"></textarea></label>
+      <div class="buttons">
+        <button type="submit">Shout</button>
+        <button type="button" id="group-shout-clear" class="secondary" hidden>Clear the shout</button>
+      </div>
+    </form>
+    <form id="group-edit" hidden>
+      <label id="edit-group-name-label">Name <input id="edit-group-name" maxlength="40" minlength="3" required></label>
+      <label>What is it? <textarea id="edit-group-description" maxlength="1000" rows="4"></textarea></label>
+      <fieldset>
+        <legend>Emblem</legend>
+        <div id="edit-group-emblems" class="avatar-picker"></div>
+      </fieldset>
+      <fieldset>
+        <legend>Banner</legend>
+        <div id="edit-group-banner" class="swatches" role="radiogroup" aria-label="Banner colour"></div>
+      </fieldset>
+      <fieldset>
+        <legend>Who can join</legend>
+        <label class="check"><input type="radio" name="group-join" value="open"> Anyone</label>
+        <label class="check"><input type="radio" name="group-join" value="approval"> People you accept (they ask first)</label>
+        <label class="check"><input type="radio" name="group-join" value="closed"> Nobody new for now</label>
+      </fieldset>
+      <div class="buttons">
+        <button type="submit">Save</button>
+        <button type="button" id="group-edit-cancel" class="secondary">Cancel</button>
+        <button type="button" id="group-delete" class="danger" hidden>Delete the group…</button>
+      </div>
+    </form>
+    <div class="tabs" role="tablist" id="group-tabs">
+      <button type="button" role="tab" id="gtab-about" aria-selected="true">About</button>
+      <button type="button" role="tab" id="gtab-members" aria-selected="false">Members</button>
+      <button type="button" role="tab" id="gtab-requests" aria-selected="false" hidden>Requests <span id="group-requests-badge" class="badge" hidden></span></button>
+      <button type="button" role="tab" id="gtab-roles" aria-selected="false">Roles</button>
+      <button type="button" role="tab" id="gtab-log" aria-selected="false" hidden>Log</button>
+    </div>
+    <div id="group-about-panel">
+      <p id="group-about" class="bio"></p>
+      <p id="group-no-about" class="meta" hidden>No description yet.</p>
+    </div>
+    <div id="group-members-panel" hidden>
+      <div class="filters">
+        <select id="group-role-filter" aria-label="Show members with this role"><option value="">Every role</option></select>
+        <input id="group-member-search" type="search" placeholder="Find a member" maxlength="20" aria-label="Find a member" enterkeyhint="search">
+      </div>
+      <p id="group-member-count" class="meta"></p>
+      <ul id="group-member-list" class="people"></ul>
+      <p class="buttons"><button type="button" id="group-more-members" class="secondary" hidden>Show more</button></p>
+      <div id="group-banned-box" hidden>
+        <h2>Banned from this group</h2>
+        <ul id="group-banned-list" class="people"></ul>
+      </div>
+    </div>
+    <div id="group-requests-panel" hidden>
+      <p class="meta">People who asked to join. Accepting someone gives them the lowest role.</p>
+      <ul id="group-request-list" class="people"></ul>
+      <p id="group-no-requests" class="empty" hidden>Nobody is waiting.</p>
+    </div>
+    <div id="group-roles-panel" hidden>
+      <p class="meta">Every role has a rank from 1 to 254 (the owner's is 255): people manage only those below them. New members get the lowest role.</p>
+      <ul id="group-role-list" class="roles"></ul>
+      <form id="group-role-form" class="role-form" hidden>
+        <h2>Add a role</h2>
+        <div class="role-fields">
+          <label class="grow">Name <input id="new-role-name" maxlength="30" required></label>
+          <label>Rank <input id="new-role-rank" type="number" min="1" max="254" required></label>
+        </div>
+        <fieldset id="new-role-permissions" class="permissions"><legend>Can</legend></fieldset>
+        <div class="buttons"><button type="submit">Add the role</button></div>
+      </form>
+    </div>
+    <div id="group-log-panel" hidden>
+      <ul id="group-log" class="log"></ul>
+      <p id="group-no-log" class="empty" hidden>Nothing yet.</p>
+      <p class="buttons"><button type="button" id="group-older-log" class="secondary" hidden>Show older</button></p>
+    </div>
+  </section>
+
   <section id="moderation" hidden>
     <h1>Moderation</h1>
-    <p class="lead">Reports from people on this website. Removing something cannot be undone; hiding a game or a community can.</p>
-    <div class="bar"><h2>Posts and communities</h2></div>
+    <p class="lead">Reports from people on this website. Removing something cannot be undone; hiding a game, a community or a group can.</p>
+    <div class="bar"><h2>Posts, communities and groups</h2></div>
     <ul id="content-reports" class="reports"></ul>
     <p id="no-content-reports" class="meta" hidden>No open reports.</p>
     <div class="bar"><h2>Games</h2></div>
@@ -726,6 +875,8 @@
         <legend>On your page</legend>
         <label class="check"><input type="checkbox" id="show-likes"> Show the games I like</label>
         <label class="check"><input type="checkbox" id="show-friends"> Show my friends</label>
+        <label class="check"><input type="checkbox" id="show-groups"> Show all my groups (your main group always shows)</label>
+        <label>Main group <select id="main-group"><option value="">None</option></select></label>
       </fieldset>
       <fieldset>
         <legend>Who can join you in games</legend>

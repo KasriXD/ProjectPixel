@@ -192,7 +192,7 @@ async function main() {
   };
 
   // Something on every page: friends, a message, a community with posts and
-  // a report, an item bought, Pixels.
+  // a report, groups, an item bought, Pixels.
   const owner = await api('POST', '/accounts', null, { username: 'Owner', password: 'owner-pass-123' });
   const kind = await api('POST', '/accounts', null, { username: 'Kind', password: 'kind-pass-123' });
   const rude = await api('POST', '/accounts', null, { username: 'Rude', password: 'rude-pass-123' });
@@ -230,6 +230,22 @@ async function main() {
   await api('PUT', `/communities/${community.id}/posts/${route.post.id}/reactions/cheer`, rude.token);
   const post = await api('POST', `/communities/${community.id}/posts`, rude.token, { body: 'This community is stupid' });
   await api('POST', `/communities/${community.id}/posts/${post.post.id}/reports`, kind.token, { reason: 'Insulting people' });
+  // Groups: one the owner runs (a member with a role of its own, a shout, someone
+  // waiting to join) and one that gave the owner a role (a notification).
+  const { group } = await api('POST', '/groups', owner.token, {
+    name: 'Speed Runners', description: 'We finish levels fast.\nPost your times in the shout.', emblem: 3, joinMode: 'approval',
+  });
+  await api('POST', `/groups/${group.id}/members`, kind.token);
+  await api('POST', `/groups/${group.id}/requests/Kind`, owner.token);
+  const captain = await api('POST', `/groups/${group.id}/roles`, owner.token, { name: 'Captain', rank: 100, permissions: ['shout', 'accept'] });
+  await api('PUT', `/groups/${group.id}/members/Kind/role`, owner.token, { roleId: captain.role });
+  await api('PUT', `/groups/${group.id}/shout`, kind.token, { text: 'Race night on Friday! Bring your fastest route through the hills.' });
+  await api('POST', `/groups/${group.id}/members`, rude.token);
+  await api('PATCH', '/me', owner.token, { mainGroup: group.id });
+  const { group: club } = await api('POST', '/groups', kind.token, { name: 'Waterfall Club', description: 'Secret rooms.', emblem: 7, joinMode: 'approval' });
+  await api('POST', `/groups/${club.id}/members`, owner.token); // (the website's administrator joins at once)
+  const clubRoles = (await api('GET', `/groups/${club.id}/roles`)).roles;
+  await api('PUT', `/groups/${club.id}/members/Owner/role`, kind.token, { roleId: clubRoles.find((r) => r.name === 'Admin').id });
   await api('POST', '/me/pixels/daily', owner.token);
   await api('POST', '/catalog/hat_cap/buy', owner.token).catch(() => {});
   const games = (await api('GET', '/games')).games;
@@ -242,6 +258,7 @@ async function main() {
     ['person', '#user=Pixel_Examples', '#person'], ['communities', '#communities', '#communities-page'],
     ['community', `#community=${community.id}`, '#community'], ['thread', `#post=${community.id}/${route.post.id}`, '#community'],
     ['catalog', '#items', '#items-page'], ['search', '#search=games/Example', '#search-page'], ['login', '#login', '#login'],
+    ['groups', '#groups', '#groups-page'], ['group', `#group=${group.id}`, '#group'],
   ];
   const memberPages = [
     ['home', '#home', '#home'], ['messages', '#messages', '#messages-page'], ['conversation', '#messages=Kind', '#messages-page'],
@@ -251,6 +268,7 @@ async function main() {
     ['game', `#game=${games[1].id}`, '#details'], ['community', `#community=${community.id}`, '#community'],
     ['thread', `#post=${community.id}/${route.post.id}`, '#community'], ['notifications', '#notifications', '#notifications-page'],
     ['catalog', '#items', '#items-page'], ['people', '#search=people/K', '#search-page'],
+    ['groups', '#groups', '#groups-page'], ['group', `#group=${group.id}`, '#group'], ['other group', `#group=${club.id}`, '#group'],
   ];
 
   const browser = await chromium.launch();
@@ -453,6 +471,39 @@ async function main() {
         }
         await page.keyboard.press('Escape');
       }
+      // A group: each tab, a member's menu, the editor, and a shout and a new
+      // group typed with the keyboard up.
+      await page.goto(`${url}/play#group=${group.id}`);
+      await settle('#group');
+      await until(() => document.getElementById('group-title').textContent === 'Speed Runners', null, 10);
+      for (const [tab, ready] of [['members', '#group-member-list li'], ['requests', '#group-request-list li'],
+        ['roles', '#group-role-list li'], ['log', '#group-log li']]) {
+        await page.tap(`#gtab-${tab}`);
+        if (!(await until((s) => !!document.querySelector(s), ready, 10))) failures.push(`${where}: the group's ${tab} tab stayed empty`);
+        await page.waitForTimeout(300);
+        await check(`group ${tab}`);
+      }
+      await page.tap('#gtab-members');
+      await until(() => !!document.querySelector('#group-member-list li[data-user=Kind] summary'), null, 10);
+      await page.tap('#group-member-list li[data-user=Kind] summary');
+      await page.waitForTimeout(200);
+      await check("a member's menu");
+      await page.tap('#group-member-list li[data-user=Kind] summary');
+      await page.tap('#group-actions button:has-text("Edit")');
+      await settle('#group-edit');
+      await check('editing a group');
+      await page.tap('#group-edit-cancel');
+      await page.tap('#group-shout-text');
+      await page.keyboard.type('See you there!');
+      await keyboardUp('a shout');
+      await page.goto(`${url}/play#groups`);
+      await settle('#groups-page');
+      await page.tap('#group-new');
+      await settle('#group-form');
+      await check('starting a group');
+      await page.tap('#group-name');
+      await page.keyboard.type('Night Owls');
+      await keyboardUp('starting a group');
       // Posts 2.0: a picture made bigger, the reactions to choose from, who
       // reacted, a reply typed with the keyboard up, and the question before
       // leaving for another website.

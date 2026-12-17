@@ -4,6 +4,7 @@
 #include "Accounts.hpp"
 
 #include "Communities.hpp"
+#include "Groups.hpp"
 #include "Messages.hpp"
 #include "ServiceContext.hpp"
 
@@ -355,6 +356,7 @@ struct Accounts {
                 run("UPDATE games SET likes = (SELECT COUNT(*) FROM game_likes WHERE game_id = ?1) WHERE id = ?1", g);
             }
             postPictures = leaveAllCommunities(c, user.id);
+            leaveAllGroups(c, user.id);
             run("DELETE FROM owned_items WHERE user_id = ?1", user.id);
             run("DELETE FROM play_history WHERE user_id = ?1", user.id);
             forgetMessages(c, user.id);
@@ -364,17 +366,18 @@ struct Accounts {
             run("DELETE FROM game_passes WHERE user_id = ?1", user.id);
             run("UPDATE sales SET buyer_id = 0 WHERE buyer_id = ?1", user.id);
             run("UPDATE pixel_transactions SET by_id = NULL WHERE by_id = ?1", user.id);
-            for (const char* sql : {"DELETE FROM sessions WHERE user_id = ?1",
-                                    "DELETE FROM account_tokens WHERE user_id = ?1",
-                                    "DELETE FROM friends WHERE user_id = ?1 OR friend_id = ?1",
-                                    "DELETE FROM friend_requests WHERE from_id = ?1 OR to_id = ?1",
-                                    "DELETE FROM blocks WHERE user_id = ?1 OR blocked_id = ?1",
-                                    "DELETE FROM invitations WHERE from_id = ?1 OR to_id = ?1",
-                                    "DELETE FROM player_data WHERE user_id = ?1",
-                                    "DELETE FROM leaderboard_scores WHERE user_id = ?1",
-                                    "UPDATE users SET username = 'deleted-' || id, password_hash = '', email = '', "
-                                    "email_verified = 0, bio = '', avatar = 0, join_policy = 'friends', deleted = 1, "
-                                    "pixels = 0, avatar_look = '', status = '', banner = 0, favorites = '' WHERE id = ?1"}) {
+            for (const char* sql :
+                 {"DELETE FROM sessions WHERE user_id = ?1", "DELETE FROM account_tokens WHERE user_id = ?1",
+                  "DELETE FROM friends WHERE user_id = ?1 OR friend_id = ?1",
+                  "DELETE FROM friend_requests WHERE from_id = ?1 OR to_id = ?1",
+                  "DELETE FROM blocks WHERE user_id = ?1 OR blocked_id = ?1",
+                  "DELETE FROM invitations WHERE from_id = ?1 OR to_id = ?1",
+                  "DELETE FROM player_data WHERE user_id = ?1", "DELETE FROM leaderboard_scores WHERE user_id = ?1",
+                  "UPDATE users SET username = 'deleted-' || id, password_hash = '', email = '', "
+                  "email_verified = 0, bio = '', avatar = 0, join_policy = 'friends', deleted = 1, "
+                  "pixels = 0, avatar_look = '', status = '', banner = 0, favorites = '', main_group = 0, show_groups "
+                  "= 1 "
+                  "WHERE id = ?1"}) {
                 run(sql, user.id);
             }
             c.audit(user, "delete_account", "user " + std::to_string(user.id), std::format("{} games", games.size()));
@@ -557,6 +560,28 @@ struct Accounts {
                                  [](const Statement& s) {
                                      return json{{"id", s.integer(0)}, {"name", s.text(1)}, {"role", s.text(2)},
                                                  {"joined", s.integer(3)}};
+                                 })},
+            {"groups", rows("SELECT g.id, g.name, r.name, r.rank, m.joined FROM group_members m JOIN groups g ON "
+                            "g.id = m.group_id JOIN group_roles r ON r.id = m.role_id WHERE m.user_id = ?1",
+                            [](const Statement& s) {
+                                return json{{"id", s.integer(0)},
+                                            {"name", s.text(1)},
+                                            {"role", s.text(2)},
+                                            {"rank", s.integer(3)},
+                                            {"joined", s.integer(4)}};
+                            })},
+            {"groupRequests", rows("SELECT g.id, g.name, q.created FROM group_requests q JOIN groups g ON g.id = "
+                                   "q.group_id WHERE q.user_id = ?1",
+                                   [](const Statement& s) {
+                                       return json{
+                                           {"id", s.integer(0)}, {"name", s.text(1)}, {"created", s.integer(2)}};
+                                   })},
+            {"groupShouts", rows("SELECT id, name, shout, shout_at FROM groups WHERE shout_by = ?1 AND shout <> ''",
+                                 [](const Statement& s) {
+                                     return json{{"group", s.integer(0)},
+                                                 {"name", s.text(1)},
+                                                 {"text", s.text(2)},
+                                                 {"at", s.integer(3)}};
                                  })},
             {"posts",
              rows("SELECT p.id, c.name, p.body, p.created, p.reply_to FROM posts p JOIN communities c ON c.id = "

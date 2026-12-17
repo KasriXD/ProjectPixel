@@ -1,13 +1,14 @@
 #include "PlatformService.hpp"
-#include "ServiceContext.hpp"
-#include "Leaderboards.hpp"
 #include "Accounts.hpp"
-#include "Social.hpp"
 #include "Communities.hpp"
 #include "Discover.hpp"
 #include "Economy.hpp"
+#include "Groups.hpp"
+#include "Leaderboards.hpp"
 #include "Messages.hpp"
 #include "Sales.hpp"
+#include "ServiceContext.hpp"
+#include "Social.hpp"
 
 #include "Database.hpp"
 #include "WebFiles.hpp"
@@ -1154,6 +1155,76 @@ void PlatformService::migrate() {
     if (version < 8) migrateTo8();
     if (version < 9) migrateTo9();
     if (version < 10) migrateTo10();
+    if (version < 11) migrateTo11();
+}
+
+// Version 11 (0.49.0, groups, docs/website.md#groups): groups with roles
+// (a rank and permissions each), members, join requests, bans and a log; the
+// group an account shows on its page and whether it shows the rest;
+// notifications about groups (group_id, detail: a role's name).
+void PlatformService::migrateTo11() {
+    m_db->exec(R"SQL(
+BEGIN;
+CREATE TABLE groups (
+    id INTEGER PRIMARY KEY,
+    name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+    description TEXT NOT NULL DEFAULT '',
+    emblem INTEGER NOT NULL DEFAULT 0,
+    banner INTEGER NOT NULL DEFAULT 0,
+    owner_id INTEGER NOT NULL REFERENCES users(id),
+    members INTEGER NOT NULL DEFAULT 0,
+    join_mode TEXT NOT NULL DEFAULT 'open',
+    shout TEXT NOT NULL DEFAULT '',
+    shout_by INTEGER NOT NULL DEFAULT 0,
+    shout_at INTEGER NOT NULL DEFAULT 0,
+    hidden INTEGER NOT NULL DEFAULT 0,
+    hidden_note TEXT NOT NULL DEFAULT '',
+    created INTEGER NOT NULL);
+CREATE INDEX groups_owner ON groups(owner_id);
+CREATE TABLE group_roles (
+    id INTEGER PRIMARY KEY,
+    group_id INTEGER NOT NULL REFERENCES groups(id),
+    name TEXT NOT NULL,
+    rank INTEGER NOT NULL,
+    permissions INTEGER NOT NULL DEFAULT 0,
+    created INTEGER NOT NULL);
+CREATE UNIQUE INDEX group_roles_rank ON group_roles(group_id, rank);
+CREATE TABLE group_members (
+    group_id INTEGER NOT NULL REFERENCES groups(id),
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    role_id INTEGER NOT NULL REFERENCES group_roles(id),
+    joined INTEGER NOT NULL,
+    PRIMARY KEY (group_id, user_id));
+CREATE INDEX group_members_user ON group_members(user_id);
+CREATE INDEX group_members_role ON group_members(role_id);
+CREATE TABLE group_requests (
+    group_id INTEGER NOT NULL REFERENCES groups(id),
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    created INTEGER NOT NULL,
+    PRIMARY KEY (group_id, user_id));
+CREATE INDEX group_requests_user ON group_requests(user_id);
+CREATE TABLE group_bans (
+    group_id INTEGER NOT NULL REFERENCES groups(id),
+    user_id INTEGER NOT NULL REFERENCES users(id),
+    by_id INTEGER NOT NULL,
+    created INTEGER NOT NULL,
+    PRIMARY KEY (group_id, user_id));
+CREATE TABLE group_log (
+    id INTEGER PRIMARY KEY,
+    group_id INTEGER NOT NULL,
+    at INTEGER NOT NULL,
+    actor_id INTEGER NOT NULL,
+    action TEXT NOT NULL,
+    target TEXT NOT NULL DEFAULT '',
+    detail TEXT NOT NULL DEFAULT '');
+CREATE INDEX group_log_group ON group_log(group_id, id);
+ALTER TABLE users ADD COLUMN main_group INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE users ADD COLUMN show_groups INTEGER NOT NULL DEFAULT 1;
+ALTER TABLE notifications ADD COLUMN group_id INTEGER NOT NULL DEFAULT 0;
+ALTER TABLE notifications ADD COLUMN detail TEXT NOT NULL DEFAULT '';
+PRAGMA user_version = 11;
+COMMIT;
+)SQL");
 }
 
 // Version 10 (0.42.0, posts 2.0, docs/website.md#communities): replies (a
@@ -1697,6 +1768,7 @@ void PlatformService::publishExamples() {
         }
     }
     if (firstGame != 0 && m_running) publishExampleCommunity(owner, firstGame, firstPicture);
+    if (m_running) startExampleGroup(*m_impl, owner);
 }
 
 // The example community (docs/website.md#communities): about the first
@@ -1805,6 +1877,7 @@ void PlatformService::registerRoutes(httplib::Server& http) {
     http.Get("/", bind(&Impl::home));
     registerSocialRoutes(http, i);
     registerCommunityRoutes(http, i);
+    registerGroupRoutes(http, i);
     registerEconomyRoutes(http, i);
     registerDiscoverRoutes(http, i);
     registerMessageRoutes(http, i);
