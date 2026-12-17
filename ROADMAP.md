@@ -3038,7 +3038,21 @@ game's pictures inside texts: the first part of Milestone 48 (the second,
       upright page with the sideways safe area); a test frame now counts
       only once the screen has kept its shape for a second.
 
-Verified: (pending).
+Verified: all 49 tests pass (the new `gpu_pictures_rich-text`: start,
+route, phone and small shots the same in both renderers, every pixel, on
+lavapipe), also under ASan+UBSan (49/49); the Windows build (MinGW)
+compiles. Real input under Xvfb: in Studio, a selected word turned bold
+with the B button and back with Undo; the Picture popup put a tileset's
+tile 2 into the line, the Colour popup put colour tags in, Ctrl+Z took
+both back; the button row now flows onto a second line in a narrow panel
+(its "(?)" was cut off). The player drew the top-down sign (gem, bold
+cyan "5 gems", key, underlined "opens", lock) and logged the rich-text
+line. The launcher's phone check (80 pages) passes; a launcher resized
+mid-check under Xvfb waited a second and judged the new shape. CI: the
+first branch run 49983777333 was 14/15 (iOS: the launcher's account page
+judged while turning, fixed above); branch run 49988462974 and main run
+49992682001 (release v0.48.0) were 15/15. The iOS run had no turn this
+time, so the waiting was not exercised there.
 
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
 
