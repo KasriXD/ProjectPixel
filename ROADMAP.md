@@ -3106,7 +3106,20 @@ guide is [docs/text.md](docs/text.md#text-effects) and
 - [x] Docs: text.md "Text effects" and "Typing out", project-format.md,
       scripting.md and the scripting reference, ADR 0077.
 
-Verified: (filled in after the checks.)
+Verified: all 49 tests pass (the `gpu_pictures_rich-text` scene now with
+waving, shaking and typing lines: the same in both renderers, every pixel,
+on lavapipe), also under ASan+UBSan (49/49); the Windows build (MinGW)
+compiles. Real input under Xvfb: the player typed the top-down sign out
+(frame 40: the gem and a waving "5 gems" only; frame 200: the whole
+sign) and logged the typing and text-effects lines. In Studio, the Garden
+Sign's Inspector showed Typing Sound "Typing" and the new buttons;
+"Preview Typing" typed the sign out in the Scene view (the gem and "5" at
+0.35 s, all of it at 3 s); Shake with no words selected put
+`[shake][/shake]` at the cursor, Undo took it away and Redo put it back;
+with the lock picture's tag selected by the keyboard, Wave wrapped it in
+`[wave]...[/wave]` and the picture moved. The typing sound was played only
+through the dummy audio driver (not heard). CI: branch run 50018504810 and
+main run 50024684187 (release v0.48.1) were 15/15.
 
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
 
