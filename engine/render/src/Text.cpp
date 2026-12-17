@@ -181,6 +181,13 @@ TextIcon FontCache::icon(const text::IconRef& ref, const project::TilesetLibrary
     return icon;
 }
 
+void FontCache::noteTextMotion() {
+    if (m_motionLogged) return;
+    m_motionLogged = true;
+    log::info("Text effects: letters that wave, shake or type out, moved where they are drawn (the text is laid out "
+              "whole first; moving texts are drawn every frame)");
+}
+
 void FontCache::setFallbacks(std::vector<assets::AssetId> fonts) {
     // Nil ids and a font listed twice are dropped; at most 8 others.
     m_fallbackIds.clear();
@@ -415,6 +422,7 @@ struct Letter {
     const project::Glyph* glyph; // nullptr: nothing to draw, advance only
     float advance;
     bool space;
+    std::uint32_t order = 0; // in reading order (typing out)
 };
 
 struct Line {
@@ -479,6 +487,7 @@ TextLayout layoutShaped(const project::FontData& font, const text::RichText& ric
         bool breakBefore = false; // a line may end before it (docs/text.md#where-lines-break)
         bool mandatory = false;   // a line ends before it (after a line separator)
         std::uint16_t style = 0;  // the look of its first character
+        std::uint32_t order = 0;  // its first character's place in reading order (typing out)
     };
     struct ShapedLine {
         std::vector<Unit> units;
@@ -516,6 +525,32 @@ TextLayout layoutShaped(const project::FontData& font, const text::RichText& ric
         u.count = 1;
         pieces.push_back({nullptr, 0.0f, 0.0f, u.width, k, 0, u.style, static_cast<std::uint16_t>(icon + 1)});
     };
+    // Waves and shakes (docs/text.md#text-effects): one TextEffect for each
+    // look that moves, sized from the font's letters.
+    const float em = static_cast<float>(font.size) * k;
+    std::vector<TextEffect> effects;
+    std::vector<std::uint16_t> effectOfStyle(styleCount, 0);
+    for (std::size_t i = 0; i < styleCount; ++i) {
+        const text::TextStyle& st = rich.styles[i];
+        if (!st.wave && !st.shake) continue;
+        TextEffect e;
+        if (st.wave) {
+            e.wave = st.waveHeight > 0.0f ? st.waveHeight : std::max(1.0f, em * 0.2f);
+            e.waveSpeed = 1.5f * st.waveSpeed;
+            e.wavelength = std::max(4.0f * em, 1.0f);
+        }
+        if (st.shake) {
+            e.shake = st.shakeAmount > 0.0f ? st.shakeAmount : std::max(1.0f, em * 0.08f);
+            e.shakeSpeed = 15.0f * st.shakeSpeed;
+        }
+        auto found = std::find(effects.begin(), effects.end(), e);
+        if (found == effects.end()) found = effects.insert(effects.end(), e);
+        effectOfStyle[i] = static_cast<std::uint16_t>(found - effects.begin() + 1);
+    }
+    const auto effectOf = [&](std::uint16_t style) -> std::uint16_t {
+        return style < styleCount ? effectOfStyle[style] : 0;
+    };
+    std::uint32_t paragraphStart = 0; // the paragraph's first character in reading order
     for (const text::RichParagraph& para : rich.paragraphs) {
         const std::u32string& paragraph = para.text;
         const auto charStyle = [&](std::size_t i) -> std::uint16_t {
@@ -544,6 +579,7 @@ TextLayout layoutShaped(const project::FontData& font, const text::RichText& ric
                 u.breakBefore = breakOf(c.start) != text::Break::None;
                 u.mandatory = breakOf(c.start) == text::Break::Mandatory;
                 u.style = charStyle(c.start);
+                u.order = paragraphStart + static_cast<std::uint32_t>(c.start);
                 if (const int icon = iconOf(u.style); icon >= 0) {
                     addIcon(u, icon);
                     units.push_back(u);
@@ -645,6 +681,7 @@ TextLayout layoutShaped(const project::FontData& font, const text::RichText& ric
                 u.breakBefore = breakOf(i) != text::Break::None;
                 u.mandatory = breakOf(i) == text::Break::Mandatory;
                 u.style = charStyle(i);
+                u.order = paragraphStart + static_cast<std::uint32_t>(i);
                 if (const int icon = iconOf(u.style); icon >= 0) {
                     addIcon(u, icon);
                     units.push_back(u);
@@ -706,11 +743,14 @@ TextLayout layoutShaped(const project::FontData& font, const text::RichText& ric
             line->units.push_back(u);
             width += u.width;
         }
+        paragraphStart += static_cast<std::uint32_t>(paragraph.size()) + 1; // its line break is one
     }
 
     TextLayout layout;
     layout.lines = static_cast<int>(lines.size());
     layout.icons = icons;
+    layout.effects = std::move(effects);
+    layout.effectStep = font.outline != nullptr && font.outline->smooth ? 0.0f : k;
     float widest = 0.0f;
     for (ShapedLine& line : lines) {
         // Spaces at the end of a line take no room.
@@ -739,7 +779,6 @@ TextLayout layoutShaped(const project::FontData& font, const text::RichText& ric
     const float iconMiddle = ascent * 0.5f;
     const auto iconTop = [&](const TextIcon& icon) { return std::floor(iconMiddle - icon.size.y * 0.5f + 0.5f); };
     // Lines under and through words: as thick as a 14th of the letters' size.
-    const float em = static_cast<float>(font.size) * k;
     const float thickness = std::max(1.0f, std::round(em / 14.0f));
     const float underlineGap = std::max(1.0f, std::round(em * 0.08f));
     // The line through words goes through the middle of the small letters:
@@ -781,6 +820,7 @@ TextLayout layoutShaped(const project::FontData& font, const text::RichText& ric
             float from;
             float to;
             std::uint16_t style;
+            std::uint32_t order;
         };
         std::vector<Span> spans;
         for (int index : text::visualOrder(levels)) {
@@ -795,6 +835,9 @@ TextLayout layoutShaped(const project::FontData& font, const text::RichText& ric
                     pg.source = icon.source;
                     pg.dest = {x, lettersTop + iconTop(icon), icon.size.x, icon.size.y};
                     pg.icon = piece.icon;
+                    pg.order = u.order;
+                    pg.effect = effectOf(piece.style);
+                    pg.effectX = unitStart;
                     if (icon.texture != kNoTexture) layout.glyphs.push_back(pg);
                     x += piece.advance;
                     continue;
@@ -808,6 +851,9 @@ TextLayout layoutShaped(const project::FontData& font, const text::RichText& ric
                     base.face = piece.face;
                     base.ownColor = st.hasColor;
                     base.color = st.color;
+                    base.order = u.order;
+                    base.effect = effectOf(piece.style);
+                    base.effectX = unitStart;
                     const int copies = (piece.drawn & kSmearBold) != 0 ? piece.smear : 0;
                     for (int c = 0; c <= copies; ++c) {
                         const float ox = gx + static_cast<float>(c) * kp;
@@ -841,10 +887,10 @@ TextLayout layoutShaped(const project::FontData& font, const text::RichText& ric
                 }
                 x += piece.advance;
             }
-            spans.push_back({unitStart, x, u.style});
+            spans.push_back({unitStart, x, u.style, u.order});
         }
         // Lines under and through words ([u], [s]): one for each run of units
-        // that have it in the same colour.
+        // that have it in the same colour (under moving letters, one a letter).
         const auto decorate = [&](bool (*has)(const text::TextStyle&), float top) {
             for (std::size_t s = 0; s < spans.size();) {
                 const text::TextStyle& st = styleOf(spans[s].style);
@@ -852,15 +898,29 @@ TextLayout layoutShaped(const project::FontData& font, const text::RichText& ric
                     ++s;
                     continue;
                 }
+                const std::uint16_t effect = effectOf(spans[s].style);
                 std::size_t e = s + 1;
-                while (e < spans.size()) {
+                while (effect == 0 && e < spans.size()) {
                     const text::TextStyle& next = styleOf(spans[e].style);
-                    if (!has(next) || next.hasColor != st.hasColor || (st.hasColor && next.color != st.color)) break;
+                    if (!has(next) || next.hasColor != st.hasColor || (st.hasColor && next.color != st.color) ||
+                        effectOf(spans[e].style) != 0) {
+                        break;
+                    }
                     ++e;
                 }
                 const float from = std::min(spans[s].from, spans[e - 1].to);
                 const float to = std::max(spans[s].from, spans[e - 1].to);
-                if (to > from) layout.decorations.push_back({{from, top, to - from, thickness}, st.hasColor, st.color});
+                if (to > from) {
+                    TextDecoration d;
+                    d.rect = {from, top, to - from, thickness};
+                    d.ownColor = st.hasColor;
+                    d.color = st.color;
+                    for (std::size_t p = s; p < e; ++p)
+                        d.parts.push_back({spans[p].to, spans[p].order});
+                    d.effect = effect;
+                    d.effectX = spans[s].from;
+                    layout.decorations.push_back(std::move(d));
+                }
                 s = e;
             }
         };
@@ -918,7 +978,8 @@ TextLayout layoutText(const project::FontData& font, std::string_view text, cons
         breaks = text::lineBreaks(characters);
     }
     std::size_t pos = 0;
-    std::size_t index = 0; // of the character, in `characters`
+    std::size_t index = 0;   // of the character, in `characters`
+    std::uint32_t order = 0; // in reading order, as text::plainRichText counts (typing out)
     while (pos < text.size()) {
         const char32_t c = utf8::next(text, pos);
         const bool breakBefore = index < breaks.size() && breaks[index] != text::Break::None;
@@ -928,19 +989,24 @@ TextLayout layoutText(const project::FontData& font, std::string_view text, cons
             lines.emplace_back();
             breakAt = 0;
             width = 0.0f;
+            ++order;
             continue;
         }
-        Letter letter{nullptr, 0.0f, false};
+        Letter letter{nullptr, 0.0f, false, order};
         if (c == U' ' || c == U'\t') {
-            letter = {nullptr, c == U'\t' ? spaceAdvance * 4.0f : spaceAdvance, true};
+            letter = {nullptr, c == U'\t' ? spaceAdvance * 4.0f : spaceAdvance, true, order};
         } else if (c < 0x20 || (c >= 0x7F && c < 0xA0)) {
             continue; // control characters
         } else {
             const project::Glyph* g = font.find(c);
             if (g == nullptr) g = question;
-            if (g == nullptr) continue;
-            letter = {g, g->advance * k, false};
+            if (g == nullptr) {
+                ++order;
+                continue;
+            }
+            letter = {g, g->advance * k, false, order};
         }
+        ++order;
         Line* line = &lines.back();
         if (wrap > 0.0f && !letter.space && width + letter.advance > wrap && !line->letters.empty()) {
             // Break at the last place a line may end; a word longer than the line breaks where it is.
@@ -979,9 +1045,12 @@ TextLayout layoutText(const project::FontData& font, std::string_view text, cons
         const float y = pad + static_cast<float>(i) * step;
         for (const Letter& l : lines[i].letters) {
             if (l.glyph != nullptr && l.glyph->source.w > 0.0f && l.glyph->source.h > 0.0f) {
-                layout.glyphs.push_back({l.glyph->source,
-                                         {x + l.glyph->offset.x * k, y + l.glyph->offset.y * k, l.glyph->source.w * k,
-                                          l.glyph->source.h * k}});
+                PlacedGlyph pg;
+                pg.source = l.glyph->source;
+                pg.dest = {x + l.glyph->offset.x * k, y + l.glyph->offset.y * k, l.glyph->source.w * k,
+                           l.glyph->source.h * k};
+                pg.order = l.order;
+                layout.glyphs.push_back(pg);
             }
             x += l.advance;
         }
@@ -1011,12 +1080,87 @@ TextLayout layoutText(const project::FontData& font, const scene::Text& text) {
     return layoutText(font, text.text, options);
 }
 
+namespace {
+
+// A number from -1 to 1 for each letter, moment and direction: the same on
+// every device (an integer hash, no random numbers).
+float shakeValue(std::uint32_t order, std::int64_t moment, std::uint32_t axis) {
+    std::uint64_t h = (static_cast<std::uint64_t>(order) << 32) ^ static_cast<std::uint64_t>(moment) ^
+                      (static_cast<std::uint64_t>(axis) * 0x9E3779B97F4A7C15ull);
+    h ^= h >> 33;
+    h *= 0xFF51AFD7ED558CCDull;
+    h ^= h >> 33;
+    h *= 0xC4CEB9FE1A85EC53ull;
+    h ^= h >> 33;
+    return static_cast<float>(static_cast<double>(h >> 40) / static_cast<double>(1u << 23) - 1.0);
+}
+
+} // namespace
+
+Vec2 effectOffset(const TextLayout& layout, std::uint16_t effect, float x, std::uint32_t order, double time) {
+    if (effect == 0 || effect > layout.effects.size()) return {};
+    const TextEffect& e = layout.effects[effect - 1u];
+    Vec2 offset{};
+    if (e.wave > 0.0f) {
+        // A wave running along the line: letters further right rise later.
+        constexpr double kTau = 6.283185307179586;
+        const double turns = std::fmod(time * static_cast<double>(e.waveSpeed), 1.0) -
+                             static_cast<double>(x) / static_cast<double>(e.wavelength);
+        offset.y -= e.wave * static_cast<float>(std::sin(kTau * turns));
+    }
+    if (e.shake > 0.0f) {
+        // A new place every 1/shakeSpeed seconds, different for each letter.
+        const auto moment = static_cast<std::int64_t>(std::floor(time * static_cast<double>(e.shakeSpeed)));
+        offset.x += e.shake * shakeValue(order, moment, 0);
+        offset.y += e.shake * shakeValue(order, moment, 1);
+    }
+    if (layout.effectStep > 0.0f) {
+        offset.x = std::round(offset.x / layout.effectStep) * layout.effectStep;
+        offset.y = std::round(offset.y / layout.effectStep) * layout.effectStep;
+    }
+    return offset;
+}
+
 void drawTextLayout(IRenderer2D& renderer, const LoadedFont& font, const TextLayout& layout, const scene::Text& text,
-                    Vec2 topLeft, float pixelScale, float snap) {
+                    Vec2 topLeft, float pixelScale, float snap, const TextMotion& motion) {
     const Vec2 origin{std::round(topLeft.x * snap) / snap, std::round(topLeft.y * snap) / snap};
     if (text.background.a > 0) {
         renderer.fillRect({origin.x, origin.y, layout.size.x * pixelScale, layout.size.y * pixelScale}, text.background);
     }
+    // Typing out: the characters shown so far; waves and shakes: where they are.
+    const auto shown = [&](std::uint32_t order) { return order < motion.shown; };
+    const auto moved = [&](Rect r, std::uint16_t effect, float x, std::uint32_t order) {
+        if (effect == 0) return r;
+        const Vec2 offset = effectOffset(layout, effect, x, order, motion.time);
+        r.x += offset.x;
+        r.y += offset.y;
+        return r;
+    };
+    // A line's parts under the characters shown so far (all: the whole line).
+    std::vector<Rect> parts;
+    const auto decorationParts = [&](const TextDecoration& d) -> const std::vector<Rect>& {
+        parts.clear();
+        const Rect whole = moved(d.rect, d.effect, d.effectX, d.parts.empty() ? 0u : d.parts.front().order);
+        if (std::all_of(d.parts.begin(), d.parts.end(),
+                        [&](const TextDecoration::Part& p) { return shown(p.order); })) {
+            parts.push_back(whole);
+            return parts;
+        }
+        float from = whole.x;
+        float start = -1.0f; // where the part being drawn starts (-1: none)
+        for (const TextDecoration::Part& p : d.parts) {
+            const float to = p.to + (whole.x - d.rect.x);
+            if (shown(p.order)) {
+                if (start < 0.0f) start = from;
+            } else if (start >= 0.0f) {
+                parts.push_back({start, whole.y, from - start, whole.h});
+                start = -1.0f;
+            }
+            from = to;
+        }
+        if (start >= 0.0f) parts.push_back({start, whole.y, from - start, whole.h});
+        return parts;
+    };
     const auto place = [&](const Rect& r, float offset) {
         return Rect{origin.x + (r.x + offset) * pixelScale, origin.y + (r.y + offset) * pixelScale, r.w * pixelScale,
                     r.h * pixelScale};
@@ -1038,26 +1182,32 @@ void drawTextLayout(IRenderer2D& renderer, const LoadedFont& font, const TextLay
         return g.icon <= layout.icons.size() ? layout.icons[g.icon - 1u].texture : kNoTexture;
     };
     if (text.shadow.a > 0) {
-        for (const TextDecoration& d : layout.decorations)
-            renderer.fillRect(lineRect(d.rect, 1.0f), text.shadow);
+        for (const TextDecoration& d : layout.decorations) {
+            for (const Rect& r : decorationParts(d))
+                renderer.fillRect(lineRect(r, 1.0f), text.shadow);
+        }
         for (const PlacedGlyph& g : layout.glyphs) {
+            if (!shown(g.order)) continue;
             SpriteDraw d;
             d.texture = textureOf(g);
             if (d.texture == kNoTexture) continue;
             d.source = g.source;
-            d.dest = place(g.dest, 1.0f);
+            d.dest = place(moved(g.dest, g.effect, g.effectX, g.order), 1.0f);
             d.tint = text.shadow;
             renderer.drawSprite(d);
         }
     }
-    for (const TextDecoration& d : layout.decorations)
-        renderer.fillRect(lineRect(d.rect, 0.0f), d.ownColor ? own(d.color) : text.color);
+    for (const TextDecoration& d : layout.decorations) {
+        for (const Rect& r : decorationParts(d))
+            renderer.fillRect(lineRect(r, 0.0f), d.ownColor ? own(d.color) : text.color);
+    }
     for (const PlacedGlyph& g : layout.glyphs) {
+        if (!shown(g.order)) continue;
         SpriteDraw d;
         d.texture = textureOf(g);
         if (d.texture == kNoTexture) continue;
         d.source = g.source;
-        d.dest = place(g.dest, 0.0f);
+        d.dest = place(moved(g.dest, g.effect, g.effectX, g.order), 0.0f);
         // Pictures keep their own colours (and the text's transparency).
         d.tint = g.icon != 0 ? own(colors::white) : g.ownColor ? own(g.color) : text.color;
         renderer.drawSprite(d);

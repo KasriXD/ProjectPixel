@@ -214,6 +214,9 @@ for entry in "${games[@]}"; do
   if [ "$name" = rich-text ] || [ "$name" = topdown ]; then
     grep -q "Rich text: words in colours, bold, slanted" "$out/$name-gpu.log" ||
       failed "the rich text of $name was not drawn (no \"Rich text:\" line)"
+    # Text effects (docs/text.md#text-effects): waving, shaking and typing out.
+    grep -q "Text effects: letters that wave, shake or type out" "$out/$name-gpu.log" ||
+      failed "the text effects of $name were not drawn (no \"Text effects:\" line)"
   fi
   driver=$(echo "$line" | sed -nE 's/^Renderer: GPU \(([a-z0-9]+).*/\1/p')
   [ -n "$driver" ] || failed "the GPU renderer did not draw $name on the phone ($line)"

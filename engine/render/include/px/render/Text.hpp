@@ -76,6 +76,9 @@ public:
     // settings.display.fallbackFonts, docs/text.md#fallback-fonts): outline
     // fonts, tried in order. At most 8; others are left out.
     void setFallbacks(std::vector<assets::AssetId> fonts);
+    // Logs once that texts move or type out (docs/text.md#text-effects),
+    // for the phone checks.
+    void noteTextMotion();
     [[nodiscard]] const std::vector<assets::AssetId>& fallbacks() const { return m_fallbackIds; }
     // Whether `id` is an outline font that loaded.
     [[nodiscard]] bool isOutline(assets::AssetId id);
@@ -118,6 +121,7 @@ private:
     bool m_outlineLogged = false;
     bool m_fallbackLogged = false;
     bool m_richLogged = false;
+    bool m_motionLogged = false;
     std::unordered_set<std::string> m_reportedIcons;
     std::vector<assets::AssetId> m_fallbackIds;
     Atlas& atlasFor(assets::AssetId id, const project::OutlineFont& font, int pixels, int detail);
@@ -140,6 +144,13 @@ struct PlacedGlyph {
     std::uint16_t icon = 0;
     bool ownColor = false;
     Color color{};
+    // Text effects (docs/text.md#text-effects): its character's place in
+    // reading order (typing out shows the characters before the count), how
+    // it moves (TextLayout::effects[effect - 1]; 0: it stays) and where its
+    // letter starts along the line (a wave's place; a letter's pieces move together).
+    std::uint32_t order = 0;
+    std::uint16_t effect = 0;
+    float effectX = 0.0f;
 };
 
 // A line under or through words (rich text's [u] and [s]).
@@ -147,6 +158,26 @@ struct TextDecoration {
     Rect rect; // font pixels from the box's top-left
     bool ownColor = false;
     Color color{};
+    // The characters it goes under, left to right: where each one's part
+    // ends and its place in reading order (typing out draws the parts shown).
+    struct Part {
+        float to = 0.0f;
+        std::uint32_t order = 0;
+    };
+    std::vector<Part> parts;
+    // Under moving letters, a line goes under one letter and moves with it.
+    std::uint16_t effect = 0;
+    float effectX = 0.0f;
+};
+
+// How rich text's [wave] and [shake] move letters (font pixels, seconds).
+struct TextEffect {
+    float wave = 0.0f;       // how far up and down
+    float waveSpeed = 0.0f;  // waves a second
+    float wavelength = 1.0f; // from one crest to the next
+    float shake = 0.0f;      // how far in each direction
+    float shakeSpeed = 0.0f; // new places a second
+    bool operator==(const TextEffect&) const = default;
 };
 
 struct TextLayout {
@@ -154,8 +185,23 @@ struct TextLayout {
     std::vector<PlacedGlyph> glyphs;
     std::vector<TextDecoration> decorations;
     std::vector<TextIcon> icons;
+    std::vector<TextEffect> effects;
+    // Moving letters of a pixel font move by its picture pixels, so they
+    // stay sharp (font pixels; 0: smoothly).
+    float effectStep = 0.0f;
     int lines = 0;
 };
+
+// Where a text's letters are at a moment (docs/text.md#text-effects).
+struct TextMotion {
+    double time = 0.0; // seconds, for waves and shakes (the game's effects clock)
+    // Characters shown so far, in reading order (typing out; all of them by default).
+    std::uint32_t shown = 0xFFFFFFFFu;
+};
+
+// How far a moving letter is from its place (font pixels).
+[[nodiscard]] Vec2 effectOffset(const TextLayout& layout, std::uint16_t effect, float x, std::uint32_t order,
+                                double time);
 
 struct TextLayoutOptions {
     float wrapWidth = 0.0f;   // font pixels; longer lines break at spaces (0: only at "\n")
@@ -198,7 +244,8 @@ struct TextLayoutOptions {
 // Draws a laid-out text with its top-left at `topLeft` (screen pixels),
 // `pixelScale` screen pixels per font pixel, with the Text's colours. The
 // top-left goes on a whole pixel (`snap` of them per screen pixel: Camera2D::snap).
+// `motion` moves waving and shaking letters and hides those not typed yet.
 void drawTextLayout(IRenderer2D& renderer, const LoadedFont& font, const TextLayout& layout, const scene::Text& text,
-                    Vec2 topLeft, float pixelScale, float snap = 1.0f);
+                    Vec2 topLeft, float pixelScale, float snap = 1.0f, const TextMotion& motion = {});
 
 } // namespace px::render

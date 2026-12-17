@@ -260,12 +260,14 @@
           "scale": [1, 1]
         },
         "Text": {
-          "text": "[icon=Gem rect=0,0,16,16] [color=#7fe8ff][b]5 gems[/b][/color]\n[icon=Key] [u]opens[/u] [icon=\"Lock Block\"]",
+          "text": "[icon=Gem rect=0,0,16,16] [color=#7fe8ff][b][wave]5 gems[/wave][/b][/color]\n[pause=0.4][icon=Key] [u]opens[/u] [speed=0.5]...[/speed] [icon=\"Lock Block\"]",
           "scale": 1,
           "color": "#fff3b0",
           "anchor": "top",
           "align": "center",
           "richText": true,
+          "typingSpeed": 16,
+          "typingSound": "f66e2d1c-ee32-5322-b9e5-76862b529903",
           "wrapWidth": 0,
           "lineSpacing": 1,
           "shadow": "#1d2b53",

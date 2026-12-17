@@ -6,7 +6,7 @@ the code and CI fit together, and what was learned the hard way. **Read it
 all before doing anything.** Then read the parts of `ROADMAP.md`,
 `ARCHITECTURE.md`, `CONTRIBUTING.md` and `docs/` that the task touches.
 
-Last updated: 2026-12-17, after Milestone 48a (v0.48.0). **Next: Milestone 48b.**
+Last updated: 2026-12-17, after Milestone 48b (v0.48.1). **Next: Milestone 49 (W).**
 Update this file whenever a rule, a habit or the state changes (at least
 the "Where we are" section after every milestone).
 
@@ -109,16 +109,58 @@ changing; never claim a result that was not tested** (say "untested" or
 
 ## 5. Where we are (update after every milestone)
 
-- **Version 0.48.0.** Milestones 0-47 and 48a are done (47 Fonts in four
-  parts: 47a-47d, ADR 0072-0075; 48 split in two: 48a rich text, ADR 0076).
-  **Next: Milestone 48b "Text effects"** (wave, shake and typing out,
-  v0.48.1). The four test games are permanent checks, also on phones
+- **Version 0.48.1.** Milestones 0-48 are done (47 Fonts in four
+  parts: 47a-47d, ADR 0072-0075; 48 in two: 48a rich text, ADR 0076, and
+  48b text effects, ADR 0077). **Next: Milestone 49 "(W) Groups"**
+  (groups for players and creators, with members, roles and a page;
+  v0.49.0). The four test games are permanent checks, also on phones
   (rule 4).
 - **The real-iPhone test app (TestFlight) waits for launch**: it needs a
   paid Apple Developer account, and he has an iPhone 14 Pro and no Mac
   (his decision, 2026-12-06). The Android test app is the CI artifact
   `android-apk`.
 - Recent milestones, so you know what exists:
+  - **48b Text effects** (ADR 0077, docs/text.md#text-effects,
+    #typing-out): tags (rich text only) `[wave]`/`[shake]` (`=H` <= 64,
+    `speed=S` <= 10; innermost counts; TextStyle fields), `[speed=N]`
+    (0.05..20) and `[pause]`/`[pause=N]` (0.5 s default, <= 10;
+    `RichText::pauses {before, seconds}`, before = reading order:
+    paragraph characters + 1 per break; `plain()` = <= 1 style and no
+    pauses). `engine/text` `Typing.hpp`: `typingTimeline(rich, lps)`
+    `{characters, appears, duration}`, `typingProgress(tl, lps, start,
+    now)` `{shown, total, typing}`, `kTypingNotStarted` -1,
+    `kTypingSkipped` -2 (scene's float copies static_asserted),
+    `typingSoundFor`. Layout: `PlacedGlyph::order/effect/effectX`
+    (cluster = first char's order; fast plain path counts `\n` as one, no
+    `\r`), `TextDecoration::parts {to, order}/effect/effectX` (one per
+    word in effect runs), `TextLayout::effects` (`TextEffect` defaults:
+    wave max(1, em*0.2), 1.5/s, wavelength 4 em; shake max(1, em*0.08),
+    15 steps/s), `effectStep` (0 smooth outline, else 1/detail texels),
+    `effectOffset(layout, effect, x, order, time)` (sine / integer hash,
+    rounded to the step). `drawTextLayout(..., snap, TextMotion{time,
+    shown})` hides order >= shown, moves effects; backgrounds always
+    drawn. `FontCache::noteTextMotion()` log "Text effects: letters that
+    wave, shake or type out, ..." (both phone picture checks read it for
+    rich-text and topdown). Text fields `typingSpeed` (0..1000, written
+    if changed), `typingSound` (sound asset, optional), `typingStart`
+    (runtime, replicated; **protocol 21**). `SceneRenderOptions::gameTime`
+    (player `pictureGameTime()`: online `GameClient::viewTime()`) and
+    `typingPreview` (Studio, start 0); effects use `options.time`.
+    `runtime` `TextTyping.hpp`: `startTyping(scene, now)` (end of
+    `GameSession::tick`, and `GameClient::updateView` for client-made
+    texts), `TypingSounds::update(scene, gameTime, out)` (per text <= 1 a
+    frame, 20/s; silent when skipped or first seen finished; player
+    `playSounds()` logs "Typing out: ..." once; Studio play mode).
+    Scripts `entity:skipTyping/restartTyping` (OwnOnClient),
+    `isTyping` (pure); `setText`/`set("Text","text")` restart only when
+    the words change. Studio: Wave/Shake/Pause/Slow buttons, "Preview
+    Typing"/"Type Again"/"Show Whole" (`StudioApp::typingPreviewStart`,
+    ViewportPanel uses `ImGui::GetTime()`), smoke test case 9 waves the
+    icon and previews typing. Example: top-down Garden Sign types at 16
+    with `sounds/typing.wav` (`tools/examples/make_sounds.py typing`),
+    `[pause=0.4]`, slow "...", waving "5 gems" (JSON edit). rich-text test
+    scene: effects_builtin, effects_smooth, typing box (speed 2).
+    Tests: test_text_effects.cpp, test_render.cpp, test_net.cpp fuzz.
   - **48a Rich text** (ADR 0076, docs/text.md#rich-text): `Text.richText`
     (`kFieldWrittenIfChanged`; **protocol 20**). `engine/text`
     `RichText.hpp`: `parseRichText` (never fails; `[b] [i] [u] [s]
@@ -861,15 +903,15 @@ changing; never claim a result that was not tested** (say "untested" or
     side (top-down example uses it); `settings.display.orientation` per
     game (Android `setRequestedOrientation` via JNI, iOS hint +
     `requestGeometryUpdate`); `px-player --window-size WxH --safe-area L,T,R,B`.
-- **Pointers for Milestone 48b:** text effects build on 48a's tags and
-  per-glyph styles: add `[wave]`, `[shake]`, `[pause=N]`, `[speed=N]` to
-  `parseRichText` (TextStyle fields; pauses/speeds as per-character
-  timing), apply offsets per PlacedGlyph at draw time (`drawTextLayout`
-  gets a time; deterministic from game time, like Camera shake), typing
-  out = `Text.typingSpeed`, `typingSound`, a replicated `typingStart` game
-  time (setting the text restarts it), scripts `skipTyping`/`isTyping`,
-  sounds made on each device; moving text must redraw every frame
-  (FrameRecorder). Read ADR 0076 and docs/text.md#rich-text first.
+- **Pointers for Milestone 49 (W) Groups:** a website milestone like 42:
+  communities already exist (ADR 0037, 0039, 0067; `services/platform/
+  src/Communities.cpp`, docs/website.md); groups are for people (players
+  and creators) with members, roles and a page. Database version 10 ->
+  11 (`migrateTo11`, backups in Operations.cpp), website in
+  `services/platform/web/` (play.js/play.css/play.html), tests in
+  `tests/test_*.cpp`, `website_test.js` and `phone_test.js` (run
+  `tools/browser/phone_test.sh` after website changes). The launcher may
+  show groups too (phones: `launcher_check.sh`).
 - **Known open issues** (keep honest about them):
   - Nothing has been tried on a **real phone**, gamepad or Mac yet (see the
     "Blockers and open items" table at the top of ROADMAP.md).
@@ -987,6 +1029,12 @@ changing; never claim a result that was not tested** (say "untested" or
     switch fonts; pictures in texts do not animate; the chat, the
     objective line and Buttons do not read tags; Studio's tag buttons were
     never clicked with real input in CI (the smoke test uses their logic).
+  - Text effects are proven equal in both renderers on lavapipe and
+    emulated screens only, never on a real phone; letters only move up,
+    down and sideways (no turning, growing, colour cycling); one typing
+    sound per text (no voice pitch); a waving, shaking or typing text is
+    drawn every frame (battery while it moves); the typing sound was
+    heard only through the dummy audio driver here.
   - Smooth movement is untried on a real phone or a 120 Hz screen;
     pictures are drawn up to one tick behind; pixel-art sampling can mix
     in a pixel of the next frame at a sprite sheet frame's edge when
@@ -1016,7 +1064,7 @@ changing; never claim a result that was not tested** (say "untested" or
    line for anything a phone check must see.
 5. **ADR**: a new `docs/adr/00NN-name.md` (copy the style of the last one:
    Context, Decision, Consequences) and a line in `docs/adr/README.md`.
-   The last one is **0076**.
+   The last one is **0077**.
 6. **Version**: the minor version is the milestone number (Milestone 30 =
    `0.30.0`). Change it in:
    - `CMakeLists.txt` (`project(... VERSION x.y.z)`),
@@ -1146,7 +1194,7 @@ Read `ARCHITECTURE.md` for the full module table. In short:
 | `engine/runtime` | `GameSession` (implements `IScriptHost`), input (`Input.hpp`: actions, `InputFrame`), movement (`Movement.cpp`), `TouchControls`, client scripts (`ClientScripts`) |
 | `engine/render` | `IRenderer2D`, cameras, text, scene rendering, particles, lighting, `ShapeTextures` (smooth circles), `Presentation` |
 | `engine/platform_sdl` | `SdlPlatform` (window, input, fingers, gamepads, vibration, presentation, orientation), `SdlRenderer2D`, `SdlAudio`, `IosHaptics.mm` |
-| `engine/net` | protocol (`Protocol.hpp`, `kProtocolVersion` = **20**), `GameServer`, `GameClient`, replication, encryption, LAN (`Lan.cpp`), game sharing |
+| `engine/net` | protocol (`Protocol.hpp`, `kProtocolVersion` = **21**), `GameServer`, `GameClient`, replication, encryption, LAN (`Lan.cpp`), game sharing |
 | `engine/online` | the platform client, package checks, stores |
 | `engine/editor` | Studio's model without UI (`EditorProject`, `SceneDocument` with undo, library) |
 | `apps/player` | `PlayerApp.cpp` (the game: input, HUD, menu, touch controls), `PlayerChat.cpp`, `PlayerTouchLayout.cpp`, `PlayerSettings`, `Launcher.cpp` (ImGui launcher sharing the window), `main.cpp` |

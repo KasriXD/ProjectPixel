@@ -10,26 +10,27 @@
 #include "Theme.hpp"
 #include "StudioSettings.hpp"
 
+#include "px/audio/GameAudio.hpp"
+#include "px/audio/Mixer.hpp"
+#include "px/core/FileSystem.hpp"
 #include "px/core/Keys.hpp"
 #include "px/core/Result.hpp"
 #include "px/core/Time.hpp"
-#include "px/core/FileSystem.hpp"
 #include "px/editor/EditorProject.hpp"
 #include "px/editor/Library.hpp"
 #include "px/editor/LogBuffer.hpp"
-#include "px/audio/GameAudio.hpp"
-#include "px/audio/Mixer.hpp"
 #include "px/editor/PlayMode.hpp"
+#include "px/editor/SceneDocument.hpp"
 #include "px/editor/Tutorial.hpp"
+#include "px/platform_sdl/GpuRenderer2D.hpp"
 #include "px/platform_sdl/SdlAudio.hpp"
+#include "px/platform_sdl/SdlRenderer2D.hpp"
+#include "px/platform_sdl/WindowRenderer.hpp"
 #include "px/render/AvatarTextures.hpp"
 #include "px/render/Text.hpp"
-#include "px/editor/SceneDocument.hpp"
-#include "px/platform_sdl/SdlRenderer2D.hpp"
-#include "px/platform_sdl/GpuRenderer2D.hpp"
-#include "px/platform_sdl/WindowRenderer.hpp"
 #include "px/render/TextureCache.hpp"
 #include "px/runtime/Input.hpp"
+#include "px/runtime/TextTyping.hpp"
 #include "px/runtime/TickBlend.hpp"
 
 #include <filesystem>
@@ -176,6 +177,9 @@ public:
     // Layers hidden or locked in the Scene view while editing (not saved: the game draws them all).
     std::vector<int> hiddenLayers;
     std::vector<int> lockedLayers;
+    // The Inspector's Preview Typing (docs/text.md#in-studio): when it was
+    // pressed (ImGui's time); while editing, texts that type out do so from then.
+    std::optional<double> typingPreviewStart;
     bool showRendererCompare = false; // Test > Compare Renderers (docs/gpu-renderer.md#in-studio)
     bool showDemoWindow = false;
     bool entityShortcuts = false;   // the focused panel wants Delete, Ctrl+D, Ctrl+C/V
@@ -409,6 +413,7 @@ private:
     bool m_fontModalCancel = false; // the smoke test: close it
     bool m_openFontModal = false;
     std::unique_ptr<editor::PlayMode> m_play;
+    runtime::TypingSounds m_typingSounds; // texts typing out while playing (docs/text.md#typing-out)
     // A question about buying from the game being played (docs/store.md); in Studio
     // purchases are tests and the game waits for the answer.
     std::deque<runtime::PurchasePrompt> m_storeAsks;

@@ -6,6 +6,7 @@
 
 #include "px/core/Log.hpp"
 #include "px/project/SceneFormat.hpp"
+#include "px/runtime/TextTyping.hpp"
 #include "px/scene/ComponentInfo.hpp"
 #include "px/scene/Services.hpp"
 
@@ -644,6 +645,8 @@ void GameSession::tick(const InputFrame& input) {
         }
         for (const auto& error : std::exchange(m_localClient->errors, {})) scriptError(error);
     }
+    // Texts new this tick start typing out now (docs/text.md#typing-out).
+    startTyping(m_scene, elapsedSeconds());
     ++m_tick;
 }
 

@@ -4,6 +4,7 @@
 #include "px/render/NormalLighting.hpp"
 #include "px/scene/Layers.hpp"
 #include "px/scene/Services.hpp"
+#include "px/text/Typing.hpp"
 
 #include <algorithm>
 #include <climits>
@@ -677,6 +678,10 @@ void drawUi(const Scene& scene, const DrawItem& item, const Camera2D& camera, IR
     }
 }
 
+static_assert(static_cast<double>(scene::kTypingNotStarted) == text::kTypingNotStarted &&
+                  static_cast<double>(scene::kTypingSkipped) == text::kTypingSkipped,
+              "Text::typingStart's special values are the typing timeline's");
+
 void drawText(const Scene& scene, const DrawItem& item, const Camera2D& camera, IRenderer2D& renderer,
               const SceneRenderOptions& options, SceneRenderStats& stats) {
     const Text& text = *item.text;
@@ -703,7 +708,20 @@ void drawText(const Scene& scene, const DrawItem& item, const Camera2D& camera, 
     if (box.right() < area.x || box.bottom() < area.y || box.left() > area.right() || box.top() > area.bottom()) {
         return;
     }
-    drawTextLayout(renderer, font, layout, text, at.topLeft, at.pixelScale, camera.snap);
+    // Waving and shaking letters, and typing out (docs/text.md#text-effects).
+    TextMotion motion;
+    motion.time = options.time;
+    if (text.typingSpeed > 0.0f && (options.gameTime || options.typingPreview)) {
+        const text::TypingTimeline timeline =
+            text::typingTimeline(rich ? *rich : text::plainRichText(text.text), text.typingSpeed);
+        const double start = options.typingPreview ? 0.0 : static_cast<double>(text.typingStart);
+        const double now = options.typingPreview ? *options.typingPreview : *options.gameTime;
+        motion.shown = text::typingProgress(timeline, text.typingSpeed, start, now).shown;
+        options.fonts->noteTextMotion();
+    } else if (!layout.effects.empty()) {
+        options.fonts->noteTextMotion();
+    }
+    drawTextLayout(renderer, font, layout, text, at.topLeft, at.pixelScale, camera.snap, motion);
     ++stats.texts;
 }
 

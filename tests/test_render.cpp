@@ -414,6 +414,91 @@ TEST_CASE("Rich text drawing: own colours keep the text's transparency, icons th
     CHECK(renderer.sprites[5].dest == Rect{10 + 20, 20, 12, 12});
 }
 
+TEST_CASE("Text effects: letters in reading order, waves and shakes, typing out shows the first ones") {
+    const project::FontData font = testFont();
+    // Reading order: line breaks count; the fast plain layout counts as the rich one does.
+    const auto plain = layoutText(font, "AB\r\nC");
+    REQUIRE(plain.glyphs.size() == 3);
+    CHECK(plain.glyphs[0].order == 0);
+    CHECK(plain.glyphs[1].order == 1);
+    CHECK(plain.glyphs[2].order == 3);
+    CHECK(plain.effects.empty());
+    const text::RichText styled = text::parseRichText("A[wave]B[/wave]\n[shake=2]C[/shake][wave=3]A[/wave]");
+    TextLayoutOptions o;
+    o.rich = &styled;
+    const TextLayout l = layoutText(font, "", o);
+    REQUIRE(l.glyphs.size() == 4);
+    CHECK(l.glyphs[0].effect == 0);
+    CHECK(l.glyphs[1].effect == 1);
+    CHECK(l.glyphs[1].effectX == 5.0f);
+    CHECK(l.glyphs[2].order == 3);
+    CHECK(l.glyphs[2].effect == 2);
+    CHECK(l.glyphs[3].effect == 3);
+    REQUIRE(l.effects.size() == 3);
+    CHECK(l.effects[0].wave == doctest::Approx(1.2f)); // a fifth of the letters' size
+    CHECK(l.effects[1].shake == 2.0f);
+    CHECK(l.effects[2].wave == 3.0f);
+    CHECK(l.effectStep == 1.0f); // a pixel font moves by its pixels
+
+    // A wave: a letter at the start of the line is highest a quarter of a wave in.
+    const double quarter = 0.25 / static_cast<double>(l.effects[2].waveSpeed);
+    CHECK(effectOffset(l, 3, 0.0f, 4, quarter) == Vec2{0, -3});
+    CHECK(effectOffset(l, 3, 0.0f, 4, 0.0) == Vec2{0, 0});
+    // Rounded to the font's pixels.
+    CHECK(effectOffset(l, 1, 0.0f, 1, quarter) == Vec2{0, -1}); // 1.2 high
+    CHECK(effectOffset(l, 0, 0.0f, 1, quarter) == Vec2{0, 0});  // no effect
+    // A shake: the same everywhere at the same moment, within its size, changing over time.
+    bool moved = false;
+    for (int i = 0; i < 20; ++i) {
+        const Vec2 a = effectOffset(l, 2, 0.0f, 3, i * 0.1);
+        CHECK(a == effectOffset(l, 2, 0.0f, 3, i * 0.1));
+        CHECK(std::abs(a.x) <= 2.0f);
+        CHECK(std::abs(a.y) <= 2.0f);
+        moved = moved || a != effectOffset(l, 2, 0.0f, 3, 0.0);
+    }
+    CHECK(moved);
+
+    // Drawing: letters not typed yet are left out, a line under them only where they are typed.
+    const text::RichText lined = text::parseRichText("[u]AB[/u]");
+    o.rich = &lined;
+    const TextLayout u = layoutText(font, "", o);
+    REQUIRE(u.decorations.size() == 1);
+    CHECK(u.decorations[0].parts.size() == 2);
+    LoadedFont loaded{&font, 3};
+    scene::Text text;
+    RecordingRenderer all;
+    drawTextLayout(all, loaded, u, text, {10, 20}, 2.0f);
+    CHECK(all.sprites.size() == 2);
+    REQUIRE(all.fills.size() == 1);
+    CHECK(all.fills[0].first == Rect{10, 34, 20, 2});
+    RecordingRenderer typed;
+    TextMotion motion;
+    motion.shown = 1;
+    drawTextLayout(typed, loaded, u, text, {10, 20}, 2.0f, 1.0f, motion);
+    CHECK(typed.sprites.size() == 1);
+    REQUIRE(typed.fills.size() == 1);
+    CHECK(typed.fills[0].first == Rect{10, 34, 10, 2});
+    motion.shown = 0;
+    RecordingRenderer none;
+    drawTextLayout(none, loaded, u, text, {10, 20}, 2.0f, 1.0f, motion);
+    CHECK(none.sprites.empty());
+    CHECK(none.fills.empty());
+    // A waving letter is drawn moved, the line under it with it.
+    const text::RichText waving = text::parseRichText("[wave=3][u]A[/u][/wave]");
+    o.rich = &waving;
+    const TextLayout w = layoutText(font, "", o);
+    RecordingRenderer still;
+    drawTextLayout(still, loaded, w, text, {10, 20}, 2.0f);
+    RecordingRenderer wave;
+    TextMotion at;
+    at.time = 0.25 / static_cast<double>(w.effects[0].waveSpeed);
+    drawTextLayout(wave, loaded, w, text, {10, 20}, 2.0f, 1.0f, at);
+    REQUIRE(wave.sprites.size() == 1);
+    CHECK(wave.sprites[0].dest.y == still.sprites[0].dest.y - 6.0f);
+    REQUIRE(wave.fills.size() == 1);
+    CHECK(wave.fills[0].first.y == still.fills[0].first.y - 6.0f);
+}
+
 TEST_CASE("Text rendering: world texts by layer, screen texts on top, each HUD only to its player") {
     RecordingRenderer renderer;
     MemoryFileSystem files;

@@ -90,6 +90,12 @@ public:
     // tick to the next: the own character is drawn that part of the way from
     // where it was predicted a tick ago (1: where it is predicted now).
     void updateView(double now, float tickProgress = 1.0f);
+    // The game's time the view shows (seconds of server ticks, behind the
+    // server by the interpolation delay; nothing before the first view):
+    // what texts typing out show (SceneRenderOptions::gameTime).
+    [[nodiscard]] std::optional<double> viewTime() const {
+        return m_viewSeconds >= 0.0 ? std::optional<double>(m_viewSeconds) : std::nullopt;
+    }
     // How much of the world this screen shows (see GameSession::setViewSize).
     void setViewSize(Vec2 size) { m_viewSize = size; }
     // The world shown this many times larger (see GameSession::setViewZoom).
@@ -223,6 +229,7 @@ private:
     bool m_haveClock = false;
     double m_clockOffset = 0.0; // server tick = now * tickRate + offset
     double m_lastViewTime = -1.0;
+    double m_viewSeconds = -1.0; // viewTime()
 
     // Input and prediction.
     std::uint32_t m_sequence = 0;

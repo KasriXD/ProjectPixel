@@ -121,7 +121,10 @@ Milestone 48a (rich text) lets a text's words change look in the middle:
 colours, bold, slanted, underlined and struck-through words and pictures
 of the game inside the text, written as tags (`[b]`, `[color=gold]`,
 `[icon=coin]`) or with Studio's buttons, in every font and writing system.
-Next: Milestone 48b (text effects: wave, shake and typing out).
+Milestone 48b (text effects) makes letters wave or shake and texts type out
+letter by letter, waiting at `[pause]`, slower or faster at `[speed=N]`,
+with a typing sound, in step for every player online.
+Next: Milestone 49 (W) (groups for players and creators).
 
 ## Blockers and open items
 
@@ -3054,6 +3057,57 @@ judged while turning, fixed above); branch run 49988462974 and main run
 49992682001 (release v0.48.0) were 15/15. The iOS run had no turn this
 time, so the waiting was not exercised there.
 
+## Milestone 48b: Text effects (**Done**)
+
+Letters that wave or shake, and texts that type out letter by letter with
+pauses, speeds and a typing sound: the second part of Milestone 48, on
+48a's tags. Decisions in [ADR 0077](docs/adr/0077-text-effects.md); the
+guide is [docs/text.md](docs/text.md#text-effects) and
+[docs/text.md](docs/text.md#typing-out).
+
+- [x] Tags (with Rich Text on): `[wave]`, `[shake]` (an optional height,
+      `[wave=6]`, and `speed=`), `[speed=N]` (typing N times as fast) and
+      `[pause]` / `[pause=N]` (wait before the next letter); wrong ones are
+      shown as written.
+- [x] The text is laid out whole first; letters, lines and pictures are
+      moved or hidden where they are drawn (each placed letter knows its
+      place in reading order and its effect), so a typing text never
+      jumps to the next line and right-to-left texts type from the right.
+      Waves are a sine of the effects clock and the letter's place, shakes
+      a hash of the letter and the time step: exact and the same in both
+      renderers and on every device; pixel art moves by whole texels.
+- [x] Typing out: `Text.typingSpeed` (letters a second; written only when
+      set) and a replicated start time (`typingStart`, protocol 21): a new
+      or spawned text starts at the end of its tick, new words restart it;
+      the timeline counts spaces, pauses and speeds; a late-joining player
+      sees the same letters.
+- [x] The typing sound (`Text.typingSound`) made on each device from what
+      it shows (never sent): at most 20 a second per text, none for
+      spaces, none when skipped.
+- [x] Moving texts are drawn every frame (the frame recorder sees them
+      change); log "Text effects: letters that wave, shake or type out,
+      ..." (both phone picture checks read it in the rich-text and
+      top-down scenes).
+- [x] Scripts: `entity:skipTyping()`, `entity:restartTyping()`,
+      `entity:isTyping()` (client scripts may skip their own texts).
+- [x] Studio: Wave, Shake, Pause and Slow buttons under a rich Text;
+      "Preview Typing" / "Type Again" and "Show Whole" play typing in the
+      Scene view without starting the game; Typing Speed and Typing Sound
+      in the Inspector; smoke test step.
+- [x] Example: the top-down garden's sign types out with a typing sound
+      (`sounds/typing.wav`, made by `tools/examples/make_sounds.py`), waits
+      after the first line, slows down for "..." and waves "5 gems".
+- [x] Picture checks: the rich-text scene got waving and shaking lines in
+      the built-in font and Inter, and a typing box; the GPU and classic
+      renderers draw them the same, every pixel, mid-wave and mid-typing.
+- [x] Tests: the tag reader, the typing timeline, layouts (reading order,
+      effects, lines cut per word), offsets, drawing, typing in a game
+      (start, restart on new words, skip, scripts, sounds), protocol 21.
+- [x] Docs: text.md "Text effects" and "Typing out", project-format.md,
+      scripting.md and the scripting reference, ADR 0077.
+
+Verified: (filled in after the checks.)
+
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
 
 The founder's goal: Project Pixel can make **every kind of 2D game, and some
@@ -3198,13 +3252,13 @@ engine ones.
     - 47d. (**Done**) **Chinese, Japanese and Korean**: fonts with tens of thousands
       of letters drawn as needed, fallback fonts for letters a font lacks,
       lines broken where those languages allow.
-48. **Rich text and text effects**: colours, bold and icons inside text;
+48. (**Done**) **Rich text and text effects**: colours, bold and icons inside text;
     wave, shake and typing-out effects. Split in two parts (rule 6;
     [ADR 0076](docs/adr/0076-rich-text.md)):
     - 48a. (**Done**) **Rich text**: colours, bold, slanted, underlined and
       struck-through words and pictures inside texts, written as tags or
       with Studio's buttons.
-    - 48b. **Text effects**: wave, shake and typing out (letter by letter,
+    - 48b. (**Done**) **Text effects**: wave, shake and typing out (letter by letter,
       with pauses, speeds and a typing sound), on 48a's tags.
 49. **(W) Groups**: groups for players and creators, with members, roles and
     a page.

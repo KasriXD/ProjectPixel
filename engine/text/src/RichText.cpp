@@ -166,7 +166,9 @@ public:
 
     void character(char32_t c, const TextStyle& style) {
         if (c == U'\n') {
+            m_out.paragraphs.back().breakStyle = indexOf(style);
             m_out.paragraphs.emplace_back();
+            ++m_order;
             return;
         }
         // As textParagraphs: carriage returns and control characters other than tabs are left out.
@@ -174,7 +176,10 @@ public:
         RichParagraph& p = m_out.paragraphs.back();
         p.text.push_back(c);
         p.styles.push_back(indexOf(style));
+        ++m_order;
     }
+    // Characters so far in reading order (each line break one).
+    [[nodiscard]] std::uint32_t order() const { return m_order; }
 
 private:
     std::uint16_t indexOf(const TextStyle& style) {
@@ -185,7 +190,26 @@ private:
         return static_cast<std::uint16_t>(m_out.styles.size() - 1);
     }
     RichText& m_out;
+    std::uint32_t m_order = 0;
 };
+
+// [wave], [wave=HEIGHT], [wave speed=N], [wave=HEIGHT speed=N] (and the same for [shake]).
+struct Motion {
+    float height = 0.0f; // 0: the normal height
+    float speed = 1.0f;
+};
+std::optional<Motion> readMotion(const Tag& tag) {
+    Motion m;
+    if (tag.hasValue && (!readNumber(tag.value, m.height) || m.height <= 0.0f || m.height > kMaxEffectHeight)) {
+        return std::nullopt;
+    }
+    for (const Attribute& a : tag.attributes) {
+        if (!same(a.key, "speed") || !readNumber(a.value, m.speed) || m.speed <= 0.0f || m.speed > kMaxEffectSpeed) {
+            return std::nullopt;
+        }
+    }
+    return m;
+}
 
 } // namespace
 
@@ -215,6 +239,10 @@ RichText parseRichText(std::string_view s) {
     int underline = 0;
     int strike = 0;
     std::vector<Color> colors;
+    // Effects (docs/text.md#text-effects): the innermost of each kind counts.
+    std::vector<Motion> waves;
+    std::vector<Motion> shakes;
+    std::vector<float> speeds;
     const auto current = [&] {
         TextStyle st;
         st.bold = bold > 0;
@@ -225,7 +253,31 @@ RichText parseRichText(std::string_view s) {
             st.hasColor = true;
             st.color = colors.back();
         }
+        if (!waves.empty()) {
+            st.wave = true;
+            st.waveHeight = waves.back().height;
+            st.waveSpeed = waves.back().speed;
+        }
+        if (!shakes.empty()) {
+            st.shake = true;
+            st.shakeAmount = shakes.back().height;
+            st.shakeSpeed = shakes.back().speed;
+        }
+        if (!speeds.empty()) st.typingSpeed = speeds.back();
         return st;
+    };
+    // A tag that opens (with its settings) and closes, kept on a stack.
+    const auto stacked = [](const Tag& tag, auto& stack, const auto& read) {
+        if (tag.closing) {
+            if (stack.empty()) return false;
+            stack.pop_back();
+            return true;
+        }
+        if (auto value = read(tag)) {
+            stack.push_back(*value);
+            return true;
+        }
+        return false;
     };
     std::size_t pos = 0;
     while (pos < s.size()) {
@@ -266,6 +318,25 @@ RichText parseRichText(std::string_view s) {
                             colors.push_back(*c);
                             used = true;
                         }
+                    }
+                } else if (same(tag->name, "wave")) {
+                    used = stacked(*tag, waves, readMotion);
+                } else if (same(tag->name, "shake")) {
+                    used = stacked(*tag, shakes, readMotion);
+                } else if (same(tag->name, "speed")) {
+                    used = stacked(*tag, speeds, [](const Tag& t) -> std::optional<float> {
+                        float v = 0.0f;
+                        if (!t.hasValue || !t.attributes.empty() || !readNumber(t.value, v) || v < kMinTypingSpeedTag ||
+                            v > kMaxTypingSpeedTag) {
+                            return std::nullopt;
+                        }
+                        return v;
+                    });
+                } else if (same(tag->name, "pause") && !tag->closing && tag->attributes.empty()) {
+                    float seconds = kDefaultPause;
+                    if (!tag->hasValue || (readNumber(tag->value, seconds) && seconds > 0.0f && seconds <= kMaxPause)) {
+                        out.pauses.push_back({build.order(), seconds});
+                        used = true;
                     }
                 } else if (same(tag->name, "icon") && !tag->closing && out.icons.size() < kMaxRichIcons) {
                     if (auto icon = readIcon(*tag)) {

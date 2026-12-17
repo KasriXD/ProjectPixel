@@ -11,19 +11,20 @@
 #include "px/platform_sdl/SdlAudio.hpp"
 #include "px/platform_sdl/SdlPlatform.hpp"
 #include "px/project/Project.hpp"
+#include "px/render/AvatarTextures.hpp"
+#include "px/render/Camera2D.hpp"
 #include "px/render/FrameRecorder.hpp"
 #include "px/render/Particles.hpp"
 #include "px/render/Presentation.hpp"
 #include "px/render/ScaledRenderer.hpp"
 #include "px/render/SceneRenderer.hpp"
-#include "px/render/AvatarTextures.hpp"
 #include "px/render/ShapeTextures.hpp"
-#include "px/render/Camera2D.hpp"
 #include "px/render/Text.hpp"
 #include "px/render/TextureCache.hpp"
 #include "px/runtime/GameLoader.hpp"
 #include "px/runtime/GameSession.hpp"
 #include "px/runtime/InputScript.hpp"
+#include "px/runtime/TextTyping.hpp"
 #include "px/runtime/TickBlend.hpp"
 #include "px/runtime/TouchControls.hpp"
 #include "px/scene/Scene.hpp"
@@ -276,6 +277,9 @@ private:
     [[nodiscard]] scene::Scene& currentScene();
     [[nodiscard]] HudState hudState() const;
     [[nodiscard]] double gameSeconds() const;
+    // The game's time the picture shows, for texts typing out (online: the
+    // server's ticks shown; nothing before the first).
+    [[nodiscard]] std::optional<double> pictureGameTime() const;
     // Smooth movement (docs/smooth-movement.md): --movement, else the game's setting.
     [[nodiscard]] bool smoothMovement() const;
     void saveScreenshot(const std::filesystem::path& path);
@@ -315,6 +319,8 @@ private:
     // Smooth movement: pictures drawn between ticks (playing alone; online the
     // client blends its own character, net::GameClient::updateView).
     runtime::TickBlend m_tickBlend;
+    runtime::TypingSounds m_typingSounds; // texts typing out (docs/text.md#typing-out)
+    bool m_typingLogged = false;
     float m_tickProgress = 1.0f; // how far from the last tick to the next the picture is (1: at the last)
     std::uint32_t m_previousHeld = 0;
     double m_lastTime = 0.0;

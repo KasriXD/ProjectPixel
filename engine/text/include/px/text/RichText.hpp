@@ -16,6 +16,10 @@
 //
 //   "Find the [color=gold][b]golden key[/b][/color] [icon=key] to open the [i]door[/i]."
 //
+// and moving letters (docs/text.md#text-effects): "[wave]Hello![/wave]",
+// "[shake]BOOM[/shake]", and how a text typed out letter by letter goes:
+// "Wait[pause=1]... [speed=0.5]what?[/speed]".
+//
 // A "[" that does not start a tag this knows is shown as written, so "[1]"
 // and "[ok]" stay text; "[[" shows a "[" where a tag would otherwise start.
 namespace px::text {
@@ -29,6 +33,17 @@ struct TextStyle {
     bool underline = false;
     bool strike = false;    // a line through the middle
     std::int16_t icon = -1; // the character is a picture: RichText::icons[icon]
+    // Text effects (docs/text.md#text-effects): letters bobbing up and down
+    // in a wave, and shaking. Heights in the text's pixels (0: the normal
+    // height for the letters' size); speeds as times the normal speed.
+    bool wave = false;
+    float waveHeight = 0.0f;
+    float waveSpeed = 1.0f;
+    bool shake = false;
+    float shakeAmount = 0.0f;
+    float shakeSpeed = 1.0f;
+    // Typed out letter by letter (Text.typingSpeed): this many times as fast ([speed=N]).
+    float typingSpeed = 1.0f;
 
     bool operator==(const TextStyle&) const = default;
 };
@@ -49,15 +64,27 @@ struct IconRef {
 struct RichParagraph {
     std::u32string text;
     std::vector<std::uint16_t> styles; // for each character: its look, RichText::styles[n]
+    std::uint16_t breakStyle = 0;      // the look of the line break after it (how fast it is typed)
+};
+
+// A [pause=N] in a text typed out: before the character at `before`, in
+// reading order (all paragraphs one after another, each line break one
+// character; the number of characters: after the last).
+struct RichPause {
+    std::uint32_t before = 0;
+    float seconds = 0.0f;
+
+    bool operator==(const RichPause&) const = default;
 };
 
 struct RichText {
     std::vector<RichParagraph> paragraphs;
     std::vector<TextStyle> styles{TextStyle{}}; // [0]: the text's own look
     std::vector<IconRef> icons;
+    std::vector<RichPause> pauses; // in reading order
 
     // Whether everything has the text's own look (no tags took effect).
-    [[nodiscard]] bool plain() const { return styles.size() <= 1; }
+    [[nodiscard]] bool plain() const { return styles.size() <= 1 && pauses.empty(); }
 };
 
 // What an icon is in a paragraph's characters (Unicode's "object replacement
@@ -67,6 +94,13 @@ inline constexpr char32_t kIconCharacter = 0xFFFC;
 inline constexpr std::size_t kMaxRichIcons = 64;
 // The largest icon, in the text's pixels.
 inline constexpr float kMaxIconSize = 512.0f;
+// Limits of the effect tags' numbers.
+inline constexpr float kMaxEffectHeight = 64.0f;   // [wave=N], [shake=N]: text pixels
+inline constexpr float kMaxEffectSpeed = 10.0f;    // speed=N in [wave] and [shake]
+inline constexpr float kMinTypingSpeedTag = 0.05f; // [speed=N]
+inline constexpr float kMaxTypingSpeedTag = 20.0f;
+inline constexpr float kMaxPause = 10.0f;    // [pause=N]: seconds
+inline constexpr float kDefaultPause = 0.5f; // [pause]
 
 // Reads a text with tags. Never fails: what is not a tag is text.
 [[nodiscard]] RichText parseRichText(std::string_view markup);

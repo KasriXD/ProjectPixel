@@ -232,6 +232,8 @@ Written as a list of scripts directly: `"Scripts": [...]`. Luau behaviours, each
 | `align` | text | "left" | `left`, `center`, `right` | How the lines of a text of several lines line up. |
 | `direction` | text | "auto" | `auto`, `ltr`, `rtl` | Which way it reads: auto (from its first letter that has a direction: Arabic and Hebrew right to left), ltr or rtl. |
 | `richText` | boolean | false |  | Rich text: tags in square brackets change words: [b]bold[/b], [i]slanted[/i], [u]underlined[/u], [s]struck through[/s], [color=gold]colours[/color], and put pictures in: [icon=coin] (docs/text.md#rich-text). "[[" shows a "[". |
+| `typingSpeed` | number | 0 | must be between 0 and 1000 | Typing out: letters appear one after another, this many a second (0: all at once). Changing the text types it again; in rich text [pause=1] waits a second and [speed=2]...[/speed] types twice as fast (docs/text.md#typing-out). |
+| `typingSound` | asset | none | a sound asset | A sound played as letters appear while it types out (on each player's device). |
 | `wrapWidth` | number | 0 | may not be negative | Lines longer than this break between words, in font pixels (0: only where the text has new lines). |
 | `lineSpacing` | number | 0 | must be between -64 and 256 | Extra space between lines, in font pixels. |
 | `shadow` | colour | #00000000 |  | A drop shadow one pixel down and right (transparent: none). |
@@ -240,6 +242,8 @@ Written as a list of scripts directly: `"Scripts": [...]`. Luau behaviours, each
 | `layer` | integer | 100 |  | Draw order: higher layers are drawn later (on top). Screen texts are above the world and ordered among themselves. |
 | `screen` | boolean | false |  | Part of the screen (a HUD) instead of the world: the position is in screen pixels from the anchor. Inside a player's character only that player sees it. |
 | `visible` | boolean | true |  | Whether it is drawn. |
+
+Runtime: `typingStart` (The game's time typing out started, in seconds (-1: at the end of this tick, -2: skipped, shown whole).)
 
 ## Avatar
 

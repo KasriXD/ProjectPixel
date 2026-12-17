@@ -782,6 +782,16 @@ void PlayerApp::applyVolumes() {
 void PlayerApp::playSounds() {
     const Vec2i res = screenSize();
     scene::Scene& scene = currentScene();
+    // Letters typing out make their sound on this device (docs/text.md#typing-out).
+    std::vector<runtime::SoundEvent> typing;
+    m_typingSounds.update(scene, pictureGameTime(), typing);
+    if (!typing.empty()) {
+        m_gameAudio->play(typing, scene);
+        if (!m_typingLogged) {
+            m_typingLogged = true;
+            log::info("Typing out: letters appear one after another, with their sound made on this device");
+        }
+    }
     if (networked()) {
         const auto sounds = m_net->takeSounds();
         m_gameAudio->play(sounds, scene, m_net->player());
@@ -819,6 +829,7 @@ px::Status PlayerApp::restart() {
     m_previousHeld = 0;
     m_clock.reset();
     m_tickBlend.forget();
+    m_typingSounds.clear();
     m_tickProgress = 1.0f;
     m_loadError.clear();
     if (m_script) m_scriptPlayer.emplace(*m_script);
@@ -891,6 +902,12 @@ double PlayerApp::gameSeconds() const {
     return networked() ? m_platform->secondsSinceStart() : m_session->elapsedSeconds();
 }
 
+std::optional<double> PlayerApp::pictureGameTime() const {
+    if (networked()) return m_net->viewTime();
+    if (m_session == nullptr) return std::nullopt;
+    return m_session->elapsedSeconds();
+}
+
 PlayerApp::HudState PlayerApp::hudState() const {
     HudState h;
     if (networked()) {
@@ -942,6 +959,7 @@ void PlayerApp::reload() {
     m_previousHeld = 0;
     m_clock.reset();
     m_tickBlend.forget();
+    m_typingSounds.clear();
     m_tickProgress = 1.0f;
     m_loadError.clear();
     if (m_script) m_scriptPlayer.emplace(*m_script);
@@ -1217,6 +1235,7 @@ void PlayerApp::drawFrame() {
     drawing.screenItems = uiOptions().screenItems;
     drawing.particles = &m_particles;
     drawing.time = m_effectsTime;
+    drawing.gameTime = pictureGameTime(); // texts typing out (docs/text.md#typing-out)
     drawing.tilesets = m_game.tilesets.get();
     drawing.effects = m_settings.screenEffects;
     // Light detail stops at the screen's own pixels (docs/lighting.md#detail).

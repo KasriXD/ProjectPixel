@@ -1909,7 +1909,11 @@ def make_rich_text():
     pictures inside texts (a pixel-art coin, tiles of a tileset, part of a
     picture, a smooth gem at twice the detail, one larger than the letters);
     a wrapped box, a colour inside a joined Arabic word, a shadow and a
-    screen text. Both renderers draw the same pictures: they must match."""
+    screen text; text effects (docs/text.md#text-effects): waving and
+    shaking words in pixel and smooth letters, a line under waving letters,
+    and a text typing out (with a pause, a slower part and a line under it)
+    that is part way at the picture checks' frames. Both renderers draw the
+    same pictures: they must match."""
     from PIL import Image
     p = Project("rich-text", out=ROOT / "tests" / "data")
     inter = p.outline_font("inter", "Inter", 12)
@@ -1993,15 +1997,25 @@ def make_rich_text():
             "anchor": "bottom-right", "color": "#ffd0f0", "richText": True}}),
         entity(p, "plain", "Plain", {"Transform": {"position": [204, 140]}, "Text": {
             "text": "[b]not rich[/b]", "font": inter, "size": 9, "anchor": "top-left", "color": "#a0a0a0"}}),
+        # Text effects (docs/text.md#text-effects), moving with the game's effects clock.
+        text("effects_builtin", "Effects Built-in", [6, 156],
+             "[wave]WAVE[/wave] [shake=1]SHAKE[/shake] [u][wave=2 speed=2]LINE[/wave][/u]",
+             Text={"color": "#c0ffc0"}),
+        text("effects_smooth", "Effects Smooth", [6, 166], "[wave]Smooth wave[/wave] [shake]shake[/shake] "
+             "[i][wave=4 speed=0.5][color=gold]slow[/color][/wave][/i]", inter, Text={"size": 9}),
+        # Typing out: two letters a second, so it is part way at frame 300 (5 s) and 900 (15 s).
+        text("typing", "Typing", [204, 152], "Typing out: [pause=1][u]letter by letter[/u][speed=0.5]...[/speed]",
+             inter, Text={"size": 8, "wrapWidth": 112, "typingSpeed": 2, "color": "#ffe0a0"}),
     ]
     scene = p.scene("main", "Rich Text", {"backgroundColor": "#182030"}, E)
     p.finish({
         "format": "px.project", "formatVersion": 2, "id": p.id("project"), "name": "Test: Rich Text",
         "description": "Words in colours, bold, slanted, underlined and struck through in a smooth outline font, "
                        "pixel-art letters and the built-in letters, pictures and tiles inside texts, a wrapped "
-                       "box, a colour inside a joined Arabic word and a screen text: the rich text picture "
-                       "checks (docs/text.md#rich-text).",
-        "engineVersion": "0.48.0", "startScene": scene,
+                       "box, a colour inside a joined Arabic word, a screen text, waving and shaking words and "
+                       "a text typing out: the rich text picture checks (docs/text.md#rich-text, "
+                       "docs/text.md#text-effects).",
+        "engineVersion": "0.48.1", "startScene": scene,
         "settings": {"gameType": "topdown", "tickRate": 60,
                      "display": {"virtualResolution": [320, 180], "scaling": "letterbox", "windowScale": 3},
                      "scripting": {"apiVersion": 1}},

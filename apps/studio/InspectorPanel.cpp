@@ -1145,6 +1145,18 @@ void InspectorPanel::drawShaderParams(StudioApp& app, const FieldInfo& f, assets
 
 void InspectorPanel::drawRichTextTools(StudioApp& app, Scene& scene, Entity entity, Text& text) {
     const auto* project = app.project();
+    // Typing out (docs/text.md#typing-out): seen in the Scene view while editing only when asked.
+    if (text.typingSpeed > 0.0f && !app.playing()) {
+        if (ImGui::SmallButton(app.typingPreviewStart ? "Type Again" : "Preview Typing")) {
+            app.typingPreviewStart = ImGui::GetTime();
+        }
+        ui::tooltip("Types the text out in the Scene view as the game will, letter by letter (every text that "
+                    "types out does). While editing, texts are otherwise shown whole.");
+        if (app.typingPreviewStart) {
+            ImGui::SameLine();
+            if (ImGui::SmallButton("Show Whole")) app.typingPreviewStart.reset();
+        }
+    }
     if (!text.richText) {
         // Tags typed into a plain text are shown as written: offer to read them.
         if (editor::hasRichTags(text.text)) {
@@ -1187,6 +1199,19 @@ void InspectorPanel::drawRichTextTools(StudioApp& app, Scene& scene, Entity enti
     wrap(" I ", "[i]", "[/i]", "Make Words Slanted", "Slanted (italic): puts [i] and [/i] around the selected words");
     wrap(" U ", "[u]", "[/u]", "Underline Words", "A line under the selected words: [u] and [/u]");
     wrap(" S ", "[s]", "[/s]", "Strike Words Through", "A line through the selected words: [s] and [/s]");
+    wrap("Wave", "[wave]", "[/wave]", "Make Words Wave",
+         "The selected words wave up and down: [wave] and [/wave]. [wave=4 speed=2] waves 4 pixels high, twice "
+         "as fast.");
+    wrap("Shake", "[shake]", "[/shake]", "Make Words Shake",
+         "The selected words shake: [shake] and [/shake]. [shake=2 speed=0.5] shakes 2 pixels, half as often.");
+    next("Pause", true);
+    if (ImGui::SmallButton("Pause")) {
+        apply(editor::insertTag(text.text, selection, "[pause=0.5]"), "Pause the Typing");
+    }
+    ui::tooltip("While the text types out, waits half a second here: [pause=0.5] (a number of seconds, at most "
+                "10). Set the Text's typing speed to type it out.");
+    wrap("Slow", "[speed=0.5]", "[/speed]", "Type Words Slowly",
+         "The selected words type out at half the speed: [speed=0.5] and [/speed] (from 0.05 to 20 times).");
     next("Colour", true);
     if (ImGui::SmallButton("Colour")) ImGui::OpenPopup("colours");
     ui::tooltip("Puts [color=...] and [/color] around the selected words");
@@ -1199,6 +1224,8 @@ void InspectorPanel::drawRichTextTools(StudioApp& app, Scene& scene, Entity enti
                 "[b]bold[/b]  [i]slanted[/i]  [u]underlined[/u]  [s]struck through[/s]\n"
                 "[color=gold]words[/color], also #rgb, #rrggbb and #rrggbbaa\n"
                 "[icon=coin]  [icon=Items tile=3]  [icon=coin size=16]  [icon=Sheet rect=0,0,8,8]\n"
+                "[wave]words[/wave]  [wave=4 speed=2]  [shake]words[/shake]  [shake=2 speed=0.5]\n"
+                "Typing out (the Text's typing speed): [pause=1] waits a second, [speed=2]fast[/speed]\n"
                 "[[ shows a [. Tags may go inside each other; one left open lasts to the end.");
     if (ImGui::BeginPopup("colours")) {
         int n = 0;

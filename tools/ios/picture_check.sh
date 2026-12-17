@@ -113,6 +113,9 @@ for entry in "${games[@]}"; do
   if [ "$name" = rich-text ] || [ "$name" = topdown ]; then
     grep -q "Rich text: words in colours, bold, slanted" "$out/$name-gpu.log" ||
       failed "the rich text of $name was not drawn (no \"Rich text:\" line)"
+    # Text effects (docs/text.md#text-effects): waving, shaking and typing out.
+    grep -q "Text effects: letters that wave, shake or type out" "$out/$name-gpu.log" ||
+      failed "the text effects of $name were not drawn (no \"Text effects:\" line)"
   fi
   if echo "$line" | grep -q "^Renderer: classic (metal); the GPU renderer cannot run here: .*hardware requirements for SDL_GPU Metal"; then
     # The simulator: the fallback, chosen by itself (above); the game played to the end with it,

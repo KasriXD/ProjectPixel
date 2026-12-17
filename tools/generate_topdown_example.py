@@ -118,7 +118,8 @@ def main():
     assets.append({"id": prefab["gem"], "type": "prefab", "name": "Gem", "path": "prefabs/gem.prefab.json"})
     assets.append({"id": prefab["sparkle"], "type": "prefab", "name": "Sparkle", "path": "prefabs/sparkle.prefab.json"})
     sounds = {"coin": ("Gem", "coin.wav"), "key": ("Key", "key.wav"), "door": ("Gate", "door.wav"),
-              "complete": ("Complete", "complete.wav"), "theme": ("Theme", "theme.ogg")}
+              "complete": ("Complete", "complete.wav"), "theme": ("Theme", "theme.ogg"),
+              "typing": ("Typing", "typing.wav")}
     for key, (name, file) in sounds.items():
         assets.append({"id": gid("asset/sound/" + key), "type": "sound", "name": name, "path": "sounds/" + file})
     scene_id = gid("asset/garden")

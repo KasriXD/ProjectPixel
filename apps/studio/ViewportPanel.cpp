@@ -285,6 +285,13 @@ void ViewportPanel::drawSceneView(StudioApp& app, ImVec2 size) {
         m_sceneParticles.update(scene, ImGui::GetIO().DeltaTime);
         drawing.particles = &m_sceneParticles;
         drawing.time = m_effectsTime;
+        // Texts typing out (docs/text.md#typing-out): while playing, as the game
+        // types them; while editing, whole, or from the Inspector's Preview Typing.
+        if (app.playing()) {
+            drawing.gameTime = app.play()->session().elapsedSeconds();
+        } else if (app.typingPreviewStart) {
+            drawing.typingPreview = ImGui::GetTime() - *app.typingPreviewStart;
+        }
         drawing.tilesets = app.tilesets();
         drawing.lighting = app.playing() || app.settings().showLighting;
         // Layers (docs/layers.md#in-studio): their own views only with the Parallax preview, drifting only
@@ -474,6 +481,11 @@ void ViewportPanel::drawGameView(StudioApp& app, ImVec2 size) {
     m_gameParticles.update(scene, ImGui::GetIO().DeltaTime);
     drawing.particles = &m_gameParticles;
     drawing.time = m_effectsTime;
+    if (app.playing()) {
+        drawing.gameTime = app.play()->session().elapsedSeconds();
+    } else if (app.typingPreviewStart) {
+        drawing.typingPreview = ImGui::GetTime() - *app.typingPreviewStart;
+    }
     drawing.tilesets = app.tilesets();
     drawing.screenPixels = k; // light detail at most the panel's pixels (docs/lighting.md#detail)
     drawing.pointer = m_gamePointer;

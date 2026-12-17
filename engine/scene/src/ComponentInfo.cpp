@@ -509,6 +509,20 @@ struct Tables {
                                            "[color=gold]colours[/color], and put pictures in: [icon=coin] "
                                            "(docs/text.md#rich-text). \"[[\" shows a \"[\".")
             .withFlags(kFieldWrittenIfChanged),
+        field<&Text::typingSpeed>("typingSpeed", "Typing out: letters appear one after another, this many a second "
+                                                 "(0: all at once). Changing the text types it again; in rich text "
+                                                 "[pause=1] waits a second and [speed=2]...[/speed] types twice as "
+                                                 "fast (docs/text.md#typing-out).")
+            .withRange(0.0, static_cast<double>(kMaxTypingSpeed))
+            .withStep(1.0f)
+            .withFlags(kFieldWrittenIfChanged),
+        field<&Text::typingSound>("typingSound", "A sound played as letters appear while it types out (on each "
+                                                 "player's device).")
+            .ofAsset(assets::AssetType::Sound)
+            .withFlags(kFieldOptional),
+        field<&Text::typingStart>("typingStart", "The game's time typing out started, in seconds (-1: at the end "
+                                                 "of this tick, -2: skipped, shown whole).")
+            .withFlags(kFieldRuntime),
         field<&Text::wrapWidth>("wrapWidth", "Lines longer than this break between words, in font pixels (0: "
                                              "only where the text has new lines).")
             .withRange(0.0, kInf)

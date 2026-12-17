@@ -13,6 +13,7 @@
 #include "px/scripting/ScriptSystem.hpp"
 #include "px/shading/Shader.hpp"
 #include "px/text/RichText.hpp"
+#include "px/text/Typing.hpp"
 
 #include "px/core/Guid.hpp"
 
@@ -1411,7 +1412,15 @@ struct Bindings {
         if (length > scene::kMaxTextLength) {
             luaL_errorL(L, "entity.text: at most %d bytes", static_cast<int>(scene::kMaxTextLength));
         }
-        need<scene::Text>(L, s, e, "Text").text.assign(text, length);
+        scene::Text& t = need<scene::Text>(L, s, e, "Text");
+        if (std::string_view(t.text) == std::string_view(text, length)) return;
+        t.text.assign(text, length);
+        restartTyping(s, t);
+    }
+    // A text that changes types out again (docs/text.md#typing-out), from the
+    // time this tick shows (a client script's: the time its picture shows).
+    static void restartTyping(ScriptSystem& s, scene::Text& t) {
+        t.typingStart = static_cast<float>(s.m_host.cameraTime());
     }
     static void getTextColor(lua_State* L, ScriptSystem& s, scene::Entity e) {
         pushColor(L, need<scene::Text>(L, s, e, "Text").color);
@@ -1798,8 +1807,11 @@ struct Bindings {
         const scene::ComponentInfo& info = checkComponentName(L, 2);
         const scene::FieldInfo& f = checkFieldName(L, info, 3);
         if (lua_gettop(L) < 4) luaL_errorL(L, "Entity:set needs a value");
+        auto* text = info.name == "Text" && f.name == "text" ? s.m_scene.tryGet<scene::Text>(e) : nullptr;
+        const std::string before = text != nullptr ? text->text : std::string{};
         setField(L, s, f, componentOf(L, s, e, info), 4);
         if (info.name == "Tilemap") s.m_host.tilemapsChanged();
+        if (text != nullptr && text->text != before) restartTyping(s, *text);
         return 0;
     }
 
@@ -1965,6 +1977,34 @@ struct Bindings {
         // A running total: each screen makes the particles it has not made yet.
         emitter.emitted = static_cast<int>((static_cast<long long>(emitter.emitted) + static_cast<long long>(count)) % 1000000000LL);
         return 0;
+    }
+
+    // Typing out (docs/text.md#typing-out).
+    static int entitySkipTyping(lua_State* L) {
+        const scene::Entity e = checkLiveEntity(L, 1);
+        checkChangeable(L, e, "Entity:skipTyping");
+        need<scene::Text>(L, system(L), e, "Text").typingStart = scene::kTypingSkipped;
+        return 0;
+    }
+    static int entityRestartTyping(lua_State* L) {
+        const scene::Entity e = checkLiveEntity(L, 1);
+        checkChangeable(L, e, "Entity:restartTyping");
+        ScriptSystem& s = system(L);
+        restartTyping(s, need<scene::Text>(L, s, e, "Text"));
+        return 0;
+    }
+    static int entityIsTyping(lua_State* L) {
+        const scene::Entity e = checkLiveEntity(L, 1);
+        ScriptSystem& s = system(L);
+        const scene::Text& t = need<scene::Text>(L, s, e, "Text");
+        bool typing = false;
+        if (t.typingSpeed > 0.0f && t.typingStart != scene::kTypingSkipped) {
+            const text::RichText rich = t.richText ? text::parseRichText(t.text) : text::plainRichText(t.text);
+            const text::TypingTimeline timeline = text::typingTimeline(rich, t.typingSpeed);
+            typing = text::typingProgress(timeline, t.typingSpeed, t.typingStart, s.m_host.cameraTime()).typing;
+        }
+        lua_pushboolean(L, typing ? 1 : 0);
+        return 1;
     }
 
     // A sprite's shader setting (docs/shaders.md#params): a number, a vector or text ("#ff8800", "1, 0.5").
@@ -2737,6 +2777,18 @@ const Binding kBindings[] = {
       "What the entity's Text says. Assign to change it (at most 2000 bytes), e.g. "
       "`self.entity.text = \"Coins: \" .. coins`.", true, true},
      nullptr, &Bindings::getText, &Bindings::setText},
+    {{"Entity", "skipTyping", K::Method, A::OwnOnClient, "entity:skipTyping()",
+      "Shows the whole of a Text that is typing out (docs/text.md#typing-out): when the player taps to hurry a "
+      "talking character. It stays whole until its text changes or `restartTyping` is called."},
+     &Bindings::entitySkipTyping},
+    {{"Entity", "restartTyping", K::Method, A::OwnOnClient, "entity:restartTyping()",
+      "Types the entity's Text out again from its first letter (changing the text does this by itself)."},
+     &Bindings::entityRestartTyping},
+    {{"Entity", "isTyping", K::Method, A::Everywhere, "entity:isTyping(): boolean",
+      "Whether the entity's Text is still typing out: letters still to come, or a [pause] after the last one. "
+      "False for a Text with a typingSpeed of 0. E.g. tap once to `skipTyping`, again for the next line.",
+      false, true},
+     &Bindings::entityIsTyping},
     {{"Entity", "textColor", K::Property, A::Everywhere, "entity.textColor: string",
       "The colour of the Text as \"#rrggbbaa\"; assign \"#rrggbb\" or \"#rrggbbaa\".", true, true},
      nullptr, &Bindings::getTextColor, &Bindings::setTextColor},

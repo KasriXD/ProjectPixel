@@ -20,11 +20,13 @@ px_add_module(runtime
         src/PlayerData.cpp
         src/TouchControls.cpp
         src/TickBlend.cpp
+        src/TextTyping.cpp
     DEPS
         px::core
         px::avatar
         px::scene
         px::physics
         px::project
-        px::scripting)
+        px::scripting
+        px::text)
 target_include_directories(px_runtime PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")

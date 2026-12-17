@@ -6,6 +6,7 @@ licences of their own. Effects are written as 16-bit mono WAV; the music is
 written as WAV and turned into Ogg Vorbis with ffmpeg (libvorbis).
 
     python3 tools/examples/make_sounds.py            # writes examples/*/sounds
+    python3 tools/examples/make_sounds.py typing     # writes only the top-down typing blip
 """
 import math
 import os
@@ -90,6 +91,11 @@ def door():
     return out
 
 
+def typing():
+    # A short soft blip for each letter of a text typing out (docs/text.md#typing-out).
+    return tone([(1175, 1047, 0.035)], 0.035, lambda p: square(p, 0.5), 0.16, release=0.02)
+
+
 def complete():
     # A little fanfare: C E G C' (held).
     seq = [(523, 0.1), (659, 0.1), (784, 0.1), (1047, 0.45)]
@@ -152,6 +158,9 @@ def ogg(samples, path, repeats):
 def main():
     plat = os.path.join(ROOT, "examples", "platformer", "sounds")
     top = os.path.join(ROOT, "examples", "topdown", "sounds")
+    write_wav(os.path.join(top, "typing.wav"), typing())
+    if sys.argv[1:] == ["typing"]:
+        return 0
     write_wav(os.path.join(plat, "coin.wav"), coin())
     write_wav(os.path.join(plat, "jump.wav"), jump())
     write_wav(os.path.join(plat, "complete.wav"), complete())

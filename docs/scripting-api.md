@@ -241,6 +241,9 @@ An `Entity` is a handle to a scene entity. Properties need the named component; 
 | `entity.visible: boolean` | property (read/write), pure | all | Whether the entity is drawn (its Sprite, Text, Panel, Bar or Button). |
 | `entity.flipX: boolean` | property (read/write), pure | all | Mirrors the Sprite horizontally. |
 | `entity.text: string` | property (read/write), pure | all | What the entity's Text says. Assign to change it (at most 2000 bytes), e.g. `self.entity.text = "Coins: " .. coins`. |
+| `entity:skipTyping()` | method | all (client: own items) | Shows the whole of a Text that is typing out (docs/text.md#typing-out): when the player taps to hurry a talking character. It stays whole until its text changes or `restartTyping` is called. |
+| `entity:restartTyping()` | method | all (client: own items) | Types the entity's Text out again from its first letter (changing the text does this by itself). |
+| `entity:isTyping(): boolean` | method, pure | all | Whether the entity's Text is still typing out: letters still to come, or a [pause] after the last one. False for a Text with a typingSpeed of 0. E.g. tap once to `skipTyping`, again for the next line. |
 | `entity.textColor: string` | property (read/write), pure | all | The colour of the Text as "#rrggbbaa"; assign "#rrggbb" or "#rrggbbaa". |
 | `entity.soundPlaying: boolean` | property (read/write), pure | all | Whether the entity's AudioSource plays. Assign to start or stop it. |
 | `entity.animation: string` | property (read-only), pure | all | Asset name of the animation clip the Animator is playing (empty if none). |

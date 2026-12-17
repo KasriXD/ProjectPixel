@@ -67,6 +67,9 @@ Scene replicationScene() {
     text.size = 24.0f;      // an outline font's size (protocol 18)
     text.direction = "rtl"; // its direction (protocol 19)
     text.richText = true;   // tags read (protocol 20)
+    text.typingSpeed = 30.0f; // typing out (protocol 21)
+    text.typingSound = assets::AssetId{Guid(6, 6)};
+    text.typingStart = 1.5f;
     scene.set(label, text);
     scene.set(label, AudioSource{assets::AssetId{Guid(5, 5)}});
     // A layer's settings replicate too (protocol 13), so the fuzzing reaches them.

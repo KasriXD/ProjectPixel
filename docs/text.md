@@ -7,9 +7,10 @@ above a character, the score in a corner of the screen. Text is drawn with **out
 file. Sound is in [audio.md](audio.md); the decisions behind fonts are
 [ADR 0035](adr/0035-bitmap-fonts.md),
 [ADR 0072](adr/0072-outline-fonts.md),
-[ADR 0073](adr/0073-joined-letters-and-right-to-left.md) and, for words
+[ADR 0073](adr/0073-joined-letters-and-right-to-left.md), for words
 in colours, bold words and pictures inside texts,
-[ADR 0076](adr/0076-rich-text.md).
+[ADR 0076](adr/0076-rich-text.md), and for waving, shaking and typing
+out, [ADR 0077](adr/0077-text-effects.md).
 
 ## The Text component
 
@@ -26,6 +27,8 @@ Studio: **Create > Text**, or drop a font in the Scene view. Fields:
 | `align` | how the lines of a text of several lines line up: `left`, `center`, `right` |
 | `direction` | `auto` (the first strong letter decides: Arabic or Hebrew reads right to left), `ltr` or `rtl` ([below](#right-to-left-and-joined-letters)) |
 | `richText` | reads tags in the words: `[b]bold[/b]`, `[color=gold]gold[/color]`, `[icon=coin]` ([below](#rich-text)) |
+| `typingSpeed` | letters a second when it types out, one after another (0: all at once; [below](#typing-out)) |
+| `typingSound` | a sound played as its letters appear (none: silent) |
 | `wrapWidth` | longer lines break at spaces (0: only at new lines) |
 | `lineSpacing` | extra pixels between lines |
 | `shadow` | a one-pixel drop shadow in this colour (transparent: none) |
@@ -91,6 +94,10 @@ Collect [b]5 gems[/b] and find the [color=gold]golden key[/color] [icon=Key]
 | `[s]...[/s]` | a line through the words |
 | `[color=gold]...[/color]` | the words in a colour: a name, or `#rgb`, `#rrggbb`, `#rrggbbaa` (`colour` works too) |
 | `[icon=coin]` | a picture of the game, sitting in the line like a letter |
+| `[wave]...[/wave]` | the words wave up and down ([text effects](#text-effects)) |
+| `[shake]...[/shake]` | the words shake |
+| `[pause=1]` | typing out waits a second here ([typing out](#typing-out)) |
+| `[speed=2]...[/speed]` | typing out goes twice as fast here (0.5: half as fast) |
 | `[[` | a `[` shown as it is |
 
 The colour names are white, black, grey (gray), red, orange, yellow, gold,
@@ -174,6 +181,108 @@ print(RichText.plain(banner.text))           -- "Kim found " (no tags, no pictur
 In multiplayer, `richText` is sent to every player with the text
 (protocol 20). Rich text works the same on phones, tablets and computers,
 in the world and on the screen.
+
+## Text effects
+
+![Words waving and shaking in the built-in letters and in a smooth font, a line under waving letters, and a text typing out part way](images/text-effects.png)
+
+In a rich text, words can move: a title that waves, a scared character's
+shaking words, a glowing reward that bobs.
+
+```
+[wave]Welcome![/wave]  I am [shake]so[/shake] scared.  [wave=4 speed=2]Treasure![/wave]
+```
+
+| Tag | What it does |
+|---|---|
+| `[wave]...[/wave]` | the letters go up and down, one after another, like a wave along the line |
+| `[wave=4]` | 4 text pixels up and down (at most 64; without a number, a fifth of the letters' height) |
+| `[wave speed=2]` | twice as fast (from just above 0 to 10 times) |
+| `[shake]...[/shake]` | each letter jumps to a new place near its own, 15 times a second |
+| `[shake=2 speed=0.5]` | 2 text pixels each way, half as often |
+
+Both can be mixed with every other tag: a gold, bold, waving word, a line
+under waving letters (the line moves with them), a picture that waves.
+The innermost wave counts: `[wave=2]a [wave=5]b[/wave] c[/wave]`.
+
+Things to know:
+
+- The text is laid out first, as if nothing moved: moving letters never
+  push other words around or make the box bigger. Leave room above and
+  below a waving line.
+- Letters of pixel fonts (the built-in letters, bitmap fonts, pixel-art
+  outline fonts) move by whole pixels of the font, so they stay sharp.
+  Smooth fonts move smoothly.
+- Moving letters follow the game's clock for effects: they stop while the
+  game is paused, and every player's device moves them by itself (nothing
+  is sent over the network for them). Players see the same wave, not
+  necessarily at the same moment.
+- A text with moving letters is drawn again every frame, which costs a
+  little more on phones than a still one.
+
+## Typing out
+
+Set a Text's **typing speed** (`typingSpeed`) above 0 and its letters
+appear one after another, that many a second, like a character talking.
+This works for plain texts and rich texts alike. In a rich text,
+`[pause=N]` waits N seconds (at most 10; `[pause]` alone is half a
+second) and `[speed=N]...[/speed]` types those words N times as fast
+(0.05 to 20):
+
+```
+Hello there...[pause=1] [speed=0.3]I have been waiting[/speed] for [wave]you[/wave].
+```
+
+- A text starts typing when it appears: when the scene starts, when a
+  prefab is spawned, when a script makes it.
+- **Changing the words types them again from the start.** Setting the same
+  words again changes nothing.
+- The whole text is laid out first, so words do not jump to the next line
+  while they type, and the box behind it (`background`) has its full size
+  from the start.
+- A **typing sound** (`typingSound`) plays as letters appear (not for
+  spaces), at most 20 times a second. Each player's device makes the sound
+  itself from what it shows, so nothing extra is sent over the network.
+  A world text's sound comes from where the text is; a screen text's
+  sound is heard everywhere.
+- In multiplayer, the words, the speed and when typing started are sent
+  with the text (protocol 21); every player sees it type at the same game
+  time. A client script's own texts type out on that device.
+
+### Typing from scripts
+
+```lua
+local talk = World.find("Talk")
+talk.text = "Hello! [pause=0.5]Welcome to the island."   -- types out from the start
+
+function Talker:Tick()
+    if Input.pressed("talk") then
+        if talk:isTyping() then
+            talk:skipTyping()        -- show the rest at once
+        else
+            talk.text = nextLine()   -- the next line types out
+        end
+    end
+end
+```
+
+| Method | What it does |
+|---|---|
+| `entity:isTyping()` | true while letters are still to come (or a `[pause]` after the last one) |
+| `entity:skipTyping()` | shows the whole text now, until its words change |
+| `entity:restartTyping()` | types the same words again from the first letter |
+
+### Typing in Studio
+
+The Text's Inspector has buttons for the effect tags under the rich text
+buttons: **Wave**, **Shake** and **Slow** (`[speed=0.5]`) go around the
+selected words, **Pause** puts `[pause=0.5]` at the cursor.
+
+While you edit, texts are shown whole in the Scene view. Press **Preview
+Typing** (under the fields of a Text with a typing speed) and every text
+that types out does so in the Scene view, as in the game; **Show Whole**
+stops it. Pressing **Play** types texts out as the game does, with their
+sounds.
 
 ## Fonts
 
@@ -539,6 +648,13 @@ engine's own code. See [security.md](security.md).
   needed at a size (a few milliseconds for a whole alphabet); a size's
   picture of letters stops growing at 4096 x 4096 pixels.
 - Texts do not rotate with their entity.
+- Waving and shaking letters move by themselves on each device (not at
+  the same moment for every player). There are no other effects yet (no
+  rainbow colours, no letters fading in one by one), and the chat, the
+  objective line and Buttons do not wave or type out.
+- Typing out shows a letter at a time; a word made of joined letters
+  (Arabic) or a syllable of an Indian script appears as a whole when its
+  first letter's turn comes.
 - Clicking a text in the Scene view selects it by its position handle, not
   by its letters.
 - The player's own menu, chat and notices always use the small pixel font

@@ -371,6 +371,14 @@ struct Text {
     // words, make them bold, slanted, underlined or struck through, and put
     // pictures in the text ("[color=gold][b]key[/b][/color] [icon=key]").
     bool richText = false;
+    // Typing out (docs/text.md#typing-out): the letters appear one after
+    // another, this many a second (0: all at once). Changing the text types
+    // it again; rich text's [pause=N] and [speed=N] pace it.
+    float typingSpeed = 0.0f;
+    assets::AssetId typingSound; // played as letters appear, on each player's device (none: silent)
+    // Runtime: the game's time typing started, in seconds (kTypingNotStarted:
+    // at the end of this tick; kTypingSkipped: shown whole).
+    float typingStart = -1.0f;
     float wrapWidth = 0.0f;        // longer lines break at spaces (0: only at new lines)
     float lineSpacing = 0.0f;      // extra pixels between lines
     Color shadow = colors::transparent;     // a one-pixel drop shadow (transparent: none)
@@ -382,6 +390,10 @@ struct Text {
 };
 
 inline constexpr std::size_t kMaxTextLength = 2000; // bytes
+// Text::typingStart values that are not a time (as text::kTypingNotStarted and text::kTypingSkipped).
+inline constexpr float kTypingNotStarted = -1.0f;
+inline constexpr float kTypingSkipped = -2.0f;
+inline constexpr float kMaxTypingSpeed = 1000.0f; // letters a second
 
 // Sends out little particles: smoke, sparks, dust, rain, magic (docs/effects.md).
 // Only drawn: they do not collide, and each player's screen makes its own (so

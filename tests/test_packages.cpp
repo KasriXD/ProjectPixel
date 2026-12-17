@@ -134,7 +134,7 @@ TEST_CASE("Packages: the platform's check validates, re-encodes images and simul
         CHECK(file->data[3] == 'G');
     }
     // Every sound is now QOA the engine wrote, and still plays.
-    CHECK(report->sounds == 5);
+    CHECK(report->sounds == 6); // with the sign's typing sound (docs/text.md#typing-out)
     CHECK(report->soundSeconds > 15.0);
     for (const auto& entry : manifest->assets.entries()) {
         if (entry.type != assets::AssetType::Sound) continue;

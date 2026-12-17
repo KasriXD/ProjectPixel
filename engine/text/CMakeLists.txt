@@ -3,6 +3,7 @@ px_add_module(text
         src/Bidi.cpp
         src/LineBreak.cpp
         src/RichText.cpp
+        src/Typing.cpp
         src/Shaper.cpp
         src/ShaperIndic.cpp
         src/ShaperKhmer.cpp

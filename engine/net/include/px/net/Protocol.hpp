@@ -34,7 +34,8 @@ inline constexpr std::uint32_t kProtocolMagic = 0x31584E50; // "PNX1" in memory 
 // 18: texts' size (outline fonts, docs/text.md#outline-fonts)
 // 19: texts' direction (right to left, docs/text.md#right-to-left-and-joined-letters)
 // 20: rich text (docs/text.md#rich-text)
-inline constexpr std::uint16_t kProtocolVersion = 20;
+// 21: texts typing out: speed, sound, when it started (docs/text.md#typing-out)
+inline constexpr std::uint16_t kProtocolVersion = 21;
 inline constexpr std::uint16_t kDefaultPort = 7777;
 
 // Clients only ever send small messages; anything larger is refused.

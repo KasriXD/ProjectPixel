@@ -3,6 +3,7 @@
 
 #include "px/core/Log.hpp"
 #include "px/core/Version.hpp"
+#include "px/runtime/TextTyping.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -648,9 +649,12 @@ void GameClient::updateView(double now, float tickProgress) {
     step.viewSize = m_viewSize;
     step.viewZoom = m_viewZoom;
     step.dt = static_cast<float>(dt);
-    step.time = static_cast<float>(std::max(0.0, renderTick) / m_tickRate);
+    m_viewSeconds = std::max(0.0, renderTick) / m_tickRate;
+    step.time = static_cast<float>(m_viewSeconds);
     if (m_clientScripts) m_clientScripts->setViewTime(step.time);
     runtime::updateCameras(m_view, step);
+    // Texts the client's own scripts made start typing out now (the server's start when it typed).
+    runtime::startTyping(m_view, m_viewSeconds);
     releaseSounds(renderTick);
 }
 

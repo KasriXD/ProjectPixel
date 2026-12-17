@@ -364,6 +364,92 @@
       }
     },
     {
+      "id": "c6b1847a-50ab-5b6c-b587-e0af43e26516",
+      "name": "Effects Built-in",
+      "components": {
+        "Transform": {
+          "position": [6, 156],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Text": {
+          "text": "[wave]WAVE[/wave] [shake=1]SHAKE[/shake] [u][wave=2 speed=2]LINE[/wave][/u]",
+          "scale": 1,
+          "color": "#c0ffc0",
+          "anchor": "top-left",
+          "align": "left",
+          "richText": true,
+          "wrapWidth": 0,
+          "lineSpacing": 0,
+          "shadow": "#00000000",
+          "background": "#00000000",
+          "padding": 2,
+          "layer": 100,
+          "screen": false,
+          "visible": true
+        }
+      }
+    },
+    {
+      "id": "22c36f12-0044-5876-b5cc-b19f335c428e",
+      "name": "Effects Smooth",
+      "components": {
+        "Transform": {
+          "position": [6, 166],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Text": {
+          "text": "[wave]Smooth wave[/wave] [shake]shake[/shake] [i][wave=4 speed=0.5][color=gold]slow[/color][/wave][/i]",
+          "font": "6424c909-a8e0-5de0-99ac-0d7e760aa150",
+          "size": 9,
+          "scale": 1,
+          "color": "#ffffff",
+          "anchor": "top-left",
+          "align": "left",
+          "richText": true,
+          "wrapWidth": 0,
+          "lineSpacing": 0,
+          "shadow": "#00000000",
+          "background": "#00000000",
+          "padding": 2,
+          "layer": 100,
+          "screen": false,
+          "visible": true
+        }
+      }
+    },
+    {
+      "id": "40cd3dd7-aa13-5c1b-ba4e-85a95b50f902",
+      "name": "Typing",
+      "components": {
+        "Transform": {
+          "position": [204, 152],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Text": {
+          "text": "Typing out: [pause=1][u]letter by letter[/u][speed=0.5]...[/speed]",
+          "font": "6424c909-a8e0-5de0-99ac-0d7e760aa150",
+          "size": 8,
+          "scale": 1,
+          "color": "#ffe0a0",
+          "anchor": "top-left",
+          "align": "left",
+          "richText": true,
+          "typingSpeed": 2,
+          "wrapWidth": 112,
+          "lineSpacing": 0,
+          "shadow": "#00000000",
+          "background": "#00000000",
+          "padding": 2,
+          "layer": 100,
+          "screen": false,
+          "visible": true
+        }
+      }
+    },
+    {
       "id": "50585345-5256-4943-4500-000000000001",
       "name": "World",
       "components": {

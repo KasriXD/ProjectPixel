@@ -422,7 +422,9 @@ Tween.to(Layers.get("Sky"), {["Layer.tint"] = "#ff9a5c"}, 3)
 music functions start sounds by asset name; `entity.soundPlaying` starts and
 stops an AudioSource. Authority-only; in multiplayer the server sends each
 player the sounds meant for them. `entity.text` and `entity.textColor`
-change what a Text component shows, and `entity.visible` hides it. Details:
+change what a Text component shows, and `entity.visible` hides it; a text
+that types out letter by letter has `entity:skipTyping()`,
+`entity:restartTyping()` and `entity:isTyping()`. Details:
 [audio.md](audio.md) and [text.md](text.md).
 
 ```lua

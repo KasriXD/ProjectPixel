@@ -53,9 +53,18 @@ struct SceneRenderOptions {
     // The game's tilesets: which tiles are solid or slopes for tilemaps that
     // cast shadows (docs/lighting.md#shadow-casters). nullptr: every tile is solid.
     const project::TilesetLibrary* tilesets = nullptr;
-    // Seconds, for flickering lights, drifting layers (Layer::scroll) and
-    // shaders that use `time` (docs/shaders.md).
+    // Seconds, for flickering lights, drifting layers (Layer::scroll),
+    // shaders that use `time` (docs/shaders.md) and waving and shaking
+    // letters (docs/text.md#text-effects).
     double time = 0.0;
+    // The game's time (seconds since it started; online, the time the
+    // picture shows): texts typing out show the letters typed by then
+    // (docs/text.md#typing-out). Not set: every text shown whole (Studio's
+    // editing view).
+    std::optional<double> gameTime;
+    // Studio's preview of typing out: seconds since it began; every text
+    // that types out shows the letters typed by then (overrides gameTime).
+    std::optional<double> typingPreview;
     // Layers' own views (docs/layers.md): parallax, zoom rate and repeated
     // copies, and with `layerDrift` drifting. Off, every layer is drawn where
     // it is placed (Studio's editing view, unless its Parallax preview is on).

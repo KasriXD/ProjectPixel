@@ -45,6 +45,7 @@ add_executable(px_tests
     test_normal_maps.cpp
     test_outline_fonts.cpp
     test_rich_text.cpp
+    test_text_effects.cpp
     test_shaping.cpp
     test_text.cpp)
 

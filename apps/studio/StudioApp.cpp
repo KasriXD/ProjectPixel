@@ -22,6 +22,7 @@
 #include "px/render/OutlineText.hpp"
 #include "px/render/SceneRenderer.hpp"
 #include "px/scene/ComponentInfo.hpp"
+#include "px/text/Typing.hpp"
 
 #include <SDL3/SDL.h>
 #ifdef _WIN32
@@ -784,6 +785,7 @@ void StudioApp::startPlay() {
     }
     m_playClock = FixedStepClock(1.0 / m_project->manifest().settings.tickRate);
     m_playBlend.forget();
+    m_typingSounds.clear();
     m_playProgress = 1.0f;
     m_bindings = runtime::KeyBindings(m_project->manifest().input, m_play->session().actions());
     m_keysDown = {};
@@ -886,6 +888,10 @@ void StudioApp::advancePlay(double elapsed) {
     if (m_gameAudio) {
         const Vec2i res = m_project->manifest().settings.display.virtualResolution;
         const scene::Scene& scene = m_play->session().scene();
+        // Letters typing out make their sound (docs/text.md#typing-out).
+        std::vector<runtime::SoundEvent> typing;
+        m_typingSounds.update(scene, m_play->session().elapsedSeconds(), typing);
+        if (!typing.empty()) m_gameAudio->play(typing, scene);
         m_gameAudio->update(scene, m_play->session().musicFor(runtime::kNoPlayer),
                             audio::listenerForScene(scene, {static_cast<float>(res.x), static_cast<float>(res.y)}));
     }
@@ -3006,14 +3012,18 @@ void StudioApp::runSmokeTest() {
                 std::string words = editor::wrapInTags("Rich coins ", {0, 4}, "[b]", "[/b]").text;
                 words = editor::wrapInTags(words, {words.size(), 0}, "[color=gold]", "[/color]").text;
                 words += editor::iconTag(*entry);
+                // The Wave button around the picture (docs/text.md#text-effects).
+                words = editor::wrapInTags(words, {words.rfind("[icon="), words.size()}, "[wave]", "[/wave]").text;
                 m_document->beginEdit("Rich text");
                 auto& rich = m_document->sceneForEdit().get<scene::Text>(m_smokeRichText);
                 rich.text = words;
                 rich.richText = true;
+                rich.typingSpeed = 10.0f; // typing out, previewed in the Scene view (docs/text.md#typing-out)
                 m_document->markChanged();
                 m_document->endEdit();
             }
             m_document->select(m_smokeRichText);
+            typingPreviewStart = ImGui::GetTime();
             break;
         }
         case 10: {
@@ -3091,7 +3101,7 @@ void StudioApp::runSmokeTest() {
                 // The rich text: laid out with a bold word, gold letters and the picture.
                 const auto* made = m_document->scene().tryGet<scene::Text>(m_smokeRichText);
                 if (made == nullptr || fonts() == nullptr) return fail("the rich text was not made");
-                if (made->text.rfind("[color=gold][b]Rich[/b] coins [/color][icon=", 0) != 0) {
+                if (made->text.rfind("[color=gold][b]Rich[/b] coins [/color][wave][icon=", 0) != 0) {
                     return fail("the rich text buttons wrote '" + made->text + "'");
                 }
                 const text::RichText rich = text::parseRichText(made->text);
@@ -3113,6 +3123,17 @@ void StudioApp::runSmokeTest() {
                 log::info("Smoke test: a rich text with {} gold letter pictures (bold ones drawn twice) and a "
                           "picture {}x{}",
                           gold, laid.icons[0].size.x, laid.icons[0].size.y);
+                // The picture waves; the text types out in the Scene view's preview.
+                const auto waving = std::ranges::count_if(
+                    laid.glyphs, [](const render::PlacedGlyph& g) { return g.effect != 0 && g.icon != 0; });
+                if (laid.effects.size() != 1 || waving != 1 || !typingPreviewStart) {
+                    return fail(std::format("the rich text's wave was laid out as {} effects on {} pictures",
+                                            laid.effects.size(), waving));
+                }
+                const text::TypingTimeline timeline = text::typingTimeline(rich, made->typingSpeed);
+                log::info("Smoke test: the picture waves; the text types out in {:.1f} s in the Scene view's preview",
+                          timeline.duration);
+                typingPreviewStart.reset();
             }
             while (m_document->canUndo()) m_document->undo();
             if (m_document->isDirty()) return fail("undoing every step did not restore the saved scene");
