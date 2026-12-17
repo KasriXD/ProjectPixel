@@ -1148,8 +1148,8 @@ changing; never claim a result that was not tested** (say "untested" or
     (a community does that) and no funds (a group's earnings go to its
     owner); scripts read a player's groups once, when they join (a role
     changed during a game counts from the next join); Studio's Publish as
-    and Group choices were not clicked with real input against a platform
-    here.
+    was clicked against a local platform once, its Edit window's Group
+    choice was not.
   - Text effects are proven equal in both renderers on lavapipe and
     emulated screens only, never on a real phone; letters only move up,
     down and sideways (no turning, growing, colour cycling); one typing

@@ -3279,9 +3279,13 @@ says "by Hill Runners" and the You page lists "Hill Runners (your main
 group), Owner, 2 members, you make its games"; every launcher page passed
 on the phone shapes. In Studio under Xvfb, Project Settings showed the
 Groups When Testing table and Play printed both welcome lines in Output;
-px-player showed them in the chat. Not tried: Studio's Publish as and
-Group choices against a platform with real clicks, a real phone. CI:
-pending.
+px-player showed them in the chat. Against a local platform, Studio's
+Publish window (real clicks under Xvfb) published the top-down copy as
+"Garden Club (Owner)" and the platform listed it among that group's games.
+Not tried: the Edit window's Group choice with real clicks, a real phone.
+CI: branch run 50148226726 passed all 15 jobs; main run 50154266431 passed
+all 15 (macOS was cancelled before it started, with no runner, and passed
+when re-run) and released v0.49.1.
 
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
 
