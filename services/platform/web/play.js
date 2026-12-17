@@ -431,13 +431,16 @@
     }
   }
 
+  // Who a game is "by": its group (ADR 0078), else its owner.
+  const byName = (g) => (g.group && g.group.name ? g.group.name : g.owner.username);
+
   // A game as a card (the catalog, people's pages).
   function gameCard(g) {
     const open = el('a', { href: `#game=${g.id}`, className: 'open' },
       pictureBox(g, 'picture'),
       el('span', { className: 'title' }, g.title));
     const playing = g.playing ? `, ${g.playing} playing now` : '';
-    const meta = el('span', { className: 'meta' }, `by ${g.owner.username} · ${plural(g.plays, 'play', 'plays')}${playing}`,
+    const meta = el('span', { className: 'meta' }, `by ${byName(g)} · ${plural(g.plays, 'play', 'plays')}${playing}`,
       g.likes ? el('span', { className: 'likes' + (g.liked ? ' liked' : '') }, ` · \u2665 ${g.likes}`) : null);
     if (forSale(g)) meta.append(' · ', priceTag(g.price));
     const playButton = el('button', { type: 'button', className: forSale(g) ? 'buy' : 'needs-player', dataset: { game: String(g.id) } },
@@ -602,7 +605,7 @@
           el('span', { className: 'rank' }, String(g.rank)),
           el('a', { href: `#game=${g.id}`, className: 'open' }, pictureBox(g, 'picture small'),
             el('span', { className: 'stack grow' }, el('span', { className: 'title' }, g.title),
-              el('span', { className: 'meta' }, `by ${g.owner.username} \u00b7 ${unit(c, g)}`))))));
+              el('span', { className: 'meta' }, `by ${byName(g)} \u00b7 ${unit(c, g)}`))))));
         $('no-chart').hidden = c.games.length > 0;
         return;
       }
@@ -641,8 +644,10 @@
       document.title = game.title;
       $('details-picture').replaceWith(Object.assign(pictureBox(game, 'picture'), { id: 'details-picture' }));
       $('details-title').textContent = game.title;
-      $('details-owner').textContent = game.owner.username;
-      $('details-owner').href = `#user=${name(game.owner.username)}`;
+      // A group's game is "by" the group (its page lists the group's games).
+      const byGroup = game.group && game.group.name;
+      $('details-owner').textContent = byGroup ? game.group.name : game.owner.username;
+      $('details-owner').href = byGroup ? `#group=${game.group.id}` : `#user=${name(game.owner.username)}`;
       $('details-description').textContent = game.description || '';
       $('details-stats').textContent = `${plural(game.playing, 'player', 'players')} now · ` +
         `${plural(game.plays, 'play', 'plays')} · version ${game.latestVersion}` + (game.gameType ? ` · ${typeName(game.gameType)}` : '');
@@ -666,8 +671,8 @@
       drawProducts(game);
       drawLike(game);
       const mine = user && user.id === game.owner.id;
-      $('details-edit-open').hidden = !(mine || isAdmin());
-      $('details-report').hidden = !user || mine;
+      $('details-edit-open').hidden = !(mine || game.canEdit || isAdmin());
+      $('details-report').hidden = !user || mine || !!game.canEdit;
       const here = $('details-friends');
       here.replaceChildren();
       for (const f of social.friends) {
@@ -810,21 +815,48 @@
     });
   }
 
-  function editGame() {
-    $('edit-title').value = shownGame.title;
-    $('edit-price').value = String(shownGame.price || 0);
+  async function editGame() {
+    const g = shownGame;
+    $('edit-title').value = g.title;
+    $('edit-price').value = String(g.price || 0);
     $('edit-share').textContent = String(platform.creatorShare ?? 70);
-    $('edit-description').value = shownGame.description || '';
+    $('edit-earner').textContent = user && user.id === g.owner.id ? 'you get' : `${g.owner.username} (the owner) gets`;
+    $('edit-description').value = g.description || '';
+    // Moving the game into a group, or out of one: only its owner (ADR 0078).
+    const select = $('edit-group');
+    const owner = user && (user.id === g.owner.id || isAdmin());
+    $('edit-group-label').hidden = !owner;
+    select.replaceChildren(el('option', { value: '0' }, 'None: it is the owner\'s own'));
+    if (g.group) select.append(el('option', { value: String(g.group.id) }, g.group.name || `Group ${g.group.id}`));
+    select.value = String(g.group ? g.group.id : 0);
     $('details-edit').hidden = false;
     $('edit-title').focus();
+    if (!owner) return;
+    try {
+      const { groups } = await api('GET', `/api/v1/users/${name(user.username)}/groups`);
+      for (const x of groups) {
+        if (x.mayMakeGames && !(g.group && g.group.id === x.id)) select.append(el('option', { value: String(x.id) }, x.name));
+      }
+      select.value = String(g.group ? g.group.id : 0);
+    } catch (e) {
+      // The list stays as it is: the game can still be edited.
+    }
   }
 
   async function saveGame() {
     await act(async () => {
-      const { game } = await api('PATCH', `/api/v1/games/${shownGame.id}`,
-        { title: $('edit-title').value.trim(), description: $('edit-description').value,
-          price: Math.max(0, Math.floor(Number($('edit-price').value) || 0)) });
+      const changes = { title: $('edit-title').value.trim(), description: $('edit-description').value,
+        price: Math.max(0, Math.floor(Number($('edit-price').value) || 0)) };
+      const group = Number($('edit-group').value) || 0;
+      const moved = !$('edit-group-label').hidden && group !== (shownGame.group ? shownGame.group.id : 0);
+      if (moved) changes.group = group;
+      const { game } = await api('PATCH', `/api/v1/games/${shownGame.id}`, changes);
       $('details-edit').hidden = true;
+      if (moved) {
+        await details(game.id);
+        notice(game.group ? `Saved. ${game.title} is now a game of ${game.group.name}.` : `Saved. ${game.title} is no longer a group's game.`);
+        return;
+      }
       if (game.price !== shownGame.price) {
         await details(game.id);
         notice(game.price ? `Saved. ${game.title} sells for ${game.price} Pixels.` : `Saved. ${game.title} is free.`);
@@ -1379,6 +1411,7 @@
     ['members', 'Give roles to, remove and ban members below them', 'manage members'],
     ['edit', 'Change the page (words, emblem, banner, who can join)', 'change the page'],
     ['log', 'Read the log', 'read the log'],
+    ['games', 'Make the group\'s games and publish them (from Studio)', 'make games'],
   ];
   const OWNER_RANK = 255;
   let shownGroup = null;
@@ -1659,7 +1692,7 @@
 
   async function deleteGroup() {
     const g = shownGroup;
-    const { ok } = await ask(`Delete ${g.name}?`, 'Its members list, roles and log go for good. Nobody can undo this.', 'Delete for good');
+    const { ok } = await ask(`Delete ${g.name}?`, 'Its members list, roles and log go for good; its games stay with you. Nobody can undo this.', 'Delete for good');
     if (!ok) return;
     await act(async () => {
       await api('DELETE', `/api/v1/groups/${g.id}`);
@@ -1673,7 +1706,7 @@
 
   function groupTab(which, load = true) {
     groupTabShown = which;
-    for (const tab of ['about', 'members', 'requests', 'roles', 'log']) {
+    for (const tab of ['about', 'games', 'members', 'requests', 'roles', 'log']) {
       $(`group-${tab}-panel`).hidden = tab !== which;
       $(`gtab-${tab}`).setAttribute('aria-selected', String(tab === which));
     }
@@ -1681,10 +1714,21 @@
   }
 
   async function loadGroupTab() {
-    if (groupTabShown === 'members') await loadGroupMembers(true);
+    if (groupTabShown === 'games') await loadGroupGames();
+    else if (groupTabShown === 'members') await loadGroupMembers(true);
     else if (groupTabShown === 'requests') await loadGroupRequests();
     else if (groupTabShown === 'roles') drawGroupRoles();
     else if (groupTabShown === 'log') await loadGroupLog(true);
+  }
+
+  // The group's games (published ones anyone can see), and how to make one.
+  async function loadGroupGames() {
+    const g = shownGroup;
+    const { games } = await api('GET', `/api/v1/games?group=${g.id}&sort=popular&limit=100`);
+    if (shownGroup !== g) return;
+    $('group-game-list').replaceChildren(...games.map((x) => gameCard(x)));
+    $('group-no-games').hidden = games.length > 0;
+    $('group-games-how').hidden = !mayInGroup(g, 'games');
   }
 
   async function loadGroupMembers(fresh) {
@@ -1925,6 +1969,8 @@
       case 'role_add': return [who, ` added the role ${e.target} (rank ${e.detail}).`];
       case 'role_edit': return [who, ` changed the role ${e.target}: ${roleChanges(e.detail)}.`];
       case 'role_delete': return [who, ` deleted the role ${e.target}; its members got ${e.detail}.`];
+      case 'game': return [who, ' made ', el('q', null, e.target), ' a game of the group.'];
+      case 'game_out': return [who, ' took ', el('q', null, e.target), ' out of the group.'];
       default: return [who, ` ${e.action.replace(/_/g, ' ')} ${e.target}`.trimEnd() + '.'];
     }
   }
@@ -4253,7 +4299,7 @@
     $('group-delete').addEventListener('click', deleteGroup);
     $('group-shout-form').addEventListener('submit', (e) => { e.preventDefault(); postShout(); });
     $('group-shout-clear').addEventListener('click', clearShout);
-    for (const tab of ['about', 'members', 'requests', 'roles', 'log']) $(`gtab-${tab}`).addEventListener('click', () => groupTab(tab));
+    for (const tab of ['about', 'games', 'members', 'requests', 'roles', 'log']) $(`gtab-${tab}`).addEventListener('click', () => groupTab(tab));
     $('group-role-filter').addEventListener('change', () => act(() => loadGroupMembers(true)));
     $('group-member-search').addEventListener('input', () => {
       clearTimeout(groupMemberTimer);

@@ -184,7 +184,7 @@ open.
 | **Output** | Log messages, script output and errors. Double-click an error with a file and line to open the script there. Repeated messages are folded. While the game plays, chat lines show here, and the *Say in chat* box says something in the game's chat (for testing chat commands, [chat](chat.md)). |
 | **Script** | The code editor for `.luau` files: colours, suggestions while typing, errors at their line, find and replace, and the API beside it ([below](#the-script-editor)). |
 | **Shader** | The shader editor for `.shader` files: the code with suggestions and mistakes at their line, a live preview of a picture as it is and with the shader (try params and the time there), and the language's words beside it. Unsaved changes show in the Scene at once; while there is a mistake, sprites keep the last version that worked (double-click a shader in Assets, **Edit Shader** in Properties, or *+ New > Shader...*; [shaders](shaders.md#in-studio)). |
-| **Project Settings** | Name, start scene, virtual resolution, the **Look** (pixel art or smooth high resolution, with a button that makes every picture match: [high-resolution games](high-resolution.md#choosing-the-look)), **Movement** (by whole game pixels, or smooth: between pixels and ticks, pixel art kept sharp; it follows the look until chosen: [smooth movement](smooth-movement.md)), how phones are held (sideways, upright, either way) and other screen shapes (borders, or show more of the world: [input-devices.md](input-devices.md#screen-shapes)), the **World zoom on phones and tablets** (the world shown closer on small screens: [cameras](cameras.md#phones)), background colour, input actions and keys, the **Store**: what the game sells for Pixels ([store.md](store.md)), and **Budgets for cheap phones**: a check of how much players download and how much memory the pictures take ([performance.md](performance.md#budgets)) (File > Project Settings). In **Play**, purchases are tests: a window asks, nothing is charged. |
+| **Project Settings** | Name, start scene, virtual resolution, the **Look** (pixel art or smooth high resolution, with a button that makes every picture match: [high-resolution games](high-resolution.md#choosing-the-look)), **Movement** (by whole game pixels, or smooth: between pixels and ticks, pixel art kept sharp; it follows the look until chosen: [smooth movement](smooth-movement.md)), how phones are held (sideways, upright, either way) and other screen shapes (borders, or show more of the world: [input-devices.md](input-devices.md#screen-shapes)), the **World zoom on phones and tablets** (the world shown closer on small screens: [cameras](cameras.md#phones)), background colour, input actions and keys, the **Store**: what the game sells for Pixels ([store.md](store.md)), **Budgets for cheap phones**: a check of how much players download and how much memory the pictures take ([performance.md](performance.md#budgets)), and the **Groups When Testing**: the groups, roles and ranks every player is in when you play in Studio ([scripting.md](scripting.md#groups)) (File > Project Settings). In **Play**, purchases are tests: a window asks, nothing is charged. |
 | **Touch Controls** | Where the joystick and the buttons go on phones and tablets, which buttons there are, their labels and sizes in millimetres: drag them in a preview of the game's screen (File > Touch Controls, or *Touch* in the ribbon's Project group; [input-devices.md](input-devices.md#your-layout)). |
 
 **Layers** (*View > Layers*, or the View tab) lists every drawing layer in
@@ -557,9 +557,20 @@ setting is kept and takes effect when a test starts.
   game's camera shows in the open scene
   ([launcher.md](launcher.md#game-pictures)). *Open on the Website* shows
   the game's page in your web browser.
-- **My Games**: your games with their versions, plays and players right now;
-  *Edit* changes title, description, visibility and players per server and
-  shows a player's saved data.
+- **My Games**: your games (and your groups' games, marked *by GROUP*)
+  with their versions, plays and players right now; *Edit* changes title,
+  description, visibility and players per server and shows a player's
+  saved data. The owner of a game can give it to a group there (*Group*).
+
+### Publishing for a group
+
+**Publish as** (above *Create Game and Publish*) chooses who the new game
+belongs to: **you**, or one of your [groups](website.md#games-of-a-group)
+whose role lets you make its games. A group's game is listed *by* the
+group, everyone in the group with that permission can publish new versions
+of it and edit it, and what it earns goes to the group's owner. Studio
+shows only the groups where you may make games; on the website the owner
+gives roles that permission (**Roles** tab).
 - **Play**: the published games (search, most played, playing now, recent).
   *Play* opens the game in a player window on one of the platform's
   servers; *Report* tells the moderators about a problem.

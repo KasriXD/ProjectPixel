@@ -238,6 +238,8 @@ Result<std::unique_ptr<GameSession>> GameSession::create(const project::ProjectM
     session->m_prefabs = options.prefabs;
     session->m_localData = options.localData ? options.localData : std::make_shared<PlayerData>();
     session->m_boards = project.leaderboards;
+    for (const auto& g : project.testGroups)
+        session->m_testGroups.push_back({g.id, g.name, g.role, g.rank});
     session->m_leaderboards = options.leaderboards ? options.leaderboards : std::make_shared<MemoryLeaderboardStore>();
     session->m_products = project.products;
     session->m_store = options.store ? options.store : std::make_shared<MemoryStore>();
@@ -458,6 +460,7 @@ Result<Entity> GameSession::addPlayer(PlayerId id, std::string name, PlayerData 
     slot.id = id;
     slot.name = std::move(name);
     slot.data = std::move(data);
+    slot.groups = m_testGroups;
     slot.account = account.empty() ? slot.name : std::move(account);
     slot.avatar = avatarLook.empty() ? std::string() : avatar::normalizeLook(avatarLook);
     m_leaderboards->playerJoined(slot.account);
@@ -1276,6 +1279,23 @@ Status GameSession::playerDataSet(Entity player, std::string_view key, std::opti
         if (auto s = p.data.set(key, std::move(value)); !s) return s;
         p.dataChanged = true;
         return {};
+    }
+    return makeError(ErrorCode::InvalidArgument, "the entity is not a player's character");
+}
+
+void GameSession::setPlayerGroups(PlayerId id, std::vector<scripting::PlayerGroup> groups) {
+    if (groups.size() > scripting::kMaxPlayerGroups) groups.resize(scripting::kMaxPlayerGroups);
+    for (PlayerSlot& p : m_players) {
+        if (p.id == id) p.groups = std::move(groups);
+    }
+}
+
+Result<std::vector<scripting::PlayerGroup>> GameSession::playerGroups(Entity player) const {
+    if (dataOf(player) == nullptr)
+        return makeError(ErrorCode::InvalidArgument, "the entity is not a player's character");
+    if (!m_multiplayer) return m_testGroups;
+    for (const PlayerSlot& p : m_players) {
+        if (p.character == player) return p.groups;
     }
     return makeError(ErrorCode::InvalidArgument, "the entity is not a player's character");
 }

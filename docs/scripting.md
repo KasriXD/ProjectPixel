@@ -329,6 +329,35 @@ declares; on the platform the best of each account is shared by everyone
 who plays the game. Authority-only. Details:
 [leaderboards.md](leaderboards.md).
 
+## Groups
+
+`Groups.of(player)` lists the [groups](website.md#groups) a player is in,
+each `{id, name, role, rank}`; `Groups.isIn(player, group)`,
+`Groups.rankIn(player, group)` (0 when not in it) and
+`Groups.roleIn(player, group)` (the role's name, or nil) ask about one
+group by its number (the end of its page's address, `#group=NUMBER`).
+Ranks go from 1 (new members) to 255 (the owner). Authority-only.
+
+```lua
+function Door:PlayerJoined(player)
+    if Groups.rankIn(player, self.group) >= 50 then
+        Chat.sendTo(player, "Testers may go through the blue door.")
+    end
+end
+```
+
+- **Online** (on the platform), they are the player's real groups, read
+  when they join. A player who hides their groups shows only their main
+  group and the game's own group. At most 100 groups.
+- **In Studio and playing on this computer** every player is in the
+  project's **test groups**: *Project Settings > Groups When Testing*
+  (number, name, role and rank of up to 10 groups; `testGroups` in
+  [project.json](project-format.md#projectjson)). A game server without a
+  platform (`px-server` on its own) uses them too.
+
+The top-down example's `makers_welcome.luau` greets members of the example
+group by their role.
+
 ## The store
 
 `Store.prompt(player, product)` asks a player whether to buy something the

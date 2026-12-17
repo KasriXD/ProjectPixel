@@ -248,6 +248,34 @@ void PlatformPanel::saveLink() {
     out << nlohmann::json{{"platform", m_url}, {"game", m_linkedGame}}.dump(2) << "\n";
 }
 
+// A choice of "yourself" or one of the groups you may make games for.
+void PlatformPanel::groupCombo(const char* label, std::int64_t& group) {
+    std::string current = std::format("Yourself ({})", accountName());
+    for (const auto& g : m_gameGroups) {
+        if (g.id == group) current = g.name;
+    }
+    if (group != 0 && current.starts_with("Yourself")) current = std::format("Group {}", group);
+    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 14.0f);
+    if (ImGui::BeginCombo(label, current.c_str())) {
+        if (ImGui::Selectable(std::format("Yourself ({})", accountName()).c_str(), group == 0)) group = 0;
+        for (const auto& g : m_gameGroups) {
+            if (ImGui::Selectable(std::format("{} ({})##{}", g.name, g.role, g.id).c_str(), group == g.id))
+                group = g.id;
+        }
+        ImGui::EndCombo();
+    }
+}
+
+// Publish as yourself or as a group (ADR 0078, docs/studio.md#publishing-for-a-group).
+void PlatformPanel::drawPublishAs() {
+    if (m_gameGroups.empty()) return;
+    groupCombo("Publish as", m_publishGroup);
+    ui::tooltip(m_publishGroup == 0
+                    ? "The game is yours. Pick a group to make it the group's game: its page says \"by\" the group."
+                    : "The game will belong to the group: the group's owner owns it and gets what it earns, and "
+                      "members whose role has the games permission can update and publish it.");
+}
+
 void PlatformPanel::drawPublish(StudioApp& app) {
     loadLink(app);
     refreshMine(); // to show what the project is published as
@@ -275,6 +303,7 @@ void PlatformPanel::drawPublish(StudioApp& app) {
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 9.0f);
         ImGui::Combo("Visibility", &m_visibility, kVisibilities, 3);
         ui::tooltip("Public: listed under Play. Unlisted: playable by id. Private: only you.");
+        drawPublishAs();
     }
     ImGui::SetNextItemWidth(ImGui::GetFontSize() * 18.0f);
     ImGui::InputText("Notes", &m_notes);
@@ -305,12 +334,13 @@ void PlatformPanel::drawPublish(StudioApp& app) {
             const std::string description = m_description;
             const auto visibility = static_cast<Visibility>(m_visibility);
             const std::string notes = m_notes;
+            const std::int64_t group = m_publishGroup;
             run("Packaging and checking the game...", [=](PlatformClient& c) -> Apply {
                 auto package = project::collectPackage(root);
                 if (!package) return [e = package.error()](PlatformPanel& p, StudioApp&) { p.m_error = e.message; };
                 std::int64_t id = gameId;
                 if (id == 0) {
-                    auto game = c.createGame(title, description, visibility);
+                    auto game = c.createGame(title, description, visibility, group);
                     if (!game) return [e = game.error()](PlatformPanel& p, StudioApp&) { p.m_error = e.message; };
                     id = game->id;
                 }
@@ -413,8 +443,10 @@ void PlatformPanel::drawGameRow(StudioApp& app, const GameInfo& g, bool mine) {
     if (!g.description.empty() && ImGui::IsItemHovered()) ImGui::SetTooltip("%s", g.description.c_str());
     ImGui::TableNextColumn();
     if (mine) {
-        ImGui::Text("v%d, %s%s", g.latestVersion, std::string(online::visibilityName(g.visibility)).c_str(),
-                    g.hidden ? ", HIDDEN" : "");
+        ImGui::Text("v%d, %s%s%s", g.latestVersion, std::string(online::visibilityName(g.visibility)).c_str(),
+                    g.hidden ? ", HIDDEN" : "",
+                    g.groupId != 0 ? std::format(", by {}", g.groupName.empty() ? "a group" : g.groupName).c_str()
+                                   : "");
         if (g.hidden && ImGui::IsItemHovered()) ImGui::SetTooltip("Moderator: %s", g.moderationNote.c_str());
     } else {
         ImGui::Text("%s", g.ownerName.c_str());
@@ -441,6 +473,8 @@ void PlatformPanel::drawGameRow(StudioApp& app, const GameInfo& g, bool mine) {
             m_editDescription = g.description;
             m_editVisibility = static_cast<int>(g.visibility);
             m_editMaxPlayers = g.maxPlayers;
+            m_editGroup = g.groupId;
+            m_editMayMove = m_me && (m_me->id == g.ownerId || m_me->role == online::Role::Admin);
         }
     }
     ImGui::PopID();
@@ -449,14 +483,27 @@ void PlatformPanel::drawGameRow(StudioApp& app, const GameInfo& g, bool mine) {
 void PlatformPanel::refreshMine() {
     if (m_refreshMine && !busy()) {
         m_refreshMine = false;
-        run("Loading your games...", [](PlatformClient& c) -> Apply {
+        run("Loading your games...", [me = accountName()](PlatformClient& c) -> Apply {
             auto games = c.myGames();
-            return [games](PlatformPanel& p, StudioApp&) {
+            // The groups whose role lets you make games, for "Publish as".
+            auto groups = me.empty() ? Result<std::vector<online::GroupSummary>>(std::vector<online::GroupSummary>{})
+                                     : c.groupsOf(me);
+            return [games, groups](PlatformPanel& p, StudioApp&) {
                 if (games) {
                     p.m_mine = games.value();
                 } else {
                     p.m_error = games.error().message;
                 }
+                p.m_gameGroups.clear();
+                if (groups) {
+                    for (const auto& g : groups.value()) {
+                        if (g.mayMakeGames) p.m_gameGroups.push_back(g);
+                    }
+                }
+                bool known = p.m_publishGroup == 0;
+                for (const auto& g : p.m_gameGroups)
+                    known = known || g.id == p.m_publishGroup;
+                if (!known) p.m_publishGroup = 0;
             };
         });
     }
@@ -480,8 +527,14 @@ void PlatformPanel::drawMyGames(StudioApp& app) {
         ImGui::Combo("Visibility##edit", &m_editVisibility, kVisibilities, 3);
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 9.0f);
         ImGui::SliderInt("Players per server", &m_editMaxPlayers, 1, 64);
+        if (m_editMayMove) {
+            groupCombo("Group##edit", m_editGroup);
+            ui::tooltip("A group's game belongs to the group's owner (earnings go to them), and members whose role has "
+                        "the games permission can update and publish it. Only the game's owner can move it.");
+        }
         if (ImGui::Button("Save Settings") && !busy()) {
             online::GameUpdate update;
+            if (m_editMayMove) update.groupId = m_editGroup;
             update.title = m_editTitle;
             update.description = m_editDescription;
             update.visibility = static_cast<Visibility>(m_editVisibility);

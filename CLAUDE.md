@@ -6,7 +6,7 @@ the code and CI fit together, and what was learned the hard way. **Read it
 all before doing anything.** Then read the parts of `ROADMAP.md`,
 `ARCHITECTURE.md`, `CONTRIBUTING.md` and `docs/` that the task touches.
 
-Last updated: 2026-12-17, after Milestone 49a (v0.49.0). **Next: Milestone 49b.**
+Last updated: 2026-12-17, after Milestone 49b (v0.49.1). **Next: Milestone 50.**
 Update this file whenever a rule, a habit or the state changes (at least
 the "Where we are" section after every milestone).
 
@@ -109,17 +109,65 @@ changing; never claim a result that was not tested** (say "untested" or
 
 ## 5. Where we are (update after every milestone)
 
-- **Version 0.49.0.** Milestones 0-48 and 49a are done (47 Fonts in four
+- **Version 0.49.1.** Milestones 0-49 are done (47 Fonts in four
   parts: 47a-47d, ADR 0072-0075; 48 in two: 48a rich text, ADR 0076, and
-  48b text effects, ADR 0077; 49 split in two by ADR 0078: 49a groups on
-  the website, done). **Next: Milestone 49b "Groups for creators and in
-  games"** (v0.49.1; see the pointers below). The four test games are
+  48b text effects, ADR 0077; 49 in two: 49a groups on the website, ADR
+  0078, and 49b groups for creators and in games, ADR 0079). **Next:
+  Milestone 50 "Real physics: bodies and shapes"** (v0.50.0; see the
+  pointers below). The four test games are
   permanent checks, also on phones (rule 4).
 - **The real-iPhone test app (TestFlight) waits for launch**: it needs a
   paid Apple Developer account, and he has an iPhone 14 Pro and no Mac
   (his decision, 2026-12-06). The Android test app is the CI artifact
   `android-apk`.
 - Recent milestones, so you know what exists:
+  - **49b (W) Groups for creators and in games** (ADR 0079,
+    docs/website.md#games-of-a-group, docs/scripting.md#groups,
+    docs/studio.md#publishing-for-a-group): **database version 12**
+    (`migrateTo12`: `games.group_id` + index; roles with permissions 31 get
+    63). A group's game has `owner_id` = the group's owner (kept in step in
+    `handOver` and `leaveAllGroups`' inherit; account deletion now calls
+    `leaveAllGroups` before collecting owned games; `eraseGroup` sets
+    group_id 0). Permission `games` 32 (`kGroupGamesPermission`,
+    `kAllPermissions` 63, website `PERMISSIONS`). `Context::managesGame(user,
+    row)` = owner or a role with `games` in the game's group (sets
+    `GameRow::manager`: owns without buying) or admin (returns true, not a
+    manager: admins still buy paid games); used by update, publish,
+    thumbnail, versions, player data, package download, leaderboard clear.
+    `gameJson` adds `group {id,name}` (hidden group unnamed unless
+    privileged) and `canEdit`. `POST /games {group}` (`groupForGames`: 403
+    "Your role in X does not let you make its games (it needs the games
+    permission)"; per-group limit = maxGamesPerUser), `PATCH {group}`
+    (`moveGame`: only owner_id/admin; logs `game`/`game_out`; stops servers
+    when the owner changes), `GET /games?group=`, `/games/mine` includes
+    makers' group games, `/users/{you}/groups` `mayMakeGames`.
+    `serverLoadData` answer adds `groups` (`playerGroups`: all if
+    show_groups, else main + the game's group; no hidden; <= 100).
+    Engine: `scripting::PlayerGroup`, `IScriptHost::playerGroups`, Api
+    `Groups.of/isIn/rankIn/roleIn` (AuthorityOnly, pure; the client realm
+    test counts 41 authority-only); `project::TestGroup`, `testGroups` in
+    project.json (<= 10, written only when set, `testGroupProblem`);
+    `GameSession::setPlayerGroups` (after `addPlayer`, before PlayerJoined
+    runs), playing alone = test groups; `IPlayerStore::takeGroups`
+    (`PlatformPlayerStore` keeps them per user), `GameServer::completeJoin`.
+    Online: `GameInfo::groupId/groupName/canEdit`, `GameUpdate::groupId`,
+    `GroupSummary`, `PlatformClient::groupsOf`, `createGame(..., groupId)`.
+    Studio: Publish window "Publish as", My Games "by GROUP", Edit "Group";
+    Project Settings "Groups When Testing". Launcher: "Your groups" on the
+    You page, `byName(game)`. Website: game card/page "by" (link to the
+    group), Edit `edit-earner` + `edit-group`, group tab Games
+    (`loadGroupGames`), log sentences. `--examples`: the top-down example
+    is "Project Pixel Makers"' game (`startExampleGroup(context, owner,
+    game)`); `examples/topdown/scripts/makers_welcome.luau` (Server
+    Scripts item "Makers Welcome") greets members by role in the chat
+    (it shows at the start of every local play: test group Tester 50).
+    Tests: test_groups.cpp (games of a group; an online game greeting a
+    Tester, end to end), test_multiplayer.cpp, test_project.cpp,
+    test_website.cpp, website_test.js, phone_test.js (Games tab),
+    launcher_check.sh (a group's game, uses python3 to read JSON).
+    Lesson again: `PlatformClient::groupsOf` looped over
+    `json::parse(...).at("groups")` (a destroyed temporary): keep the
+    parsed answer in a variable.
   - **49a (W) Groups: members, roles and a page** (ADR 0078,
     docs/website.md#groups): **database version 11** (`migrateTo11`:
     `groups` (name UNIQUE NOCASE, emblem, banner, owner_id, members,
@@ -963,18 +1011,20 @@ changing; never claim a result that was not tested** (say "untested" or
     side (top-down example uses it); `settings.display.orientation` per
     game (Android `setRequestedOrientation` via JNI, iOS hint +
     `requestGeometryUpdate`); `px-player --window-size WxH --safe-area L,T,R,B`.
-- **Pointers for Milestone 49b "Groups for creators and in games"**
-  (v0.49.1, ADR 0078 says what it holds): games owned by a group
-  (the games routes in PlatformService.cpp, `games.owner_id`; earnings in
-  Sales.cpp/Economy.cpp; Studio's Publish window); a new permission bit
-  `games` 32 in Groups.cpp's `kPermissionNames`/`kAllPermissions` and the
-  website's `PERMISSIONS`), "by GROUP" on game pages, earnings to the
-  group's owner (no group funds), scripts that read a player's group and
-  role in online games (the game server asks the platform, like saved
-  data; a script API entry in `Api.cpp`, a test setting in Studio for
-  offline play), and the launcher showing groups (phones:
-  `tools/launcher/launcher_check.sh`). Database version 11 -> 12 only if
-  a column is needed (`migrateTo12`).
+- **Pointers for Milestone 50 "Real physics: bodies and shapes"**
+  (v0.50.0): ADR 0004 said "own kinematic collision first, Box2D later";
+  today's physics is `engine/physics` (`CollisionWorld`: swept AABB boxes
+  that never turn, raycasts; `Pathfinding`) used by `runtime`
+  (`Movement.cpp`, KinematicBody, the controllers, `applyImpulse` from M17,
+  ADR 0042). A new dependency (Box2D v3 is the likely choice) goes in
+  `docs/dependencies.md`, pinned with a hash, and must build for every CI
+  target (Android, iOS, WebAssembly, MinGW, MSVC). Keep the simulation
+  deterministic (fixed ticks; check Box2D's cross-platform determinism),
+  replicated (protocol bump if new fields replicate), and the existing
+  controllers and the four test games working (the physics puzzle's ball
+  should roll; the shooter's tank collider should turn). Milestones 51
+  (queries/scripts) and 52 (Studio) build on it: 50 may need splitting
+  (rule 6).
 - **Known open issues** (keep honest about them):
   - Nothing has been tried on a **real phone**, gamepad or Mac yet (see the
     "Blockers and open items" table at the top of ROADMAP.md).
@@ -1092,10 +1142,14 @@ changing; never claim a result that was not tested** (say "untested" or
     switch fonts; pictures in texts do not animate; the chat, the
     objective line and Buttons do not read tags; Studio's tag buttons were
     never clicked with real input in CI (the smoke test uses their logic).
-  - Groups (49a) are checked in emulated Chromium on four phones and the
-    desktop only (no real Safari or Android Chrome); notifications and
+  - Groups (49a, 49b) are checked in emulated Chromium on four phones and
+    the desktop only (no real Safari or Android Chrome); notifications and
     shouts arrive with the 15-second poll; a group has no wall of its own
-    (a community does that) and no funds.
+    (a community does that) and no funds (a group's earnings go to its
+    owner); scripts read a player's groups once, when they join (a role
+    changed during a game counts from the next join); Studio's Publish as
+    and Group choices were not clicked with real input against a platform
+    here.
   - Text effects are proven equal in both renderers on lavapipe and
     emulated screens only, never on a real phone; letters only move up,
     down and sideways (no turning, growing, colour cycling); one typing
@@ -1131,7 +1185,7 @@ changing; never claim a result that was not tested** (say "untested" or
    line for anything a phone check must see.
 5. **ADR**: a new `docs/adr/00NN-name.md` (copy the style of the last one:
    Context, Decision, Consequences) and a line in `docs/adr/README.md`.
-   The last one is **0078**.
+   The last one is **0079**.
 6. **Version**: the minor version is the milestone number (Milestone 30 =
    `0.30.0`). Change it in:
    - `CMakeLists.txt` (`project(... VERSION x.y.z)`),

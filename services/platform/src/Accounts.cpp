@@ -318,6 +318,9 @@ struct Accounts {
                 st.bind(1, id);
                 st.run();
             };
+            // Groups first: a group they own passes to another member with its
+            // games (those games are then not theirs to delete).
+            leaveAllGroups(c, user.id);
             auto owned = c.db().prepare("SELECT id, thumbnail FROM games WHERE owner_id = ?1");
             owned.bind(1, user.id);
             while (owned.step()) {
@@ -356,7 +359,6 @@ struct Accounts {
                 run("UPDATE games SET likes = (SELECT COUNT(*) FROM game_likes WHERE game_id = ?1) WHERE id = ?1", g);
             }
             postPictures = leaveAllCommunities(c, user.id);
-            leaveAllGroups(c, user.id);
             run("DELETE FROM owned_items WHERE user_id = ?1", user.id);
             run("DELETE FROM play_history WHERE user_id = ?1", user.id);
             forgetMessages(c, user.id);
@@ -450,8 +452,8 @@ struct Accounts {
              rows("SELECT u.username, b.created FROM blocks b JOIN users u ON u.id = b.blocked_id WHERE b.user_id = ?1",
                   [](const Statement& s) { return json{{"username", s.text(0)}, {"created", s.integer(1)}}; })},
             {"games",
-             rows("SELECT id, title, description, visibility, created, updated, latest_version, plays FROM games "
-                  "WHERE owner_id = ?1",
+             rows("SELECT id, title, description, visibility, created, updated, latest_version, plays, group_id FROM "
+                  "games WHERE owner_id = ?1",
                   [](const Statement& s) {
                       return json{{"id", s.integer(0)},
                                   {"title", s.text(1)},
@@ -460,7 +462,8 @@ struct Accounts {
                                   {"created", s.integer(4)},
                                   {"updated", s.integer(5)},
                                   {"latestVersion", s.integer(6)},
-                                  {"plays", s.integer(7)}};
+                                  {"plays", s.integer(7)},
+                                  {"group", s.integer(8)}};
                   })},
             {"savedData",
              rows("SELECT p.game_id, g.title, p.data, p.updated FROM player_data p JOIN games g ON g.id = p.game_id "

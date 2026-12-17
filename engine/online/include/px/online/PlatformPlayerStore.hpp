@@ -23,6 +23,7 @@ public:
 
     void beginLoad(const std::string& userId) override;
     std::optional<Result<runtime::PlayerData>> takeLoaded(const std::string& userId) override;
+    std::optional<std::vector<scripting::PlayerGroup>> takeGroups(const std::string& userId) override;
     void save(const std::string& userId, const runtime::PlayerData& data, bool final) override;
     void release(const std::string& userId) override;
     void flush(double seconds) override;
@@ -42,6 +43,7 @@ private:
     std::condition_variable m_idle;
     std::deque<Job> m_jobs;
     std::map<std::string, Result<runtime::PlayerData>> m_loaded;
+    std::map<std::string, std::vector<scripting::PlayerGroup>> m_groups; // came with the loaded data
     bool m_busy = false;
     bool m_stop = false;
     std::thread m_worker;

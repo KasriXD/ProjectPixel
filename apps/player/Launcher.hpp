@@ -124,6 +124,8 @@ private:
     void drawFriends();
     void drawPersonMenu(const std::string& name, bool isFriend);
     void drawYou();
+    void drawGroups();
+    [[nodiscard]] static std::string byName(const online::GameInfo& game);
     void drawReportPopup();
     void drawAccount();
     void drawDeletePopup();
@@ -223,6 +225,7 @@ private:
     double m_searchAt = 0.0;
     std::vector<online::PersonInfo> m_suggestions;
     std::optional<online::Profile> m_profile;
+    std::vector<online::GroupSummary> m_groups; // your groups (You page; ADR 0078)
     std::string m_bio;
     int m_avatar = 0;
     int m_joinPolicy = 0; // 0 friends, 1 nobody (online::JoinPolicy)

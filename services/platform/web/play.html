@@ -320,7 +320,9 @@
           <label>Title <input id="edit-title" maxlength="60" required></label>
           <label>Description <textarea id="edit-description" maxlength="1000" rows="4"></textarea></label>
           <label>Price in Pixels <input id="edit-price" type="number" min="0" max="100000" step="1" required inputmode="numeric">
-            <span class="meta">0 is free. People buy a paid game once and keep it; you get <span id="edit-share">70</span>% of each sale.</span></label>
+            <span class="meta">0 is free. People buy a paid game once and keep it; <span id="edit-earner">you get</span> <span id="edit-share">70</span>% of each sale.</span></label>
+          <label id="edit-group-label" hidden>Group <select id="edit-group"></select>
+            <span class="meta">A group's game says "by" the group. The group's owner owns it and gets what it earns; members whose role can make games update it.</span></label>
           <div class="buttons">
             <button type="submit">Save</button>
             <button type="button" id="details-edit-cancel" class="secondary">Cancel</button>
@@ -350,7 +352,7 @@
     <p id="no-boards" class="lead" hidden>This game has no leaderboards.</p>
     <div class="row-head"><h2>Communities about this game</h2></div>
     <ul id="details-communities" class="people wide"></ul>
-    <p id="details-no-communities" class="empty" hidden>None yet. <a href="#communities" class="members-only">Start one</a> and link it to this game.</p>
+    <p id="details-no-communities" class="empty" hidden>None yet.<span class="members-only"> <a href="#communities">Start one</a> and link it to this game.</span></p>
   </section>
 
   <section id="game" hidden>
@@ -631,6 +633,7 @@
     </form>
     <div class="tabs" role="tablist" id="group-tabs">
       <button type="button" role="tab" id="gtab-about" aria-selected="true">About</button>
+      <button type="button" role="tab" id="gtab-games" aria-selected="false">Games</button>
       <button type="button" role="tab" id="gtab-members" aria-selected="false">Members</button>
       <button type="button" role="tab" id="gtab-requests" aria-selected="false" hidden>Requests <span id="group-requests-badge" class="badge" hidden></span></button>
       <button type="button" role="tab" id="gtab-roles" aria-selected="false">Roles</button>
@@ -639,6 +642,11 @@
     <div id="group-about-panel">
       <p id="group-about" class="bio"></p>
       <p id="group-no-about" class="meta" hidden>No description yet.</p>
+    </div>
+    <div id="group-games-panel" hidden>
+      <p id="group-games-how" class="meta" hidden>To make a game of this group, publish it from Studio and pick the group under <em>Publish as</em>, or move one of your games here with its Edit button.</p>
+      <ul id="group-game-list" class="cards"></ul>
+      <p id="group-no-games" class="empty" hidden>No games yet.</p>
     </div>
     <div id="group-members-panel" hidden>
       <div class="filters">

@@ -797,8 +797,11 @@ void Launcher::refreshProfile() {
         auto profile = c.profile(name);
         if (!profile) return [m = profile.error().message](Launcher& l) { l.fail(m); };
         auto blocked = c.blocked();
-        return [profile = *profile, blocked = blocked ? *blocked : std::vector<online::PersonInfo>{}](Launcher& l) {
+        auto groups = c.groupsOf(name); // an older platform has none: the list stays empty
+        return [profile = *profile, blocked = blocked ? *blocked : std::vector<online::PersonInfo>{},
+                groups = groups ? *groups : std::vector<online::GroupSummary>{}](Launcher& l) {
             l.m_profile = profile;
+            l.m_groups = groups;
             l.m_bio = profile.bio;
             l.m_avatar = profile.avatar;
             l.m_joinPolicy = profile.joinPolicy == online::JoinPolicy::Nobody ? 1 : 0;
@@ -2036,7 +2039,7 @@ bool Launcher::gameCard(const online::GameInfo& game, float width) {
     dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), {p0.x, y}, ImGui::GetColorU32(ImGuiCol_Text), game.title.c_str(),
                 nullptr, 0.0f, &clip);
     y += line + style.ItemSpacing.y * 0.5f;
-    const std::string by = std::format("by {} · {}", game.ownerName, countText(game.plays, "play", "plays"));
+    const std::string by = std::format("by {} · {}", byName(game), countText(game.plays, "play", "plays"));
     dl->AddText(ImGui::GetFont(), ImGui::GetFontSize(), {p0.x, y}, ImGui::GetColorU32(kMuted), by.c_str(), nullptr, 0.0f,
                 &clip);
     ImGui::PopID();
@@ -2061,7 +2064,7 @@ void Launcher::drawGamePage() {
     ImGui::BeginGroup();
     ImGui::PushTextWrapPos(0.0f);
     heading(g.title.c_str(), 26.0f);
-    mutedText(std::format("by {}", g.ownerName));
+    mutedText(std::format("by {}", byName(g)));
     if (!g.description.empty()) ImGui::TextWrapped("%s", g.description.c_str());
     mutedText(std::format("{} now · {} · version {}", countText(g.playing, "player", "players"),
                           countText(g.plays, "play", "plays"), g.latestVersion));
@@ -2375,6 +2378,33 @@ void Launcher::drawFriends() {
 
 // --- You -------------------------------------------------------------------------------------------------------
 
+// "by" on a game: its group when it has one (ADR 0078), else its owner.
+std::string Launcher::byName(const online::GameInfo& game) {
+    return game.groupId != 0 && !game.groupName.empty() ? game.groupName : game.ownerName;
+}
+
+// Your groups (docs/launcher.md#your-groups): made and run on the website;
+// here you see them, your role and which one your page shows.
+void Launcher::drawGroups() {
+    ImGui::SeparatorText("Your groups");
+    if (m_groups.empty()) {
+        ImGui::PushTextWrapPos(0.0f);
+        mutedText("None yet. Groups are made and joined on the website (Groups).");
+        ImGui::PopTextWrapPos();
+        return;
+    }
+    for (const auto& g : m_groups) {
+        ImGui::PushID(static_cast<int>(g.id));
+        ImGui::PushTextWrapPos(0.0f);
+        ImGui::TextUnformatted(g.main ? (g.name + "  (your main group)").c_str() : g.name.c_str());
+        mutedText(std::format("{} · {}{}", g.role.empty() ? std::string("Member") : g.role,
+                              countText(g.members, "member", "members"),
+                              g.mayMakeGames ? " · you make its games" : ""));
+        ImGui::PopTextWrapPos();
+        ImGui::PopID();
+    }
+}
+
 void Launcher::drawYou() {
     beginColumn("##you", px(560.0f));
     if (!m_profile) {
@@ -2429,6 +2459,8 @@ void Launcher::drawYou() {
     ImGui::BeginDisabled(!changed);
     if (accentButton("Save")) saveProfile();
     ImGui::EndDisabled();
+
+    drawGroups();
 
     ImGui::SeparatorText("Blocked");
     if (m_blocked.empty()) mutedText("Nobody. Blocked players cannot add you, invite you or play in the same game as you.");

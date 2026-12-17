@@ -5,6 +5,7 @@
 #include "px/core/Version.hpp"
 #include "px/project/OutlineFont.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <format>
@@ -343,6 +344,51 @@ void readAssets(const Json& j, const std::string& path, assets::AssetRegistry& r
     }
 }
 
+// Characters, not bytes (UTF-8 continuation bytes are 10xxxxxx).
+std::size_t utf8Length(std::string_view text) {
+    return static_cast<std::size_t>(std::count_if(
+        text.begin(), text.end(), [](char ch) { return (static_cast<unsigned char>(ch) & 0xC0) != 0x80; }));
+}
+
+std::vector<TestGroup> readTestGroups(const Json& j, const std::string& path) {
+    if (!j.is_array()) fail(path, "expected an array of groups");
+    if (j.size() > kMaxTestGroups)
+        fail(path, std::format("too many groups ({}); the limit is {}", j.size(), kMaxTestGroups));
+    std::vector<TestGroup> out;
+    for (std::size_t i = 0; i < j.size(); ++i) {
+        const std::string itemPath = detail::indexPath(path, i);
+        ObjectReader r(j[i], itemPath);
+        TestGroup g;
+        const Json& id = r.require("id");
+        if (!id.is_number_integer() || id.get<std::int64_t>() < 1) {
+            fail(detail::childPath(itemPath, "id"), "a group's number is a whole number, 1 or more");
+        }
+        g.id = id.get<std::int64_t>();
+        for (const auto& other : out) {
+            if (other.id == g.id)
+                fail(detail::childPath(itemPath, "id"), std::format("group {} is listed twice", g.id));
+        }
+        r.required("name", g.name);
+        if (g.name.empty() || utf8Length(g.name) > kMaxTestGroupName) {
+            fail(detail::childPath(itemPath, "name"), std::format("must be 1 to {} characters", kMaxTestGroupName));
+        }
+        r.optional("role", g.role);
+        if (g.role.empty() || utf8Length(g.role) > kMaxTestRoleName) {
+            fail(detail::childPath(itemPath, "role"), std::format("must be 1 to {} characters", kMaxTestRoleName));
+        }
+        for (const std::string* text : {&g.name, &g.role}) {
+            for (const char c : *text) {
+                if (static_cast<unsigned char>(c) < 0x20) fail(itemPath, "names must be one line");
+            }
+        }
+        r.optional("rank", g.rank);
+        if (g.rank < 1 || g.rank > 255) fail(detail::childPath(itemPath, "rank"), "must be 1 to 255 (255: the owner)");
+        r.finish();
+        out.push_back(std::move(g));
+    }
+    return out;
+}
+
 std::vector<LeaderboardDef> readLeaderboards(const Json& j, const std::string& path) {
     if (!j.is_array()) fail(path, "expected an array of leaderboards");
     if (j.size() > kMaxLeaderboards) {
@@ -450,6 +496,7 @@ ProjectManifest readManifest(Json& root) {
     if (const Json* assetList = r.find("assets")) readAssets(*assetList, "assets", m.assets);
     if (const Json* boards = r.find("leaderboards")) m.leaderboards = readLeaderboards(*boards, "leaderboards");
     if (const Json* products = r.find("products")) m.products = readProducts(*products, "products");
+    if (const Json* groups = r.find("testGroups")) m.testGroups = readTestGroups(*groups, "testGroups");
     r.required("startScene", m.startScene);
     const auto* start = m.assets.find(m.startScene);
     if (start == nullptr) {
@@ -487,6 +534,23 @@ ProjectManifest readManifest(Json& root) {
 }
 
 } // namespace
+
+std::string testGroupProblem(const TestGroup& g) {
+    if (g.id < 1) return "a group's number is 1 or more";
+    if (g.name.empty() || utf8Length(g.name) > kMaxTestGroupName) {
+        return std::format("the group's name is 1 to {} characters", kMaxTestGroupName);
+    }
+    if (g.role.empty() || utf8Length(g.role) > kMaxTestRoleName) {
+        return std::format("the role's name is 1 to {} characters", kMaxTestRoleName);
+    }
+    for (const std::string* text : {&g.name, &g.role}) {
+        for (const char c : *text) {
+            if (static_cast<unsigned char>(c) < 0x20) return "names must be one line";
+        }
+    }
+    if (g.rank < 1 || g.rank > 255) return "the rank is 1 to 255 (255: the owner)";
+    return {};
+}
 
 std::string_view productKindName(ProductKind kind) noexcept { return kind == ProductKind::Consumable ? "consumable" : "pass"; }
 std::optional<ProductKind> parseProductKind(std::string_view name) noexcept {
@@ -690,6 +754,13 @@ std::string serializeProjectManifest(const ProjectManifest& m) {
             products.push_back(std::move(item));
         }
         root["products"] = std::move(products);
+    }
+    if (!m.testGroups.empty()) {
+        Json groups = Json::array();
+        for (const auto& g : m.testGroups) {
+            groups.push_back(Json{{"id", g.id}, {"name", g.name}, {"role", g.role}, {"rank", g.rank}});
+        }
+        root["testGroups"] = std::move(groups);
     }
 
     Json assetList = Json::array();

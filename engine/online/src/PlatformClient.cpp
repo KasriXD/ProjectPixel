@@ -245,11 +245,38 @@ Result<GameInfo> PlatformClient::game(std::int64_t id) {
     return parseAs<GameInfo>(body.value(), "game");
 }
 
+Result<std::vector<GroupSummary>> PlatformClient::groupsOf(const std::string& username) {
+    auto body =
+        call("GET", "/users/" + encodeQuery(username) + "/groups", {}, m_token.empty() ? Auth::None : Auth::User);
+    if (!body) return body.error();
+    try {
+        std::vector<GroupSummary> out;
+        const json answer = json::parse(body.value()); // kept: a loop over a temporary's member reads freed memory
+        for (const auto& g : answer.at("groups")) {
+            GroupSummary s;
+            s.id = g.at("id").get<std::int64_t>();
+            s.name = g.at("name").get<std::string>();
+            s.emblem = g.value("emblem", 0);
+            s.members = g.value("members", std::int64_t{0});
+            if (const auto role = g.find("theirRole"); role != g.end()) {
+                s.role = role->value("name", std::string());
+                s.rank = role->value("rank", 0);
+            }
+            s.main = g.value("main", false);
+            s.mayMakeGames = g.value("mayMakeGames", false);
+            out.push_back(std::move(s));
+        }
+        return out;
+    } catch (const std::exception& e) {
+        return makeError(ErrorCode::InvalidData, "Unexpected answer: {}", e.what());
+    }
+}
+
 Result<GameInfo> PlatformClient::createGame(const std::string& title, const std::string& description,
-                                            Visibility visibility) {
-    auto body = call("POST", "/games",
-                     json{{"title", title}, {"description", description}, {"visibility", visibilityName(visibility)}}
-                         .dump());
+                                            Visibility visibility, std::int64_t groupId) {
+    json request{{"title", title}, {"description", description}, {"visibility", visibilityName(visibility)}};
+    if (groupId != 0) request["group"] = groupId;
+    auto body = call("POST", "/games", request.dump());
     if (!body) return body.error();
     return parseAs<GameInfo>(body.value(), "game");
 }
@@ -260,6 +287,7 @@ Result<GameInfo> PlatformClient::updateGame(std::int64_t id, const GameUpdate& u
     if (update.description) j["description"] = *update.description;
     if (update.visibility) j["visibility"] = visibilityName(*update.visibility);
     if (update.maxPlayers) j["maxPlayers"] = *update.maxPlayers;
+    if (update.groupId) j["group"] = *update.groupId;
     auto body = call("PATCH", std::format("/games/{}", id), j.dump());
     if (!body) return body.error();
     return parseAs<GameInfo>(body.value(), "game");
@@ -584,11 +612,21 @@ Result<bool> PlatformClient::serverHeartbeat(const std::vector<std::string>& use
     return parseAs<bool>(body.value(), "stop");
 }
 
-Result<runtime::PlayerData> PlatformClient::serverLoadData(const std::string& userId) {
+Result<runtime::PlayerData> PlatformClient::serverLoadData(const std::string& userId,
+                                                           std::vector<scripting::PlayerGroup>* groups) {
     auto body = call("GET", "/server/data/" + encodeQuery(userId), {}, Auth::Server);
     if (!body) return body.error();
     try {
-        return playerDataFromJson(json::parse(body.value()).at("data").dump());
+        const json answer = json::parse(body.value());
+        if (groups != nullptr) {
+            groups->clear();
+            for (const auto& g : answer.value("groups", json::array())) {
+                if (groups->size() >= scripting::kMaxPlayerGroups) break;
+                groups->push_back({g.at("id").get<std::int64_t>(), g.at("name").get<std::string>(),
+                                   g.at("role").get<std::string>(), g.at("rank").get<int>()});
+            }
+        }
+        return playerDataFromJson(answer.at("data").dump());
     } catch (const std::exception& e) {
         return makeError(ErrorCode::InvalidData, "Unexpected answer: {}", e.what());
     }

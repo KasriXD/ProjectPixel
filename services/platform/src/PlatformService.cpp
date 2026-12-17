@@ -203,6 +203,13 @@ struct PlatformService::Impl : PlatformService::Context {
             fail(400, "bad_request", "limit and offset must be numbers");
         }
         const std::string type = req.get_param_value("type").substr(0, 40);
+        // ?group=ID: only that group's games (its page lists them).
+        std::int64_t group = 0;
+        try {
+            if (req.has_param("group")) group = std::stoll(req.get_param_value("group"));
+        } catch (const std::exception&) {
+            fail(400, "bad_request", "group must be a number");
+        }
         std::vector<GameRow> rows;
         std::set<std::int64_t> liked;
         std::set<std::int64_t> owned;
@@ -221,9 +228,12 @@ struct PlatformService::Impl : PlatformService::Context {
             auto st = db().prepare(std::format(
                 "SELECT {} FROM games g JOIN users u ON u.id = g.owner_id WHERE g.visibility = 'public' AND "
                 "g.hidden = 0 AND u.banned = 0 AND g.latest_version > 0 AND (?1 = '' OR g.title LIKE ?2 ESCAPE '\\' "
-                "OR g.description LIKE ?2 ESCAPE '\\') AND (?5 = '' OR g.game_type = ?5) ORDER BY {} LIMIT ?3 OFFSET ?4",
+                "OR g.description LIKE ?2 ESCAPE '\\') AND (?5 = '' OR g.game_type = ?5) AND (?6 = 0 OR g.group_id = "
+                "?6) "
+                "ORDER BY {} LIMIT ?3 OFFSET ?4",
                 kGameColumns, order));
             st.bind(1, search).bind(2, likePattern(search)).bind(3, limitCount).bind(4, offset).bind(5, type);
+            st.bind(6, group);
             while (st.step()) rows.push_back(readGame(st));
             liked = likedGames(viewer, rows);
             owned = ownedGames(viewer, rows);
@@ -242,11 +252,18 @@ struct PlatformService::Impl : PlatformService::Context {
         std::vector<GameRow> rows;
         {
             std::lock_guard lock(s.m_dbMutex);
+            // Yours, and the games of groups whose role lets you make games (ADR 0078).
             auto st = db().prepare(std::format(
-                "SELECT {} FROM games g JOIN users u ON u.id = g.owner_id WHERE g.owner_id = ?1 ORDER BY g.updated DESC",
+                "SELECT {} FROM games g JOIN users u ON u.id = g.owner_id WHERE g.owner_id = ?1 OR g.group_id IN "
+                "(SELECT m.group_id FROM group_members m JOIN group_roles r ON r.id = m.role_id JOIN groups gr ON "
+                "gr.id = m.group_id WHERE m.user_id = ?1 AND gr.hidden = 0 AND (r.rank = 255 OR (r.permissions & ?2) "
+                "<> 0)) ORDER BY g.updated DESC",
                 kGameColumns));
-            st.bind(1, user.id);
-            while (st.step()) rows.push_back(readGame(st));
+            st.bind(1, user.id).bind(2, kGroupGamesPermission);
+            while (st.step()) {
+                rows.push_back(readGame(st));
+                rows.back().manager = true;
+            }
         }
         json games = json::array();
         for (auto& r : rows) games.push_back(gameJson(r, user));
@@ -297,6 +314,27 @@ struct PlatformService::Impl : PlatformService::Context {
         sendJson(res, 200, {{"likes", likes}, {"liked", liking}});
     }
 
+    // The "group" of a game being made or moved: a group id, or 0 / null for none.
+    static std::int64_t groupField(const json& body) {
+        const auto it = body.find("group");
+        if (it == body.end() || it->is_null()) return 0;
+        if (!it->is_number_integer() || it->get<std::int64_t>() < 0)
+            fail(400, "bad_request", "group must be a group's number");
+        return it->get<std::int64_t>();
+    }
+
+    // A group `user` may make games for (with the database locked).
+    GroupBrief groupForGames(const User& user, std::int64_t groupId) {
+        auto group = groupBrief(*this, groupId);
+        if (!group || (group->hidden && !user.admin())) fail(404, "not_found", "There is no such group");
+        if (!user.admin() && (groupRights(*this, groupId, user.id) & kGroupGamesPermission) == 0) {
+            fail(403, "forbidden",
+                 std::format("Your role in {} does not let you make its games (it needs the games permission)",
+                             group->name));
+        }
+        return *group;
+    }
+
     void createGame(const httplib::Request& req, httplib::Response& res) {
         const User user = requireUser(req);
         requireCheckedEmail(user);
@@ -316,18 +354,36 @@ struct PlatformService::Impl : PlatformService::Context {
             if (!v) fail(400, "bad_request", "visibility is \"public\", \"unlisted\" or \"private\"");
             visibility = *v;
         }
+        const std::int64_t groupId = groupField(body);
         std::lock_guard lock(s.m_dbMutex);
-        auto count = db().prepare("SELECT COUNT(*) FROM games WHERE owner_id = ?1");
-        count.bind(1, user.id);
+        Database::Transaction tx(db());
+        // A group's game belongs to the group's owner (earnings go there) and
+        // counts against the group's games, not the maker's own (ADR 0078).
+        std::int64_t owner = user.id;
+        if (groupId != 0) owner = groupForGames(user, groupId).ownerId;
+        auto count = db().prepare("SELECT COUNT(*) FROM games WHERE (?2 = 0 AND owner_id = ?1 AND group_id = 0) OR "
+                                  "(?2 <> 0 AND group_id = ?2)");
+        count.bind(1, user.id).bind(2, groupId);
         count.step();
         if (static_cast<std::size_t>(count.integer(0)) >= s.m_config.maxGamesPerUser) {
-            fail(429, "too_many_games", std::format("You can have at most {} games", s.m_config.maxGamesPerUser));
+            fail(429, "too_many_games",
+                 groupId != 0 ? std::format("A group can have at most {} games", s.m_config.maxGamesPerUser)
+                              : std::format("You can have at most {} games", s.m_config.maxGamesPerUser));
         }
-        auto st = db().prepare(
-            "INSERT INTO games (owner_id, title, description, visibility, created, updated) VALUES (?1, ?2, ?3, ?4, ?5, ?5)");
-        st.bind(1, user.id).bind(2, title).bind(3, description).bind(4, online::visibilityName(visibility)).bind(5, now());
+        auto st =
+            db().prepare("INSERT INTO games (owner_id, title, description, visibility, created, updated, group_id) "
+                         "VALUES (?1, ?2, ?3, ?4, ?5, ?5, ?6)");
+        st.bind(1, owner)
+            .bind(2, title)
+            .bind(3, description)
+            .bind(4, online::visibilityName(visibility))
+            .bind(5, now());
+        st.bind(6, groupId);
         st.run();
         auto row = gameById(db().lastInsertId());
+        if (groupId != 0) noteGroupGame(*this, groupId, user.id, true, title);
+        tx.commit();
+        row->manager = true;
         sendJson(res, 201, {{"game", gameJson(*row, user)}});
     }
 
@@ -341,7 +397,9 @@ struct PlatformService::Impl : PlatformService::Context {
         }
         std::lock_guard lock(s.m_dbMutex);
         auto row = gameById(id);
-        if (!row || !(user.admin() || row->info.ownerId == user.id)) fail(404, "not_found", "There is no such game");
+        if (!row || !managesGame(user, *row)) fail(404, "not_found", "There is no such game");
+        Database::Transaction tx(db());
+        if (body.contains("group")) moveGame(user, *row, groupField(body));
         if (body.contains("title")) {
             const std::string title =
                 cleanLine(stringField(body, "title", online::kMaxGameTitleLength, true, "The title"), "The title");
@@ -385,10 +443,40 @@ struct PlatformService::Impl : PlatformService::Context {
         auto touch = db().prepare("UPDATE games SET updated = ?1 WHERE id = ?2");
         touch.bind(1, now()).bind(2, id);
         touch.run();
-        sendJson(res, 200, {{"game", gameJson(*gameById(id), user)}});
+        tx.commit();
+        auto updated = gameById(id);
+        (void)managesGame(user, *updated);
+        sendJson(res, 200, {{"game", gameJson(*updated, user)}});
     }
 
-
+    // PATCH {group}: the game's owner gives it to a group they may make games
+    // for (the group's owner then owns it), or the group's owner takes it
+    // back as their own (0). Only the one who gets its earnings decides.
+    void moveGame(const User& user, const GameRow& row, std::int64_t groupId) {
+        if (groupId == row.info.groupId) return;
+        if (!user.admin() && user.id != row.info.ownerId) {
+            fail(403, "forbidden",
+                 "Only the game's owner (the group's owner) can move it to another group or out of one");
+        }
+        std::int64_t owner = row.info.ownerId;
+        if (groupId != 0) {
+            owner = groupForGames(user, groupId).ownerId;
+            auto count = db().prepare("SELECT COUNT(*) FROM games WHERE group_id = ?1");
+            count.bind(1, groupId);
+            count.step();
+            if (static_cast<std::size_t>(count.integer(0)) >= s.m_config.maxGamesPerUser) {
+                fail(429, "too_many_games",
+                     std::format("A group can have at most {} games", s.m_config.maxGamesPerUser));
+            }
+        }
+        auto st = db().prepare("UPDATE games SET group_id = ?1, owner_id = ?2 WHERE id = ?3");
+        st.bind(1, groupId).bind(2, owner).bind(3, row.info.id);
+        st.run();
+        if (row.info.groupId != 0) noteGroupGame(*this, row.info.groupId, user.id, false, row.info.title);
+        if (groupId != 0) noteGroupGame(*this, groupId, user.id, true, row.info.title);
+        // Its servers carry the old owner's name; new ones start with the new owner.
+        if (owner != row.info.ownerId) s.m_fleet->stopGame(row.info.id);
+    }
 
     void publish(const httplib::Request& req, httplib::Response& res) {
         const User user = requireUser(req);
@@ -397,7 +485,7 @@ struct PlatformService::Impl : PlatformService::Context {
         {
             std::lock_guard lock(s.m_dbMutex);
             auto row = gameById(id);
-            if (!row || row->info.ownerId != user.id) fail(404, "not_found", "There is no such game of yours");
+            if (!row || !managesGame(user, *row)) fail(404, "not_found", "There is no such game of yours");
         }
         limit("publish:" + std::to_string(user.id), 30, 3600);
         if (req.body.size() > project::kMaxPackageBytes) fail(413, "too_large", "The game is too large");
@@ -520,7 +608,7 @@ struct PlatformService::Impl : PlatformService::Context {
         {
             std::lock_guard lock(s.m_dbMutex);
             auto row = gameById(id);
-            if (!row || !(row->info.ownerId == user.id || user.admin())) fail(404, "not_found", "There is no such game of yours");
+            if (!row || !managesGame(user, *row)) fail(404, "not_found", "There is no such game of yours");
         }
         limit("thumbnail:" + std::to_string(user.id), 30, 3600);
         sendJson(res, 200, {{"thumbnail", storeThumbnail(id, req.body)}});
@@ -578,7 +666,7 @@ struct PlatformService::Impl : PlatformService::Context {
         const std::int64_t id = pathId(req);
         std::lock_guard lock(s.m_dbMutex);
         auto row = gameById(id);
-        if (!row || !(user.admin() || row->info.ownerId == user.id)) fail(404, "not_found", "There is no such game");
+        if (!row || !managesGame(user, *row)) fail(404, "not_found", "There is no such game");
         auto st = db().prepare(
             "SELECT number, package_hash, bytes, notes, engine_version, script_errors, created FROM versions WHERE "
             "game_id = ?1 ORDER BY number DESC");
@@ -614,8 +702,9 @@ struct PlatformService::Impl : PlatformService::Context {
             while (st.step()) uses.push_back({st.integer(0), st.integer(1) != 0, !st.text(2).empty()});
             for (const Use& use : uses) {
                 auto row = gameById(use.game);
-                if (!row || !mayView(viewer, *row)) continue;
-                const bool owner = viewer && (viewer->admin() || row->info.ownerId == viewer->id);
+                if (!row) continue;
+                const bool owner = managesGame(viewer, *row);
+                if (!mayView(viewer, *row)) continue;
                 if (!use.full || !use.split || owner) allowed = true;
             }
         }
@@ -780,7 +869,7 @@ struct PlatformService::Impl : PlatformService::Context {
         const std::int64_t id = pathId(req);
         std::lock_guard lock(s.m_dbMutex);
         auto row = gameById(id);
-        if (!row || !(user.admin() || row->info.ownerId == user.id)) fail(404, "not_found", "There is no such game");
+        if (!row || !managesGame(user, *row)) fail(404, "not_found", "There is no such game");
         auto player = userByName(req.matches[2].str());
         if (!player) fail(404, "not_found", "There is no such player");
         sendJson(res, 200, {{"data", json::parse(storedData(id, player->id))}});
@@ -974,7 +1063,13 @@ struct PlatformService::Impl : PlatformService::Context {
         const auto game = s.m_fleet->gameOf(session);
         if (!game) fail(404, "not_found", "Unknown session");
         std::lock_guard lock(s.m_dbMutex);
-        sendJson(res, 200, {{"data", json::parse(storedData(*game, user))}});
+        // The player's groups come with their data: scripts read them
+        // (Groups.of, docs/scripting.md#groups), and they stay the same while
+        // the player is on this server.
+        const auto row = gameById(*game);
+        sendJson(res, 200,
+                 {{"data", json::parse(storedData(*game, user))},
+                  {"groups", playerGroups(*this, user, row ? row->info.groupId : 0)}});
     }
 
     void serverSaveData(const httplib::Request& req, httplib::Response& res) {
@@ -1156,6 +1251,23 @@ void PlatformService::migrate() {
     if (version < 9) migrateTo9();
     if (version < 10) migrateTo10();
     if (version < 11) migrateTo11();
+    if (version < 12) migrateTo12();
+}
+
+// Version 12 (0.49.1, groups for creators, ADR 0078): a game can belong to
+// a group (group_id; 0: to its owner alone). A group's games have the
+// group's owner as owner_id, kept so when the group is handed over, so
+// earnings, limits and moderation work as for anyone's games. Roles that had
+// every permission (31: Admin) get the new one, games (32), as well.
+void PlatformService::migrateTo12() {
+    m_db->exec(R"SQL(
+BEGIN;
+ALTER TABLE games ADD COLUMN group_id INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX games_group ON games(group_id);
+UPDATE group_roles SET permissions = 63 WHERE permissions = 31;
+PRAGMA user_version = 12;
+COMMIT;
+)SQL");
 }
 
 // Version 11 (0.49.0, groups, docs/website.md#groups): groups with roles
@@ -1727,6 +1839,7 @@ void PlatformService::publishExamples() {
         owner = m_db->lastInsertId();
     }
     std::int64_t firstGame = 0;
+    std::int64_t groupGame = 0; // the example whose scripts read groups: the example group's game
     std::vector<std::uint8_t> firstPicture;
     for (const auto& folder : folders) {
         if (!m_running) return;
@@ -1760,6 +1873,7 @@ void PlatformService::publishExamples() {
                 if (firstGame == 0) firstPicture = std::move(picture.value());
             }
             if (firstGame == 0) firstGame = id;
+            if (groupGame == 0 && !manifest->testGroups.empty()) groupGame = id;
             log::info("Published the example '{}' as game {}", title, id);
         } catch (const service::HttpError& e) {
             log::warn("Could not publish the example {}: {}", folder.filename().string(), e.message);
@@ -1768,7 +1882,7 @@ void PlatformService::publishExamples() {
         }
     }
     if (firstGame != 0 && m_running) publishExampleCommunity(owner, firstGame, firstPicture);
-    if (m_running) startExampleGroup(*m_impl, owner);
+    if (m_running) startExampleGroup(*m_impl, owner, groupGame);
 }
 
 // The example community (docs/website.md#communities): about the first

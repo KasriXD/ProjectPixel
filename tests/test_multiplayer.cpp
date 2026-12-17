@@ -464,6 +464,64 @@ TEST_CASE("Saved data: playing alone, sessions can share it (Studio keeps it bet
     CHECK(play(nullptr) == "PLAYS 1");
 }
 
+TEST_CASE("Groups: scripts read a player's groups and roles; test groups when playing alone") {
+    auto library = std::make_shared<scripting::ScriptLibrary>();
+    const assets::AssetId id{Guid(7, 9)};
+    REQUIRE(library->add(id, "scripts/groups.luau", R"lua(
+        local G = {}
+        function G:PlayerJoined(player)
+            local names = {}
+            for _, g in Groups.of(player) do
+                table.insert(names, `{g.id}:{g.name}:{g.role}:{g.rank}`)
+            end
+            local role = Groups.roleIn(player, 7)
+            local _, bad = pcall(Groups.rankIn, player, 0)
+            local _, notPlayer = pcall(Groups.of, self.entity)
+            Game.setObjective(table.concat(names, ",") .. " | " .. tostring(role) .. " "
+                .. Groups.rankIn(player, 7) .. " " .. tostring(Groups.isIn(player, 7)) .. " "
+                .. tostring(Groups.isIn(player, 8)) .. " " .. Groups.rankIn(player, 8)
+                .. (string.find(bad, "whole number, 1 or more", 1, true) and " bad" or " ?")
+                .. (string.find(notPlayer, "player", 1, true) and " notPlayer" or " ?"))
+        end
+        return G
+    )lua"));
+    const auto session = [&](bool multiplayer) {
+        Scene scene = mpScene();
+        Scripts scripts;
+        scripts.items.push_back({id, {}});
+        scene.set(scene.createEntity("Groups"), scripts);
+        project::ProjectManifest m = mpProject();
+        m.testGroups = {{7, "Makers", "Tester", 50}, {9, "Fans", "Member", 1}};
+        SessionOptions options;
+        options.multiplayer = multiplayer;
+        auto s = GameSession::create(m, std::move(scene), library, options);
+        if (!s) throw std::runtime_error(s.error().message);
+        return std::move(s.value());
+    };
+    // Playing alone (Studio, this computer): the project's test groups.
+    auto alone = session(false);
+    alone->tick();
+    CHECK(alone->state().objective == "7:Makers:Tester:50,9:Fans:Member:1 | Tester 50 true false 0 bad notPlayer");
+    CHECK(alone->state().scriptErrors == 0);
+
+    // With players: each their own. A game server sets them from the
+    // platform as the player joins (before PlayerJoined runs); without an
+    // answer from a platform, the test groups.
+    auto server = session(true);
+    REQUIRE(server->addPlayer(1, "Ada").ok());
+    server->setPlayerGroups(1, {{7, "Makers", "Owner", 255}});
+    server->tick();
+    CHECK(server->state().objective == "7:Makers:Owner:255 | Owner 255 true false 0 bad notPlayer");
+    REQUIRE(server->addPlayer(2, "Bob").ok());
+    server->setPlayerGroups(2, {});
+    server->tick();
+    CHECK(server->state().objective == " | nil 0 false false 0 bad notPlayer");
+    REQUIRE(server->addPlayer(3, "Cyd").ok());
+    server->tick();
+    CHECK(server->state().objective == "7:Makers:Tester:50,9:Fans:Member:1 | Tester 50 true false 0 bad notPlayer");
+    CHECK(server->state().scriptErrors == 0);
+}
+
 TEST_CASE("Leaderboards: scripts submit and read scores, alone and with players") {
     auto library = std::make_shared<scripting::ScriptLibrary>();
     const assets::AssetId id{Guid(7, 9)};

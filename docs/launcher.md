@@ -51,6 +51,9 @@ px-player --platform https://example.com   # the launcher, with this platform's 
   you in games (friends, or only friends you invite), the people you
   blocked; your email address (confirmed by a link), changing your
   password, *Log out* and *Delete your account...* ([accounts.md](accounts.md)).
+  **Your groups** lists the [groups](website.md#groups) you are in, your
+  main group first, with your role, how many are in each and where you
+  make the group's games. Games of a group say **by** the group's name.
 - **On this device** and **On your network** (on the games page after
   logging in): the same games that play without a platform.
 

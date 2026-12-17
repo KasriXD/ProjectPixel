@@ -1104,7 +1104,7 @@ PlayerApp::Status PlayerApp::iterate() {
     processLifecycle(now);
     updateUiScale();
     handleMenuInput();
-    handleChatInput(now);
+    handleChatInput(chatClock());
     if (m_quitRequested) return Status::Success;
     if (!m_menuOpen) m_inviteOpen = false;
     updateInvites();
@@ -1159,7 +1159,7 @@ PlayerApp::Status PlayerApp::iterate() {
     }
     if (!paused) m_tickProgress = betweenTicks ? static_cast<float>(std::clamp(m_clock.alpha(), 0.0, 1.0)) : 1.0f;
     if (networked()) m_net->updateView(now, m_tickProgress);
-    collectChat(now);
+    collectChat(chatClock());
     // Effects follow the game: frozen while it is paused, one tick a frame in deterministic runs.
     m_effectsDt = paused ? 0.0 : (m_deterministic && !networked() ? steps * m_session->fixedDelta() : paced);
     m_effectsTime += m_effectsDt;

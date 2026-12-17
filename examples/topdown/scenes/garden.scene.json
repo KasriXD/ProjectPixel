@@ -1363,6 +1363,19 @@
       }
     },
     {
+      "id": "5e5266dc-0586-55f3-b29a-82f82b1ddc84",
+      "name": "Makers Welcome",
+      "parent": "50585345-5256-4943-4500-000000000004",
+      "components": {
+        "Scripts": [
+          {
+            "script": "5acf06bc-e45f-5343-b95e-24110dd8c106",
+            "properties": {}
+          }
+        ]
+      }
+    },
+    {
       "id": "1959c75d-0526-5984-89bb-719d550d5e53",
       "name": "Level Rules",
       "parent": "50585345-5256-4943-4500-000000000004",

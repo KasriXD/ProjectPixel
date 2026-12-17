@@ -229,6 +229,24 @@ struct ProductDef {
     ProductKind kind = ProductKind::Pass;
 };
 
+// Groups every player is in when the game runs without the platform (in
+// Studio, played on this computer, or on a server you start yourself), so
+// scripts that read groups (Groups.of, docs/scripting.md#groups) can be
+// tried before publishing. On the platform a player's real groups are used.
+inline constexpr std::size_t kMaxTestGroups = 10;
+inline constexpr std::size_t kMaxTestGroupName = 40; // characters, as a real group's name
+inline constexpr std::size_t kMaxTestRoleName = 30;
+struct TestGroup {
+    std::int64_t id = 1; // the group's number on the platform (its page: #group=ID)
+    std::string name;    // 1-40 characters
+    std::string role = "Member";
+    int rank = 1; // 1-255 (255: the owner)
+    bool operator==(const TestGroup&) const = default;
+};
+
+// What is wrong with a test group ("" when nothing), in words for the creator.
+[[nodiscard]] std::string testGroupProblem(const TestGroup& group);
+
 struct ProjectManifest {
     int formatVersion = kProjectFormatVersion;
     Guid id;
@@ -241,6 +259,7 @@ struct ProjectManifest {
     assets::AssetRegistry assets;
     std::vector<LeaderboardDef> leaderboards;
     std::vector<ProductDef> products;
+    std::vector<TestGroup> testGroups; // written only when there are some
 
     [[nodiscard]] const ProductDef* findProduct(std::string_view productId) const {
         for (const auto& p : products) {

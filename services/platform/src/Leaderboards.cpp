@@ -145,7 +145,7 @@ struct Leaderboards {
         const std::string username = req.matches.size() > 3 && req.matches[3].matched ? req.matches[3].str() : "";
         std::lock_guard lock(c.dbMutex());
         auto row = c.gameById(id);
-        if (!row || !(user.admin() || row->info.ownerId == user.id)) fail(404, "not_found", "There is no such game of yours");
+        if (!row || !c.managesGame(user, *row)) fail(404, "not_found", "There is no such game of yours");
         if (username.empty()) {
             auto st = c.db().prepare("DELETE FROM leaderboard_scores WHERE game_id = ?1 AND board = ?2");
             st.bind(1, id).bind(2, board);

@@ -5,6 +5,7 @@
 #include <nlohmann/json.hpp>
 
 #include <cstdint>
+#include <optional>
 #include <string>
 
 namespace httplib {
@@ -47,8 +48,38 @@ bool hideGroup(PlatformService::Context& context, const service::User& admin, st
 // way. Call with the database locked.
 [[nodiscard]] nlohmann::json groupShouts(PlatformService::Context& context, std::int64_t userId);
 
+// The "games" permission (ADR 0078, 49b): make games for the group and
+// update and publish its games.
+inline constexpr std::int64_t kGroupGamesPermission = 32;
+
+// What the account may do in the group (permission bits; the owner has them
+// all), 0 when it is not a member or the group is hidden. Call with the
+// database locked.
+[[nodiscard]] std::int64_t groupRights(PlatformService::Context& context, std::int64_t groupId, std::int64_t userId);
+
+struct GroupBrief {
+    std::int64_t id = 0;
+    std::string name;
+    std::int64_t ownerId = 0;
+    bool hidden = false;
+};
+// A group's name and owner, or nullopt. Call with the database locked.
+[[nodiscard]] std::optional<GroupBrief> groupBrief(PlatformService::Context& context, std::int64_t groupId);
+
+// The group's log: a game was made for it or moved into it (`added`), or
+// moved out of it. Call with the database locked.
+void noteGroupGame(PlatformService::Context& context, std::int64_t groupId, std::int64_t actor, bool added,
+                   const std::string& title);
+
+// The groups a game server's scripts see for a player ([{id, name, role,
+// rank}]): all of them when the player shows their groups, else only their
+// main group and `gameGroup` (the game's own). Call with the database locked.
+[[nodiscard]] nlohmann::json playerGroups(PlatformService::Context& context, std::int64_t userId,
+                                          std::int64_t gameGroup);
+
 // The example group --examples makes: owned by the examples' account, with a
-// shout and a role of its own. Call with nothing locked.
-void startExampleGroup(PlatformService::Context& context, std::int64_t owner);
+// shout and a role of its own, and `game` (0: none) as its game. Call with
+// nothing locked.
+void startExampleGroup(PlatformService::Context& context, std::int64_t owner, std::int64_t game);
 
 } // namespace px::platform

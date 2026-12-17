@@ -52,9 +52,10 @@ constexpr std::int64_t kAccept = 2;  // accept and decline join requests
 constexpr std::int64_t kMembers = 4; // change the roles of, remove, ban and unban members below them
 constexpr std::int64_t kEdit = 8;    // the description, emblem, banner and who may join
 constexpr std::int64_t kLog = 16;    // read the group's log
-constexpr std::int64_t kAllPermissions = kShout | kAccept | kMembers | kEdit | kLog;
-constexpr std::array<std::pair<std::int64_t, std::string_view>, 5> kPermissionNames = {
-    {{kShout, "shout"}, {kAccept, "accept"}, {kMembers, "members"}, {kEdit, "edit"}, {kLog, "log"}}};
+constexpr std::int64_t kGames = kGroupGamesPermission; // make the group's games and publish them (49b)
+constexpr std::int64_t kAllPermissions = kShout | kAccept | kMembers | kEdit | kLog | kGames;
+constexpr std::array<std::pair<std::int64_t, std::string_view>, 6> kPermissionNames = {
+    {{kShout, "shout"}, {kAccept, "accept"}, {kMembers, "members"}, {kEdit, "edit"}, {kLog, "log"}, {kGames, "games"}}};
 
 // Characters, not bytes (UTF-8 continuation bytes are 10xxxxxx).
 std::size_t characters(std::string_view text) {
@@ -102,7 +103,8 @@ std::int64_t parsePermissions(const json& list) {
             return item.is_string() && item.get<std::string>() == p.second;
         });
         if (known == kPermissionNames.end()) {
-            fail(400, "bad_request", "A permission is \"shout\", \"accept\", \"members\", \"edit\" or \"log\"");
+            fail(400, "bad_request",
+                 "A permission is \"shout\", \"accept\", \"members\", \"edit\", \"log\" or \"games\"");
         }
         bits |= known->first;
     }
@@ -319,7 +321,9 @@ void eraseGroup(Database& db, std::int64_t id) {
          {"DELETE FROM group_members WHERE group_id = ?1", "DELETE FROM group_roles WHERE group_id = ?1",
           "DELETE FROM group_requests WHERE group_id = ?1", "DELETE FROM group_bans WHERE group_id = ?1",
           "DELETE FROM group_log WHERE group_id = ?1", "DELETE FROM notifications WHERE group_id = ?1",
-          "UPDATE users SET main_group = 0 WHERE main_group = ?1", "DELETE FROM groups WHERE id = ?1"}) {
+          "UPDATE users SET main_group = 0 WHERE main_group = ?1",
+          // Its games stay with the owner (owner_id already is the group's owner).
+          "UPDATE games SET group_id = 0 WHERE group_id = ?1", "DELETE FROM groups WHERE id = ?1"}) {
         run(db, sql, id);
     }
 }
@@ -562,7 +566,8 @@ struct Groups {
                                 count("SELECT show_groups FROM users WHERE id = ?1", user->id) != 0;
         const std::int64_t main = mainGroup(user->id);
         auto st = c.db().prepare(std::format(
-            "SELECT {}, r.name, r.rank, m.joined FROM group_members m JOIN groups g ON g.id = m.group_id JOIN users u "
+            "SELECT {}, r.name, r.rank, m.joined, r.permissions FROM group_members m JOIN groups g ON g.id = "
+            "m.group_id JOIN users u "
             "ON u.id = g.owner_id LEFT JOIN users s ON s.id = g.shout_by JOIN group_roles r ON r.id = m.role_id WHERE "
             "m.user_id = ?1 AND g.hidden = 0 AND (?2 = 1 OR g.id = ?3) ORDER BY g.id = ?3 DESC, r.rank DESC, "
             "g.members DESC LIMIT 100",
@@ -573,11 +578,12 @@ struct Groups {
             std::string role;
             std::int64_t rank;
             std::int64_t joined;
+            std::int64_t permissions;
         };
         std::vector<Row> rows;
         while (st.step()) {
             rows.push_back({readGroup(st), st.text(kGroupColumnCount), st.integer(kGroupColumnCount + 1),
-                            st.integer(kGroupColumnCount + 2)});
+                            st.integer(kGroupColumnCount + 2), st.integer(kGroupColumnCount + 3)});
         }
         json out = json::array();
         for (const auto& row : rows) {
@@ -585,6 +591,9 @@ struct Groups {
             j["theirRole"] = {{"name", row.role}, {"rank", row.rank}};
             j["joined"] = row.joined;
             if (row.group.id == main) j["main"] = true;
+            // Studio's Publish window offers the groups you may make games for.
+            const bool self = viewer && viewer->id == user->id;
+            if (self && (row.rank == kOwnerRank || (row.permissions & kGames) != 0)) j["mayMakeGames"] = true;
             out.push_back(std::move(j));
         }
         json answer = {{"groups", out}};
@@ -942,6 +951,7 @@ struct Groups {
         promote.bind(1, top->id).bind(2, group.id).bind(3, target->id);
         promote.run();
         run(c.db(), "UPDATE groups SET owner_id = ?2 WHERE id = ?1", group.id, target->id);
+        run(c.db(), "UPDATE games SET owner_id = ?2 WHERE group_id = ?1", group.id, target->id); // earnings follow
         note(c.db(), group.id, me.id, "owner", target->username, group.ownerName);
         tell(target->id, "group_owner", me.id, group.id);
         auditIfAdmin(me, mine, "group_owner", group, "now " + target->username);
@@ -1225,6 +1235,56 @@ struct Groups {
 
 } // namespace
 
+std::int64_t groupRights(PlatformService::Context& context, std::int64_t groupId, std::int64_t userId) {
+    if (groupId == 0) return 0;
+    auto st = context.db().prepare("SELECT r.rank, r.permissions FROM group_members m JOIN group_roles r ON r.id = "
+                                   "m.role_id JOIN groups g ON g.id = m.group_id WHERE m.group_id = ?1 AND m.user_id = "
+                                   "?2 AND g.hidden = 0");
+    st.bind(1, groupId).bind(2, userId);
+    if (!st.step()) return 0;
+    return st.integer(0) == kOwnerRank ? kAllPermissions : st.integer(1);
+}
+
+std::optional<GroupBrief> groupBrief(PlatformService::Context& context, std::int64_t groupId) {
+    auto st = context.db().prepare("SELECT id, name, owner_id, hidden FROM groups WHERE id = ?1");
+    st.bind(1, groupId);
+    if (!st.step()) return std::nullopt;
+    return GroupBrief{st.integer(0), st.text(1), st.integer(2), st.integer(3) != 0};
+}
+
+void noteGroupGame(PlatformService::Context& context, std::int64_t groupId, std::int64_t actor, bool added,
+                   const std::string& title) {
+    note(context.db(), groupId, actor, added ? "game" : "game_out", title);
+}
+
+nlohmann::json playerGroups(PlatformService::Context& context, std::int64_t userId, std::int64_t gameGroup) {
+    Database& db = context.db();
+    std::int64_t main = 0;
+    bool shows = true;
+    {
+        auto st = db.prepare("SELECT main_group, show_groups FROM users WHERE id = ?1");
+        st.bind(1, userId);
+        if (st.step()) {
+            main = st.integer(0);
+            shows = st.integer(1) != 0;
+        }
+    }
+    // Like their page: someone who keeps their groups to themself shows the
+    // game only their main group, and the group that made the game.
+    auto st = db.prepare(std::format(
+        "SELECT g.id, g.name, r.name, r.rank FROM group_members m JOIN groups g ON g.id = m.group_id JOIN group_roles "
+        "r "
+        "ON r.id = m.role_id WHERE m.user_id = ?1 AND g.hidden = 0 AND (?2 = 1 OR g.id = ?3 OR g.id = ?4) ORDER BY "
+        "g.id LIMIT {}",
+        kMaxJoined));
+    st.bind(1, userId).bind(2, shows ? 1 : 0).bind(3, main).bind(4, gameGroup);
+    json out = json::array();
+    while (st.step()) {
+        out.push_back({{"id", st.integer(0)}, {"name", st.text(1)}, {"role", st.text(2)}, {"rank", st.integer(3)}});
+    }
+    return out;
+}
+
 void leaveAllGroups(PlatformService::Context& context, std::int64_t userId) {
     Database& db = context.db();
     std::vector<std::int64_t> owned;
@@ -1245,6 +1305,7 @@ void leaveAllGroups(PlatformService::Context& context, std::int64_t userId) {
             const std::int64_t heir = next.integer(0);
             const auto top = ownerRole(db, id);
             run(db, "UPDATE groups SET owner_id = ?2 WHERE id = ?1", id, heir);
+            run(db, "UPDATE games SET owner_id = ?2 WHERE group_id = ?1", id, heir);
             if (top) {
                 auto st = db.prepare("UPDATE group_members SET role_id = ?1 WHERE group_id = ?2 AND user_id = ?3");
                 st.bind(1, top->id).bind(2, id).bind(3, heir);
@@ -1324,7 +1385,7 @@ nlohmann::json groupShouts(PlatformService::Context& context, std::int64_t userI
     return out;
 }
 
-void startExampleGroup(PlatformService::Context& context, std::int64_t owner) {
+void startExampleGroup(PlatformService::Context& context, std::int64_t owner, std::int64_t game) {
     try {
         std::lock_guard lock(context.dbMutex());
         Database& db = context.db();
@@ -1349,6 +1410,13 @@ void startExampleGroup(PlatformService::Context& context, std::int64_t owner) {
         note(db, id, owner, "create", "Project Pixel Makers");
         // Its main group: the examples' page shows how a main group looks.
         run(db, "UPDATE users SET main_group = ?1 WHERE id = ?2", id, owner);
+        // A game of the group (its scripts greet the group's members, ADR 0078).
+        if (game != 0) {
+            run(db, "UPDATE games SET group_id = ?1 WHERE id = ?2", id, game);
+            auto title = db.prepare("SELECT title FROM games WHERE id = ?1");
+            title.bind(1, game);
+            note(db, id, owner, "game", title.step() ? title.text(0) : std::string());
+        }
         tx.commit();
         log::info("Started the example group {}", id);
     } catch (const HttpError& e) {

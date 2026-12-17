@@ -174,7 +174,8 @@ private:
     void handlePackageRequest(Client& client, const std::vector<std::uint8_t>& data);
     void describeToLan();
     void handleInput(Client& client, const std::vector<std::uint8_t>& data);
-    void completeJoin(Client& client, runtime::PlayerData data);
+    void completeJoin(Client& client, runtime::PlayerData data,
+                      std::optional<std::vector<scripting::PlayerGroup>> groups = std::nullopt);
     void pollLoads();
     void saveChangedData(bool now);
     void reject(Client& client, DisconnectReason reason, const std::string& text);

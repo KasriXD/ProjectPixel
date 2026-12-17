@@ -133,6 +133,17 @@ Saved player data: values kept for each player between visits (docs/platform.md#
 | `Data.set(player: Entity, key: string, value: any?)` | function | authority | Saves a number, boolean, string or vector for `player` under `key`; nil removes it. Keys are 1-50 letters, digits, '_', '-' or '.'; a player has at most 200 values (64 KiB) per game. |
 | `Data.increment(player: Entity, key: string, amount: number?): number` | function | authority | Adds `amount` (default 1) to a saved number (missing counts as 0) and returns the new value. |
 
+## Groups
+
+The groups a player is in and their role in each (docs/scripting.md#groups): on the platform their real groups, loaded with their saved data before PlayerJoined; elsewhere the project's test groups.
+
+| Member | Kind | Available in | Description |
+|---|---|---|---|
+| `Groups.of(player: Entity): { {id: number, name: string, role: string, rank: number} }` | function, pure | authority | The groups `player` (a character) is in, as tables with the group's number, its name, the name of the player's role and its rank (1 to 255; 255 is the owner). On the platform these are the player's real groups (only their main group and the game's own group when they keep their groups to themselves); elsewhere they are the project's test groups (Project Settings > Groups When Testing). |
+| `Groups.rankIn(player: Entity, group: number): number` | function, pure | authority | The rank of `player`'s role in the group with this number (1 to 255; 255 is the owner), or 0 when they are not in it. The number is on the group's page (its address ends in #group=NUMBER). |
+| `Groups.roleIn(player: Entity, group: number): string?` | function, pure | authority | The name of `player`'s role in the group, or nil when they are not in it. |
+| `Groups.isIn(player: Entity, group: number): boolean` | function, pure | authority | Whether `player` is in the group with this number. |
+
 ## Leaderboard
 
 Leaderboards declared in project.json (`leaderboards`): each player's best score, shared between everyone who plays the game on the platform (docs/leaderboards.md).

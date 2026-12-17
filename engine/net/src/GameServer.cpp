@@ -238,7 +238,7 @@ void GameServer::pollLoads() {
                    "Your saved data could not be loaded, so you cannot play now (nothing was lost); try again later");
             continue;
         }
-        completeJoin(c, std::move(loaded->value()));
+        completeJoin(c, std::move(loaded->value()), m_options.playerStore->takeGroups(c.userId));
     }
 }
 
@@ -462,7 +462,8 @@ void GameServer::handleHello(Client& client, const std::vector<std::uint8_t>& da
     completeJoin(client, {});
 }
 
-void GameServer::completeJoin(Client& client, runtime::PlayerData data) {
+void GameServer::completeJoin(Client& client, runtime::PlayerData data,
+                              std::optional<std::vector<scripting::PlayerGroup>> groups) {
     const runtime::PlayerId id = allocatePlayerId();
     std::string name = client.name;
     if (name.empty()) name = std::format("Player {}", id);
@@ -473,6 +474,7 @@ void GameServer::completeJoin(Client& client, runtime::PlayerData data) {
         reject(client, DisconnectReason::ServerFull, character.error().message);
         return;
     }
+    if (groups) m_session->setPlayerGroups(id, std::move(*groups));
     client.joined = true;
     client.player = id;
     client.name = name;

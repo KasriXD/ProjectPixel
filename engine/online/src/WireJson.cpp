@@ -78,6 +78,8 @@ void to_json(nlohmann::json& j, const GameInfo& v) {
     if (!v.thumbnail.empty()) j["thumbnail"] = v.thumbnail;
     j["price"] = v.price;
     if (v.owned) j["owned"] = true;
+    if (v.groupId != 0) j["group"] = {{"id", v.groupId}, {"name", v.groupName}};
+    if (v.canEdit) j["canEdit"] = true;
 }
 void from_json(const nlohmann::json& j, GameInfo& v) {
     v.id = j.at("id").get<std::int64_t>();
@@ -102,6 +104,11 @@ void from_json(const nlohmann::json& j, GameInfo& v) {
     v.thumbnail = j.value("thumbnail", std::string());
     v.price = j.value("price", std::int64_t{0});
     v.owned = j.value("owned", false);
+    if (const auto group = j.find("group"); group != j.end() && group->is_object()) {
+        v.groupId = group->value("id", std::int64_t{0});
+        v.groupName = group->value("name", std::string());
+    }
+    v.canEdit = j.value("canEdit", false);
 }
 
 void to_json(nlohmann::json& j, const JoinTicket& v) {

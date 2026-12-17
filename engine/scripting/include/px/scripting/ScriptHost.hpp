@@ -18,6 +18,16 @@
 namespace px::scripting {
 
 // One line of a leaderboard (Leaderboard.top, Leaderboard.best).
+// A group a player is in (docs/scripting.md#groups, ADR 0078).
+struct PlayerGroup {
+    std::int64_t id = 0;
+    std::string name;
+    std::string role; // the name of their role
+    int rank = 0;     // 1-255; 255 is the owner
+    bool operator==(const PlayerGroup&) const = default;
+};
+inline constexpr std::size_t kMaxPlayerGroups = 100;
+
 struct LeaderboardRow {
     int rank = 0; // 1 = best; equal scores share a rank
     std::string name;
@@ -168,6 +178,14 @@ public:
     [[nodiscard]] virtual Status playerDataSet(scene::Entity /*player*/, std::string_view /*key*/,
                                                std::optional<scene::ScriptValue> /*value*/) {
         return makeError(ErrorCode::Unsupported, "saved data is not available here");
+    }
+
+    // --- Groups (authority realm only, docs/scripting.md#groups) ---------------------------
+    // The groups of the player whose character `player` is: on the platform
+    // their real groups, else the project's test groups. Errors are shown to
+    // the script author.
+    [[nodiscard]] virtual Result<std::vector<PlayerGroup>> playerGroups(scene::Entity /*player*/) const {
+        return makeError(ErrorCode::Unsupported, "groups are not available here");
     }
 
     // --- Leaderboards (authority realm only, docs/leaderboards.md) -------------------------

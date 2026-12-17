@@ -215,6 +215,12 @@ private:
     void openChat(bool phrases);
     void closeChat();
     void collectChat(double now);
+    // The chat's clock (how long a line shows): the wall clock, or 60 frames
+    // a second in test runs (--frames), so their pictures do not depend on
+    // how fast the computer is.
+    [[nodiscard]] double chatClock() const {
+        return m_deterministic ? m_frame / 60.0 : m_platform->secondsSinceStart();
+    }
     void addChatLine(runtime::ChatLine line, double now);
     void chatNote(std::string text, double now);
     void handleChatInput(double now);

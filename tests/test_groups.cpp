@@ -108,7 +108,7 @@ TEST_CASE("Groups: starting one, joining, join requests, roles and bans") {
     CHECK(group["roles"][1]["name"] == "Admin");
     CHECK(group["roles"][2]["name"] == "Member");
     CHECK(group["roles"][2]["newMembers"] == true);
-    CHECK(group["roles"][0]["permissions"].size() == 5);
+    CHECK(group["roles"][0]["permissions"].size() == 6);
     CHECK(group["you"]["role"]["name"] == "Owner");
     CHECK(has(group["you"]["may"], "owner"));
     const std::int64_t admin = roleId(group, "Admin");
@@ -499,4 +499,166 @@ TEST_CASE("Groups: reports, hiding and deleted accounts") {
     CHECK(!inherited.body["group"].contains("shout")); // hers went
     CHECK(web.call("GET", lonely, B).status == 404);   // nobody was left
     CHECK(web.call("GET", "/users/Bob", C).body["profile"]["mainGroup"]["id"] == id);
+}
+
+TEST_CASE("Groups: games of a group, the games permission, and moving games") {
+    TestPlatform p;
+    const Web web{p.service->url()};
+    auto ada = p.account("Ada"); // the owner
+    auto bob = p.account("Bob"); // a maker
+    auto cyd = p.account("Cyd"); // a member
+    auto boss = p.account("Boss");
+    REQUIRE(p.service->setRole("Boss", Role::Admin).ok());
+    const auto A = ada.token();
+    const auto B = bob.token();
+    const auto C = cyd.token();
+    auto made = web.call("POST", "/groups", A, {{"name", "Pixel Makers"}});
+    REQUIRE(made.status == 201);
+    const std::int64_t id = made.body["group"]["id"].get<std::int64_t>();
+    const std::string g = "/groups/" + std::to_string(id);
+    REQUIRE(web.call("POST", g + "/members", B).ok());
+    REQUIRE(web.call("POST", g + "/members", C).ok());
+    // The new permission: the Admin role has it, Member not.
+    CHECK(has(made.body["group"]["roles"][1]["permissions"], "games"));
+    auto maker = web.call("POST", g + "/roles", A, {{"name", "Maker"}, {"rank", 100}, {"permissions", {"games"}}});
+    REQUIRE_MESSAGE(maker.status == 201, maker.message());
+    REQUIRE(web.call("PUT", g + "/members/Bob/role", A, {{"roleId", maker.body["role"]}}).ok());
+
+    // Making a game for the group needs the games permission.
+    auto refused = web.call("POST", "/games", C, {{"title", "Cyd's Try"}, {"group", id}});
+    CHECK(refused.status == 403);
+    CHECK(refused.message() ==
+          "Your role in Pixel Makers does not let you make its games (it needs the games permission)");
+    CHECK(web.call("POST", "/games", B, {{"title", "X"}, {"group", 999}}).status == 404);
+    CHECK(web.call("POST", "/games", B, {{"title", "X"}, {"group", "one"}}).status == 400);
+    auto game = bob.createGame("Makers' Garden", "", Visibility::Public, id);
+    REQUIRE_MESSAGE(game.ok(), (game.ok() ? "" : game.error().message));
+    CHECK(game->groupId == id);
+    CHECK(game->groupName == "Pixel Makers");
+    CHECK(game->ownerName == "Ada"); // the group's owner: earnings go there
+    CHECK(game->canEdit);
+    const std::string path = "/games/" + std::to_string(game->id);
+    // Makers publish it and change it; members cannot.
+    REQUIRE(bob.publish(game->id, pxtest::examplePackage("topdown")).ok());
+    CHECK_FALSE(cyd.publish(game->id, pxtest::examplePackage("topdown")).ok());
+    CHECK(web.call("PATCH", path, B, {{"description", "Made together"}}).ok());
+    CHECK(web.call("PATCH", path, C, {{"description", "Mine now"}}).status == 404);
+    CHECK(web.call("GET", path + "/versions", B).ok());
+    // Everyone sees it is the group's; only makers may edit it.
+    auto seen = web.call("GET", path, C);
+    REQUIRE(seen.ok());
+    CHECK(seen.body["game"]["group"]["name"] == "Pixel Makers");
+    CHECK(!seen.body["game"].contains("canEdit"));
+    CHECK(web.call("GET", path, B).body["game"]["canEdit"] == true);
+    // Listed by group, among the makers' games, and in the group's log.
+    auto listed = web.call("GET", "/games?group=" + std::to_string(id));
+    REQUIRE(listed.body["games"].size() == 1);
+    CHECK(listed.body["games"][0]["title"] == "Makers' Garden");
+    auto mine = bob.myGames();
+    REQUIRE(mine.ok());
+    REQUIRE(mine->size() == 1);
+    CHECK(mine->front().canEdit);
+    CHECK(cyd.myGames()->empty());
+    auto log = web.call("GET", g + "/log", A);
+    CHECK(log.body["entries"][0]["action"] == "game");
+    CHECK(log.body["entries"][0]["target"] == "Makers' Garden");
+    // Bob's own list of groups says where he may make games.
+    auto bobs = bob.groupsOf("Bob");
+    REQUIRE(bobs.ok());
+    REQUIRE(bobs->size() == 1);
+    CHECK(bobs->front().mayMakeGames);
+    CHECK(bobs->front().role == "Maker");
+    CHECK_FALSE(cyd.groupsOf("Cyd")->front().mayMakeGames);
+
+    // Only the one who gets the earnings moves a game in or out.
+    auto own = bob.createGame("Bob's Own", "", Visibility::Public);
+    REQUIRE(own.ok());
+    CHECK(own->groupId == 0);
+    CHECK(web.call("PATCH", path, B, {{"group", 0}}).status == 403);
+    auto moved = web.call("PATCH", "/games/" + std::to_string(own->id), B, {{"group", id}});
+    REQUIRE_MESSAGE(moved.ok(), moved.message());
+    CHECK(moved.body["game"]["group"]["id"] == id);
+    CHECK(moved.body["game"]["owner"]["username"] == "Ada");
+    CHECK(web.call("PATCH", "/games/" + std::to_string(own->id), C, {{"group", 0}}).status == 404);
+    auto out = web.call("PATCH", "/games/" + std::to_string(own->id), A, {{"group", 0}});
+    REQUIRE_MESSAGE(out.ok(), out.message());
+    CHECK(!out.body["game"].contains("group"));
+    CHECK(out.body["game"]["owner"]["username"] == "Ada");
+    CHECK(web.call("GET", g + "/log", A).body["entries"][0]["action"] == "game_out");
+
+    // Handing the group over hands its games (and their earnings) over too.
+    REQUIRE(web.call("PUT", g + "/owner", A, {{"username", "Cyd"}}).ok());
+    CHECK(web.call("GET", path, C).body["game"]["owner"]["username"] == "Cyd");
+    CHECK(web.call("GET", path, C).body["game"]["canEdit"] == true);
+    CHECK(web.call("GET", path, A).body["game"]["canEdit"] == true); // Admin has the permission
+    // A deleted owner's group passes on, and so do its games.
+    REQUIRE(cyd.deleteAccount("password-Cyd").ok());
+    auto inherited = web.call("GET", path, B);
+    REQUIRE(inherited.ok());
+    CHECK(inherited.body["game"]["owner"]["username"] == "Ada");
+    CHECK(inherited.body["game"]["group"]["id"] == id);
+    // Deleting the group leaves its games with their owner.
+    REQUIRE(web.call("DELETE", g, A).ok());
+    auto left = web.call("GET", path, A);
+    REQUIRE(left.ok());
+    CHECK(!left.body["game"].contains("group"));
+    CHECK(left.body["game"]["owner"]["username"] == "Ada");
+    CHECK(web.call("PATCH", path, B, {{"description", "Still mine?"}}).status == 404);
+}
+
+using pxtest::eventually;
+using pxtest::OnlinePlayer;
+
+TEST_CASE("Groups: scripts in an online game read players' groups and roles") {
+    TestPlatform p;
+    const Web web{p.service->url()};
+    auto ada = p.account("Ada");
+    auto bob = p.account("Bob");
+    auto cyd = p.account("Cyd");
+    const auto A = ada.token();
+    // The top-down example greets members of group 1 by their role; Testers
+    // (rank 50 and above) hear a line more.
+    auto made = web.call("POST", "/groups", A, {{"name", "Garden Club"}});
+    REQUIRE(made.status == 201);
+    REQUIRE(made.body["group"]["id"] == 1);
+    REQUIRE(web.call("POST", "/groups/1/members", bob.token()).ok());
+    auto tester = web.call("POST", "/groups/1/roles", A, {{"name", "Tester"}, {"rank", 50}});
+    REQUIRE(tester.status == 201);
+    REQUIRE(web.call("PUT", "/groups/1/members/Bob/role", A, {{"roleId", tester.body["role"]}}).ok());
+    // Bob hides his groups: a game still sees its own group.
+    REQUIRE(web.call("PATCH", "/me", bob.token(), {{"showGroups", false}}).ok());
+    auto game = ada.createGame("Garden", "", Visibility::Public, 1);
+    REQUIRE(game.ok());
+    REQUIRE(ada.publish(game->id, pxtest::examplePackage("topdown")).ok());
+
+    const auto chatOf = [](OnlinePlayer& player) {
+        std::vector<std::string> lines;
+        for (const auto& line : player.client->takeChat())
+            lines.push_back(line.text);
+        return lines;
+    };
+    auto bobTicket = bob.join(game->id);
+    REQUIRE_MESSAGE(bobTicket.ok(), (bobTicket.ok() ? "" : bobTicket.error().message));
+    OnlinePlayer bobPlays(bob, bobTicket.value());
+    REQUIRE(bobPlays.waitUntilPlaying());
+    std::vector<std::string> bobHeard;
+    CHECK(eventually(
+        [&] {
+            for (auto& l : chatOf(bobPlays))
+                bobHeard.push_back(l);
+            return bobHeard.size() >= 2;
+        },
+        {&bobPlays}));
+    CHECK(std::find(bobHeard.begin(), bobHeard.end(), "Welcome, Tester of Garden Club!") != bobHeard.end());
+    CHECK(std::find(bobHeard.begin(), bobHeard.end(), "Your rank lets you try new parts of the garden first.") !=
+          bobHeard.end());
+
+    // Someone in no group hears nothing of it.
+    auto cydTicket = cyd.join(game->id);
+    REQUIRE(cydTicket.ok());
+    OnlinePlayer cydPlays(cyd, cydTicket.value());
+    REQUIRE(cydPlays.waitUntilPlaying());
+    cydPlays.play(1.5);
+    for (const auto& line : chatOf(cydPlays))
+        CHECK(line.find("Welcome,") == std::string::npos);
 }

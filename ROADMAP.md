@@ -5,7 +5,7 @@ Status key: **Done** (implemented and verified), **Partial**, **Planned**.
 
 ## Current focus
 
-Milestones 0-48 and 49a are done. Milestone 29 (every screen shape) draws every
+Milestones 0-49 are done. Milestone 29 (every screen shape) draws every
 game **inside the screen's safe area** (away from notches, rounded corners
 and home bars), lets a game **show more of the world** on screens shaped
 unlike it (`"fit": "expand"`: a 320 x 180 game is 400 x 180 on a 20:9
@@ -129,8 +129,12 @@ members with roles in ranked order (an owner, admins, members, and roles of
 the owner's own, each allowed to shout, accept people, manage members,
 change the page or read the log), a shout on every member's home page, join
 requests, bans, a log of what happened, and a main group on people's pages.
-Next: Milestone 49b (groups for creators and in games: games owned by
-groups, published from Studio, scripts that know a player's group).
+Milestone 49b (groups for creators and in games) lets a group own games:
+its makers (a role with the new "games" permission) publish them from
+Studio, they are shown "by" the group, their earnings go to the group's
+owner, and scripts read a player's groups and roles (`Groups.rankIn`), with
+test groups for playing in Studio.
+Next: Milestone 50 (real physics: bodies and shapes).
 
 ## Blockers and open items
 
@@ -3204,6 +3208,81 @@ squeezed to 43 pixels on the 320-point phone in branch run 50058258440
 move below). Not tried on a real phone. CI: branch run 50063571333 and
 main run 50071885146 (release v0.49.0) were 15/15.
 
+## Milestone 49b: (W) Groups for creators and in games (**Done**)
+
+A group owns games that its makers publish from Studio, and scripts know a
+player's groups ([ADR 0079](docs/adr/0079-group-games.md); guides:
+[website.md](docs/website.md#games-of-a-group),
+[scripting.md](docs/scripting.md#groups),
+[studio.md](docs/studio.md#publishing-for-a-group)). The second part of
+Milestone 49 (ADR 0078). The database moves to version 12 by itself.
+
+- [x] **Games of a group** (`games.group_id`): owned by the group's owner,
+      so what they earn goes to the group's owner (no group funds); handing
+      a group over or a deleted owner's group passing on hands its games
+      over; deleting a group leaves them with its owner; a group can have
+      as many games as a person.
+- [x] **The "games" permission** (the sixth, 32): a role with it creates
+      the group's games and publishes, edits, prices and manages them;
+      Admin roles get it (also old ones, when the database is upgraded).
+- [x] **Moving games**: a game's owner gives it to a group they may make
+      games for; only the group's owner takes it out; the log says so.
+- [x] **"by GROUP"**: game cards, game pages (a link to the group) and
+      charts on the website, the launcher's cards and game page, Studio's
+      My Games; the group page's **Games** tab; Edit shows who gets the
+      earnings and (for the owner) a Group choice.
+- [x] **Studio**: Publish window **Publish as** (you or a group where you
+      may make games), My Games lists your groups' games, Edit > Group;
+      Project Settings **Groups When Testing** (`testGroups` in
+      project.json: up to 10 groups with a role and a rank).
+- [x] **Scripts**: `Groups.of`, `Groups.isIn`, `Groups.rankIn`,
+      `Groups.roleIn` (authority only). Online, the game server gets each
+      player's groups from the platform with their saved data (a player
+      who hides their groups shows only the main group and the game's
+      group); playing alone, in Studio or on a server without a platform,
+      the test groups.
+- [x] **The launcher**: "Your groups" on the You page (main group, role,
+      members, where you make games), "by GROUP" on games.
+- [x] **The example**: the top-down example belongs to the example group
+      "Project Pixel Makers" on a new website; its **Makers Welcome**
+      script greets the group's members by their role ("Welcome, Tester
+      of Project Pixel Makers!") and Testers hear a line more.
+- [x] Tests: `tests/test_groups.cpp` (games of a group: the permission,
+      making, publishing, editing, listing, moving in and out, handing
+      over, inheriting, deleting the group; an online game with a real
+      game server greeting a Tester and not a stranger),
+      `test_multiplayer.cpp` (Groups in scripts, alone and with players),
+      `test_project.cpp` (test groups read, checked and written back), the
+      example group's game in `test_website.cpp`; the browser test opens
+      the example group's Games tab and the game "by Project Pixel
+      Makers"; the phone check opens the Games tab on four phones; the
+      launcher check gives a game to a group and checks every launcher
+      page on phones.
+
+- [x] Test runs (`--frames`) time the chat by frames (60 a second), so a
+      picture with a chat line does not depend on the computer's speed (the
+      example's welcome made ASan's top-down picture check differ).
+
+Verified: all 49 tests pass, also under ASan+UBSan (the top-down picture
+check first differed there: the welcome had faded in one picture only;
+fixed by the chat's frame clock, then 49/49); the Windows build (MinGW)
+compiles. With a real game server, the platform gave a Tester's groups to
+the top-down example, whose script greeted them ("Welcome, Tester of
+Garden Club!" and the Testers' line) and said nothing to a player in no
+group. The browser test opened the example group's Games tab, the game
+"by Project Pixel Makers" (the link to the group) and its Edit form ("the
+owner gets" the earnings); it first found administrators counted as every
+game's maker, so paid games looked bought (fixed: administrators still
+buy). The phone check passed 312 pages and views on four phones (with the
+Games tab). The launcher check gave Coin Run to ana's group: the game page
+says "by Hill Runners" and the You page lists "Hill Runners (your main
+group), Owner, 2 members, you make its games"; every launcher page passed
+on the phone shapes. In Studio under Xvfb, Project Settings showed the
+Groups When Testing table and Play printed both welcome lines in Output;
+px-player showed them in the chat. Not tried: Studio's Publish as and
+Group choices against a platform with real clicks, a real phone. CI:
+pending.
+
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
 
 The founder's goal: Project Pixel can make **every kind of 2D game, and some
@@ -3356,13 +3435,13 @@ engine ones.
       with Studio's buttons.
     - 48b. (**Done**) **Text effects**: wave, shake and typing out (letter by letter,
       with pauses, speeds and a typing sound), on 48a's tags.
-49. **(W) Groups**: groups for players and creators, with members, roles and
+49. (**Done**) **(W) Groups**: groups for players and creators, with members, roles and
     a page. Split in two parts (rule 6; [ADR 0078](docs/adr/0078-groups.md)):
     - 49a. (**Done**) **Groups: members, roles and a page**: on the platform
       and the website: ranked roles with what each may do, the shout, join
       requests, bans, the log, main groups on people's pages, search,
       notifications and reports.
-    - 49b. **Groups for creators and in games**: games owned by a group,
+    - 49b. (**Done**) **Groups for creators and in games**: games owned by a group,
       published from Studio by members whose role allows it (a "games"
       permission), "by GROUP" on game pages, earnings to the group's owner;
       scripts that read a player's group and role in online games (with a

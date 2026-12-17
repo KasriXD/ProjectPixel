@@ -2,6 +2,9 @@
 
 #include "px/core/Result.hpp"
 #include "px/runtime/PlayerData.hpp"
+#include "px/scripting/ScriptHost.hpp"
+
+#include <vector>
 
 #include <map>
 #include <optional>
@@ -20,6 +23,12 @@ public:
     virtual void beginLoad(const std::string& userId) = 0;
     // The loaded data once it is there (and forgets it); nullopt while loading.
     [[nodiscard]] virtual std::optional<Result<runtime::PlayerData>> takeLoaded(const std::string& userId) = 0;
+    // The groups that came with the data just taken (the platform sends them
+    // along, ADR 0078), and forgets them; nullopt: this store knows no groups
+    // (the player keeps the project's test groups).
+    [[nodiscard]] virtual std::optional<std::vector<scripting::PlayerGroup>> takeGroups(const std::string& /*userId*/) {
+        return std::nullopt;
+    }
     // Saves a player's data. `final`: they left; the platform may send them elsewhere afterwards.
     virtual void save(const std::string& userId, const runtime::PlayerData& data, bool final) = 0;
     // The player left before their data was loaded: nothing to save.

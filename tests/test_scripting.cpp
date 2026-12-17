@@ -834,14 +834,15 @@ TEST_CASE("Client realm: authority-only API is absent; client scripts change onl
         if (m.availability == scripting::ApiAvailability::ClientOnly) ++clientOnly;
         if (m.availability == scripting::ApiAvailability::OwnOnClient) ++ownOnClient;
     }
-    CHECK(authorityOnly == 37); // addScore, setObjective, completeLevel, spawn, respawn, playAnimation, Data.get,
+    CHECK(authorityOnly == 41); // addScore, setObjective, completeLevel, spawn, respawn, playAnimation, Data.get,
                                 // Data.set, Data.increment, Leaderboard.submit, Leaderboard.best,
                                 // Leaderboard.rank, Leaderboard.top, Store.prompt, Store.owns, Store.price,
                                 // the Purchased event, Sound.play, Sound.playAt, Sound.playFor,
                                 // Sound.playMusic, Sound.playMusicFor, Sound.stopMusic, Sound.music,
                                 // playSound, World.setTile, addComponent, removeComponent, applyImpulse,
                                 // Events.toPlayer, Events.toAllPlayers, Events.onPlayer,
-                                // Chat.send, Chat.sendTo, Chat.onMessage, the PlayerAway and PlayerBack events
+                                // Chat.send, Chat.sendTo, Chat.onMessage, the PlayerAway and PlayerBack events,
+                                // Groups.of, Groups.isIn, Groups.rankIn, Groups.roleIn
     CHECK(clientOnly == 3);     // Players.localPlayer, Events.toServer, Events.onServer
     CHECK(ownOnClient == 9);    // destroy, setParent, set, emit, Tween.to, Tween.cancel, setShaderParam,
                                 // skipTyping, restartTyping

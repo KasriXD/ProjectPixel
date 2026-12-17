@@ -63,6 +63,58 @@ bool ProjectSettingsPanel::checkBudgets(const std::filesystem::path& projectDir)
     return true;
 }
 
+// Groups When Testing (ADR 0078, docs/scripting.md#groups): the groups every
+// player is in when the game runs without the platform, for scripts that
+// read groups (Groups.of, Groups.rankIn).
+void ProjectSettingsPanel::drawTestGroups(float em) {
+    ImGui::SeparatorText("Groups When Testing");
+    ImGui::PushTextWrapPos(0.0f);
+    ImGui::TextDisabled("Scripts can ask which groups a player is in (Groups.of, Groups.rankIn, Groups.roleIn). On the "
+                        "platform they get each player's real groups. In Studio, played on this computer or on a "
+                        "server you start yourself, every player is in the groups listed here.");
+    ImGui::PopTextWrapPos();
+    int remove = -1;
+    if (!m_edit.testGroups.empty() &&
+        ImGui::BeginTable("testGroups", 5, ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_RowBg)) {
+        ImGui::TableSetupColumn("Number", ImGuiTableColumnFlags_WidthStretch, 0.18f);
+        ImGui::TableSetupColumn("Group", ImGuiTableColumnFlags_WidthStretch, 0.35f);
+        ImGui::TableSetupColumn("Role", ImGuiTableColumnFlags_WidthStretch, 0.27f);
+        ImGui::TableSetupColumn("Rank", ImGuiTableColumnFlags_WidthStretch, 0.14f);
+        ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, em * 1.6f);
+        ImGui::TableHeadersRow();
+        for (std::size_t i = 0; i < m_edit.testGroups.size(); ++i) {
+            auto& group = m_edit.testGroups[i];
+            ImGui::PushID(static_cast<int>(i) + 2000);
+            ImGui::TableNextRow();
+            ImGui::TableSetColumnIndex(0);
+            ImGui::SetNextItemWidth(-FLT_MIN);
+            ImGui::InputScalar("##id", ImGuiDataType_S64, &group.id);
+            ui::tooltip("The group's number on the platform: its page's address ends in #group=NUMBER");
+            ImGui::TableSetColumnIndex(1);
+            ImGui::SetNextItemWidth(-FLT_MIN);
+            ImGui::InputText("##name", &group.name);
+            ImGui::TableSetColumnIndex(2);
+            ImGui::SetNextItemWidth(-FLT_MIN);
+            ImGui::InputText("##role", &group.role);
+            ImGui::TableSetColumnIndex(3);
+            ImGui::SetNextItemWidth(-FLT_MIN);
+            ImGui::InputInt("##rank", &group.rank, 0);
+            ui::tooltip("The role's rank: 1 to 255 (255 is the owner)");
+            ImGui::TableSetColumnIndex(4);
+            if (ImGui::SmallButton("x")) remove = static_cast<int>(i);
+            ImGui::PopID();
+        }
+        ImGui::EndTable();
+    }
+    if (remove >= 0) m_edit.testGroups.erase(m_edit.testGroups.begin() + remove);
+    if (m_edit.testGroups.size() < project::kMaxTestGroups && ImGui::SmallButton("+ group")) {
+        std::int64_t id = 1;
+        for (const auto& g : m_edit.testGroups)
+            id = std::max(id, g.id + 1);
+        m_edit.testGroups.push_back({id, std::format("Test Group {}", m_edit.testGroups.size() + 1), "Member", 1});
+    }
+}
+
 void ProjectSettingsPanel::draw(StudioApp& app, bool& open) {
     auto* project = app.project();
     if (project == nullptr) {
@@ -385,6 +437,8 @@ void ProjectSettingsPanel::draw(StudioApp& app, bool& open) {
                                    project::ProductKind::Pass});
     }
 
+    drawTestGroups(em);
+
     ImGui::Separator();
     if (!m_error.empty()) {
         ImGui::PushTextWrapPos(0.0f);
@@ -412,6 +466,17 @@ void ProjectSettingsPanel::draw(StudioApp& app, bool& open) {
             }
             for (std::size_t j = 0; j < i && m_error.empty(); ++j) {
                 if (m_edit.products[j].id == product.id) m_error = std::format("Product id '{}' is used twice", product.id);
+            }
+        }
+        for (std::size_t i = 0; i < m_edit.testGroups.size() && m_error.empty(); ++i) {
+            if (auto problem = project::testGroupProblem(m_edit.testGroups[i]); !problem.empty()) {
+                m_error = std::format("Test group {}: {}", i + 1, problem);
+            }
+            for (std::size_t j = 0; j < i && m_error.empty(); ++j) {
+                if (m_edit.testGroups[j].id == m_edit.testGroups[i].id) {
+                    m_error =
+                        std::format("Group {} is listed twice under Groups When Testing", m_edit.testGroups[i].id);
+                }
             }
         }
         if (m_error.empty()) {

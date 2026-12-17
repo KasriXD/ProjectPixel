@@ -292,7 +292,7 @@ bool PlayerApp::handleChatKey(int scancode) {
             case SDL_SCANCODE_RETURN:
             case SDL_SCANCODE_KP_ENTER:
             case SDL_SCANCODE_SPACE: {
-                const double now = m_platform->secondsSinceStart();
+                const double now = chatClock();
                 const bool muted = std::find(m_muted.begin(), m_muted.end(), *m_chatPick) != m_muted.end();
                 if (m_chatPickChoice == 0) {
                     runChatCommand(std::format("/{} {}", muted ? "unmute" : "mute", m_chatPickName), now);
@@ -324,7 +324,7 @@ bool PlayerApp::handleChatKey(int scancode) {
         case SDL_SCANCODE_AC_BACK: closeChat(); break;
         case SDL_SCANCODE_RETURN:
         case SDL_SCANCODE_KP_ENTER: {
-            const double now = m_platform->secondsSinceStart();
+            const double now = chatClock();
             if (m_chatPhrases) {
                 if (!phrases.empty()) submitChat(phrases[static_cast<std::size_t>(m_chatPhrase) % phrases.size()], now);
             } else {
@@ -377,7 +377,7 @@ void PlayerApp::drawChat() {
     const auto measure = [&](std::string_view text, const render::TextLayoutOptions& options) {
         return render::layoutText(*fontFor(text).data, text, options);
     };
-    const double now = m_platform->secondsSinceStart();
+    const double now = chatClock();
     const float wrap = std::min(width - 16, 260.0f);
 
     const auto draw = [&](Vec2 at, std::string_view text, Color color, float wrapWidth) {

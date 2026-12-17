@@ -286,6 +286,12 @@ end
 
 The example platformer saves each player's lifetime coins.
 
+With the saved data the platform also gives the game server the player's
+**groups** (their number, name, role and rank; the game's own group and the
+main group only when the player hides their groups), which scripts read
+with `Groups` ([scripting.md](scripting.md#groups)). Without a platform the
+project's test groups are used.
+
 ## Moderation
 
 Anyone logged in can **report** a game (*Report* in the Play tab, or on the
@@ -330,10 +336,10 @@ game server when it starts it.
 | `POST /sessions` | | log in → `{user, token}` |
 | `DELETE /sessions/current` | Bearer | log out |
 | `GET /me` | Bearer | the account |
-| `GET /games?search=&sort=popular\|playing\|recent&limit=&offset=` | | the catalog |
-| `GET /games/mine` | Bearer | your games |
-| `POST /games` | Bearer | create `{title, description, visibility}` |
-| `GET /games/{id}`, `PATCH /games/{id}` | (Bearer) | read; change (owner) |
+| `GET /games?search=&sort=popular\|playing\|recent&group=&limit=&offset=` | | the catalog (`group`: only that group's games) |
+| `GET /games/mine` | Bearer | your games and those of groups where your role may make games |
+| `POST /games` | Bearer | create `{title, description, visibility, group?}` (`group`: a group where your role may make games; its owner owns the game) |
+| `GET /games/{id}`, `PATCH /games/{id}` | (Bearer) | read (a group's game has `group {id, name}`; `canEdit` for those who may change it); change (owner, or a maker in its group); `group` moves it in or out ([website.md](website.md#games-of-a-group)) |
 | `GET /games/{id}/thumbnail` | (Bearer) | the game's picture (PNG, 320x180, with `ETag`); 404 without one |
 | `PUT /games/{id}/thumbnail` | Bearer | owner: a PNG or JPEG as the body (up to 4 MiB, at least 16x9), made into the picture; 30 an hour |
 | `POST /games/{id}/versions?notes=` | Bearer | publish: the package as the body |

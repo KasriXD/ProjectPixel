@@ -461,6 +461,11 @@ TEST_CASE("Website: a new website gets the example games") {
     REQUIRE(group.body["group"]["roles"].size() == 4);
     CHECK(group.body["group"]["roles"][2]["name"] == "Tester");
     CHECK(group.body["group"]["roles"][2]["permissions"] == json{"shout"});
+    // The top-down example is its game (its scripts greet the group's members, ADR 0078).
+    auto groupGames = web.call("GET", "/games?group=" + std::to_string(group.body["group"]["id"].get<std::int64_t>()));
+    REQUIRE(groupGames.ok());
+    REQUIRE(groupGames.body["games"].size() == 1);
+    CHECK(groupGames.body["games"][0]["group"]["name"] == "Project Pixel Makers");
     // It is the examples account's main group.
     auto examples = web.call("GET", "/users/Pixel_Examples");
     REQUIRE(examples.ok());

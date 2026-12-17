@@ -77,6 +77,21 @@ curl -sf "$url/api/v1/accounts" -H "Content-Type: application/json" \
 api POST /friends/requests "$(cat "$out/cyd.token")" '{"username":"ana"}' > /dev/null || fail "friend request"
 echo "== ana and bob are friends; cyd asked ana"
 
+# Ana's group owns the game (docs/website.md#games-of-a-group): the maker,
+# an Admin there, gives it to the group; the launcher says "by Hill Runners"
+# and lists ana's groups on the You page.
+maker=$(curl -sf "$url/api/v1/sessions" -H "Content-Type: application/json" \
+  -d '{"username":"maker","password":"maker-pass-123"}' | token_of)
+made=$(api POST /groups "$ana" '{"name":"Hill Runners","description":"We run the hills."}')
+group=$(echo "$made" | python3 -c 'import json,sys; print(json.load(sys.stdin)["group"]["id"])')
+admin=$(echo "$made" | python3 -c 'import json,sys; print([r["id"] for r in json.load(sys.stdin)["group"]["roles"] if r["name"] == "Admin"][0])')
+[ -n "$maker" ] && [ -n "$group" ] && [ -n "$admin" ] || fail "could not start the group"
+api POST "/groups/$group/members" "$maker" > /dev/null || fail "joining the group"
+api PUT "/groups/$group/members/maker/role" "$ana" "{\"roleId\":$admin}" > /dev/null || fail "giving a role"
+api PATCH "/games/$game" "$maker" "{\"group\":$group}" | grep -q '"name":"Hill Runners"' || fail "giving the game to the group"
+api PATCH /me "$ana" "{\"mainGroup\":$group}" > /dev/null || fail "main group"
+echo "== Coin Run is a game of ana's group $group"
+
 # Bob plays the level to the end (a best time), then stays in the game.
 "$headless" --platform "$url" --user bob --password bob-pass-123 --play "$game" \
   --input-script "$root/examples/platformer/tests/full_run.input" --ticks 100000 > "$out/bob.log" 2>&1 &

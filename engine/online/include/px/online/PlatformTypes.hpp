@@ -79,6 +79,23 @@ struct GameInfo {
     std::string thumbnail;    // hash of the picture at /games/{id}/thumbnail; empty: none
     std::int64_t price = 0;   // Pixels to buy before playing (docs/store.md); 0: free
     bool owned = false;       // the account asking may play it (bought it, made it, or it is free)
+    // The group the game belongs to (ADR 0078): its owner is the group's
+    // owner, and members whose role has the "games" permission update it.
+    std::int64_t groupId = 0; // 0: the owner's own game
+    std::string groupName;
+    bool canEdit = false; // the account asking may update and publish it
+};
+
+// A group in a person's list (GET /users/{name}/groups).
+struct GroupSummary {
+    std::int64_t id = 0;
+    std::string name;
+    int emblem = 0;
+    std::int64_t members = 0;
+    std::string role;          // their role's name
+    int rank = 0;              // its rank (255: the owner)
+    bool main = false;         // the group they show on their page
+    bool mayMakeGames = false; // (your own list) your role has the "games" permission
 };
 
 struct GameQuery {
@@ -91,6 +108,7 @@ struct GameQuery {
 
 struct GameUpdate {
     std::optional<std::string> title;
+    std::optional<std::int64_t> groupId; // moves the game into a group (0: back to its owner alone)
     std::optional<std::string> description;
     std::optional<Visibility> visibility;
     std::optional<int> maxPlayers;

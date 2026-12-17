@@ -316,7 +316,7 @@ Every member has one **role**. A new group has three:
 | Role | Rank | May |
 |---|---|---|
 | **Owner** | 255 | everything, and only the owner renames the group, changes the roles, hands it over or deletes it |
-| **Admin** | 200 | post the shout, accept people, manage members, change the page, read the log |
+| **Admin** | 200 | post the shout, accept people, manage members, change the page, read the log, make the group's games |
 | **Member** | 1 | be in the group |
 
 The owner can rename them, add up to 20 roles in all (on the **Roles**
@@ -328,6 +328,8 @@ change or delete them. What a role may do:
 - **Manage members**: give roles, **remove** and **ban** people.
 - **Change the page**: the description, emblem, banner and who can join.
 - **Read the log**: the **Log** tab.
+- **Make the group's games**: create games for the group and publish them
+  from Studio ([below](#games-of-a-group)).
 
 **The rank keeps order**: people manage only members whose role is
 **below** theirs, and give only roles below their own (the owner gives
@@ -369,8 +371,40 @@ A new website starts with one group, **Project Pixel Makers**, owned by
 the examples' account: it has a shout, a **Tester** role of its own, and it
 is that account's main group.
 
-Groups owning games, publishing them from Studio and scripts reading a
-player's group come in Milestone 49b.
+### Games of a group
+
+A group can **own games**, so a team makes them together:
+
+- Anyone whose role may **make the group's games** (the owner always)
+  creates a game for the group in Studio (**Publish as** in the Publish
+  window: [studio.md](studio.md#publishing-for-a-group)), publishes new
+  versions of it, and changes its title, description, price and players per
+  server: on the website the game page's **Edit** button, in Studio *My
+  Games*. Others in the group can play it like anyone.
+- The game's page and its card say **by** the group's name (the link opens
+  the group). The group's **Games** tab lists its games, the most played
+  first.
+- **Earnings go to the group's owner**: Pixels from selling the game and
+  things in it go to whoever owns the group (groups have no Pixels of
+  their own). Handing the group over hands its games over too.
+- **Moving a game**: the owner of a game can give it to a group they may
+  make games for (*Edit > Group*); the group's owner then owns it. Only the
+  group's owner takes a game out of the group again (it becomes their own).
+  The group's log says each time (**added the game**, **took out the
+  game**).
+- A group can have as many games as a person (100 on a new website).
+  Deleting a group leaves its games with its owner; if the owner deletes
+  their account, the group and its games pass on (above).
+
+**Scripts know a player's groups**: in an online game, scripts read which
+groups a player is in and their role and rank in each, for example to
+greet a group's members or to open a door only for its testers
+([scripting.md](scripting.md#groups)). The game server asks the platform
+when a player joins (with their saved data). A player who chose not to
+show their groups shares only their main group and the game's own group.
+
+The example group owns the top-down example: its **Makers Welcome**
+script greets the group's members by their role in the chat.
 
 ## Moderation
 
@@ -529,12 +563,12 @@ New in 0.49.0 (groups; the rules are in [Groups](#groups)):
 | `PUT /api/v1/groups/{id}/owner` `{username}` | hand the group over to a member |
 | `DELETE /api/v1/groups/{id}/bans/{name}` | unban |
 | `GET /api/v1/groups/{id}/requests`; `POST` / `DELETE .../requests/{name}` | who asked; accept / decline (or take back your own) |
-| `GET` / `POST /api/v1/groups/{id}/roles` `{name, rank, permissions}` | the roles (`permissions`: `shout`, `accept`, `members`, `edit`, `log`); the owner adds one (`201 {roles, role}`) |
+| `GET` / `POST /api/v1/groups/{id}/roles` `{name, rank, permissions}` | the roles (`permissions`: `shout`, `accept`, `members`, `edit`, `log`, `games`); the owner adds one (`201 {roles, role}`) |
 | `PATCH` / `DELETE /api/v1/groups/{id}/roles/{role}` | the owner changes or deletes a role (its members get the role below) |
 | `PUT` / `DELETE /api/v1/groups/{id}/shout` `{text}` | post or clear the shout |
 | `GET /api/v1/groups/{id}/log?before=ID` | what happened, newest first, 50 at a time, with `more` |
 | `POST /api/v1/groups/{id}/reports` `{reason}` | report a group |
-| `GET /api/v1/users/{name}/groups` | someone's groups with `theirRole` and `main` (only the main group, with `onlyMain`, when they hide the rest) |
+| `GET /api/v1/users/{name}/groups` | someone's groups with `theirRole` and `main` (only the main group, with `onlyMain`, when they hide the rest); in your own list `mayMakeGames` marks where you may make games |
 | `PATCH /api/v1/me` | also `mainGroup` (a group's id or `null`) and `showGroups`; profiles carry `mainGroup` and `stats.groups` |
 | `GET /api/v1/home` | also `shouts` (`group`, `text`, `by`, `at`) |
 | `GET /api/v1/me/notifications` | also `group_accepted`, `group_role` (`detail`: the role) and `group_owner`, with `group` |

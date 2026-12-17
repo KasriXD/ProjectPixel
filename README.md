@@ -25,7 +25,7 @@ the programs, play a game, make your first game and play together.
   double-click `Start website` in the download ([guide](docs/website.md)).
 - **Linux and macOS:** [Building](#building) below.
 
-## Current status (version 0.49.0)
+## Current status (version 0.49.1)
 
 Milestones 0 (engineering foundation), 1 (engine prototype), 2 (Luau
 scripting), 3 (Studio foundation), 4 (multiplayer prototype), 5 (visual
@@ -118,9 +118,11 @@ moved as HarfBuzz does), 47d (Chinese, Japanese and Korean: big fonts kept small
 fallback fonts for letters a font lacks, lines broken where each language allows), 48a (rich text: words in
 colours, bold, slanted, underlined and struck through, and the game's pictures inside texts, written as tags or
 with Studio's buttons), 48b (text effects: letters that wave or shake, and texts that type out letter by letter
-with pauses, speeds and a typing sound) and 49a (groups on the website: players and creators start groups with
+with pauses, speeds and a typing sound), 49a (groups on the website: players and creators start groups with
 members, roles that say what each may do, join requests, bans, a shout, a log of what happened and a page of their
-own) are complete. See
+own) and 49b (groups for creators and in games: games owned by a group and published from Studio by its makers,
+"by GROUP" on game pages, earnings to the group's owner, and scripts that read a player's group and role) are
+complete. See
 [ROADMAP.md](ROADMAP.md) for detail.
 
 | Area | Status |

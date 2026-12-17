@@ -4,6 +4,7 @@
 #include "px/online/PlatformTypes.hpp"
 #include "px/runtime/Chat.hpp"
 #include "px/runtime/PlayerData.hpp"
+#include "px/scripting/ScriptHost.hpp"
 
 #include <cstdint>
 #include <filesystem>
@@ -46,8 +47,10 @@ public:
     [[nodiscard]] Result<std::vector<GameInfo>> games(const GameQuery& query = {});
     [[nodiscard]] Result<std::vector<GameInfo>> myGames();
     [[nodiscard]] Result<GameInfo> game(std::int64_t id);
+    // `groupId`: make it a game of that group (ADR 0078; your role there needs
+    // the "games" permission); 0: your own.
     [[nodiscard]] Result<GameInfo> createGame(const std::string& title, const std::string& description,
-                                              Visibility visibility);
+                                              Visibility visibility, std::int64_t groupId = 0);
     [[nodiscard]] Result<GameInfo> updateGame(std::int64_t id, const GameUpdate& update);
     // Uploads a package (project::encodePackage) as the game's next version.
     // The platform checks it before accepting it; that can take a few seconds.
@@ -115,6 +118,11 @@ public:
     [[nodiscard]] Status unblock(const std::string& username);
     [[nodiscard]] Status reportUser(const std::string& username, const std::string& reason);
 
+    // --- Groups (docs/website.md#groups) ---------------------------------------------------
+    // The groups a person is in (only their main group when they keep the rest
+    // to themselves); for yourself, which ones you may make games for.
+    [[nodiscard]] Result<std::vector<GroupSummary>> groupsOf(const std::string& username);
+
     // --- Leaderboards (docs/leaderboards.md) ----------------------------------------------
     // The game's leaderboards: the top `limit` of each, and you and your friends with a login.
     [[nodiscard]] Result<std::vector<LeaderboardView>> leaderboards(std::int64_t gameId, int limit = 10);
@@ -143,7 +151,9 @@ public:
     [[nodiscard]] Status serverReady(std::uint16_t port);
     // Reports who is playing; true means the platform wants the server to stop.
     [[nodiscard]] Result<bool> serverHeartbeat(const std::vector<std::string>& userIds);
-    [[nodiscard]] Result<runtime::PlayerData> serverLoadData(const std::string& userId);
+    // `groups`, when given, receives the player's groups (ADR 0078) sent with the data.
+    [[nodiscard]] Result<runtime::PlayerData> serverLoadData(const std::string& userId,
+                                                             std::vector<scripting::PlayerGroup>* groups = nullptr);
     // `release`: the player left; the platform may let them join elsewhere.
     [[nodiscard]] Status serverSaveData(const std::string& userId, const runtime::PlayerData& data, bool release);
     // The player left before their data was loaded.

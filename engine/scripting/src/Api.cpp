@@ -946,6 +946,72 @@ struct Bindings {
         return 1;
     }
 
+    // --- Groups -----------------------------------------------------------------------
+
+    static std::vector<PlayerGroup> groupsOf(lua_State* L, const char* what) {
+        const scene::Entity player = checkEntity(L, 1);
+        auto groups = system(L).m_host.playerGroups(player);
+        if (!groups) luaL_errorL(L, "%s: %s", what, groups.error().message.c_str());
+        return std::move(groups.value());
+    }
+
+    static std::int64_t checkGroupId(lua_State* L, int idx) {
+        const double id = checkFinite(L, idx);
+        if (id < 1 || id > 9.0e15 || id != std::floor(id))
+            luaL_argerrorL(L, idx, "a group's number is a whole number, 1 or more");
+        return static_cast<std::int64_t>(id);
+    }
+
+    static const PlayerGroup* findGroup(const std::vector<PlayerGroup>& groups, std::int64_t id) {
+        for (const auto& g : groups) {
+            if (g.id == id) return &g;
+        }
+        return nullptr;
+    }
+
+    static int groupsOfPlayer(lua_State* L) {
+        const auto groups = groupsOf(L, "Groups.of");
+        lua_createtable(L, static_cast<int>(groups.size()), 0);
+        for (std::size_t i = 0; i < groups.size(); ++i) {
+            const auto& g = groups[i];
+            lua_createtable(L, 0, 4);
+            lua_pushnumber(L, static_cast<double>(g.id));
+            lua_setfield(L, -2, "id");
+            lua_pushlstring(L, g.name.data(), g.name.size());
+            lua_setfield(L, -2, "name");
+            lua_pushlstring(L, g.role.data(), g.role.size());
+            lua_setfield(L, -2, "role");
+            lua_pushinteger(L, g.rank);
+            lua_setfield(L, -2, "rank");
+            lua_rawseti(L, -2, static_cast<int>(i + 1));
+        }
+        return 1;
+    }
+
+    static int groupsRankIn(lua_State* L) {
+        const auto groups = groupsOf(L, "Groups.rankIn");
+        const auto* g = findGroup(groups, checkGroupId(L, 2));
+        lua_pushinteger(L, g != nullptr ? g->rank : 0);
+        return 1;
+    }
+
+    static int groupsRoleIn(lua_State* L) {
+        const auto groups = groupsOf(L, "Groups.roleIn");
+        const auto* g = findGroup(groups, checkGroupId(L, 2));
+        if (g == nullptr) {
+            lua_pushnil(L);
+        } else {
+            lua_pushlstring(L, g->role.data(), g->role.size());
+        }
+        return 1;
+    }
+
+    static int groupsIsIn(lua_State* L) {
+        const auto groups = groupsOf(L, "Groups.isIn");
+        lua_pushboolean(L, findGroup(groups, checkGroupId(L, 2)) != nullptr ? 1 : 0);
+        return 1;
+    }
+
     // --- Leaderboards ---------------------------------------------------------------
 
     static std::string checkBoard(lua_State* L, int idx) {
@@ -2618,6 +2684,25 @@ const Binding kBindings[] = {
       "Adds `amount` (default 1) to a saved number (missing counts as 0) and returns the new value."},
      &Bindings::dataIncrement},
 
+    // Groups: the groups a player is in (ADR 0078).
+    {{"Groups", "of", K::Function, A::AuthorityOnly,
+      "Groups.of(player: Entity): { {id: number, name: string, role: string, rank: number} }",
+      "The groups `player` (a character) is in, as tables with the group's number, its name, the name of the "
+      "player's role and its rank (1 to 255; 255 is the owner). On the platform these are the player's real "
+      "groups (only their main group and the game's own group when they keep their groups to themselves); "
+      "elsewhere they are the project's test groups (Project Settings > Groups When Testing).", false, true},
+     &Bindings::groupsOfPlayer},
+    {{"Groups", "rankIn", K::Function, A::AuthorityOnly, "Groups.rankIn(player: Entity, group: number): number",
+      "The rank of `player`'s role in the group with this number (1 to 255; 255 is the owner), or 0 when they "
+      "are not in it. The number is on the group's page (its address ends in #group=NUMBER).", false, true},
+     &Bindings::groupsRankIn},
+    {{"Groups", "roleIn", K::Function, A::AuthorityOnly, "Groups.roleIn(player: Entity, group: number): string?",
+      "The name of `player`'s role in the group, or nil when they are not in it.", false, true},
+     &Bindings::groupsRoleIn},
+    {{"Groups", "isIn", K::Function, A::AuthorityOnly, "Groups.isIn(player: Entity, group: number): boolean",
+      "Whether `player` is in the group with this number.", false, true},
+     &Bindings::groupsIsIn},
+
     // Leaderboard: best scores shared between players.
     {{"Leaderboard", "submit", K::Function, A::AuthorityOnly,
       "Leaderboard.submit(player: Entity, board: string, score: number): boolean",
@@ -2917,8 +3002,9 @@ void Bindings::registerApi(lua_State* L, ScriptSystem& s) {
     };
 
     // Globals and library tables.
-    for (const char* group : {"Game", "World", "Input", "Camera", "Layers", "ScreenEffects", "Players", "Teams", "Data",
-                              "Leaderboard", "Store", "Sound", "Events", "Chat", "RichText", "Tween", "Physics"}) {
+    for (const char* group :
+         {"Game", "World", "Input", "Camera", "Layers", "ScreenEffects", "Players", "Teams", "Data", "Groups",
+          "Leaderboard", "Store", "Sound", "Events", "Chat", "RichText", "Tween", "Physics"}) {
         lua_createtable(L, 0, 8);
         for (const Binding& b : kBindings) {
             if (b.info.group != group || b.function == nullptr || !available(b)) continue;
@@ -3149,9 +3235,9 @@ std::string generateApiReferenceMarkdown() {
           "First, Player Setup, Player Screen: [client-scripts.md](client-scripts.md)); **all (client: own "
           "items)** means client scripts may use it only on their own items. *Pure* members have no side "
           "effects (data nodes in visual scripting).\n";
-    const char* groups[] = {"Lifecycle",     "Globals", "Game",     "World",   "Input",       "Camera", "Layers",
-                            "ScreenEffects", "Players", "Teams",    "Data",    "Leaderboard", "Store",  "Sound",
-                            "Events",        "Chat",    "RichText", "Physics", "Tween",       "Entity"};
+    const char* groups[] = {"Lifecycle",     "Globals", "Game",  "World",    "Input",   "Camera",      "Layers",
+                            "ScreenEffects", "Players", "Teams", "Data",     "Groups",  "Leaderboard", "Store",
+                            "Sound",         "Events",  "Chat",  "RichText", "Physics", "Tween",       "Entity"};
     const char* intro[] = {
         "Functions a behaviour table may define. The engine calls them; see the lifecycle rules in scripting.md.",
         "Global functions.",
@@ -3172,6 +3258,8 @@ std::string generateApiReferenceMarkdown() {
         "`entity.team`.",
         "Saved player data: values kept for each player between visits (docs/platform.md#saved-player-data). "
         "Loaded before PlayerJoined, saved while they play and when they leave.",
+        "The groups a player is in and their role in each (docs/scripting.md#groups): on the platform their real "
+        "groups, loaded with their saved data before PlayerJoined; elsewhere the project's test groups.",
         "Leaderboards declared in project.json (`leaderboards`): each player's best score, shared between "
         "everyone who plays the game on the platform (docs/leaderboards.md).",
         "Things the game sells for Pixels, declared in project.json (`products`): passes (bought once, kept) and "

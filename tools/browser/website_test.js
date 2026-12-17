@@ -522,6 +522,24 @@ async function main() {
     await confirm();
     await waitFor('dismissed', async () => (await text('#notice')).includes('Done'));
     log('Groups: started one, a request accepted, a Captain role given, the shout and the log, the main group, a report');
+    // Games of a group (docs/website.md#games-of-a-group): the example group owns the top-down example.
+    const makers = (await api('GET', '/groups?search=Makers')).groups[0];
+    const groupGame = examples.find((g) => g.gameType === 'topdown');
+    await page.goto(o.url + `/play#group=${makers.id}`);
+    await visible('#group');
+    await page.click('#gtab-games');
+    await waitFor('the group\'s games', async () => (await text('#group-game-list')).includes(groupGame.title));
+    if (!(await page.isVisible('#group-games-how'))) throw new Error('the owner of the website was not told how to add games');
+    await fits('a group\'s games');
+    await page.click(`#group-game-list a[href="#game=${groupGame.id}"]`);
+    await waitFor('the game', async () => (await text('#details-title')) === groupGame.title);
+    if ((await text('#details-owner')) !== 'Project Pixel Makers') throw new Error('by: ' + (await text('#details-owner')));
+    if ((await page.getAttribute('#details-owner', 'href')) !== `#group=${makers.id}`) throw new Error('the link to the group');
+    await page.click('#details-edit-open');
+    await visible('#details-edit');
+    await waitFor('the earner', async () => (await text('#edit-earner')).includes('Pixel_Examples'));
+    await page.click('#details-edit-cancel');
+    log('Games of a group: the example group\'s Games tab, "by Project Pixel Makers", earnings to its owner');
 
     // Search: one box, five places to look.
     await page.fill('#find', 'Example');

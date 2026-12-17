@@ -37,6 +37,15 @@ std::optional<Result<runtime::PlayerData>> PlatformPlayerStore::takeLoaded(const
     return out;
 }
 
+std::optional<std::vector<scripting::PlayerGroup>> PlatformPlayerStore::takeGroups(const std::string& userId) {
+    std::lock_guard lock(m_mutex);
+    const auto it = m_groups.find(userId);
+    if (it == m_groups.end()) return std::vector<scripting::PlayerGroup>{}; // on the platform: no test groups
+    auto out = std::move(it->second);
+    m_groups.erase(it);
+    return out;
+}
+
 void PlatformPlayerStore::save(const std::string& userId, const runtime::PlayerData& data, bool final) {
     std::lock_guard lock(m_mutex);
     for (Job& j : m_jobs) {
@@ -73,10 +82,13 @@ void PlatformPlayerStore::run() {
             m_busy = true;
         }
         if (job.kind == Job::Kind::Load) {
-            Result<runtime::PlayerData> result = m_client.serverLoadData(job.userId);
-            if (!result && result.error().code == ErrorCode::IoError) result = m_client.serverLoadData(job.userId);
+            std::vector<scripting::PlayerGroup> groups;
+            Result<runtime::PlayerData> result = m_client.serverLoadData(job.userId, &groups);
+            if (!result && result.error().code == ErrorCode::IoError)
+                result = m_client.serverLoadData(job.userId, &groups);
             std::lock_guard lock(m_mutex);
             m_loaded.insert_or_assign(job.userId, std::move(result));
+            m_groups.insert_or_assign(job.userId, std::move(groups));
         } else {
             // Saves matter: a few tries before giving up (the platform keeps the
             // player's lock for a while, so nothing older can be loaded meanwhile).

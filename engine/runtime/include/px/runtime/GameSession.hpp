@@ -125,6 +125,7 @@ struct PlayerSlot {
     InputFrame input;               // this tick's input
     scene::Entity character;        // their copy of a Player template (null if the scene has none)
     PlayerData data;                // saved data (Data.get / Data.set)
+    std::vector<scripting::PlayerGroup> groups; // Groups.of: from the platform, else the project's test groups
     bool dataChanged = false;       // since takeChangedPlayerData
     std::string account;            // leaderboard identity: the platform account, else the name
     std::optional<MusicState> music; // their own music instead of everyone's (Sound.playMusicFor)
@@ -242,6 +243,9 @@ public:
     // still, Player.away is set, and PlayerAway (or PlayerBack) is delivered
     // in the next tick. Unknown ids and no change are ignored.
     void setPlayerAway(PlayerId id, bool away);
+    // The groups a player is in (Groups.of), from the platform; until this is
+    // called a player is in the project's test groups. Unknown ids are ignored.
+    void setPlayerGroups(PlayerId id, std::vector<scripting::PlayerGroup> groups);
     void setPlayerInput(PlayerId id, const InputFrame& input);
     [[nodiscard]] std::span<const PlayerSlot> players() const { return m_players; }
     [[nodiscard]] const PlayerSlot* findPlayer(PlayerId id) const;
@@ -387,6 +391,7 @@ private:
     const std::vector<std::string>* tileTags(assets::AssetId tileset, Vec2 tileSize, int tile) const override;
     Result<std::optional<scene::ScriptValue>> playerDataGet(scene::Entity player, std::string_view key) const override;
     Status playerDataSet(scene::Entity player, std::string_view key, std::optional<scene::ScriptValue> value) override;
+    Result<std::vector<scripting::PlayerGroup>> playerGroups(scene::Entity player) const override;
     [[nodiscard]] const PlayerData* dataOf(scene::Entity player) const;
     Result<bool> leaderboardSubmit(scene::Entity player, std::string_view board, double score) override;
     Result<std::optional<scripting::LeaderboardRow>> leaderboardEntry(scene::Entity player,
@@ -449,6 +454,7 @@ private:
     std::vector<PlayerSlot> m_players;          // in join order
     std::shared_ptr<PlayerData> m_localData;    // playing alone
     std::vector<project::LeaderboardDef> m_boards;
+    std::vector<scripting::PlayerGroup> m_testGroups; // project.json testGroups
     std::shared_ptr<ILeaderboardStore> m_leaderboards;
     std::string m_localPlayerName;
     std::uint64_t m_submitTick = 0;

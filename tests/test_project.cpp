@@ -125,6 +125,55 @@ TEST_CASE("Leaderboards in project.json: parsed, checked, written back") {
     CHECK(formatScore(9.5, ScoreFormat::Time) == "0:09.50");
 }
 
+TEST_CASE("Test groups in project.json: parsed, checked, written back only when there are some") {
+    const auto withGroups = [](const std::string& groups) {
+        return std::string(R"({"format": "px.project", "formatVersion": 2, "id": "aaaaaaaa-0000-4000-8000-000000000001",
+            "name": "T", "startScene": "aaaaaaaa-0000-4000-8000-000000000002",
+            "assets": [{"id": "aaaaaaaa-0000-4000-8000-000000000002", "type": "scene", "path": "s.scene.json"}])") +
+               (groups.empty() ? std::string() : ", \"testGroups\": " + groups) + "}";
+    };
+    auto none = parseProjectManifest(withGroups(""), "none");
+    REQUIRE(none.ok());
+    CHECK(none->testGroups.empty());
+    CHECK(serializeProjectManifest(*none).find("testGroups") == std::string::npos);
+
+    auto ok = parseProjectManifest(withGroups(R"([{"id": 4, "name": "Makers", "role": "Tester", "rank": 50},
+        {"id": 9, "name": "Fans"}])"),
+                                   "test");
+    REQUIRE_MESSAGE(ok.ok(), (ok.ok() ? "" : ok.error().message));
+    REQUIRE(ok->testGroups.size() == 2);
+    CHECK(ok->testGroups[0] == TestGroup{4, "Makers", "Tester", 50});
+    CHECK(ok->testGroups[1] == TestGroup{9, "Fans", "Member", 1}); // a new member's role
+    auto again = parseProjectManifest(serializeProjectManifest(*ok), "again");
+    REQUIRE(again.ok());
+    CHECK(again->testGroups == ok->testGroups);
+    CHECK(testGroupProblem(ok->testGroups[0]).empty());
+
+    const auto refused = [&](const std::string& groups, std::string_view says) {
+        auto r = parseProjectManifest(withGroups(groups), "t");
+        REQUIRE_FALSE(r.ok());
+        CHECK_MESSAGE(r.error().message.find(says) != std::string::npos, r.error().message);
+    };
+    refused(R"({"id": 1})", "expected an array");
+    refused(R"([{"id": 0, "name": "A"}])", "whole number, 1 or more");
+    refused(R"([{"id": 1.5, "name": "A"}])", "whole number, 1 or more");
+    refused(R"([{"id": 1, "name": "A"}, {"id": 1, "name": "B"}])", "listed twice");
+    refused(R"([{"id": 1, "name": ""}])", "1 to 40 characters");
+    refused(R"([{"id": 1, "name": "A", "role": ""}])", "1 to 30 characters");
+    refused(R"([{"id": 1, "name": "A", "rank": 256}])", "rank");
+    refused(R"([{"id": 1, "name": "A", "rank": 0}])", "rank");
+    refused(R"([{"id": 1, "name": "A\nB"}])", "one line");
+    refused(R"([{"id": 1, "name": "A", "colour": "red"}])", "colour");
+    std::string many = "[";
+    for (int i = 1; i <= 11; ++i)
+        many += std::format("{}{{\"id\": {}, \"name\": \"G\"}}", i > 1 ? "," : "", i);
+    refused(many + "]", "too many groups");
+
+    CHECK(testGroupProblem({1, "", "Member", 1}) == "the group's name is 1 to 40 characters");
+    CHECK(testGroupProblem({1, "A", "Member", 300}) == "the rank is 1 to 255 (255: the owner)");
+    CHECK(testGroupProblem({0, "A", "Member", 1}) == "a group's number is 1 or more");
+}
+
 TEST_CASE("Example scene loads with all expected content") {
     DirectoryFileSystem fs(kExampleDir);
     auto manifest = loadProjectManifest(fs);

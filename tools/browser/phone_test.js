@@ -246,6 +246,8 @@ async function main() {
   await api('POST', `/groups/${club.id}/members`, owner.token); // (the website's administrator joins at once)
   const clubRoles = (await api('GET', `/groups/${club.id}/roles`)).roles;
   await api('PUT', `/groups/${club.id}/members/Owner/role`, kind.token, { roleId: clubRoles.find((r) => r.name === 'Admin').id });
+  // The example group owns the top-down example (its Games tab).
+  const makers = (await api('GET', '/groups?search=Makers')).groups[0];
   await api('POST', '/me/pixels/daily', owner.token);
   await api('POST', '/catalog/hat_cap/buy', owner.token).catch(() => {});
   const games = (await api('GET', '/games')).games;
@@ -483,6 +485,16 @@ async function main() {
         await page.waitForTimeout(300);
         await check(`group ${tab}`);
       }
+      // A group's games (docs/website.md#games-of-a-group).
+      await page.goto(`${url}/play#group=${makers.id}`);
+      await settle('#group');
+      await until(() => document.getElementById('group-title').textContent === 'Project Pixel Makers', null, 10);
+      await page.tap('#gtab-games');
+      if (!(await until(() => !!document.querySelector('#group-game-list li'), null, 10))) failures.push(`${where}: the group's games tab stayed empty`);
+      await check('group games');
+      await page.goto(`${url}/play#group=${group.id}`);
+      await settle('#group');
+      await until(() => document.getElementById('group-title').textContent === 'Speed Runners', null, 10);
       await page.tap('#gtab-members');
       await until(() => !!document.querySelector('#group-member-list li[data-user=Kind] summary'), null, 10);
       await page.tap('#group-member-list li[data-user=Kind] summary');

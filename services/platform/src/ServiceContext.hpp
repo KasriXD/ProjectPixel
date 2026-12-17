@@ -4,12 +4,13 @@
 // the handler groups (PlatformService.cpp, Social.cpp, Leaderboards.cpp, ...).
 // Not part of the service's interface.
 #include "Database.hpp"
+#include "Groups.hpp"
 #include "PlatformService.hpp"
 #include "px/core/Log.hpp"
+#include "px/crypto/Crypto.hpp"
 #include "px/crypto/Encoding.hpp"
 #include "px/net/ConnectToken.hpp"
 #include "px/online/WireJson.hpp"
-#include "px/crypto/Crypto.hpp"
 
 #include <httplib.h>
 #include <nlohmann/json.hpp>
@@ -130,13 +131,17 @@ inline std::int64_t pathId(const httplib::Request& req, std::size_t index = 1) {
 inline constexpr const char* kGameColumns = R"(g.id, g.title, g.description, g.owner_id, u.username, g.visibility,
     g.game_type, g.max_players, g.latest_version,
     COALESCE((SELECT package_hash FROM versions v WHERE v.game_id = g.id AND v.number = g.latest_version), ''),
-    g.plays, g.created, g.updated, g.hidden, g.hidden_note, u.banned, g.thumbnail, g.likes, g.price)";
+    g.plays, g.created, g.updated, g.hidden, g.hidden_note, u.banned, g.thumbnail, g.likes, g.price, g.group_id,
+    COALESCE((SELECT gr.name FROM groups gr WHERE gr.id = g.group_id AND gr.hidden = 0), ''))";
 // How many columns kGameColumns has (queries read what they add after it from here).
-inline constexpr int kGameColumnCount = 19;
+inline constexpr int kGameColumnCount = 21;
 
 struct GameRow {
     GameInfo info;
     bool ownerBanned = false;
+    // The account asking may update it through its group (Context::managesGame
+    // sets it where that matters; the owner and administrators always may).
+    bool manager = false;
 };
 
 inline GameRow readGame(const Statement& s) {
@@ -161,6 +166,8 @@ inline GameRow readGame(const Statement& s) {
     g.thumbnail = s.text(16);
     g.likes = s.integer(17);
     g.price = s.integer(18);
+    g.groupId = s.integer(19);
+    g.groupName = s.text(20);
     return row;
 }
 
@@ -489,6 +496,20 @@ struct PlatformService::Context {
 
     static bool owns(const std::optional<User>& user, const GameInfo& g) { return user && user->id == g.ownerId; }
 
+    // Whether `user` may update and publish the game: its owner, an
+    // administrator, or a member of its group whose role has the "games"
+    // permission (ADR 0078). Remembered in the row. With the database locked.
+    // Whether `user` may change the game: its owner, a maker in its group (a
+    // role with the games permission), or an administrator. Only the first
+    // two are its `manager`s, who own (play) it without buying it:
+    // administrators buy paid games like anyone.
+    bool managesGame(const User& user, GameRow& row) {
+        row.manager =
+            user.id == row.info.ownerId || (groupRights(*this, row.info.groupId, user.id) & kGroupGamesPermission) != 0;
+        return row.manager || user.admin();
+    }
+    bool managesGame(const std::optional<User>& user, GameRow& row) { return user && managesGame(*user, row); }
+
     // Which of these games `viewer` likes. Call with the database locked.
     std::set<std::int64_t> likedGames(const std::optional<User>& viewer, const std::vector<GameRow>& rows) {
         std::set<std::int64_t> out;
@@ -505,7 +526,7 @@ struct PlatformService::Context {
 
     // Whether `user` may see (and play) the game.
     static bool mayView(const std::optional<User>& user, const GameRow& row) {
-        if (user && (user->admin() || user->id == row.info.ownerId)) return true;
+        if (user && (user->admin() || user->id == row.info.ownerId || row.manager)) return true;
         if (row.info.hidden || row.ownerBanned) return false;
         return row.info.visibility != Visibility::Private;
     }
@@ -513,6 +534,7 @@ struct PlatformService::Context {
     GameRow viewableGame(std::int64_t id, const std::optional<User>& user) {
         std::lock_guard lock(s.m_dbMutex);
         auto row = gameById(id);
+        if (row) (void)managesGame(user, *row);
         if (!row || !mayView(user, *row)) fail(404, "not_found", "There is no such game");
         return *row;
     }
@@ -520,7 +542,9 @@ struct PlatformService::Context {
     // Whether `user` may play the game: it is free, theirs, or they bought it (docs/store.md).
     // With the database locked.
     bool mayPlay(const User& user, const GameRow& row) {
-        if (row.info.price == 0 || user.id == row.info.ownerId) return true;
+        if (row.info.price == 0 || user.id == row.info.ownerId || row.manager) return true;
+        // The group's game makers play it without buying it (they test it).
+        if ((groupRights(*this, row.info.groupId, user.id) & kGroupGamesPermission) != 0) return true;
         auto st = db().prepare("SELECT 1 FROM game_access WHERE user_id = ?1 AND game_id = ?2");
         st.bind(1, user.id).bind(2, row.info.id);
         return st.step();
@@ -544,8 +568,11 @@ struct PlatformService::Context {
     json gameJson(GameRow row, const std::optional<User>& viewer, bool liked = false, bool owned = false) {
         row.info.playing = s.m_fleet->playing(row.info.id);
         row.info.liked = viewer && liked;
-        row.info.owned = row.info.price == 0 || (viewer && (owned || viewer->id == row.info.ownerId));
-        const bool privileged = viewer && (viewer->admin() || viewer->id == row.info.ownerId);
+        row.info.owned = row.info.price == 0 || (viewer && (owned || viewer->id == row.info.ownerId || row.manager));
+        const bool privileged = viewer && (viewer->admin() || viewer->id == row.info.ownerId || row.manager);
+        row.info.canEdit = privileged;
+        // A hidden group is not named (its members still see which it was).
+        if (row.info.groupName.empty() && !privileged) row.info.groupId = 0;
         if (!privileged) {
             row.info.hidden = false;
             row.info.moderationNote.clear();

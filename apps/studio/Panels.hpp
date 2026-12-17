@@ -528,6 +528,8 @@ private:
     void fetchAvatar();
     void loggedIn(const online::AuthResult& auth);
     void drawLogin();
+    void drawPublishAs();
+    void groupCombo(const char* label, std::int64_t& group);
     void drawPublish(StudioApp& app);
     void drawMyGames(StudioApp& app);
     void refreshMine();
@@ -561,6 +563,9 @@ private:
     std::string m_notes;
     int m_visibility = 0;
     bool m_sendPicture = true;
+    // Groups you may make games for (ADR 0078): "Publish as" offers them.
+    std::vector<online::GroupSummary> m_gameGroups;
+    std::int64_t m_publishGroup = 0; // 0: as yourself
     // My games
     std::vector<online::GameInfo> m_mine;
     bool m_refreshMine = false;
@@ -569,6 +574,8 @@ private:
     std::string m_editDescription;
     int m_editVisibility = 0;
     int m_editMaxPlayers = 8;
+    std::int64_t m_editGroup = 0; // the game's group (0: none)
+    bool m_editMayMove = false;   // you own the game: you may move it into or out of a group
     std::string m_dataPlayer;
     std::string m_dataText;
     // Browse
@@ -626,6 +633,7 @@ public:
     [[nodiscard]] const std::optional<project::BudgetReport>& budgets() const { return m_budgets; }
 
 private:
+    void drawTestGroups(float em);
     std::optional<project::BudgetReport> m_budgets;
     std::string m_budgetError;
     bool m_loaded = false;

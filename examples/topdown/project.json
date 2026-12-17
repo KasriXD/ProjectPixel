@@ -4,7 +4,7 @@
   "id": "8d84fb05-499b-53f3-84b6-f87e60b72457",
   "name": "Example Top-down",
   "description": "Explore a little garden from above: collect the gems, find the gold key to open the gate and reach the stairs, and watch out for spike traps and the beetle. It is an example that comes with Project Pixel: open it in Studio to see how it is made.",
-  "engineVersion": "0.49.0",
+  "engineVersion": "0.49.1",
   "startScene": "b9f8e06c-3d0c-5b71-ba7e-438fe1ef1ccc",
   "settings": {
     "gameType": "topdown",
@@ -51,6 +51,14 @@
       "title": "Fastest gem hunt",
       "order": "lowest",
       "format": "time"
+    }
+  ],
+  "testGroups": [
+    {
+      "id": 1,
+      "name": "Project Pixel Makers",
+      "role": "Tester",
+      "rank": 50
     }
   ],
   "assets": [
@@ -176,6 +184,12 @@
       "type": "script",
       "name": "Gem Ripple",
       "path": "scripts/gem_ripple.luau"
+    },
+    {
+      "id": "5acf06bc-e45f-5343-b95e-24110dd8c106",
+      "type": "script",
+      "name": "Makers Welcome",
+      "path": "scripts/makers_welcome.luau"
     },
     {
       "id": "edb40871-ac38-570a-96f5-ffb6058e25e6",

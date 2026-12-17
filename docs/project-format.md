@@ -107,6 +107,7 @@ the game) is the game's picture on a website: Studio and
 | `settings.touchControls.buttons` | no (one for each of the first four actions that are not `move_`) | up to 8 buttons: `"action"` (one of the project's actions, once each), and optionally `"label"` (up to 8 letters), `"at"` and `"size"` (6 to 30 mm). The whole `touchControls` object is written only when not the default |
 | `input.actions` | no | action name → list of default keys. At most 32 actions; names use `a-z`, `0-9`, `_`. Order defines action ids. |
 | `products` | no | up to 50 things the game sells `{id, name, description?, price, kind?: "pass"\|"consumable"}` ([store.md](store.md)); ids as leaderboards', names up to 40 characters, descriptions up to 200, prices 1-1000000 Pixels |
+| `testGroups` | no | up to 10 groups `{id, name, role?: "Member", rank?: 1}` that players are in when the game runs in Studio or without a platform ([scripting.md](scripting.md#groups)); ids are whole numbers from 1 (no two the same), names up to 40 characters, roles up to 30, ranks 1-255; written only when there are some |
 | `leaderboards` | no | up to 8 boards `{id, title, order?: "highest"\|"lowest", format?: "number"\|"time"}` that scripts submit scores to ([leaderboards.md](leaderboards.md)); ids use `a-z`, `0-9`, `_` (1-32), titles up to 40 characters |
 | `assets` | no | asset list, see below; at most 10 000 entries |
 
@@ -464,7 +465,8 @@ nothing else stored in the scene.
 | 1 | 0.1 | Initial format; `script` assets and `settings.scripting` were added compatibly in 0.2 | |
 | 2 | 0.3 | Added `settings.gameType` | Projects of format 1 become `"platformer"` (every earlier project was one) |
 | 2 | 0.8 | `leaderboards` added compatibly (optional; older engines refuse projects that use it as an unknown field) | |
-| 2 | 0.16 | `products` added compatibly (the same way) | |
+| 2 | 0.16 | `products` added compatibly (the same way) |
+| 2 | 0.49.1 | `testGroups` added compatibly (the same way) | | |
 
 ## Versioning
 
