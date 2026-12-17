@@ -3183,7 +3183,26 @@ The database moves to version 11 by itself.
 - [x] Guide with a screenshot, ADR 0078; the HTTP API and account data in
       the docs.
 
-Verified: (to be filled in).
+Verified: all 49 tests pass (the unit tests with the four new groups
+cases and the example group), also under ASan+UBSan (49/49); the Windows
+build (MinGW) compiles. In the browser test (desktop and phone sizes) the
+Owner started "Speed Runners", Kind asked to join and was let in from the
+Requests tab, a Captain role (rank 100, shout and accept) was added and
+given through Kind's menu, Kind's shout with a game link showed on the
+group and on the Owner's home page, the Log tab read five sentences, Kind
+made it the main group (chip, list and "1 group" on Kind's page), the
+Groups page and the search's Groups place found the groups, and a report
+was dismissed on the Moderation page; the screenshots were looked at. The
+phone check first found a member's menu and the fifth search place under
+the iPhone 14 Pro's home bar (fixed: a menu opens upwards or the page
+moves, the search list scrolls; held sideways the upward menu first went
+under the header, fixed by moving the page) and a cramped group header
+(its buttons now get a row of their own); then 306 pages and views on four
+phones passed. CI's phone check (a newer Chromium) found group names
+squeezed to 43 pixels on the 320-point phone in branch run 50058258440
+(fixed in 0.49.0 before the release: a name keeps 9rem, tags and buttons
+move below). Not tried on a real phone. CI: branch run 50063571333 and
+main run 50071885146 (release v0.49.0) were 15/15.
 
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
 
