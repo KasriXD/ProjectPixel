@@ -3166,7 +3166,8 @@ The database moves to version 11 by itself.
       Makers" with a shout and a Tester role, the examples account's main
       group.
 - [x] **On phones**: everything 44 points to tap, checked on four phones;
-      a group's buttons get a row of their own; a **…** menu near the
+      a group's buttons get a row of their own; in lists, a name keeps
+      its width and the tags or buttons move below it; a **…** menu near the
       bottom of the screen opens upwards (or the page moves a little) and
       the search's places list (now five) scrolls, so nothing is under the
       home bar, also with the phone held sideways.

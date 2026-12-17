@@ -174,7 +174,9 @@ changing; never claim a result that was not tested** (say "untested" or
     bar, menus are as wide as their longest choice, the find menu's height
     stops above the home bar (`bottomInset()` reads a probe with
     `env(safe-area-inset-bottom)`), and on phones a group's buttons get a
-    row of their own. Tests: tests/test_groups.cpp (4 cases),
+    row of their own; list rows of groups, members, requests and bans are
+    `.group-item` (name >= 9rem, `.tags`/`.buttons` wrap to the right:
+    CI's newer Chromium squeezed names to 43 px on the 320-point phone). Tests: tests/test_groups.cpp (4 cases),
     test_website.cpp (example group), website_test.js (a group from start
     to report), phone_test.js (each tab, a member's menu, editing, a shout
     and a new group typed with the keyboard up).

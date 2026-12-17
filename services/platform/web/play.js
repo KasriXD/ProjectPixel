@@ -1396,16 +1396,20 @@
   function groupItem(g, theirRole) {
     const about = (g.description || '').split('\n')[0];
     const yours = g.you && g.you.role;
-    return el('li', { dataset: { group: String(g.id) } }, avatar(g.emblem, true),
-      el('span', { className: 'grow stack' },
-        el('a', { href: `#group=${g.id}`, className: 'title' }, g.name),
-        el('span', { className: 'meta' }, `${plural(g.members, 'member', 'members')} \u00b7 owned by ${g.owner.username}`),
-        about ? el('span', { className: 'meta about' }, about) : null),
+    const tags = [
       g.main ? el('span', { className: 'tag good' }, 'Main group') : null,
       theirRole ? el('span', { className: 'tag' }, theirRole.name) : null,
       !theirRole && yours ? el('span', { className: 'tag good' }, yours.name) : null,
       !theirRole && !yours && g.joinMode === 'approval' ? el('span', { className: 'tag' }, 'Ask to join') : null,
-      !theirRole && !yours && g.joinMode === 'closed' ? el('span', { className: 'tag' }, 'Closed') : null);
+      !theirRole && !yours && g.joinMode === 'closed' ? el('span', { className: 'tag' }, 'Closed') : null,
+    ].filter(Boolean);
+    // The tags move to a line of their own when the name would get too narrow (a small phone).
+    return el('li', { className: 'group-item', dataset: { group: String(g.id) } }, avatar(g.emblem, true),
+      el('span', { className: 'grow stack' },
+        el('a', { href: `#group=${g.id}`, className: 'title' }, g.name),
+        el('span', { className: 'meta' }, `${plural(g.members, 'member', 'members')} \u00b7 owned by ${g.owner.username}`),
+        about ? el('span', { className: 'meta about' }, about) : null),
+      tags.length ? el('span', { className: 'tags' }, ...tags) : null);
   }
 
   async function groupsPage() {
@@ -1701,7 +1705,7 @@
       : plural(total, 'member', 'members');
     $('group-more-members').hidden = groupMembersShown >= total;
     $('group-banned-box').hidden = !banned || banned.length === 0;
-    $('group-banned-list').replaceChildren(...(banned || []).map((b) => el('li', null, avatar(b.avatar),
+    $('group-banned-list').replaceChildren(...(banned || []).map((b) => el('li', { className: 'group-item' }, avatar(b.avatar),
       el('span', { className: 'grow stack' }, personLink(b.username),
         el('span', { className: 'meta' }, `banned ${when(b.created)}` + (b.by ? ` by ${b.by}` : ''))),
       button('Unban', () => act(async () => {
@@ -1712,10 +1716,10 @@
   }
 
   function groupMemberItem(m) {
-    return el('li', { dataset: { user: m.username } }, avatar(m.avatar),
+    return el('li', { className: 'group-item', dataset: { user: m.username } }, avatar(m.avatar),
       el('span', { className: 'grow stack' }, personLink(m.username), el('span', { className: 'meta' }, `joined ${day(m.joined)}`)),
-      el('span', { className: 'tag' + (m.role.rank === OWNER_RANK ? ' good' : '') }, m.role.name),
-      groupMemberMenu(m));
+      el('span', { className: 'tags' }, el('span', { className: 'tag' + (m.role.rank === OWNER_RANK ? ' good' : '') }, m.role.name),
+        groupMemberMenu(m)));
   }
 
   // What you may do to a member: only to those whose role is below yours, and
@@ -1773,10 +1777,10 @@
       await groupPage(g.id);
       notice(accept ? `${r.username} is in ${g.name} now.` : `You declined ${r.username}.`);
     });
-    $('group-request-list').replaceChildren(...requests.map((r) => el('li', { dataset: { user: r.username } }, avatar(r.avatar),
+    $('group-request-list').replaceChildren(...requests.map((r) => el('li', { className: 'group-item', dataset: { user: r.username } },
+      avatar(r.avatar),
       el('span', { className: 'grow stack' }, personLink(r.username), el('span', { className: 'meta' }, `asked ${when(r.created)}`)),
-      button('Accept', () => answer(r, true)),
-      button('Decline', () => answer(r, false), 'secondary'))));
+      el('span', { className: 'buttons' }, button('Accept', () => answer(r, true)), button('Decline', () => answer(r, false), 'secondary')))));
     $('group-no-requests').hidden = requests.length > 0;
   }
 
