@@ -896,11 +896,14 @@ changing; never claim a result that was not tested** (say "untested" or
     so on a slow runner the first check can come after 20 s. Re-run passed.
     If it happens again: a game-level "silent for N s" check in GameServer
     (clients send input every tick) would make it exact.
-  - The iOS check failed once (M47b branch run 49312809874) on the
-    launcher's account page held upright: its safe area was still the
-    sideways one (left 186 px), so the page was 233 points wide; the
-    re-run passed. Watch it: the launcher may need to re-read the safe area
-    after a turn.
+  - The iOS check failed twice (M47b branch run 49312809874, M48a branch
+    run 49983777333) on the launcher's account page held upright: SDL had
+    the upright window size but still the sideways safe area insets (iOS
+    tells them separately), so the page was 233 points wide. Since 0.48.0
+    a test launcher frame counts only once the screen has kept its size and
+    safe area for a second (log "Launcher: the screen is now ...; the check
+    waits for it to settle"). If it fails again with that line, the insets
+    never came: read UIKit's safeAreaInsets directly.
   - Studio's own text boxes take letters from the computer's fonts
     (47d) but Dear ImGui does not shape: Arabic and Indic show unjoined,
     in typing order; on a computer without such fonts they stay "?".

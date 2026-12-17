@@ -3033,6 +3033,10 @@ game's pictures inside texts: the first part of Milestone 48 (the second,
       transparency), the script helpers, Studio's tag editing, protocol 20.
 - [x] Docs: text.md "Rich text", project-format.md, the scripting
       reference, ADR 0076.
+- [x] Also fixed: the launcher's layout check on phones judged a page
+      while the phone was still turning (the iOS check failed twice on an
+      upright page with the sideways safe area); a test frame now counts
+      only once the screen has kept its shape for a second.
 
 Verified: (pending).
 

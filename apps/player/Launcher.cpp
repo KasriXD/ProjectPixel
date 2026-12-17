@@ -1222,7 +1222,22 @@ Launcher::Status Launcher::iterate() {
         // on how fast the platform answers.
         // (and the network search has had a moment to hear from games on this computer).
         const bool lanSettled = !m_lanActive || !m_lan || (!m_lan->sending() && now - m_lanSince > 0.5);
-        if (m_jobs.empty() && !m_launch && m_pendingLan < 0 && lanSettled) ++m_frame;
+        // A turning phone tells its new size and its notch's new place separately: on the
+        // iOS simulator the page was once checked upright with the sideways safe area.
+        // Frames count again once the screen has kept its shape for a second.
+        const Rect safe = m_window->safeWindowArea();
+        const std::array<float, 6> shape{io.DisplaySize.x, io.DisplaySize.y, safe.x, safe.y, safe.w, safe.h};
+        if (m_testShape != std::array<float, 6>{} && shape != m_testShape) { // not the first frame's shape
+            m_testShapeChangedAt = now;
+            if (++m_testShapeChanges <= 8) {
+                log::info("Launcher: the screen is now {} x {} (safe area {},{} {} x {}); the check waits for it to "
+                          "settle",
+                          shape[0], shape[1], shape[2], shape[3], shape[4], shape[5]);
+            }
+        }
+        m_testShape = shape;
+        const bool screenSettled = now - m_testShapeChangedAt > 1.0;
+        if (m_jobs.empty() && !m_launch && m_pendingLan < 0 && lanSettled && screenSettled) ++m_frame;
         if (m_frame >= m_base.frames) {
             Status status = Status::Quit;
             if (!m_base.screenshotPath.empty()) {

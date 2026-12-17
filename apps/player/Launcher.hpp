@@ -5,6 +5,7 @@
 #include "px/online/PlatformClient.hpp"
 #include "px/platform_sdl/SdlPlatform.hpp"
 
+#include <array>
 #include <atomic>
 #include <cstdint>
 #include <filesystem>
@@ -161,6 +162,11 @@ private:
     float m_scale = 1.0f;
     float m_pointScale = 1.0f; // window units per point (a phone's points: 44 make a finger's tap)
     int m_frame = 0;
+    // Test runs: the screen's size and safe area last frame, and when they last changed
+    // (a frame counts once the screen has kept its shape for a second).
+    std::array<float, 6> m_testShape{};
+    double m_testShapeChangedAt = -1.0e9;
+    int m_testShapeChanges = 0;
     double m_startedAt = 0.0;
     double m_frameStart = 0.0;
     // In the background (phones): nothing is drawn. Set from the system's thread on iOS.
