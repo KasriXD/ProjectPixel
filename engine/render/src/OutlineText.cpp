@@ -232,14 +232,167 @@ void OutlineAtlas::grow() {
     m_grew = true;
 }
 
-bool OutlineAtlas::place(project::GlyphId id) {
+int boldStrength(const project::OutlineFont& font) {
+    return std::max(1, static_cast<int>(std::lround(static_cast<double>(font.unitsPerEm) / 24.0)));
+}
+
+project::OutlineGlyph styledOutline(const project::OutlineGlyph& glyph, std::span<const project::OutlineCommand> steps,
+                                    bool bold, bool italic, int strength) {
+    project::OutlineGlyph out = glyph;
+    out.commands.clear();
+    out.packedAt = 0;
+    out.packedSteps = 0;
+    if (steps.empty()) return out;
+    // Every point of every contour (curves' control points among them), in order.
+    struct P {
+        double x;
+        double y;
+    };
+    std::vector<P> points;
+    points.reserve(steps.size() * 2);
+    for (const project::OutlineCommand& c : steps) {
+        if (c.kind == project::OutlineCommand::Kind::Curve) points.push_back({double(c.cx), double(c.cy)});
+        points.push_back({double(c.x), double(c.y)});
+    }
+    if (bold && strength > 0) {
+        // Which side of its contours the ink is on: the outline's area, as a
+        // whole (holes run the other way round, so they shrink as the ink grows).
+        double area = 0.0;
+        {
+            std::size_t at = 0;
+            std::size_t start = 0;
+            for (std::size_t i = 0; i <= steps.size(); ++i) {
+                const bool ends = i == steps.size() || steps[i].kind == project::OutlineCommand::Kind::Move;
+                if (ends && i > 0) {
+                    for (std::size_t k = start; k < at; ++k) {
+                        const P& a = points[k];
+                        const P& b = points[k + 1 < at ? k + 1 : start];
+                        area += a.x * b.y - b.x * a.y;
+                    }
+                }
+                if (i == steps.size()) break;
+                if (steps[i].kind == project::OutlineCommand::Kind::Move) start = at;
+                at += steps[i].kind == project::OutlineCommand::Kind::Curve ? 2 : 1;
+            }
+        }
+        const double side = area >= 0.0 ? 1.0 : -1.0; // ink on the left of travel: push to the right
+        const double half = static_cast<double>(strength) * 0.5;
+        std::vector<P> moved = points;
+        std::size_t at = 0;
+        for (std::size_t i = 0; i < steps.size();) {
+            // One contour: steps [i, j), points [at, end).
+            std::size_t j = i + 1;
+            std::size_t end = at + 1;
+            while (j < steps.size() && steps[j].kind != project::OutlineCommand::Kind::Move) {
+                end += steps[j].kind == project::OutlineCommand::Kind::Curve ? 2 : 1;
+                ++j;
+            }
+            std::size_t n = end - at;
+            // A contour that ends where it started: the last point is the first.
+            const bool closed = n > 1 && points[end - 1].x == points[at].x && points[end - 1].y == points[at].y;
+            if (closed) --n;
+            for (std::size_t k = 0; k < n && n >= 2; ++k) {
+                const P& cur = points[at + k];
+                // The nearest different points before and after it.
+                P prev = cur;
+                P next = cur;
+                for (std::size_t d = 1; d < n; ++d) {
+                    prev = points[at + (k + n - d) % n];
+                    if (prev.x != cur.x || prev.y != cur.y) break;
+                }
+                for (std::size_t d = 1; d < n; ++d) {
+                    next = points[at + (k + d) % n];
+                    if (next.x != cur.x || next.y != cur.y) break;
+                }
+                double ix = cur.x - prev.x;
+                double iy = cur.y - prev.y;
+                double ox = next.x - cur.x;
+                double oy = next.y - cur.y;
+                const double il = std::hypot(ix, iy);
+                const double ol = std::hypot(ox, oy);
+                if (il == 0.0 || ol == 0.0) continue;
+                ix /= il;
+                iy /= il;
+                ox /= ol;
+                oy /= ol;
+                // Normals pointing away from the ink.
+                const double n1x = iy * side;
+                const double n1y = -ix * side;
+                const double n2x = oy * side;
+                const double n2y = -ox * side;
+                const double d = 1.0 + n1x * n2x + n1y * n2y;
+                // A sharp corner would reach far out: at most twice the push.
+                const double scale = half / std::max(d, 0.5);
+                moved[at + k] = {cur.x + (n1x + n2x) * scale, cur.y + (n1y + n2y) * scale};
+            }
+            if (closed) moved[end - 1] = moved[at];
+            at = end;
+            i = j;
+        }
+        // Moved right by the half it grew on the left: the left edge stays.
+        for (P& p : moved)
+            p.x += half;
+        points = std::move(moved);
+    }
+    if (italic) {
+        for (P& p : points)
+            p.x += p.y * static_cast<double>(kItalicSlant);
+    }
+    const auto clamp16 = [](double v) {
+        return static_cast<std::int16_t>(std::clamp(std::lround(v), -32768L, 32767L));
+    };
+    double xMin = 1e9;
+    double yMin = 1e9;
+    double xMax = -1e9;
+    double yMax = -1e9;
+    std::size_t at = 0;
+    out.commands.reserve(steps.size());
+    for (const project::OutlineCommand& c : steps) {
+        project::OutlineCommand s = c;
+        if (c.kind == project::OutlineCommand::Kind::Curve) {
+            s.cx = clamp16(points[at].x);
+            s.cy = clamp16(points[at].y);
+            ++at;
+        }
+        s.x = clamp16(points[at].x);
+        s.y = clamp16(points[at].y);
+        ++at;
+        out.commands.push_back(s);
+    }
+    for (const project::OutlineCommand& c : out.commands) {
+        xMin =
+            std::min({xMin, double(c.x), c.kind == project::OutlineCommand::Kind::Curve ? double(c.cx) : double(c.x)});
+        xMax =
+            std::max({xMax, double(c.x), c.kind == project::OutlineCommand::Kind::Curve ? double(c.cx) : double(c.x)});
+        yMin =
+            std::min({yMin, double(c.y), c.kind == project::OutlineCommand::Kind::Curve ? double(c.cy) : double(c.y)});
+        yMax =
+            std::max({yMax, double(c.y), c.kind == project::OutlineCommand::Kind::Curve ? double(c.cy) : double(c.y)});
+    }
+    out.xMin = clamp16(xMin);
+    out.yMin = clamp16(yMin);
+    out.xMax = clamp16(xMax);
+    out.yMax = clamp16(yMax);
+    if (bold) out.advance = clamp16(double(glyph.advance) + strength);
+    return out;
+}
+
+bool OutlineAtlas::place(std::uint32_t key) {
+    const project::GlyphId id = static_cast<project::GlyphId>(key & 0xFFFFu);
     if (id >= m_font.glyphs.size()) return false;
     const project::OutlineGlyph* g = &m_font.glyphs[id];
     const bool pixelArt = !m_font.smooth;
     std::vector<project::OutlineCommand> scratch;
-    const GlyphBitmap b = rasterizeGlyph(*g, m_font.outline(id, scratch), m_scale, pixelArt ? m_font.threshold : 0);
+    std::span<const project::OutlineCommand> steps = m_font.outline(id, scratch);
+    project::OutlineGlyph styled;
+    if ((key & (kStyleBold | kStyleItalic)) != 0 && !pixelArt) {
+        styled = styledOutline(*g, steps, (key & kStyleBold) != 0, (key & kStyleItalic) != 0, boldStrength(m_font));
+        g = &styled;
+        steps = styled.commands;
+    }
+    const GlyphBitmap b = rasterizeGlyph(*g, steps, m_scale, pixelArt ? m_font.threshold : 0);
     project::Glyph glyph;
-    glyph.codepoint = id;
+    glyph.codepoint = key;
     glyph.advance = static_cast<float>(g->advance) * m_scale;
     // Pixel art keeps every letter on whole pixels.
     if (pixelArt) glyph.advance = std::round(glyph.advance);
@@ -258,7 +411,7 @@ bool OutlineAtlas::place(project::GlyphId id) {
                     return false;
                 }
                 // Starting again drew the letters in use, this one among them.
-                return m_data.find(id) != nullptr;
+                return m_data.find(key) != nullptr;
             }
             const int oldWidth = m_image.width;
             grow();
@@ -314,21 +467,29 @@ bool OutlineAtlas::restart() {
     m_shelfX = m_shelfY = m_shelfHeight = 0;
     m_dropped = 0;
     m_grew = true; // a new texture: what was drawn before keeps the old one
-    std::vector<project::GlyphId> keep = m_inUse;
+    std::vector<std::uint32_t> keep = m_inUse;
     std::sort(keep.begin(), keep.end());
     keep.erase(std::unique(keep.begin(), keep.end()), keep.end());
     m_inUse = keep;
     // "?" first (what missing letters are shown as), then the letters in use;
     // the letter being placed now is among them.
     const int question = m_font.glyphOf(U'?');
-    if (question >= 0) keep.insert(keep.begin(), static_cast<project::GlyphId>(question));
-    for (project::GlyphId id : keep) {
-        const auto it = std::lower_bound(m_tried.begin(), m_tried.end(), id);
-        if (it != m_tried.end() && *it == id) continue;
-        m_tried.insert(it, id);
-        (void)place(id);
+    if (question >= 0) keep.insert(keep.begin(), static_cast<std::uint32_t>(question));
+    for (const std::uint32_t key : keep) {
+        const auto it = std::lower_bound(m_tried.begin(), m_tried.end(), key);
+        if (it != m_tried.end() && *it == key) continue;
+        m_tried.insert(it, key);
+        (void)place(key);
     }
     return true;
+}
+
+bool OutlineAtlas::want(std::uint32_t key) {
+    m_inUse.push_back(key);
+    const auto it = std::lower_bound(m_tried.begin(), m_tried.end(), key);
+    if (it != m_tried.end() && *it == key) return false;
+    m_tried.insert(it, key);
+    return place(key);
 }
 
 std::vector<std::u32string> textParagraphs(std::string_view text) {
@@ -358,16 +519,16 @@ bool OutlineAtlas::add(std::string_view text, text::Direction direction) {
     return changed;
 }
 
-bool OutlineAtlas::addGlyphs(std::span<const text::ShapedGlyph> glyphs, std::uint8_t face) {
+bool OutlineAtlas::addGlyphs(std::span<const text::ShapedGlyph> glyphs, std::uint8_t face,
+                             std::span<const std::uint32_t> styles) {
     m_grew = false;
     bool changed = false;
-    for (const text::ShapedGlyph& g : glyphs) {
+    const std::uint32_t kept = m_font.smooth ? (kStyleBold | kStyleItalic) : 0u;
+    for (std::size_t i = 0; i < glyphs.size(); ++i) {
+        const text::ShapedGlyph& g = glyphs[i];
         if (g.hidden || g.face != face) continue;
-        m_inUse.push_back(g.glyph);
-        const auto it = std::lower_bound(m_tried.begin(), m_tried.end(), g.glyph);
-        if (it != m_tried.end() && *it == g.glyph) continue;
-        m_tried.insert(it, g.glyph);
-        if (place(g.glyph)) changed = true;
+        const std::uint32_t style = i < styles.size() ? (styles[i] & kept) : 0u;
+        if (want(g.glyph | style)) changed = true;
     }
     if (m_dropped > 0 && changed) {
         log::warn("A font at {} pixels has more letters in one scene than fit in one 4096 x 4096 picture: {} are not "

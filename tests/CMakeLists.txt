@@ -44,6 +44,7 @@ add_executable(px_tests
     test_shadows.cpp
     test_normal_maps.cpp
     test_outline_fonts.cpp
+    test_rich_text.cpp
     test_shaping.cpp
     test_text.cpp)
 
@@ -202,14 +203,18 @@ if(PX_BUILD_CLIENT AND NOT EMSCRIPTEN AND NOT ANDROID AND NOT IOS)
     # the processor: exact. Fonts (the same generator) draws outline fonts at
     # many sizes, smooth and as pixel art (docs/text.md#outline-fonts): the
     # engine draws the letters into pictures both renderers draw; smooth
-    # letters are filtered like smooth art.
+    # letters are filtered like smooth art. Rich Text (the same generator)
+    # draws words in colours, bold, slanted, underlined and struck through, and
+    # pictures inside texts (docs/text.md#rich-text): bold and slanted letters
+    # are drawn by the engine into the same pictures, or made from the
+    # letters' pictures; filtered like smooth art.
     foreach(game "${PX_EXAMPLES_DIR}/platformer;0;" "${PX_EXAMPLES_DIR}/topdown;0;" "${PX_TESTGAMES_DIR}/hd-platformer;1;"
                  "${PX_TESTGAMES_DIR}/shooter;1;" "${PX_TESTGAMES_DIR}/physics-puzzle;1;"
                  "${PX_TESTGAMES_DIR}/isometric;1;" "${CMAKE_CURRENT_SOURCE_DIR}/data/turning-pixels;1;smooth"
                  "${CMAKE_CURRENT_SOURCE_DIR}/data/camera-views;0;;8" "${CMAKE_CURRENT_SOURCE_DIR}/data/layers;0;"
                  "${CMAKE_CURRENT_SOURCE_DIR}/data/materials;0;" "${CMAKE_CURRENT_SOURCE_DIR}/data/effects;0;;0;150"
                  "${CMAKE_CURRENT_SOURCE_DIR}/data/shadows;0;" "${CMAKE_CURRENT_SOURCE_DIR}/data/normals;0;"
-                 "${CMAKE_CURRENT_SOURCE_DIR}/data/fonts;1;")
+                 "${CMAKE_CURRENT_SOURCE_DIR}/data/fonts;1;" "${CMAKE_CURRENT_SOURCE_DIR}/data/rich-text;1;")
         list(GET game 0 folder)
         list(GET game 1 smooth)
         list(GET game 2 movement)

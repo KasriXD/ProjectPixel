@@ -12,6 +12,7 @@
 #include "px/scripting/ApiReference.hpp"
 #include "px/scripting/ScriptSystem.hpp"
 #include "px/shading/Shader.hpp"
+#include "px/text/RichText.hpp"
 
 #include "px/core/Guid.hpp"
 
@@ -1221,6 +1222,27 @@ struct Bindings {
     }
 
     // --- Chat (docs/chat.md) ----------------------------------------------------------------
+
+    // Rich text (docs/text.md#rich-text): helpers for texts with tags.
+    static std::string_view checkRichText(lua_State* L, const char* function) {
+        std::size_t length = 0;
+        const char* text = luaL_checklstring(L, 1, &length);
+        // A rich text's longest useful input: a Text holds kMaxTextLength bytes.
+        if (length > 4 * scene::kMaxTextLength) {
+            luaL_errorL(L, "%s: at most %d bytes", function, static_cast<int>(4 * scene::kMaxTextLength));
+        }
+        return {text, length};
+    }
+    static int richTextEscape(lua_State* L) {
+        const std::string out = text::escapeRichText(checkRichText(L, "RichText.escape"));
+        lua_pushlstring(L, out.data(), out.size());
+        return 1;
+    }
+    static int richTextPlain(lua_State* L) {
+        const std::string out = text::stripRichText(checkRichText(L, "RichText.plain"));
+        lua_pushlstring(L, out.data(), out.size());
+        return 1;
+    }
 
     static int chatSend(lua_State* L) {
         requireAuthority(L, "Chat.send");
@@ -2643,6 +2665,16 @@ const Binding kBindings[] = {
       "Calls `handler` with the speaker's character and the text (as others see it, words hidden) of each chat "
       "message players send; for chat commands. Returns an id for Events.off."},
      &Bindings::chatOnMessage},
+    // Rich text (docs/text.md#rich-text).
+    {{"RichText", "escape", K::Function, A::Everywhere, "RichText.escape(text: string): string",
+      "The text written so that a Text with richText shows it as it is: each `[` doubled. Use it for words "
+      "players typed (a name, a chat line) inside a rich text: "
+      "`entity.text = \"[b]\" .. RichText.escape(name) .. \"[/b] joined\"`.", false, true},
+     &Bindings::richTextEscape},
+    {{"RichText", "plain", K::Function, A::Everywhere, "RichText.plain(text: string): string",
+      "The words of a rich text without its tags (pictures left out): `RichText.plain(\"[b]Hi[/b] [icon=coin]\")` "
+      "is `\"Hi \"`. For counting letters, logs and chat.", false, true},
+     &Bindings::richTextPlain},
     {{"Events", "toServer", K::Function, A::ClientOnly, "Events.toServer(name: string, value: any?)",
       "Sends a message to the server's scripts (Events.onPlayer gets it with this player's character). It "
       "arrives on the server's next tick."},
@@ -2834,7 +2866,7 @@ void Bindings::registerApi(lua_State* L, ScriptSystem& s) {
 
     // Globals and library tables.
     for (const char* group : {"Game", "World", "Input", "Camera", "Layers", "ScreenEffects", "Players", "Teams", "Data",
-                              "Leaderboard", "Store", "Sound", "Events", "Chat", "Tween", "Physics"}) {
+                              "Leaderboard", "Store", "Sound", "Events", "Chat", "RichText", "Tween", "Physics"}) {
         lua_createtable(L, 0, 8);
         for (const Binding& b : kBindings) {
             if (b.info.group != group || b.function == nullptr || !available(b)) continue;
@@ -3065,9 +3097,9 @@ std::string generateApiReferenceMarkdown() {
           "First, Player Setup, Player Screen: [client-scripts.md](client-scripts.md)); **all (client: own "
           "items)** means client scripts may use it only on their own items. *Pure* members have no side "
           "effects (data nodes in visual scripting).\n";
-    const char* groups[] = {"Lifecycle",     "Globals", "Game",    "World", "Input",       "Camera", "Layers",
-                            "ScreenEffects", "Players", "Teams",   "Data",  "Leaderboard", "Store",  "Sound",
-                            "Events",        "Chat",    "Physics", "Tween", "Entity"};
+    const char* groups[] = {"Lifecycle",     "Globals", "Game",     "World",   "Input",       "Camera", "Layers",
+                            "ScreenEffects", "Players", "Teams",    "Data",    "Leaderboard", "Store",  "Sound",
+                            "Events",        "Chat",    "RichText", "Physics", "Tween",       "Entity"};
     const char* intro[] = {
         "Functions a behaviour table may define. The engine calls them; see the lifecycle rules in scripting.md.",
         "Global functions.",
@@ -3105,6 +3137,8 @@ std::string generateApiReferenceMarkdown() {
         "player's computer sends at most 30 a second; the server each player at most 60.",
         "Text chat (docs/chat.md): lines from the game, and the messages players send, for chat commands. "
         "Everything said goes through the word list.",
+        "Texts with tags (docs/text.md#rich-text): a Text whose richText is on reads `[b]`, `[i]`, `[u]`, `[s]`, "
+        "`[color=gold]` and `[icon=coin]` in its words. These help scripts write such texts.",
         "Questions about the world: what a line hits, what is in an area (docs/physics.md). PhysicsBody "
         "components fall, slide, bounce and are pushed by the engine itself.",
         "Tweens change values smoothly over time: doors that slide, coins that bob, text that fades. They advance "

@@ -1,0 +1,484 @@
+{
+  "format": "px.scene",
+  "formatVersion": 5,
+  "name": "Rich Text",
+  "settings": {
+    "backgroundColor": "#182030"
+  },
+  "entities": [
+    {
+      "id": "18b9ee79-4404-5e8f-87cd-b32f20fdc68f",
+      "name": "Main Camera",
+      "components": {
+        "Transform": {
+          "position": [160, 90],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Camera": {
+          "zoom": 1,
+          "clampToBounds": true
+        }
+      }
+    },
+    {
+      "id": "da43208e-e96f-5900-bd9d-1a5e85d5ae61",
+      "name": "Title",
+      "components": {
+        "Transform": {
+          "position": [6, 4],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Text": {
+          "text": "Rich text: [b]bold[/b], [i]slanted[/i], [b][i]both[/i][/b]",
+          "font": "6424c909-a8e0-5de0-99ac-0d7e760aa150",
+          "size": 14,
+          "scale": 1,
+          "color": "#ffffff",
+          "anchor": "top-left",
+          "align": "left",
+          "richText": true,
+          "wrapWidth": 0,
+          "lineSpacing": 0,
+          "shadow": "#303060",
+          "background": "#00000000",
+          "padding": 2,
+          "layer": 100,
+          "screen": false,
+          "visible": true
+        }
+      }
+    },
+    {
+      "id": "8f2a981d-74cf-5ce8-8620-22c5485c044c",
+      "name": "Lines",
+      "components": {
+        "Transform": {
+          "position": [6, 24],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Text": {
+          "text": "[u]Underlined[/u] and [s]struck[/s], [color=gold]gold[/color] [color=#60c0ff]blue[/color] [color=#ff606080]faint[/color]",
+          "font": "6424c909-a8e0-5de0-99ac-0d7e760aa150",
+          "size": 10,
+          "scale": 1,
+          "color": "#ffffff",
+          "anchor": "top-left",
+          "align": "left",
+          "richText": true,
+          "wrapWidth": 0,
+          "lineSpacing": 0,
+          "shadow": "#00000000",
+          "background": "#00000000",
+          "padding": 2,
+          "layer": 100,
+          "screen": false,
+          "visible": true
+        }
+      }
+    },
+    {
+      "id": "1db653ce-580a-5c27-af71-08cfa95132aa",
+      "name": "Built-in Letters",
+      "components": {
+        "Transform": {
+          "position": [6, 42],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Text": {
+          "text": "[b]BOLD[/b] [i]SLANT[/i] [u]LINE[/u] [color=red]RED[/color] [s]gone[/s]",
+          "scale": 1,
+          "color": "#ffffff",
+          "anchor": "top-left",
+          "align": "left",
+          "richText": true,
+          "wrapWidth": 0,
+          "lineSpacing": 0,
+          "shadow": "#00000000",
+          "background": "#00000000",
+          "padding": 2,
+          "layer": 100,
+          "screen": false,
+          "visible": true
+        }
+      }
+    },
+    {
+      "id": "48602d26-9361-5f08-b7a4-4063c6b3b976",
+      "name": "Pixel Art",
+      "components": {
+        "Transform": {
+          "position": [6, 56],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Text": {
+          "text": "[b]Bold[/b] [i]Slant[/i] [color=lime]Lime[/color] [u]Line[/u]",
+          "font": "e81cef49-cda5-538a-a199-8ed45efc1992",
+          "scale": 1,
+          "color": "#ffffff",
+          "anchor": "top-left",
+          "align": "left",
+          "richText": true,
+          "wrapWidth": 0,
+          "lineSpacing": 0,
+          "shadow": "#00000000",
+          "background": "#00000000",
+          "padding": 2,
+          "layer": 100,
+          "screen": false,
+          "visible": true
+        }
+      }
+    },
+    {
+      "id": "dc1cf922-e297-51ec-beb7-cbda436392d0",
+      "name": "Pixel Art 16",
+      "components": {
+        "Transform": {
+          "position": [6, 70],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Text": {
+          "text": "[b]Big[/b] [i]Lean[/i]",
+          "font": "e81cef49-cda5-538a-a199-8ed45efc1992",
+          "size": 16,
+          "scale": 1,
+          "color": "#ffffff",
+          "anchor": "top-left",
+          "align": "left",
+          "richText": true,
+          "wrapWidth": 0,
+          "lineSpacing": 0,
+          "shadow": "#00000000",
+          "background": "#00000000",
+          "padding": 2,
+          "layer": 100,
+          "screen": false,
+          "visible": true
+        }
+      }
+    },
+    {
+      "id": "eccdd5bd-e487-5591-8028-86014b25da27",
+      "name": "Icons",
+      "components": {
+        "Transform": {
+          "position": [6, 94],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Text": {
+          "text": "Coins [icon=coin] x12  Items [icon=Items tile=0][icon=Items tile=1][icon=Items tile=2]  Gem [icon=Gem]",
+          "font": "6424c909-a8e0-5de0-99ac-0d7e760aa150",
+          "size": 10,
+          "scale": 1,
+          "color": "#e0e8ff",
+          "anchor": "top-left",
+          "align": "left",
+          "richText": true,
+          "wrapWidth": 0,
+          "lineSpacing": 0,
+          "shadow": "#00000000",
+          "background": "#00000000",
+          "padding": 2,
+          "layer": 100,
+          "screen": false,
+          "visible": true
+        }
+      }
+    },
+    {
+      "id": "9a120d9c-392b-5ed7-a9d6-112daf510ba5",
+      "name": "Icons Built-in",
+      "components": {
+        "Transform": {
+          "position": [6, 118],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Text": {
+          "text": "[icon=coin] [icon=coin size=16] [icon=\"Item Sheet\" rect=24,0,8,8] [icon=Nothing] [[x] [bad]",
+          "scale": 1,
+          "color": "#ffffff",
+          "anchor": "top-left",
+          "align": "left",
+          "richText": true,
+          "wrapWidth": 0,
+          "lineSpacing": 0,
+          "shadow": "#00000000",
+          "background": "#00000000",
+          "padding": 2,
+          "layer": 100,
+          "screen": false,
+          "visible": true
+        }
+      }
+    },
+    {
+      "id": "ea22b898-c1ec-5e38-bc24-c57125dde766",
+      "name": "Wrapped",
+      "components": {
+        "Transform": {
+          "position": [204, 40],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Text": {
+          "text": "A [b]wrapped[/b] box with [icon=coin] icons and [color=gold]colours[/color] that [u]break between lines[/u] as words do.",
+          "font": "6424c909-a8e0-5de0-99ac-0d7e760aa150",
+          "size": 9,
+          "scale": 1,
+          "color": "#ffffff",
+          "anchor": "top-left",
+          "align": "left",
+          "richText": true,
+          "wrapWidth": 110,
+          "lineSpacing": 0,
+          "shadow": "#00000000",
+          "background": "#20204080",
+          "padding": 3,
+          "layer": 100,
+          "screen": false,
+          "visible": true
+        }
+      }
+    },
+    {
+      "id": "de0f89cb-be27-5c05-9282-a89b25925bef",
+      "name": "Arabic",
+      "components": {
+        "Transform": {
+          "position": [204, 112],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Text": {
+          "text": "مر[color=gold]حب[/color]ا [b]بالعالم[/b]",
+          "font": "7b2a2479-caa7-5c77-a02b-8d52f67ac029",
+          "size": 12,
+          "scale": 1,
+          "color": "#a0e8ff",
+          "anchor": "top-left",
+          "align": "left",
+          "richText": true,
+          "wrapWidth": 0,
+          "lineSpacing": 0,
+          "shadow": "#00000000",
+          "background": "#00000000",
+          "padding": 2,
+          "layer": 100,
+          "screen": false,
+          "visible": true
+        }
+      }
+    },
+    {
+      "id": "03d26a93-e6e1-5cab-9d64-d65f435f46e6",
+      "name": "Faded",
+      "components": {
+        "Transform": {
+          "position": [6, 140],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Text": {
+          "text": "Half [color=#ff8080]see-through[/color] [icon=coin] [u]words[/u]",
+          "font": "6424c909-a8e0-5de0-99ac-0d7e760aa150",
+          "size": 10,
+          "scale": 1,
+          "color": "#ffffff80",
+          "anchor": "top-left",
+          "align": "left",
+          "richText": true,
+          "wrapWidth": 0,
+          "lineSpacing": 0,
+          "shadow": "#00000000",
+          "background": "#00000000",
+          "padding": 2,
+          "layer": 100,
+          "screen": false,
+          "visible": true
+        }
+      }
+    },
+    {
+      "id": "463ffcc6-7608-5834-8cb9-446cab99e90c",
+      "name": "Corner",
+      "components": {
+        "Transform": {
+          "position": [-4, -4],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Text": {
+          "text": "[icon=coin] [b]12[/b] [color=gold]coins[/color]",
+          "font": "6424c909-a8e0-5de0-99ac-0d7e760aa150",
+          "size": 9,
+          "scale": 1,
+          "color": "#ffd0f0",
+          "anchor": "bottom-right",
+          "align": "left",
+          "richText": true,
+          "wrapWidth": 0,
+          "lineSpacing": 0,
+          "shadow": "#00000000",
+          "background": "#00000000",
+          "padding": 2,
+          "layer": 100,
+          "screen": true,
+          "visible": true
+        }
+      }
+    },
+    {
+      "id": "60b9120c-dc94-5762-8b63-bb82af61be36",
+      "name": "Plain",
+      "components": {
+        "Transform": {
+          "position": [204, 140],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Text": {
+          "text": "[b]not rich[/b]",
+          "font": "6424c909-a8e0-5de0-99ac-0d7e760aa150",
+          "size": 9,
+          "scale": 1,
+          "color": "#a0a0a0",
+          "anchor": "top-left",
+          "align": "left",
+          "wrapWidth": 0,
+          "lineSpacing": 0,
+          "shadow": "#00000000",
+          "background": "#00000000",
+          "padding": 2,
+          "layer": 100,
+          "screen": false,
+          "visible": true
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000001",
+      "name": "World",
+      "components": {
+        "Service": {
+          "kind": "world"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000002",
+      "name": "Atmosphere",
+      "components": {
+        "Service": {
+          "kind": "atmosphere"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-00000000000c",
+      "name": "Layers",
+      "components": {
+        "Service": {
+          "kind": "layers"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-00000000000d",
+      "name": "Screen Effects",
+      "components": {
+        "Service": {
+          "kind": "screenEffects"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000009",
+      "name": "Loads First",
+      "components": {
+        "Service": {
+          "kind": "loadsFirst"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000003",
+      "name": "Shared",
+      "components": {
+        "Service": {
+          "kind": "shared"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000004",
+      "name": "Server Scripts",
+      "components": {
+        "Service": {
+          "kind": "serverScripts"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000005",
+      "name": "Server Vault",
+      "components": {
+        "Service": {
+          "kind": "serverVault"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-00000000000a",
+      "name": "Player Screen",
+      "components": {
+        "Service": {
+          "kind": "playerScreen"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-00000000000b",
+      "name": "Player Setup",
+      "components": {
+        "Service": {
+          "kind": "playerSetup"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000006",
+      "name": "Audio",
+      "components": {
+        "Service": {
+          "kind": "audio"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000007",
+      "name": "Teams",
+      "components": {
+        "Service": {
+          "kind": "teams"
+        }
+      }
+    },
+    {
+      "id": "50585345-5256-4943-4500-000000000008",
+      "name": "Chat",
+      "components": {
+        "Service": {
+          "kind": "chat"
+        }
+      }
+    }
+  ]
+}

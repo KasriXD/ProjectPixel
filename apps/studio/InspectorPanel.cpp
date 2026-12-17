@@ -5,8 +5,10 @@
 #include "px/editor/Markdown.hpp"
 #include "px/editor/Picking.hpp"
 #include "px/editor/Prefabs.hpp"
+#include "px/editor/RichTextEditing.hpp"
 #include "px/scene/ComponentInfo.hpp"
 #include "px/scene/Layers.hpp"
+#include "px/text/RichText.hpp"
 
 #include <imgui.h>
 #include <imgui_stdlib.h>
@@ -734,6 +736,7 @@ void InspectorPanel::drawComponent(StudioApp& app, Scene& scene, Entity entity, 
         }
     }
     if (info.name == "Tilemap") drawTilemapTools(app, scene, entity);
+    if (info.name == "Text") drawRichTextTools(app, scene, entity, *static_cast<Text*>(data));
     if (info.name == "Animator" && !playing) {
         // A button per clip, flowing onto the next line when the panel is narrow.
         const auto* a = static_cast<const Animator*>(data);
@@ -856,8 +859,27 @@ bool InspectorPanel::drawField(StudioApp& app, Scene& scene, const ComponentInfo
                 changed = m_edit.commit(picked, undoLabel, [&] { f.ref<std::string>(data) = v; });
             } else if ((f.flags & scene::kFieldMultiline) != 0) {
                 const float lines = std::clamp(static_cast<float>(std::count(v.begin(), v.end(), '\n') + 2), 3.0f, 8.0f);
+                // A Text's words: what is selected is remembered for the rich text buttons.
+                const bool textWords = info.name == "Text" && f.name == "text";
+                if (textWords) {
+                    if (const auto* entity = scene.tryGet<EntityInfo>(m_entity);
+                        entity != nullptr && entity->id != m_textSelectionFor) {
+                        m_textSelectionFor = entity->id;
+                        m_textSelectionStart = m_textSelectionEnd = v.size();
+                    }
+                }
+                const auto remember = [](ImGuiInputTextCallbackData* d) {
+                    auto* self = static_cast<InspectorPanel*>(d->UserData);
+                    // With nothing selected, the selection's ends may be old: the cursor counts.
+                    const bool none = d->SelectionStart == d->SelectionEnd;
+                    self->m_textSelectionStart = static_cast<std::size_t>(none ? d->CursorPos : d->SelectionStart);
+                    self->m_textSelectionEnd = static_cast<std::size_t>(none ? d->CursorPos : d->SelectionEnd);
+                    return 0;
+                };
                 const bool edited = ImGui::InputTextMultiline(
-                    "##v", &v, {-1.0f, ImGui::GetTextLineHeight() * lines + ImGui::GetStyle().FramePadding.y * 2.0f});
+                    "##v", &v, {-1.0f, ImGui::GetTextLineHeight() * lines + ImGui::GetStyle().FramePadding.y * 2.0f},
+                    textWords ? ImGuiInputTextFlags_CallbackAlways : ImGuiInputTextFlags_None,
+                    textWords ? static_cast<ImGuiInputTextCallback>(remember) : nullptr, this);
                 if (v.size() > f.maxLength) v.resize(utf8::truncate(v, f.maxLength).size());
                 changed = m_edit.commit(edited, undoLabel, [&] { f.ref<std::string>(data) = v; });
             } else {
@@ -1118,6 +1140,132 @@ void InspectorPanel::drawShaderParams(StudioApp& app, const FieldInfo& f, assets
         }
         ui::tooltip("Remove it");
         ImGui::PopID();
+    }
+}
+
+void InspectorPanel::drawRichTextTools(StudioApp& app, Scene& scene, Entity entity, Text& text) {
+    const auto* project = app.project();
+    if (!text.richText) {
+        // Tags typed into a plain text are shown as written: offer to read them.
+        if (editor::hasRichTags(text.text)) {
+            ImGui::TextDisabled("These words have tags such as [b] in them.");
+            ImGui::SameLine();
+            if (ImGui::SmallButton("Read the Tags")) {
+                m_edit.commit(true, "Turn On Rich Text", [&] { text.richText = true; });
+            }
+            ui::tooltip("Turns on Rich text, so [b]bold[/b], [color=gold]colours[/color] and [icon=coin] pictures "
+                        "are drawn instead of shown as written (docs/text.md#rich-text)");
+        }
+        return;
+    }
+    // The selection the text box had last (the box is not active while a button is pressed).
+    const auto* info = scene.tryGet<EntityInfo>(entity);
+    editor::TextSelection selection{text.text.size(), text.text.size()};
+    if (info != nullptr && info->id == m_textSelectionFor) selection = {m_textSelectionStart, m_textSelectionEnd};
+    const auto apply = [&](const editor::EditedText& edited, std::string_view label) {
+        if (edited.text.size() > scene::kMaxTextLength) return; // too long for a Text: nothing changes
+        m_edit.commit(true, label, [&] { text.text = edited.text; });
+        m_textSelectionStart = edited.selection.start;
+        m_textSelectionEnd = edited.selection.end;
+    };
+    // The row flows onto the next line when the panel is narrow (a cut-off button cannot be clicked).
+    const float right = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
+    bool first = true;
+    const auto next = [&](const char* label, bool button) {
+        const float padding = button ? ImGui::GetStyle().FramePadding.x * 2.0f : 0.0f;
+        const float width = ImGui::CalcTextSize(label).x + padding;
+        if (!first && ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x + width <= right) ImGui::SameLine();
+        first = false;
+    };
+    const auto wrap = [&](const char* label, const char* open, const char* close, const char* undo, const char* tip) {
+        next(label, true);
+        if (ImGui::SmallButton(label)) apply(editor::wrapInTags(text.text, selection, open, close), undo);
+        ui::tooltip(tip);
+    };
+    ImGui::PushID("rich");
+    wrap(" B ", "[b]", "[/b]", "Make Words Bold", "Bold: puts [b] and [/b] around the selected words");
+    wrap(" I ", "[i]", "[/i]", "Make Words Slanted", "Slanted (italic): puts [i] and [/i] around the selected words");
+    wrap(" U ", "[u]", "[/u]", "Underline Words", "A line under the selected words: [u] and [/u]");
+    wrap(" S ", "[s]", "[/s]", "Strike Words Through", "A line through the selected words: [s] and [/s]");
+    next("Colour", true);
+    if (ImGui::SmallButton("Colour")) ImGui::OpenPopup("colours");
+    ui::tooltip("Puts [color=...] and [/color] around the selected words");
+    next("Picture", true);
+    if (ImGui::SmallButton("Picture")) ImGui::OpenPopup("pictures");
+    ui::tooltip("Puts a picture or a tileset's tile at the cursor: [icon=NAME]. It sits in the line like a letter.");
+    next("(?)", false);
+    ImGui::TextDisabled("(?)");
+    ui::tooltip("Rich text tags (docs/text.md#rich-text):\n"
+                "[b]bold[/b]  [i]slanted[/i]  [u]underlined[/u]  [s]struck through[/s]\n"
+                "[color=gold]words[/color], also #rgb, #rrggbb and #rrggbbaa\n"
+                "[icon=coin]  [icon=Items tile=3]  [icon=coin size=16]  [icon=Sheet rect=0,0,8,8]\n"
+                "[[ shows a [. Tags may go inside each other; one left open lasts to the end.");
+    if (ImGui::BeginPopup("colours")) {
+        int n = 0;
+        for (const text::NamedColor& named : text::namedTextColors()) {
+            if (n++ % 6 != 0) ImGui::SameLine();
+            const std::string id = std::format("##{}", named.name);
+            if (ImGui::ColorButton(id.c_str(), ui::toImVec4(named.color), ImGuiColorEditFlags_NoTooltip)) {
+                apply(editor::wrapInTags(text.text, selection, std::format("[color={}]", named.name), "[/color]"),
+                      "Colour Words");
+                ImGui::CloseCurrentPopup();
+            }
+            ui::tooltip(std::string(named.name));
+        }
+        ImGui::ColorEdit4("##other", &m_richColor.x,
+                          ImGuiColorEditFlags_NoInputs | ImGuiColorEditFlags_AlphaBar |
+                              ImGuiColorEditFlags_AlphaPreviewHalf);
+        ImGui::SameLine();
+        if (ImGui::SmallButton("Use This Colour")) {
+            const Color c = ui::fromImVec4(m_richColor);
+            std::string tag = std::format("[color=#{:02x}{:02x}{:02x}", c.r, c.g, c.b);
+            if (c.a != 255) tag += std::format("{:02x}", c.a);
+            tag += ']';
+            apply(editor::wrapInTags(text.text, selection, tag, "[/color]"), "Colour Words");
+            ImGui::CloseCurrentPopup();
+        }
+        ImGui::EndPopup();
+    }
+    if (ImGui::BeginPopup("pictures")) {
+        bool any = false;
+        if (project != nullptr) {
+            for (const assets::AssetEntry& asset : project->assets().entries()) {
+                if (asset.type != assets::AssetType::Texture) continue;
+                any = true;
+                if (ImGui::Selectable(asset.name.c_str())) {
+                    apply(editor::insertTag(text.text, selection, editor::iconTag(asset)), "Put a Picture in Words");
+                }
+            }
+            bool tilesets = false;
+            for (const assets::AssetEntry& asset : project->assets().entries()) {
+                if (asset.type != assets::AssetType::Tileset) continue;
+                if (!tilesets) {
+                    ImGui::SeparatorText("Tiles");
+                    ImGui::SetNextItemWidth(ImGui::GetFontSize() * 6.0f);
+                    ImGui::InputInt("tile", &m_richTile);
+                    m_richTile = std::clamp(m_richTile, 0, 65535);
+                    tilesets = true;
+                }
+                any = true;
+                const std::string label = std::format("{} (tile {})", asset.name, m_richTile);
+                if (ImGui::Selectable(label.c_str())) {
+                    apply(editor::insertTag(text.text, selection, editor::iconTag(asset, m_richTile)),
+                          "Put a Tile in Words");
+                }
+            }
+        }
+        if (!any) ImGui::TextDisabled("The game has no pictures yet (Assets > Import).");
+        ImGui::EndPopup();
+    }
+    ImGui::PopID();
+    // Pictures the game does not have are drawn as checkerboards.
+    if (project != nullptr) {
+        for (const std::string& name : editor::missingIcons(project->assets(), text.text)) {
+            ImGui::TextColored(ImVec4(1.0f, 0.7f, 0.3f, 1.0f),
+                               "No picture or tileset named '%s': a checkerboard is "
+                               "drawn in its place.",
+                               name.c_str());
+        }
     }
 }
 

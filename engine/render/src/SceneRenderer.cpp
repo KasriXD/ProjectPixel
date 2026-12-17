@@ -685,9 +685,18 @@ void drawText(const Scene& scene, const DrawItem& item, const Camera2D& camera, 
     const float scale = text.scale > 0.0f ? text.scale : 1.0f;
     const bool whole = options.screenArea.w <= 0.0f || options.screenArea.h <= 0.0f;
     const float pixelScale = text.screen ? scale * (whole ? 1.0f : options.screenScale) : scale * camera.zoom;
-    const LoadedFont font =
-        options.fonts->get(text.font, text.size, pixelScale, text.text, render::directionOf(text.direction));
-    const TextLayout layout = layoutText(*font.data, text);
+    // Rich text (docs/text.md#rich-text): read with its tags, icons found in the game.
+    std::optional<text::RichText> rich;
+    if (text.richText) rich = text::parseRichText(text.text);
+    const text::Direction direction = render::directionOf(text.direction);
+    const LoadedFont font = rich ? options.fonts->get(text.font, text.size, pixelScale, *rich, direction)
+                                 : options.fonts->get(text.font, text.size, pixelScale, text.text, direction);
+    TextLayoutOptions layoutOptions = textLayoutOptions(text);
+    if (rich) {
+        layoutOptions.rich = &*rich;
+        layoutOptions.icon = [&](const text::IconRef& ref) { return options.fonts->icon(ref, options.tilesets); };
+    }
+    const TextLayout layout = layoutText(*font.data, text.text, layoutOptions);
     const TextPlacement at = placeText(scene, item.entity, text, layout, camera, options);
     const Rect box{at.topLeft.x, at.topLeft.y, layout.size.x * at.pixelScale, layout.size.y * at.pixelScale};
     const Rect area = camera.area();

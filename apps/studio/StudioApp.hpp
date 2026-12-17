@@ -425,6 +425,7 @@ private:
     float m_playProgress = 1.0f;    // how far the picture is from the last tick to the next
     float m_smokeProgress = 1.0f;   // the smoke test: m_playProgress seen with smooth movement
     assets::AssetId m_smokeShader;  // the smoke test: a shader that exists in memory only
+    scene::Entity m_smokeRichText;  // the smoke test: a rich text (docs/text.md#rich-text)
     runtime::KeyBindings m_bindings;
     KeyStates m_keysDown{};
     KeyStates m_keysPressed{};

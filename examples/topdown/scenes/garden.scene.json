@@ -251,6 +251,33 @@
       }
     },
     {
+      "id": "be5b7f7d-f481-5d7e-b333-fc4fb14883a3",
+      "name": "Garden Sign (Rich Text)",
+      "components": {
+        "Transform": {
+          "position": [268, 136],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Text": {
+          "text": "[icon=Gem rect=0,0,16,16] [color=#7fe8ff][b]5 gems[/b][/color]\n[icon=Key] [u]opens[/u] [icon=\"Lock Block\"]",
+          "scale": 1,
+          "color": "#fff3b0",
+          "anchor": "top",
+          "align": "center",
+          "richText": true,
+          "wrapWidth": 0,
+          "lineSpacing": 1,
+          "shadow": "#1d2b53",
+          "background": "#1d2b53b0",
+          "padding": 2,
+          "layer": 5,
+          "screen": false,
+          "visible": true
+        }
+      }
+    },
+    {
       "id": "92c09bdf-57d1-595a-8c88-c69d65ca413b",
       "name": "Gold Key",
       "components": {

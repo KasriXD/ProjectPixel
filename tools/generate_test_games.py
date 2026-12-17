@@ -1900,7 +1900,119 @@ def make_fonts():
                                     "900 -\n")
 
 
-MAKERS = {"hd-platformer": lambda: make_hd_platformer(), "fonts": make_fonts, "normals": make_normals}
+def make_rich_text():
+    """Rich text (docs/text.md#rich-text): words in colours (by name, #rgb and
+    see-through), bold, slanted, underlined and struck through, in Inter (a
+    smooth outline font: its bold and slanted letters are drawn by the engine
+    from changed outlines), Press Start 2P as pixel art and the engine's
+    built-in letters (bold and slanted made from the letters' pictures);
+    pictures inside texts (a pixel-art coin, tiles of a tileset, part of a
+    picture, a smooth gem at twice the detail, one larger than the letters);
+    a wrapped box, a colour inside a joined Arabic word, a shadow and a
+    screen text. Both renderers draw the same pictures: they must match."""
+    from PIL import Image
+    p = Project("rich-text", out=ROOT / "tests" / "data")
+    inter = p.outline_font("inter", "Inter", 12)
+    pixel = p.outline_font("press_start", "Press Start 2P", 8,
+                           source=ROOT / "third_party/fonts/press-start-2p/PressStart2P-Regular.ttf", pixel=True)
+    arabic = p.outline_font("noto_arabic", "Noto Sans Arabic", 12,
+                            source=ROOT / "third_party/fonts/noto/NotoSansArabic-Regular.ttf",
+                            characters="20-7E,600-6FF,FB50-FDFF,FE70-FEFF")
+    # An 8 x 8 pixel-art coin, a sheet of four 8 x 8 items (a tileset) and a smooth 32 x 32 gem
+    # at detail 2 (16 game pixels).
+    coin = Image.new("RGBA", (8, 8), (0, 0, 0, 0))
+    for y in range(8):
+        for x in range(8):
+            dx, dy = x - 3.5, y - 3.5
+            if dx * dx + dy * dy <= 12.5:
+                edge = dx * dx + dy * dy > 7.5
+                coin.putpixel((x, y), (200, 130, 20, 255) if edge else (255, 210, 60, 255))
+    coin.putpixel((3, 2), (255, 250, 200, 255))
+    coin.putpixel((2, 3), (255, 250, 200, 255))
+    p.texture("coin", "coin", coin, filter="nearest")
+    sheet = Image.new("RGBA", (32, 8), (0, 0, 0, 0))
+    colours = [(230, 60, 60, 255), (60, 200, 90, 255), (70, 120, 240, 255), (240, 240, 240, 255)]
+    for i, c in enumerate(colours):
+        for y in range(1, 7):
+            for x in range(1, 7):
+                if i == 0 and abs(x - 3.5) + abs(y - 3.5) > 3:  # a heart-ish diamond
+                    continue
+                if i == 1 and (x - 3.5) ** 2 + (y - 3.5) ** 2 > 7:  # a ball
+                    continue
+                if i == 2 and y < 7 - x:  # a ramp
+                    continue
+                sheet.putpixel((i * 8 + x, y), c)
+        sheet.putpixel((i * 8 + 2, 2), (255, 255, 255, 255))
+    items = p.texture("item_sheet", "Item Sheet", sheet, filter="nearest")
+    tileset_id = p.id("tileset/items")
+    p.write("tilesets/items.tileset.json", dump({"format": "px.tileset", "formatVersion": 1, "texture": items,
+                                                 "tileSize": [8, 8], "tiles": []}) + "\n")
+    p.assets.append({"id": tileset_id, "type": "tileset", "name": "Items", "path": "tilesets/items.tileset.json"})
+    gem = Image.new("RGBA", (32, 32), (0, 0, 0, 0))
+    for y in range(32):
+        for x in range(32):
+            d = abs(x - 15.5) + abs(y - 15.5)
+            if d <= 15:
+                shade = int(150 + 100 * (1 - d / 15))
+                gem.putpixel((x, y), (60, shade, 255, 255 if d < 14 else int(255 * (15 - d))))
+    p.texture("gem", "Gem", gem, filter="linear", detail=2)
+
+    def text(key, name, at, words, font=None, **more):
+        fields = {"text": words, "anchor": "top-left", "color": "#ffffff", "richText": True}
+        if font:
+            fields["font"] = font
+        fields.update(more.pop("Text", {}))
+        components = {"Transform": {"position": at}, "Text": fields}
+        components.update(more)
+        return entity(p, key, name, components)
+
+    E = [
+        entity(p, "camera", "Main Camera", {"Transform": {"position": [160, 90]}, "Camera": {"zoom": 1}}),
+        text("title", "Title", [6, 4], "Rich text: [b]bold[/b], [i]slanted[/i], [b][i]both[/i][/b]", inter,
+             Text={"size": 14, "shadow": "#303060"}),
+        text("lines", "Lines", [6, 24],
+             "[u]Underlined[/u] and [s]struck[/s], [color=gold]gold[/color] [color=#60c0ff]blue[/color] "
+             "[color=#ff606080]faint[/color]", inter, Text={"size": 10}),
+        text("builtin", "Built-in Letters", [6, 42], "[b]BOLD[/b] [i]SLANT[/i] [u]LINE[/u] [color=red]RED[/color] "
+             "[s]gone[/s]"),
+        text("pixel", "Pixel Art", [6, 56], "[b]Bold[/b] [i]Slant[/i] [color=lime]Lime[/color] [u]Line[/u]", pixel),
+        text("pixel16", "Pixel Art 16", [6, 70], "[b]Big[/b] [i]Lean[/i]", pixel, Text={"size": 16}),
+        text("icons", "Icons", [6, 94], "Coins [icon=coin] x12  Items [icon=Items tile=0][icon=Items tile=1]"
+             "[icon=Items tile=2]  Gem [icon=Gem]", inter, Text={"size": 10, "color": "#e0e8ff"}),
+        text("icons_builtin", "Icons Built-in", [6, 118],
+             "[icon=coin] [icon=coin size=16] [icon=\"Item Sheet\" rect=24,0,8,8] [icon=Nothing] [[x] [bad]"),
+        text("wrapped", "Wrapped", [204, 40], "A [b]wrapped[/b] box with [icon=coin] icons and [color=gold]colours"
+             "[/color] that [u]break between lines[/u] as words do.", inter,
+             Text={"size": 9, "wrapWidth": 110, "background": "#20204080", "padding": 3}),
+        text("arabic", "Arabic", [204, 112], "مر[color=gold]حب[/color]ا [b]بالعالم[/b]", arabic,
+             Text={"size": 12, "color": "#a0e8ff"}),
+        text("faded", "Faded", [6, 140], "Half [color=#ff8080]see-through[/color] [icon=coin] [u]words[/u]", inter,
+             Text={"size": 10, "color": "#ffffff80"}),
+        entity(p, "corner", "Corner", {"Transform": {"position": [-4, -4]}, "Text": {
+            "text": "[icon=coin] [b]12[/b] [color=gold]coins[/color]", "font": inter, "size": 9, "screen": True,
+            "anchor": "bottom-right", "color": "#ffd0f0", "richText": True}}),
+        entity(p, "plain", "Plain", {"Transform": {"position": [204, 140]}, "Text": {
+            "text": "[b]not rich[/b]", "font": inter, "size": 9, "anchor": "top-left", "color": "#a0a0a0"}}),
+    ]
+    scene = p.scene("main", "Rich Text", {"backgroundColor": "#182030"}, E)
+    p.finish({
+        "format": "px.project", "formatVersion": 2, "id": p.id("project"), "name": "Test: Rich Text",
+        "description": "Words in colours, bold, slanted, underlined and struck through in a smooth outline font, "
+                       "pixel-art letters and the built-in letters, pictures and tiles inside texts, a wrapped "
+                       "box, a colour inside a joined Arabic word and a screen text: the rich text picture "
+                       "checks (docs/text.md#rich-text).",
+        "engineVersion": "0.48.0", "startScene": scene,
+        "settings": {"gameType": "topdown", "tickRate": 60,
+                     "display": {"virtualResolution": [320, 180], "scaling": "letterbox", "windowScale": 3},
+                     "scripting": {"apiVersion": 1}},
+        "input": {"actions": {"move_left": ["Left", "A"], "move_right": ["Right", "D"]}},
+    })
+    p.write("tests/full_run.input", "# Rich text: nothing pressed; nothing moves.\n"
+                                    "900 -\n")
+
+
+MAKERS = {"hd-platformer": lambda: make_hd_platformer(), "fonts": make_fonts, "normals": make_normals,
+          "rich-text": make_rich_text}
 
 
 def main():
@@ -1922,6 +2034,7 @@ def main():
     make_shadows()
     make_normals()
     make_fonts()
+    make_rich_text()
     print(f"HD platformer: {gems} gems; isometric: {crystals} crystals")
 
 

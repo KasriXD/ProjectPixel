@@ -193,6 +193,15 @@ Text chat (docs/chat.md): lines from the game, and the messages players send, fo
 | `Chat.sendTo(player: Entity, text: string)` | function | authority | Says something in the chat from the game, to one player only. |
 | `Chat.onMessage(handler: (player: Entity, text: string) -> ()): number` | function | authority | Calls `handler` with the speaker's character and the text (as others see it, words hidden) of each chat message players send; for chat commands. Returns an id for Events.off. |
 
+## RichText
+
+Texts with tags (docs/text.md#rich-text): a Text whose richText is on reads `[b]`, `[i]`, `[u]`, `[s]`, `[color=gold]` and `[icon=coin]` in its words. These help scripts write such texts.
+
+| Member | Kind | Available in | Description |
+|---|---|---|---|
+| `RichText.escape(text: string): string` | function, pure | all | The text written so that a Text with richText shows it as it is: each `[` doubled. Use it for words players typed (a name, a chat line) inside a rich text: `entity.text = "[b]" .. RichText.escape(name) .. "[/b] joined"`. |
+| `RichText.plain(text: string): string` | function, pure | all | The words of a rich text without its tags (pictures left out): `RichText.plain("[b]Hi[/b] [icon=coin]")` is `"Hi "`. For counting letters, logs and chat. |
+
 ## Physics
 
 Questions about the world: what a line hits, what is in an area (docs/physics.md). PhysicsBody components fall, slide, bounce and are pushed by the engine itself.

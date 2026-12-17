@@ -3,15 +3,16 @@
 #include "px/core/FileSystem.hpp"
 #include "px/core/Utf8.hpp"
 #include "px/fontbake/FontBaker.hpp"
-#include "px/render/Text.hpp"
 #include "px/project/Project.hpp"
 #include "px/project/SceneFormat.hpp"
 #include "px/render/Camera2D.hpp"
-#include "px/render/SceneRenderer.hpp"
 #include "px/render/Particles.hpp"
+#include "px/render/SceneRenderer.hpp"
+#include "px/render/Text.hpp"
 #include "px/render/TextureCache.hpp"
 #include "px/runtime/GameLoader.hpp"
 #include "px/runtime/GameSession.hpp"
+#include "px/text/RichText.hpp"
 
 #include <fstream>
 #include <sstream>
@@ -295,6 +296,122 @@ TEST_CASE("Text layout: lines, wrapping, alignment, padding and missing letters"
     CHECK(anchorFactor("top") == Vec2{0.5f, 0});
     CHECK(anchorFactor("left") == Vec2{0, 0.5f});
     CHECK(anchorFactor("center") == Vec2{0.5f, 0.5f});
+}
+
+TEST_CASE("Rich text layout: colours, bold, slanted, lines under and through words, icons") {
+    const project::FontData font = testFont();
+    // Colours of their own; a bold letter of a bitmap font is drawn again a picture pixel to the right.
+    const text::RichText styled = text::parseRichText("A[color=red]B[/color][b]C[/b]");
+    TextLayoutOptions o;
+    o.rich = &styled;
+    auto l = layoutText(font, "ignored when rich is set", o);
+    REQUIRE(l.glyphs.size() == 4);
+    CHECK_FALSE(l.glyphs[0].ownColor);
+    CHECK(l.glyphs[1].ownColor);
+    CHECK(l.glyphs[1].color == *text::parseTextColor("red"));
+    CHECK(l.glyphs[2].dest == Rect{10, 0, 4, 6});
+    CHECK(l.glyphs[3].dest == Rect{11, 0, 4, 6});
+    CHECK(l.size == Vec2{16, 8}); // the bold letter moves the pen one pixel further
+
+    // Slanted: rows 4 or more above the baseline move a pixel right.
+    const text::RichText slanted = text::parseRichText("[i]A[/i]");
+    o.rich = &slanted;
+    auto s = layoutText(font, "", o);
+    REQUIRE(s.glyphs.size() == 2);
+    CHECK(s.glyphs[0].source == Rect{0, 0, 4, 3});
+    CHECK(s.glyphs[0].dest == Rect{1, 0, 4, 3});
+    CHECK(s.glyphs[1].source == Rect{0, 3, 4, 3});
+    CHECK(s.glyphs[1].dest == Rect{0, 3, 4, 3});
+
+    // Lines under and through words, across the spaces between them, in the words' colour.
+    const text::RichText lined = text::parseRichText("[u]A B[/u] [s][color=#0000ff]C[/color][/s]");
+    o.rich = &lined;
+    auto u = layoutText(font, "", o);
+    REQUIRE(u.decorations.size() == 2);
+    CHECK(u.decorations[0].rect == Rect{0, 7, 15, 1}); // under: a pixel below the baseline
+    CHECK_FALSE(u.decorations[0].ownColor);
+    CHECK(u.decorations[1].rect == Rect{20, 4, 5, 1}); // through the middle of the letters
+    CHECK(u.decorations[1].ownColor);
+    CHECK(u.decorations[1].color == Color{0, 0, 255, 255});
+
+    // Icons: their size from the game; centred on the letters; a tall one makes its line taller.
+    const text::RichText icons = text::parseRichText("A[icon=coin]B\nC[icon=small size=4]");
+    o.rich = &icons;
+    o.icon = [](const text::IconRef& ref) {
+        TextIcon icon;
+        icon.texture = 7;
+        icon.source = {0, 0, 24, 24};
+        icon.size = ref.name == "coin" ? Vec2{12, 12} : Vec2{8, 8};
+        return icon;
+    };
+    auto i = layoutText(font, "", o);
+    REQUIRE(i.glyphs.size() == 5);
+    CHECK(i.icons.size() == 2);
+    CHECK(i.glyphs[0].dest == Rect{0, 3, 4, 6}); // A, moved down to make room above for the icon
+    CHECK(i.glyphs[1].icon == 1);
+    CHECK(i.glyphs[1].dest == Rect{5, 0, 12, 12});
+    CHECK(i.glyphs[2].dest == Rect{17, 3, 4, 6});
+    CHECK(i.glyphs[3].dest == Rect{0, 12, 4, 6}); // the next line starts below the taller one
+    CHECK(i.glyphs[4].icon == 2);
+    CHECK(i.glyphs[4].dest == Rect{5, 13, 4, 4}); // size=4: 4 tall, as wide as its shape
+    CHECK(i.size == Vec2{22, 20});
+    CHECK(i.lines == 2);
+    // Without a way to find pictures: a square as tall as the letters, nothing drawn, no taller line.
+    o.icon = nullptr;
+    auto none = layoutText(font, "", o);
+    CHECK(none.glyphs.size() == 3);
+    CHECK(none.size.y == 16.0f);
+    CHECK(none.glyphs[1].dest.x == 11.0f);
+    // Lines break before and after icons.
+    o.icon = nullptr;
+    o.wrapWidth = 12;
+    const text::RichText wrapIcons = text::parseRichText("AB[icon=x]");
+    o.rich = &wrapIcons;
+    CHECK(layoutText(font, "", o).lines == 2);
+
+    // Plain texts lay out as before when read as rich text.
+    const text::RichText plain = text::parseRichText("AB C\nA");
+    TextLayoutOptions p;
+    p.rich = &plain;
+    auto a = layoutText(font, "", p);
+    auto b = layoutText(font, "AB C\nA");
+    CHECK(a.size == b.size);
+    REQUIRE(a.glyphs.size() == b.glyphs.size());
+    for (std::size_t g = 0; g < a.glyphs.size(); ++g)
+        CHECK(a.glyphs[g].dest == b.glyphs[g].dest);
+}
+
+TEST_CASE("Rich text drawing: own colours keep the text's transparency, icons their own colours") {
+    const project::FontData font = testFont();
+    const text::RichText rich = text::parseRichText("[color=#ff000080]A[/color][u]B[/u][icon=coin]");
+    TextLayoutOptions o;
+    o.rich = &rich;
+    o.icon = [](const text::IconRef&) {
+        TextIcon icon;
+        icon.texture = 9;
+        icon.source = {0, 0, 6, 6};
+        icon.size = {6, 6};
+        return icon;
+    };
+    const TextLayout layout = layoutText(font, "", o);
+    RecordingRenderer renderer;
+    scene::Text text;
+    text.color = {255, 255, 255, 128};
+    text.shadow = {0, 0, 0, 255};
+    LoadedFont loaded{&font, 3};
+    drawTextLayout(renderer, loaded, layout, text, {10, 20}, 2.0f);
+    // Shadows first (3 pictures and the line), then the line, then the letters and the icon.
+    REQUIRE(renderer.sprites.size() == 6);
+    REQUIRE(renderer.fills.size() == 2);
+    CHECK(renderer.fills[0].second == Color{0, 0, 0, 255});
+    CHECK(renderer.fills[1].first == Rect{20, 34, 10, 2}); // under B, a pixel below the baseline, doubled
+    CHECK(renderer.fills[1].second == text.color);
+    CHECK(renderer.sprites[3].tint == Color{255, 0, 0, 64}); // half of half see-through
+    CHECK(renderer.sprites[3].texture == 3);
+    CHECK(renderer.sprites[4].tint == text.color);
+    CHECK(renderer.sprites[5].texture == 9);
+    CHECK(renderer.sprites[5].tint == Color{255, 255, 255, 128});
+    CHECK(renderer.sprites[5].dest == Rect{10 + 20, 20, 12, 12});
 }
 
 TEST_CASE("Text rendering: world texts by layer, screen texts on top, each HUD only to its player") {

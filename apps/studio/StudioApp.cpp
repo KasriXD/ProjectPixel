@@ -13,6 +13,7 @@
 #include "px/editor/EffectLooks.hpp"
 #include "px/editor/Picking.hpp"
 #include "px/editor/Prefabs.hpp"
+#include "px/editor/RichTextEditing.hpp"
 #include "px/editor/Templates.hpp"
 #include "px/platform_sdl/GpuRenderer2D.hpp"
 #include "px/platform_sdl/SdlKeys.hpp"
@@ -2997,6 +2998,22 @@ void StudioApp::runSmokeTest() {
                 return fail("the Old TV look did not get its settings");
             }
             m_settings.showEffects = true;
+            // Rich text (docs/text.md#rich-text), undone below: a text whose first word the B button
+            // makes bold, in gold, with the sprite's picture after it; the Inspector shows its buttons.
+            m_smokeRichText = createEntity(editor::EntityPreset::Text, scene::kNullEntity);
+            if (m_smokeRichText.isNull()) return fail("a text could not be made");
+            {
+                std::string words = editor::wrapInTags("Rich coins ", {0, 4}, "[b]", "[/b]").text;
+                words = editor::wrapInTags(words, {words.size(), 0}, "[color=gold]", "[/color]").text;
+                words += editor::iconTag(*entry);
+                m_document->beginEdit("Rich text");
+                auto& rich = m_document->sceneForEdit().get<scene::Text>(m_smokeRichText);
+                rich.text = words;
+                rich.richText = true;
+                m_document->markChanged();
+                m_document->endEdit();
+            }
+            m_document->select(m_smokeRichText);
             break;
         }
         case 10: {
@@ -3070,6 +3087,33 @@ void StudioApp::runSmokeTest() {
                 return fail("typing 'mi' in a shader did not suggest mix");
             }
             code->acceptSuggestion();
+            {
+                // The rich text: laid out with a bold word, gold letters and the picture.
+                const auto* made = m_document->scene().tryGet<scene::Text>(m_smokeRichText);
+                if (made == nullptr || fonts() == nullptr) return fail("the rich text was not made");
+                if (made->text.rfind("[color=gold][b]Rich[/b] coins [/color][icon=", 0) != 0) {
+                    return fail("the rich text buttons wrote '" + made->text + "'");
+                }
+                const text::RichText rich = text::parseRichText(made->text);
+                const render::LoadedFont font =
+                    fonts()->get(made->font, made->size, 1.0f, rich, render::directionOf(made->direction));
+                if (font.data == nullptr) return fail("the rich text has no font");
+                render::TextLayoutOptions options = render::textLayoutOptions(*made);
+                options.rich = &rich;
+                options.icon = [&](const text::IconRef& ref) { return fonts()->icon(ref, tilesets()); };
+                const render::TextLayout laid = render::layoutText(*font.data, made->text, options);
+                const auto gold = std::ranges::count_if(laid.glyphs, [](const render::PlacedGlyph& g) {
+                    return g.ownColor && g.color == *text::parseTextColor("gold");
+                });
+                const bool pictured = laid.icons.size() == 1 && laid.icons[0].texture != m_textures->missingTexture();
+                if (!pictured || gold < 10 || !editor::missingIcons(m_project->assets(), made->text).empty()) {
+                    return fail(std::format("the rich text was laid out with {} pictures and {} gold letters",
+                                            laid.icons.size(), gold));
+                }
+                log::info("Smoke test: a rich text with {} gold letter pictures (bold ones drawn twice) and a "
+                          "picture {}x{}",
+                          gold, laid.icons[0].size.x, laid.icons[0].size.y);
+            }
             while (m_document->canUndo()) m_document->undo();
             if (m_document->isDirty()) return fail("undoing every step did not restore the saved scene");
             tool = Tool::Select;

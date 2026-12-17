@@ -813,3 +813,96 @@ TEST_CASE("Chinese, Japanese and Korean: big fonts import only what a game uses,
     }
     CHECK(project::encodeOutlineFont(small->font).size() < 16 * 1024);
 }
+
+namespace {
+
+// squareFont ten times larger (160 units an em), so a bold letter grows by whole units.
+project::OutlineFont bigSquareFont() {
+    project::OutlineFont font = squareFont();
+    font.unitsPerEm = 160;
+    font.ascent = 120;
+    font.descent = 40;
+    for (project::OutlineGlyph& g : font.glyphs) {
+        g.advance = static_cast<std::int16_t>(g.advance * 10);
+        g.xMin = static_cast<std::int16_t>(g.xMin * 10);
+        g.yMin = static_cast<std::int16_t>(g.yMin * 10);
+        g.xMax = static_cast<std::int16_t>(g.xMax * 10);
+        g.yMax = static_cast<std::int16_t>(g.yMax * 10);
+        for (project::OutlineCommand& c : g.commands) {
+            c.x = static_cast<std::int16_t>(c.x * 10);
+            c.y = static_cast<std::int16_t>(c.y * 10);
+            c.cx = static_cast<std::int16_t>(c.cx * 10);
+            c.cy = static_cast<std::int16_t>(c.cy * 10);
+        }
+    }
+    font.shaping = {};
+    return font;
+}
+
+} // namespace
+
+TEST_CASE("Rich text: bold letters of outline fonts grow outwards, slanted ones lean, holes shrink") {
+    const project::OutlineFont font = bigSquareFont();
+    CHECK(render::boldStrength(font) == 7); // a 24th of 160 units
+    const project::OutlineGlyph& box = *font.find(U'O');
+    // Bold: half the strength outwards on every side, then moved right by that half.
+    const project::OutlineGlyph bold = render::styledOutline(box, box.commands, true, false, 7);
+    CHECK(bold.xMin == 10);
+    CHECK(bold.xMax == 117);
+    CHECK(bold.yMin == -4);
+    CHECK(bold.yMax == 104);
+    CHECK(bold.advance == box.advance + 7);
+    REQUIRE(bold.commands.size() == box.commands.size());
+    // The hole (drawn the other way round) shrinks by the same amount: 40..80 becomes 47..80.
+    CHECK(bold.commands[4].x == 47);
+    CHECK(bold.commands[4].y == 34);
+    CHECK(bold.commands[6].x == 80);
+    CHECK(bold.commands[6].y == 67);
+    // Slanted: a fifth of a unit to the right for each unit up; the bottom stays.
+    const project::OutlineGlyph slanted = render::styledOutline(box, box.commands, false, true, 7);
+    CHECK(slanted.xMin == 10);
+    CHECK(slanted.xMax == 130);
+    CHECK(slanted.advance == box.advance);
+    CHECK(slanted.commands[2].x == 130); // (110, 100)
+    CHECK(slanted.commands[0].x == 10);  // (10, 0)
+    // A curve's control point moves too.
+    const project::OutlineGlyph& v = *font.find(U'V');
+    const project::OutlineGlyph vs = render::styledOutline(v, v.commands, false, true, 7);
+    CHECK(vs.commands[1].cx == 60 + 20);
+
+    // In a smooth font's letter picture: drawn as asked, kept apart from the plain letter.
+    render::OutlineAtlas atlas(font, 16, 1);
+    const auto shaped = text::shapeParagraph(font, U"O", text::Direction::Auto);
+    const std::vector<std::uint32_t> styles{render::kStyleBold};
+    CHECK(atlas.addGlyphs(shaped->glyphs, 0));
+    CHECK(atlas.addGlyphs(shaped->glyphs, 0, styles));
+    CHECK_FALSE(atlas.addGlyphs(shaped->glyphs, 0, styles)); // already there
+    const project::GlyphId o = static_cast<project::GlyphId>(font.glyphOf(U'O'));
+    const project::Glyph* plainO = atlas.data().find(o);
+    const project::Glyph* boldO = atlas.data().find(o | render::kStyleBold);
+    REQUIRE(plainO != nullptr);
+    REQUIRE(boldO != nullptr);
+    CHECK(boldO->source.w > plainO->source.w);
+    CHECK(boldO->advance > plainO->advance);
+    // Laid out: the bold letter's picture, and the pen moves further.
+    const text::RichText rich = text::parseRichText("O[b]O[/b]O");
+    render::TextLayoutOptions options;
+    options.rich = &rich;
+    const render::TextLayout layout = render::layoutText(atlas.data(), "", options);
+    REQUIRE(layout.glyphs.size() == 3);
+    CHECK(layout.glyphs[1].source == boldO->source);
+    const float s = atlas.data().unitScale;
+    CHECK(layout.glyphs[2].dest.x - layout.glyphs[0].dest.x ==
+          doctest::Approx((2.0f * 120.0f + 7.0f) * s).epsilon(0.001));
+
+    // A pixel-art font draws only plain letters: bold and slanted are made where they are drawn.
+    project::OutlineFont pixel = font;
+    pixel.smooth = false;
+    pixel.threshold = 128;
+    render::OutlineAtlas pixels(pixel, 16, 1);
+    CHECK(pixels.addGlyphs(shaped->glyphs, 0, styles));
+    CHECK(pixels.data().find(o | render::kStyleBold) == nullptr);
+    const render::TextLayout drawn = render::layoutText(pixels.data(), "", options);
+    CHECK(drawn.glyphs.size() == 4); // the bold one twice, a pixel apart
+    CHECK(drawn.glyphs[2].dest.x == drawn.glyphs[1].dest.x + 1.0f);
+}

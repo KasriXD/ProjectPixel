@@ -5,7 +5,7 @@ Status key: **Done** (implemented and verified), **Partial**, **Planned**.
 
 ## Current focus
 
-Milestones 0-46, 47a, 47b and 47c are done. Milestone 29 (every screen shape) draws every
+Milestones 0-47 and 48a are done. Milestone 29 (every screen shape) draws every
 game **inside the screen's safe area** (away from notches, rounded corners
 and home bars), lets a game **show more of the world** on screens shaped
 unlike it (`"fit": "expand"`: a 320 x 180 game is 400 x 180 on a 20:9
@@ -117,7 +117,11 @@ Milestone 47d (Chinese, Japanese and Korean) shows Chinese, Japanese and
 Korean from fonts with tens of thousands of letters (kept small: only the
 letters a game uses, drawn as needed), lets a text borrow letters its font
 lacks from fallback fonts, and breaks lines where each language allows.
-Next: Milestone 48 (rich text and text effects).
+Milestone 48a (rich text) lets a text's words change look in the middle:
+colours, bold, slanted, underlined and struck-through words and pictures
+of the game inside the text, written as tags (`[b]`, `[color=gold]`,
+`[icon=coin]`) or with Studio's buttons, in every font and writing system.
+Next: Milestone 48b (text effects: wave, shake and typing out).
 
 ## Blockers and open items
 
@@ -2986,6 +2990,52 @@ cancelled twice by GitHub with no runner, no steps) and main run
 49831364442: all 15 jobs green (macOS and iOS re-run after GitHub cancelled
 them before any step); release v0.47.3 made.
 
+## Milestone 48a: Rich text (**Done**)
+
+Words in colours, bold, slanted, underlined and struck through, and the
+game's pictures inside texts: the first part of Milestone 48 (the second,
+48b, adds wave, shake and typing out). Decisions in
+[ADR 0076](docs/adr/0076-rich-text.md); the guide is
+[docs/text.md](docs/text.md#rich-text).
+
+- [x] `Text.richText` (written only when on; protocol 20): tags `[b]`,
+      `[i]`, `[u]`, `[s]`, `[color=NAME|#rgb|#rrggbb|#rrggbbaa]`,
+      `[icon=NAME size= tile= rect=]`, `[[`; read by `engine/text`
+      (`parseRichText`), never failing (what is not a tag is shown).
+- [x] Layout: the paragraph shaped whole, a style per letter (an Arabic
+      word coloured in its middle stays joined); bold and slanted letters
+      of smooth outline fonts drawn by the engine from thickened and
+      leaned outlines, in the same pictures as the font's letters; pixel
+      art bold and slant for bitmap, built-in and pixel-art fonts; lines
+      under and through words; pictures (a picture, part of one, a
+      tileset's tile; a checkerboard and a warning for a missing one)
+      sitting in the line; own colours keep the text's transparency;
+      shadows cover all of it.
+- [x] Log "Rich text: words in colours, bold, ..." (both phone picture
+      checks read it).
+- [x] Scripts: `RichText.escape(text)` (a player's words shown as typed)
+      and `RichText.plain(text)` (the words without tags).
+- [x] Studio: under a Text with Rich Text on, B, I, U, S, Colour and
+      Picture buttons put tags around the selected words or at the
+      cursor; a warning for pictures the game lacks; "Read the Tags" for
+      plain texts with tags (`engine/editor` `RichTextEditing.hpp`); smoke
+      test step.
+- [x] Example: the top-down garden's sign shows a gem picture, "5 gems"
+      in bold colour, the key picture, an underlined "opens" and the lock
+      block picture.
+- [x] Picture checks: `tests/data/rich-text` (`gpu_pictures_rich-text`,
+      ctest now 49): every tag in Inter, Press Start 2P (pixel art) and
+      the built-in font, pictures, a wrapped box, a coloured part of an
+      Arabic word, a screen text: the GPU and classic renderers draw it
+      the same, every pixel; 15th scene of both phone picture checks.
+- [x] Tests: the tag reader, layouts (styles, bold and slanted letters of
+      outline fonts, lines, pictures, taller lines), drawing (colours and
+      transparency), the script helpers, Studio's tag editing, protocol 20.
+- [x] Docs: text.md "Rich text", project-format.md, the scripting
+      reference, ADR 0076.
+
+Verified: (pending).
+
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
 
 The founder's goal: Project Pixel can make **every kind of 2D game, and some
@@ -3131,7 +3181,13 @@ engine ones.
       of letters drawn as needed, fallback fonts for letters a font lacks,
       lines broken where those languages allow.
 48. **Rich text and text effects**: colours, bold and icons inside text;
-    wave, shake and typing-out effects.
+    wave, shake and typing-out effects. Split in two parts (rule 6;
+    [ADR 0076](docs/adr/0076-rich-text.md)):
+    - 48a. (**Done**) **Rich text**: colours, bold, slanted, underlined and
+      struck-through words and pictures inside texts, written as tags or
+      with Studio's buttons.
+    - 48b. **Text effects**: wave, shake and typing out (letter by letter,
+      with pauses, speeds and a typing sound), on 48a's tags.
 49. **(W) Groups**: groups for players and creators, with members, roles and
     a page.
 

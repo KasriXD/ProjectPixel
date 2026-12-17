@@ -37,6 +37,25 @@ struct GlyphBitmap {
                                          std::span<const project::OutlineCommand> steps, float pixelsPerUnit,
                                          int threshold = 0);
 
+// Bold and slanted letters of a smooth outline font (rich text,
+// docs/text.md#rich-text) are drawn from outlines made bolder or slanted, and
+// kept in the same picture as the plain ones under keys of their own: the
+// letter's number with these added (FontData::find takes the key). Pixel-art
+// and bitmap fonts are made bold and slanted where they are drawn instead.
+inline constexpr std::uint32_t kStyleBold = 1u << 16;
+inline constexpr std::uint32_t kStyleItalic = 2u << 16;
+// How far slanted letters lean: across for each unit up.
+inline constexpr float kItalicSlant = 0.2f;
+// How much bolder a bold letter is, in font units (a 24th of the letters' size,
+// as FreeType's own bold), and how much further the pen moves after it.
+[[nodiscard]] int boldStrength(const project::OutlineFont& font);
+// A letter's outline made bold (each contour pushed outwards by half the
+// strength, then moved right by it so the letter keeps its left edge) and/or
+// slanted, with its box worked out again.
+[[nodiscard]] project::OutlineGlyph styledOutline(const project::OutlineGlyph& glyph,
+                                                  std::span<const project::OutlineCommand> steps, bool bold,
+                                                  bool italic, int strength);
+
 // A text's paragraphs as characters (UTF-8 read, "\r" and control characters
 // other than tabs left out), split at new lines.
 [[nodiscard]] std::vector<std::u32string> textParagraphs(std::string_view text);
@@ -61,7 +80,10 @@ public:
     bool add(std::string_view text, text::Direction direction = text::Direction::Auto);
     // Draws the letters of `glyphs` of font `face` (a paragraph shaped with
     // fallback fonts, text::Faces) not drawn yet. True when the picture changed.
-    bool addGlyphs(std::span<const text::ShapedGlyph> glyphs, std::uint8_t face);
+    // `styles`: for each glyph kStyleBold and/or kStyleItalic (empty: all
+    // plain); a pixel-art font draws only the plain letters (see kStyleBold).
+    bool addGlyphs(std::span<const text::ShapedGlyph> glyphs, std::uint8_t face,
+                   std::span<const std::uint32_t> styles = {});
     // A new scene starts: the letters asked for from now on are the ones in use.
     void newScene();
     // Whether the picture grew or started again in the last add() (a new
@@ -82,7 +104,8 @@ public:
     [[nodiscard]] std::size_t letters() const { return m_data.glyphs.size(); }
 
 private:
-    bool place(project::GlyphId id);
+    bool place(std::uint32_t key);
+    bool want(std::uint32_t key);
     bool restart();
     void grow();
 
@@ -92,13 +115,13 @@ private:
     float m_scale = 1.0f; // picture pixels per font unit
     project::FontData m_data;
     assets::Image m_image;
-    std::vector<project::GlyphId> m_tried; // sorted: letters asked for (drawn or not)
+    std::vector<std::uint32_t> m_tried; // sorted: letters asked for (drawn or not), by key
     int m_shelfX = 0;
     int m_shelfY = 0;
     int m_shelfHeight = 0;
     bool m_grew = false;
     std::size_t m_dropped = 0;
-    std::vector<project::GlyphId> m_inUse; // asked for since newScene() (with repeats)
+    std::vector<std::uint32_t> m_inUse; // asked for since newScene() (with repeats)
     bool m_restartedThisScene = false;
     std::size_t m_restarts = 0;
 };

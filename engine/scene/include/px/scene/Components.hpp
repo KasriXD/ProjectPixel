@@ -367,6 +367,10 @@ struct Text {
     // "auto" (from the first letter that has a direction: Arabic and Hebrew
     // read right to left), "ltr" or "rtl".
     std::string direction = "auto";
+    // Rich text (docs/text.md#rich-text): tags in square brackets colour
+    // words, make them bold, slanted, underlined or struck through, and put
+    // pictures in the text ("[color=gold][b]key[/b][/color] [icon=key]").
+    bool richText = false;
     float wrapWidth = 0.0f;        // longer lines break at spaces (0: only at new lines)
     float lineSpacing = 0.0f;      // extra pixels between lines
     Color shadow = colors::transparent;     // a one-pixel drop shadow (transparent: none)

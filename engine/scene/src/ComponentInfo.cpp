@@ -504,6 +504,11 @@ struct Tables {
                                              "direction: Arabic and Hebrew right to left), ltr or rtl.")
             .withChoices(textDirections)
             .withFlags(kFieldWrittenIfChanged),
+        field<&Text::richText>("richText", "Rich text: tags in square brackets change words: [b]bold[/b], "
+                                           "[i]slanted[/i], [u]underlined[/u], [s]struck through[/s], "
+                                           "[color=gold]colours[/color], and put pictures in: [icon=coin] "
+                                           "(docs/text.md#rich-text). \"[[\" shows a \"[\".")
+            .withFlags(kFieldWrittenIfChanged),
         field<&Text::wrapWidth>("wrapWidth", "Lines longer than this break between words, in font pixels (0: "
                                              "only where the text has new lines).")
             .withRange(0.0, kInf)

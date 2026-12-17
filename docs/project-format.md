@@ -373,6 +373,7 @@ table that the loader, the writer and Studio's Properties panel use. In short:
 | `Player` | the player character; respawns at its spawn point (its start position unless a script moves it) |
 | `Camera` | the view; can follow an entity |
 | `Light`, `ShadowCaster` | a light (round, a spotlight with `cone` and `angle`, or the `"sun"`; `softness`, `steps`, `size`, `shadows`, `shadowLength`) and something that stops light (`shape` `"box"`, `"circle"`, `"picture"` or `"tiles"`). A Light's fields since 0.45.0 (and `height`, `elevation` since 0.46.0) are written only when not the default, so older lights stay as they were; the ShadowCaster's are always written but its `color` (since 0.46.0, written only when not black). Lighting's `detail` (1 to 4, since 0.46.0) is written only when not 1 ([lighting.md](lighting.md)) |
+| `Text` | words in a font ([text.md](text.md)); its `size` (0.47.0), `direction` (0.47.1) and `richText` (0.48.0: tags such as `[b]` and `[icon=coin]` in the words, [text.md](text.md#rich-text)) are written only when not the default, so older texts stay as they were |
 | `Tags` | an array of labels, e.g. `["coin"]` |
 | `Scripts` | an array of behaviours, each `{ "script": <script or graph asset id>, "properties": {...} }` |
 | `PrefabInstance` | marks the root of a copy of a prefab: `{ "prefab": <prefab asset id> }` ([prefabs.md](prefabs.md)) |
@@ -455,6 +456,7 @@ nothing else stored in the scene.
 | outline 1 | 0.47 | Outline fonts (`*.pxfont`), `Text.size` and `settings.display.uiFont`, added compatibly | |
 | outline 2 | 0.47.1 | The font's rules (joined letters, ligatures, marks, kerning) and letters by number; `Text.direction`, added compatibly | Version 1 files are read as they are; Studio's Import Font makes version 2 |
 | outline 3 | 0.47.3 | Packed outlines (big fonts: Chinese, Japanese, Korean) and `settings.display.fallbackFonts`, added compatibly | Versions 1 and 2 are read as they are; Studio's Import Font makes version 3 |
+| outline 3 | 0.48.0 | `Text.richText` (rich text: [text.md](text.md#rich-text)), added compatibly; the font files are unchanged | Texts without it are read as before; engines before 0.48.0 refuse a text that has it |
 
 | Project format | Engine | Change | Migration |
 |---|---|---|---|

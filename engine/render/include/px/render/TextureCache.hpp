@@ -82,6 +82,8 @@ public:
 
     [[nodiscard]] TextureHandle get(assets::AssetId id);
     [[nodiscard]] TextureHandle missingTexture();
+    // A texture's size in its pixels.
+    [[nodiscard]] Vec2i textureSize(TextureHandle handle) const { return m_renderer.textureSize(handle); }
     [[nodiscard]] bool isMissing(TextureHandle handle) const { return handle != kNoTexture && handle == m_missing; }
     // A white square, for coloured rectangles drawn turned (a turned camera's
     // particles and outlines, docs/cameras.md).

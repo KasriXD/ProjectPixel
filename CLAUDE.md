@@ -6,7 +6,7 @@ the code and CI fit together, and what was learned the hard way. **Read it
 all before doing anything.** Then read the parts of `ROADMAP.md`,
 `ARCHITECTURE.md`, `CONTRIBUTING.md` and `docs/` that the task touches.
 
-Last updated: 2026-12-16, after Milestone 47d (v0.47.3). **Next: Milestone 48.**
+Last updated: 2026-12-17, after Milestone 48a (v0.48.0). **Next: Milestone 48b.**
 Update this file whenever a rule, a habit or the state changes (at least
 the "Where we are" section after every milestone).
 
@@ -109,16 +109,58 @@ changing; never claim a result that was not tested** (say "untested" or
 
 ## 5. Where we are (update after every milestone)
 
-- **Version 0.47.3.** Milestones 0-47 are done (47 Fonts in four parts:
-  47a-47d, ADR 0072-0075). **Next: Milestone 48 "Rich text and text
-  effects"** (colours, bold and icons inside text; wave, shake and
-  typing-out effects; v0.48.0). The four test games are permanent checks,
-  also on phones (rule 4).
+- **Version 0.48.0.** Milestones 0-47 and 48a are done (47 Fonts in four
+  parts: 47a-47d, ADR 0072-0075; 48 split in two: 48a rich text, ADR 0076).
+  **Next: Milestone 48b "Text effects"** (wave, shake and typing out,
+  v0.48.1). The four test games are permanent checks, also on phones
+  (rule 4).
 - **The real-iPhone test app (TestFlight) waits for launch**: it needs a
   paid Apple Developer account, and he has an iPhone 14 Pro and no Mac
   (his decision, 2026-12-06). The Android test app is the CI artifact
   `android-apk`.
 - Recent milestones, so you know what exists:
+  - **48a Rich text** (ADR 0076, docs/text.md#rich-text): `Text.richText`
+    (`kFieldWrittenIfChanged`; **protocol 20**). `engine/text`
+    `RichText.hpp`: `parseRichText` (never fails; `[b] [i] [u] [s]
+    [color=NAME|#rgb|#rrggbb|#rrggbbaa]` (`colour`), `[icon=NAME size= tile=
+    rect=x,y,w,h]` (NAME may be "quoted"), `[/x]`, `[[`; unclosed tags run
+    to the end; unknown/invalid = literal; <= 64 icons, 512 px, 256-byte
+    tags) -> `RichText{paragraphs{text, styles}, styles, icons}`; an icon
+    is U+FFFC with its style's `icon` index; `plainRichText`,
+    `escapeRichText`, `stripRichText`, `parseTextColor`,
+    `namedTextColors()` (18). Layout: `layoutShaped(font, RichText,
+    options)` in Text.cpp shapes the paragraph whole, style per glyph
+    from `styles[cluster]`; `TextLayoutOptions::rich` + `icon` callback
+    (`FontCache::icon(ref, tilesets)`: picture by name/id, `rect`,
+    tileset tile via `TextureCache::tiles`, else checkerboard + warning
+    once); `textLayoutOptions(Text)`. Smooth outline fonts: bold/italic
+    outlines (`styledOutline`, `boldStrength` = upem/24, `kItalicSlant`
+    0.2) in the same `OutlineAtlas` under keys `id | kStyleBold(1<<16) |
+    kStyleItalic(2<<16)` (`addGlyphs(glyphs, face, styles)`); pixel art
+    (bitmap, built-in, pixel outline): bold = drawn again 1 texel apart
+    `max(1, lround(size/16))` times, italic = 4-row bands shifted.
+    `PlacedGlyph::icon/ownColor/color`, `TextLayout::decorations/icons`
+    (underline/strike t = max(1, round(em/14)); strike at the middle of
+    the font's `x`); icons centred at ascent/2, taller ones grow the
+    line; without icons y values are exactly the old ones.
+    `drawTextLayout`: own colours x the text's alpha, icons white x alpha,
+    shadows cover all. `FontCache::get(id, size, px, RichText, dir)`;
+    log "Rich text: words in colours, bold, slanted, ..." (both phone
+    picture checks read it for rich-text and topdown). Scripts
+    `RichText.escape/plain` (pure; scripting links px::text privately).
+    Studio: `drawRichTextTools` under a Text (B/I/U/S, Colour popup with
+    named colours + picker, Picture popup with textures and tilesets +
+    tile, missing-picture warning, "Read the Tags" when `hasRichTags`);
+    selection remembered by an InputText CallbackAlways on Text.text;
+    logic in `engine/editor` `RichTextEditing.hpp` (`wrapInTags`,
+    `insertTag`, `iconTag`, `missingIcons`, `hasRichTags`); smoke test
+    case 9/10 builds and lays out a rich text. Example: top-down "Garden
+    Sign (Rich Text)" (JSON edit + `--resave`). `tests/data/rich-text`
+    (`make_rich_text`, `python3 tools/generate_test_games.py rich-text`) =
+    `gpu_pictures_rich-text` (ctest now **49**), 15th scene of both phone
+    checks (Android category 1). Tests: test_rich_text.cpp, test_render.cpp,
+    test_outline_fonts.cpp. Lesson: a strike line through solid capital
+    pixel letters is invisible (same colour): test it on lowercase.
   - **47d Chinese, Japanese and Korean** (ADR 0075,
     docs/text.md#chinese-japanese-and-korean, #fallback-fonts,
     #where-lines-break): **.pxfont version 3** (`kOutlineFontVersion`
@@ -819,10 +861,15 @@ changing; never claim a result that was not tested** (say "untested" or
     side (top-down example uses it); `settings.display.orientation` per
     game (Android `setRequestedOrientation` via JNI, iOS hint +
     `requestGeometryUpdate`); `px-player --window-size WxH --safe-area L,T,R,B`.
-- **Pointers for Milestone 48:** rich text builds on `layoutShaped` in
-  `engine/render/src/Text.cpp` (Units per cluster, Pieces per glyph with
-  face) and the shaper's runs (split by level, script and face: a style
-  change would split runs too); read ADR 0072-0075 and docs/text.md first.
+- **Pointers for Milestone 48b:** text effects build on 48a's tags and
+  per-glyph styles: add `[wave]`, `[shake]`, `[pause=N]`, `[speed=N]` to
+  `parseRichText` (TextStyle fields; pauses/speeds as per-character
+  timing), apply offsets per PlacedGlyph at draw time (`drawTextLayout`
+  gets a time; deterministic from game time, like Camera shake), typing
+  out = `Text.typingSpeed`, `typingSound`, a replicated `typingStart` game
+  time (setting the text restarts it), scripts `skipTyping`/`isTyping`,
+  sounds made on each device; moving text must redraw every frame
+  (FrameRecorder). Read ADR 0076 and docs/text.md#rich-text first.
 - **Known open issues** (keep honest about them):
   - Nothing has been tried on a **real phone**, gamepad or Mac yet (see the
     "Blockers and open items" table at the top of ROADMAP.md).
@@ -931,6 +978,12 @@ changing; never claim a result that was not tested** (say "untested" or
     on Arabic, Hebrew, Latin and 15 Indic/South-East Asian scripts with
     Noto fonts only (no Nastaliq/cursive font, no old-spec Indic font, no
     Tibetan/Mongolian font tried).
+  - Rich text is proven equal in both renderers on lavapipe and emulated
+    screens only, never on a real phone; bold and slanted letters are made
+    from one weight (not the font's own bold/italic files); one text cannot
+    switch fonts; pictures in texts do not animate; the chat, the
+    objective line and Buttons do not read tags; Studio's tag buttons were
+    never clicked with real input in CI (the smoke test uses their logic).
   - Smooth movement is untried on a real phone or a 120 Hz screen;
     pictures are drawn up to one tick behind; pixel-art sampling can mix
     in a pixel of the next frame at a sprite sheet frame's edge when
@@ -960,7 +1013,7 @@ changing; never claim a result that was not tested** (say "untested" or
    line for anything a phone check must see.
 5. **ADR**: a new `docs/adr/00NN-name.md` (copy the style of the last one:
    Context, Decision, Consequences) and a line in `docs/adr/README.md`.
-   The last one is **0075**.
+   The last one is **0076**.
 6. **Version**: the minor version is the milestone number (Milestone 30 =
    `0.30.0`). Change it in:
    - `CMakeLists.txt` (`project(... VERSION x.y.z)`),
@@ -990,7 +1043,7 @@ changing; never claim a result that was not tested** (say "untested" or
 
 All of these, every time:
 
-1. **All tests**: `cd build/dev && ctest -j4` (48 tests; `unit_tests` is
+1. **All tests**: `cd build/dev && ctest -j4` (49 tests; `unit_tests` is
    `build/dev/tests/px_tests`, run a subset with `-tc="Name*"`).
 2. **ASan+UBSan**: `cmake --preset asan` once, then
    `timeout 590 cmake --build build/asan -j2` (repeat until "no work to
@@ -1090,7 +1143,7 @@ Read `ARCHITECTURE.md` for the full module table. In short:
 | `engine/runtime` | `GameSession` (implements `IScriptHost`), input (`Input.hpp`: actions, `InputFrame`), movement (`Movement.cpp`), `TouchControls`, client scripts (`ClientScripts`) |
 | `engine/render` | `IRenderer2D`, cameras, text, scene rendering, particles, lighting, `ShapeTextures` (smooth circles), `Presentation` |
 | `engine/platform_sdl` | `SdlPlatform` (window, input, fingers, gamepads, vibration, presentation, orientation), `SdlRenderer2D`, `SdlAudio`, `IosHaptics.mm` |
-| `engine/net` | protocol (`Protocol.hpp`, `kProtocolVersion` = **19**), `GameServer`, `GameClient`, replication, encryption, LAN (`Lan.cpp`), game sharing |
+| `engine/net` | protocol (`Protocol.hpp`, `kProtocolVersion` = **20**), `GameServer`, `GameClient`, replication, encryption, LAN (`Lan.cpp`), game sharing |
 | `engine/online` | the platform client, package checks, stores |
 | `engine/editor` | Studio's model without UI (`EditorProject`, `SceneDocument` with undo, library) |
 | `apps/player` | `PlayerApp.cpp` (the game: input, HUD, menu, touch controls), `PlayerChat.cpp`, `PlayerTouchLayout.cpp`, `PlayerSettings`, `Launcher.cpp` (ImGui launcher sharing the window), `main.cpp` |

@@ -13,5 +13,6 @@ px_add_module(scripting
         px::assets
         px::scene
     PRIVATE_DEPS
+        px::text
         px_luau
         nlohmann_json::nlohmann_json)

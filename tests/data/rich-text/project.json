@@ -1,0 +1,87 @@
+{
+  "format": "px.project",
+  "formatVersion": 2,
+  "id": "f4eeee34-610f-574e-ad16-cf83477b8997",
+  "name": "Test: Rich Text",
+  "description": "Words in colours, bold, slanted, underlined and struck through in a smooth outline font, pixel-art letters and the built-in letters, pictures and tiles inside texts, a wrapped box, a colour inside a joined Arabic word and a screen text: the rich text picture checks (docs/text.md#rich-text).",
+  "engineVersion": "0.48.0",
+  "startScene": "d77762fd-2b06-5934-a6bb-381218a7e634",
+  "settings": {
+    "gameType": "topdown",
+    "tickRate": 60,
+    "display": {
+      "virtualResolution": [320, 180],
+      "scaling": "letterbox",
+      "windowScale": 3
+    },
+    "scripting": {
+      "apiVersion": 1
+    }
+  },
+  "input": {
+    "actions": {
+      "move_left": [
+        "Left",
+        "A"
+      ],
+      "move_right": [
+        "Right",
+        "D"
+      ]
+    }
+  },
+  "assets": [
+    {
+      "id": "6424c909-a8e0-5de0-99ac-0d7e760aa150",
+      "type": "font",
+      "name": "Inter",
+      "path": "fonts/inter.pxfont"
+    },
+    {
+      "id": "e81cef49-cda5-538a-a199-8ed45efc1992",
+      "type": "font",
+      "name": "Press Start 2P",
+      "path": "fonts/press_start.pxfont"
+    },
+    {
+      "id": "7b2a2479-caa7-5c77-a02b-8d52f67ac029",
+      "type": "font",
+      "name": "Noto Sans Arabic",
+      "path": "fonts/noto_arabic.pxfont"
+    },
+    {
+      "id": "fb0b8e70-2407-5493-bdeb-bdd6871e35ba",
+      "type": "texture",
+      "name": "coin",
+      "path": "assets/coin.png",
+      "filter": "nearest"
+    },
+    {
+      "id": "49ed4411-eeec-5ef5-8aff-530cedb67489",
+      "type": "texture",
+      "name": "Item Sheet",
+      "path": "assets/item_sheet.png",
+      "filter": "nearest"
+    },
+    {
+      "id": "d5ff5f13-6af6-55c6-9c32-fa97622a01fa",
+      "type": "tileset",
+      "name": "Items",
+      "path": "tilesets/items.tileset.json"
+    },
+    {
+      "id": "1b9c40c3-d496-5fe9-8066-f3101fb8ac59",
+      "type": "texture",
+      "name": "Gem",
+      "path": "assets/gem.png",
+      "filter": "linear",
+      "detail": 2
+    },
+    {
+      "id": "d77762fd-2b06-5934-a6bb-381218a7e634",
+      "type": "scene",
+      "name": "Rich Text",
+      "path": "scenes/main.scene.json"
+    }
+  ]
+}

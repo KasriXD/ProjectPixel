@@ -6,8 +6,10 @@ above a character, the score in a corner of the screen. Text is drawn with **out
 (pictures of letters at one size), both made in Studio from a normal font
 file. Sound is in [audio.md](audio.md); the decisions behind fonts are
 [ADR 0035](adr/0035-bitmap-fonts.md),
-[ADR 0072](adr/0072-outline-fonts.md) and
-[ADR 0073](adr/0073-joined-letters-and-right-to-left.md).
+[ADR 0072](adr/0072-outline-fonts.md),
+[ADR 0073](adr/0073-joined-letters-and-right-to-left.md) and, for words
+in colours, bold words and pictures inside texts,
+[ADR 0076](adr/0076-rich-text.md).
 
 ## The Text component
 
@@ -23,6 +25,7 @@ Studio: **Create > Text**, or drop a font in the Scene view. Fields:
 | `anchor` | which point of the text sits at the entity's position (see below) |
 | `align` | how the lines of a text of several lines line up: `left`, `center`, `right` |
 | `direction` | `auto` (the first strong letter decides: Arabic or Hebrew reads right to left), `ltr` or `rtl` ([below](#right-to-left-and-joined-letters)) |
+| `richText` | reads tags in the words: `[b]bold[/b]`, `[color=gold]gold[/color]`, `[icon=coin]` ([below](#rich-text)) |
 | `wrapWidth` | longer lines break at spaces (0: only at new lines) |
 | `lineSpacing` | extra pixels between lines |
 | `shadow` | a one-pixel drop shadow in this colour (transparent: none) |
@@ -67,6 +70,110 @@ score:set("Text", "size", 24)             -- an outline font's size, in game pix
 Only authority scripts change texts; in multiplayer the change is sent to
 every player like any other component. The examples' Level Rules script
 shows the score in a Text named by its `scoreText` property.
+
+## Rich text
+
+![Words in bold, slanted, underlined, struck through and in colours, in a smooth font, in pixel-art letters and in the built-in letters; coins, tiles and a gem inside texts; a wrapped box; a coloured part of a joined Arabic word](images/rich-text.png)
+
+Turn on a Text's **Rich Text** (`richText`) and its words can change look
+in the middle: a **bold** word, a word in gold, a coin picture between two
+words. Tags in square brackets say where:
+
+```
+Collect [b]5 gems[/b] and find the [color=gold]golden key[/color] [icon=Key]
+```
+
+| Tag | What it does |
+|---|---|
+| `[b]...[/b]` | bold |
+| `[i]...[/i]` | slanted (italic) |
+| `[u]...[/u]` | a line under the words |
+| `[s]...[/s]` | a line through the words |
+| `[color=gold]...[/color]` | the words in a colour: a name, or `#rgb`, `#rrggbb`, `#rrggbbaa` (`colour` works too) |
+| `[icon=coin]` | a picture of the game, sitting in the line like a letter |
+| `[[` | a `[` shown as it is |
+
+The colour names are white, black, grey (gray), red, orange, yellow, gold,
+green, lime, cyan, blue, purple, pink, brown, silver, magenta and teal.
+A colour with see-through (`#ff000080`) is see-through on top of the
+text's own: a half-transparent text stays half-transparent.
+
+The rules are forgiving, like a person reading the words:
+
+- Tags may sit inside each other: `[b]bold and [i]both[/i][/b]`.
+- A tag left open lasts to the end of the text, across lines.
+- Anything in brackets that is not a tag, or a closing tag with nothing
+  open (`[/b]` alone), is shown as written: `Score [10]` shows `[10]`.
+- Tag names are not case-sensitive (`[B]` is `[b]`).
+
+### Pictures inside texts
+
+`[icon=NAME]` puts a picture of the game in the text, at its own size (a
+16 x 16 picture is 16 game pixels; one with [detail](high-resolution.md#detail)
+2 is half that). Its middle sits at the middle of the letters, and a picture
+taller than the letters makes its line taller. More settings:
+
+| Setting | Example | What it does |
+|---|---|---|
+| `size` | `[icon=coin size=16]` | the picture this tall in game pixels (its shape kept) |
+| `tile` | `[icon=Items tile=3]` | a tile of a tileset (counted from 0, row by row) |
+| `rect` | `[icon=Sheet rect=16,0,16,16]` | a part of a picture: x, y, width, height in its pixels (one frame of a sheet) |
+
+A name with spaces goes in quotes: `[icon="Lock Block"]`. Pictures keep
+their own colours (a coloured word does not colour them), but they fade
+with a see-through text and get its shadow. A name the game has no picture
+or tileset for is drawn as a checkerboard, and the player's log says why
+once. A text holds at most 64 pictures; a picture is at most 512 pixels.
+
+### How bold and slanted letters are made
+
+Fonts come in one weight. The engine makes bold and slanted letters from
+them:
+
+- **Smooth outline fonts**: the letter shapes themselves are made thicker
+  (a 24th of the letters' size, holes shrink) or leaned (a fifth of their
+  height), then drawn by the engine like any letter: sharp at any size.
+- **Pixel-art letters** (bitmap fonts, the built-in font and pixel-art
+  outline fonts): a bold letter is drawn twice, one pixel apart (more for
+  big fonts); a slanted one has its rows shifted a pixel every four rows.
+  They stay crisp pixel art.
+
+Underlines and lines through words are as thick as a 14th of the letters'
+size (at least a pixel); the line through goes through the middle of the
+small letters (the font's `x`).
+
+Right to left and joined letters work as always: `مر[color=gold]حب[/color]ا`
+colours the middle of a joined Arabic word without breaking it apart.
+
+### In Studio
+
+Tick **Rich Text** in the Text's Inspector (or press **Read the Tags** when
+Studio sees tags in a plain text). Under the fields:
+
+- **B**, **I**, **U**, **S** put tags around the selected words (with
+  nothing selected, at the cursor).
+- **Colour** offers the named colours and any other colour.
+- **Picture** lists the game's pictures and tilesets (with the tile number
+  to use) and puts the tag at the cursor.
+- Studio warns about pictures the game does not have.
+
+The Scene view and the game view show rich texts as players see them.
+
+### From scripts
+
+Set the words with tags like any text. A player's name or chat line may
+have a `[` in it: `RichText.escape` writes it so it is shown as typed, and
+`RichText.plain` gives the words without tags:
+
+```lua
+local banner = World.find("Banner")          -- its Text has Rich Text on
+banner.text = "[b]" .. RichText.escape(player.playerName) .. "[/b] found [icon=Key]"
+print(RichText.plain(banner.text))           -- "Kim found " (no tags, no pictures)
+```
+
+In multiplayer, `richText` is sent to every player with the text
+(protocol 20). Rich text works the same on phones, tablets and computers,
+in the world and on the screen.
 
 ## Fonts
 
@@ -407,7 +514,12 @@ engine's own code. See [security.md](security.md).
 ## Limitations
 
 - A bitmap font has one size (make another for another size, or use an
-  outline font). No bold or italic of the same font (import each file).
+  outline font).
+- Rich text's bold and slanted letters are made from the font (a font's
+  own bold file, imported as another font, looks better; one text cannot
+  switch fonts in the middle). Pictures in texts do not animate, and texts
+  of other parts of the game (the chat, the objective line, Buttons) do not
+  read tags.
 - The built-in pixel font has no Chinese, Japanese or Korean letters: list
   an outline font as a [fallback font](#fallback-fonts). Vertical writing
   is not offered.

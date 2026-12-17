@@ -10,6 +10,7 @@ px_add_module(editor
         src/Picking.cpp
         src/PlayMode.cpp
         src/Prefabs.cpp
+        src/RichTextEditing.cpp
         src/SceneDocument.cpp
         src/Templates.cpp
         src/Markdown.cpp
@@ -25,4 +26,5 @@ px_add_module(editor
         px::runtime
         px::audio
         px::fontbake
-        px::shading)
+        px::shading
+        px::text)

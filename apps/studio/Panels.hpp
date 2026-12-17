@@ -105,6 +105,9 @@ private:
     bool drawField(StudioApp& app, scene::Scene& scene, const scene::ComponentInfo& info, const scene::FieldInfo& field,
                    void* component, bool readOnly);
     void drawTilemapTools(StudioApp& app, scene::Scene& scene, scene::Entity entity);
+    // Rich text (docs/text.md#rich-text): buttons that put tags around the
+    // selected words of a Text, pictures to put in it, and warnings.
+    void drawRichTextTools(StudioApp& app, scene::Scene& scene, scene::Entity entity, scene::Text& text);
     // A Sprite's or ScreenShader's settings for its shader's params ("Sprite" or "Effect" in undo names).
     void drawShaderParams(StudioApp& app, const scene::FieldInfo& f, assets::AssetId shader,
                           std::vector<std::string>& params, const char* what);
@@ -118,6 +121,13 @@ private:
     int m_resizeWidth = 0;
     int m_resizeHeight = 0;
     Guid m_resizeFor;
+    // What was selected in a Text's text box while it was being typed in
+    // (bytes), for the rich text buttons, and the entity it belongs to.
+    Guid m_textSelectionFor;
+    std::size_t m_textSelectionStart = 0;
+    std::size_t m_textSelectionEnd = 0;
+    ImVec4 m_richColor{1.0f, 0.8f, 0.3f, 1.0f}; // the rich text buttons' "other colour"
+    int m_richTile = 0;                         // and the tile of a tileset to put in
 };
 
 class ViewportPanel {
