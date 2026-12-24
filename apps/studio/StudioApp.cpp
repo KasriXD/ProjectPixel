@@ -3098,7 +3098,7 @@ void StudioApp::runSmokeTest() {
             {
                 std::string words = editor::wrapInTags("Rich coins ", {0, 4}, "[b]", "[/b]").text;
                 words = editor::wrapInTags(words, {words.size(), 0}, "[color=gold]", "[/color]").text;
-                words += editor::iconTag(*entry);
+                words += editor::iconTag(*m_project->asset(texture)); // (looked up again: the list has grown)
                 // The Wave button around the picture (docs/text.md#text-effects).
                 words = editor::wrapInTags(words, {words.rfind("[icon="), words.size()}, "[wave]", "[/wave]").text;
                 m_document->beginEdit("Rich text");
