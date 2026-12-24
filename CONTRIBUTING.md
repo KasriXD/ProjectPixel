@@ -192,6 +192,12 @@ single header in `third_party/` and record it in `third_party/VERSIONS.md`.
   goes through the whole tutorial (docs/start-here.md) with the real UI.
 - The *Windows download* CI job builds with `Build.cmd`, packs the download
   (`tools/package/make_package.py`) and runs it from an unzipped copy.
+- A program that goes wrong in a test says where. Windows would open a box
+  and wait for a click when a debug build's own checks find a mistake, so the
+  test would only run out of time: `reportCrashesOnConsole()`
+  (`px/core/Crash.hpp`, first thing in every `main`) prints `CRASH: ...` and
+  the functions that led there instead, with files and lines. Studio's smoke
+  test also has a `Watchdog`: `HANGS: ...` when a frame takes 100 seconds.
 
 ## Releases
 

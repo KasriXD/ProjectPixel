@@ -169,7 +169,11 @@ changing; never claim a result that was not tested** (say "untested" or
     Studio's smoke test watches every item Dear ImGui adds (`SharedIds`):
     two things with one id are an error (Toolbox tiles are now known by
     kind + index + asset, not by name), and it counts errors from before
-    Play too (`m_clearedErrors`; Play clears Output).
+    Play too (`m_clearedErrors`; Play clears Output). `px/core/Crash.hpp`:
+    `reportCrashesOnConsole()` (first in every `main`: Windows debug builds
+    print `CRASH: ...` with the functions, files and lines instead of
+    opening a box that nobody clicks away) and `Watchdog` (Studio's smoke
+    test: `HANGS: ...` when a frame takes 100 s).
     Test games: shooter bunker gap + barrels/crates (`bullet.luau` pushes),
     puzzle ball rolls; their routes were recorded again. After
     `tools/generate_test_games.py hd-platformer` restore
@@ -1479,6 +1483,16 @@ Regenerated references (tests fail when stale):
   what must finish in the foreground.
 - Xvfb has no window manager: windows have no decorations and appear
   centred.
+- A pointer into a list (`project.asset(id)`, a component) is gone after
+  something is added to that list. Lists grow in other steps on Windows
+  than here, so such a mistake can show only there (M50: the smoke test
+  kept an asset entry; MSVC's list was full at 28 assets). To look for
+  them all at once: a copy of the repository (`git worktree`) with
+  `shrink_to_fit()` around the `push_back` in `AssetRegistry::add` and
+  `ComponentPool::set`, built with the `asan` preset.
+- What shows only on Windows: put a small temporary workflow on the claude
+  branch (`runs-on: windows-2022`, one target, one test: 6 minutes instead
+  of 35) and take it out again before `main`.
 
 ## 12. Milestone history (0-24, before the current list)
 
