@@ -3339,6 +3339,10 @@ scene format moves to version 6 by itself).
 - [x] **Speed**: a level of 10,000 blocks costs what it did (1.5 ms a tick),
       a heap of 200 crates 0.12 ms, the unit tests' big world 0.5 ms (0.4
       before).
+- [x] **Mistakes that only Windows sees** now say where: its debug builds
+      print the message and the functions that led there instead of opening a
+      box that nobody clicks away in CI, and Studio's smoke test ends itself
+      when it hangs (`px/core/Crash.hpp`).
 - [x] Tests: `test_shapes.cpp`, `test_mover.cpp`, `test_rigid_world.cpp` (with
       a fingerprint of 80 tumbling things that every CI platform must
       match), `test_colliders.cpp`, `test_scene_physics.cpp`,

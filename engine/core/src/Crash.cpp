@@ -157,11 +157,18 @@ Watchdog::~Watchdog() {
 }
 
 void Watchdog::watch() {
+    // Many short looks instead of one long wait: a computer that slept in between counts as one.
+    constexpr int kLooks = 20;
+    const auto wait = std::chrono::duration_cast<std::chrono::milliseconds>(m_limit) / kLooks;
+    unsigned before = m_beats.load(std::memory_order_relaxed);
+    int quiet = 0;
     std::unique_lock lock(m_mutex);
     for (;;) {
-        const unsigned before = m_beats.load(std::memory_order_relaxed);
-        if (m_wake.wait_for(lock, m_limit, [this] { return m_done; })) return;
-        if (m_beats.load(std::memory_order_relaxed) != before) continue;
+        if (m_wake.wait_for(lock, wait, [this] { return m_done; })) return;
+        const unsigned now = m_beats.load(std::memory_order_relaxed);
+        quiet = now == before ? quiet + 1 : 0;
+        before = now;
+        if (quiet < kLooks) continue;
         std::fprintf(stderr, "HANGS: %s, nothing has happened for %lld seconds\n", m_doing.c_str(),
                      static_cast<long long>(m_limit.count()));
 #if defined(PX_REPORT_CRASHES)

@@ -1,6 +1,7 @@
 #include <doctest.h>
 
 #include "px/core/Color.hpp"
+#include "px/core/Crash.hpp"
 #include "px/core/FileSystem.hpp"
 #include "px/core/Guid.hpp"
 #include "px/core/Keys.hpp"
@@ -9,9 +10,18 @@
 #include "px/core/Result.hpp"
 #include "px/core/Time.hpp"
 
+#include <chrono>
+#include <cstdio>
 #include <filesystem>
 #include <fstream>
+#include <thread>
 #include <unordered_set>
+
+#if defined(__linux__) && !defined(__ANDROID__)
+#include <sys/wait.h>
+#include <unistd.h>
+#define PX_TEST_CHILDREN 1
+#endif
 
 using namespace px;
 
@@ -165,4 +175,35 @@ TEST_CASE("Log sinks receive messages at or above the minimum level") {
     log::setMinLevel(previous);
     REQUIRE(captured.size() == 1);
     CHECK(captured[0] == "shown 2");
+}
+
+TEST_CASE("Watchdog: a program that goes on is left alone, one that hangs is ended") {
+#if defined(PX_TEST_CHILDREN)
+    // One that hangs, in a program of its own: it ends with an error by itself.
+    const pid_t child = fork();
+    REQUIRE(child >= 0);
+    if (child == 0) {
+        if (std::freopen("/dev/null", "w", stderr) == nullptr) _exit(1); // (it says so, but not here)
+        alarm(30); // (ends it another way if the watchdog does not)
+        const Watchdog dog(std::chrono::seconds(1), "The test");
+        for (;;)
+            pause();
+    }
+#endif
+    {
+        Watchdog dog(std::chrono::seconds(1), "The test");
+        for (int i = 0; i < 30; ++i) { // longer than the limit
+            std::this_thread::sleep_for(std::chrono::milliseconds(50));
+            dog.beat();
+        }
+    }
+    const auto before = std::chrono::steady_clock::now();
+    { const Watchdog dog(std::chrono::seconds(60), "The test"); }
+    CHECK(std::chrono::steady_clock::now() - before < std::chrono::seconds(30)); // the end does not wait
+#if defined(PX_TEST_CHILDREN)
+    int status = 0;
+    REQUIRE(waitpid(child, &status, 0) == child);
+    CHECK(WIFEXITED(status));
+    CHECK(WEXITSTATUS(status) == 3);
+#endif
 }
