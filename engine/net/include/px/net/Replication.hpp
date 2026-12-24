@@ -54,7 +54,7 @@ struct EntityState {
     Guid guid;
     std::string name;
     NetId parent = kNoNetId;
-    std::uint32_t components = 0;          // bit i: replicatedComponents()[i] is present
+    std::uint64_t components = 0;          // bit i: replicatedComponents()[i] is present
     std::vector<std::uint8_t> data;        // the replicated fields of those components, encoded, in order
     std::vector<std::uint32_t> fieldStarts; // offset of each of those fields in data
 
@@ -135,7 +135,7 @@ private:
     struct Applied {
         scene::Entity entity;
         std::vector<std::uint8_t> data;
-        std::uint32_t components = 0;
+        std::uint64_t components = 0;
         bool blended = false;
     };
     scene::Scene& m_scene;

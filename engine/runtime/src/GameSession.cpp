@@ -20,16 +20,6 @@ using namespace px::scene;
 
 namespace {
 
-bool pairLess(const Entity& a1, const Entity& b1, const Entity& a2, const Entity& b2) {
-    if (a1.index != a2.index) return a1.index < a2.index;
-    if (a1.generation != a2.generation) return a1.generation < a2.generation;
-    if (b1.index != b2.index) return b1.index < b2.index;
-    return b1.generation < b2.generation;
-}
-
-// Solid owners in the collision world are entity index + 1 (0 = tiles).
-physics::SolidOwner ownerOf(Entity e) { return e.index + 1; }
-
 // Ids of a player's character (and its children): derived from the
 // template's ids and the player id, so they are the same on every run.
 std::uint64_t mix64(std::uint64_t x) {
@@ -74,16 +64,6 @@ assets::AssetId movementClip(const Registry& reg, Entity e, const Animator& a) {
         return moving ? firstSet({&a.run, &a.idle}) : a.idle;
     }
     return {};
-}
-
-// Moves an entity by a world-space offset. Root entities (the common case)
-// are moved exactly; children are moved through their parent's transform.
-void moveWorld(Scene& scene, Entity e, Transform& t, Vec2 delta) {
-    if (scene.parent(e).isNull()) {
-        t.position += delta;
-    } else {
-        scene.setWorldPosition(e, scene.worldPosition(e) + delta);
-    }
 }
 
 } // namespace
@@ -264,7 +244,7 @@ Result<std::unique_ptr<GameSession>> GameSession::create(const project::ProjectM
     }
 
     session->buildStaticCollision();
-    session->updateMovingSolids();
+    session->m_physics.placeSolids();
     session->updateCameras(0.0f); // placed where they start
     return session;
 }
@@ -277,8 +257,7 @@ Entity GameSession::player() const {
 }
 
 void GameSession::buildStaticCollision() {
-    m_collision.clear();
-    addTilemapCollision(m_scene, m_collision, m_tilesets.get());
+    m_physics.setTiles(m_tilesets.get());
     m_worldBounds = tilemapBounds(m_scene);
 }
 
@@ -514,12 +493,19 @@ Vec2 GameSession::freeSpawnPoint(Entity character, Vec2 wanted) const {
     // Players sharing a spawn point stand side by side instead of on top of
     // each other: the nearest spot, a tile at a time, that is free of walls
     // and of other characters.
-    const auto* box = m_scene.tryGet<BoxCollider>(character);
-    const float step = box != nullptr ? std::max(20.0f, box->size.x + 6.0f) : 20.0f;
+    float wide = 0.0f;
+    if (const auto shape = characterShape(collidersOn(m_scene, character), m_scene.worldTransform(character));
+        !shape.empty()) {
+        Rect box = physics::boundsOf(shape.front());
+        for (const physics::Convex& c : shape)
+            box = unite(box, physics::boundsOf(c));
+        wide = box.w;
+    }
+    const float step = std::max(20.0f, wide + 6.0f);
     for (int i = 0; i < 9; ++i) {
         const float offset = static_cast<float>((i + 1) / 2) * step * (i % 2 == 1 ? 1.0f : -1.0f);
         const Vec2 p{wanted.x + offset, wanted.y};
-        if (box != nullptr && m_collision.overlapsSolid(box->worldRect(p))) continue;
+        if (m_physics.isBlocked(character, p)) continue;
         bool crowded = false;
         for (const PlayerSlot& other : m_players) {
             if (!m_scene.isAlive(other.character)) continue;
@@ -629,11 +615,14 @@ void GameSession::tick(const InputFrame& input) {
     m_scripts->tick(m_dt);
     flushPhase();
 
-    updateMovingSolids();
-    updatePhysicsBodies();
+    if (m_staticCollisionDirty) {
+        m_staticCollisionDirty = false;
+        buildStaticCollision();
+    }
+    m_physics.moveBodies(m_dt);
     updatePlatformers();
     updateTopDown();
-    moveKinematicBodies();
+    m_physics.moveCharacters(m_dt);
     updateTriggers();
     updateKillPlane();
     updateAnimations();
@@ -754,13 +743,13 @@ void GameSession::flushDestroyed() {
         for (const Entity e : doomed) {
             if (!m_scene.isAlive(e)) continue;
             // Partners of active trigger overlaps are told the overlap ended.
-            std::vector<TriggerPair> ended;
-            std::erase_if(m_triggerPairs, [&](const TriggerPair& p) {
+            std::vector<TriggerOverlap> ended;
+            std::erase_if(m_triggerOverlaps, [&](const TriggerOverlap& p) {
                 if (p.trigger != e && p.other != e) return false;
                 ended.push_back(p);
                 return true;
             });
-            for (const TriggerPair& p : ended) {
+            for (const TriggerOverlap& p : ended) {
                 const Entity partner = p.trigger == e ? p.other : p.trigger;
                 if (std::find(doomed.begin(), doomed.end(), partner) == doomed.end()) m_scripts->triggerExit(partner, e);
             }
@@ -770,46 +759,6 @@ void GameSession::flushDestroyed() {
         m_scene.destroyEntity(root);
     }
     m_pendingDestroy.clear();
-}
-
-void GameSession::updateMovingSolids() {
-    if (m_staticCollisionDirty) {
-        m_staticCollisionDirty = false;
-        buildStaticCollision();
-    }
-    // Solid colliders without a KinematicBody are level geometry. They are
-    // rebuilt every tick because scripts may move them (moving platforms).
-    std::vector<SolidState> previous = std::move(m_solids);
-    m_solids.clear();
-    m_solidOwners.clear();
-    m_collision.clearBoxes();
-    for (const Entity e : m_scene.entities()) {
-        const auto* c = m_scene.tryGet<BoxCollider>(e);
-        const auto* t = m_scene.tryGet<Transform>(e);
-        if (c == nullptr || t == nullptr || c->isTrigger || m_scene.tryGet<KinematicBody>(e) != nullptr) continue;
-        // Physics bodies are solid boxes for everything else (they move themselves below).
-        const Vec2 position = m_scene.worldPosition(e);
-        m_collision.addBox(c->worldRect(position), ownerOf(e), colliderShape(*c));
-        m_solids.push_back({e, position});
-        m_solidOwners.emplace(ownerOf(e), e);
-    }
-
-    // Carry bodies that stood on a solid that moved since the last tick.
-    std::unordered_map<std::uint32_t, const SolidState*> before;
-    before.reserve(previous.size());
-    for (const SolidState& s : previous) before.emplace(s.entity.index, &s);
-    for (const SolidState& now : m_solids) {
-        const auto it = before.find(now.entity.index);
-        if (it == before.end() || it->second->entity != now.entity) continue;
-        const Vec2 delta = now.position - it->second->position;
-        if (delta.x == 0.0f && delta.y == 0.0f) continue;
-        m_scene.registry().each<KinematicBody, BoxCollider, Transform>(
-            [&](Entity e, KinematicBody& body, BoxCollider& c, Transform& t) {
-                if (!body.onGround || body.ground != now.entity) return;
-                const physics::MoveResult r = m_collision.moveBox(c.worldRect(m_scene.worldPosition(e)), delta);
-                moveWorld(m_scene, e, t, r.moved);
-            });
-    }
 }
 
 void GameSession::updatePlatformers() {
@@ -826,116 +775,11 @@ void GameSession::updateTopDown() {
     });
 }
 
-Entity GameSession::solidEntity(physics::SolidOwner owner) const {
-    if (owner == physics::kNoOwner) return kNullEntity;
-    const auto it = m_solidOwners.find(owner);
-    return it == m_solidOwners.end() ? kNullEntity : it->second;
-}
-
-void GameSession::updatePhysicsBodies() {
-    auto& reg = m_scene.registry();
-    std::vector<Entity> bodies;
-    reg.each<PhysicsBody, BoxCollider, Transform>([&](Entity e, PhysicsBody&, BoxCollider& c, Transform&) {
-        if (!c.isTrigger && reg.tryGet<KinematicBody>(e) == nullptr) bodies.push_back(e);
-    });
-    for (const Entity e : bodies) {
-        auto& p = reg.get<PhysicsBody>(e);
-        const auto& c = reg.get<BoxCollider>(e);
-        auto& t = reg.get<Transform>(e);
-        Vec2& v = p.velocity;
-        v.y += p.gravity * m_dt;
-        if (p.drag > 0.0f && !p.onGround) v = v * (1.0f / (1.0f + p.drag * m_dt));
-        // Sliding slows it down: on the ground, or always without gravity (seen from above).
-        const float slow = p.friction * m_dt;
-        if (p.onGround || p.gravity == 0.0f) {
-            v.x = v.x > 0.0f ? std::max(0.0f, v.x - slow) : std::min(0.0f, v.x + slow);
-        }
-        if (p.gravity == 0.0f) v.y = v.y > 0.0f ? std::max(0.0f, v.y - slow) : std::min(0.0f, v.y + slow);
-        v.x = std::clamp(v.x, -p.maxSpeed, p.maxSpeed);
-        v.y = std::clamp(v.y, -p.maxSpeed, p.maxSpeed);
-        const Rect box = c.worldRect(m_scene.worldPosition(e));
-        const physics::MoveResult r = m_collision.moveBox(box, v * m_dt, 0.0f, ownerOf(e));
-        moveWorld(m_scene, e, t, r.moved);
-        m_collision.setBox(ownerOf(e), r.box);
-        p.onGround = r.hitBottom;
-        // Bounces: slow ones stop (no endless jitter).
-        constexpr float kRest = 20.0f;
-        if ((r.hitBottom && v.y > 0.0f) || (r.hitTop && v.y < 0.0f)) v.y = std::abs(v.y) * p.bounce > kRest ? -v.y * p.bounce : 0.0f;
-        if ((r.hitLeft && v.x < 0.0f) || (r.hitRight && v.x > 0.0f)) v.x = std::abs(v.x) * p.bounce > kRest ? -v.x * p.bounce : 0.0f;
-    }
-}
-
-float GameSession::shove(Entity target, float dx, int depth) {
-    if (target.isNull() || dx == 0.0f) return 0.0f;
-    auto* p = m_scene.tryGet<PhysicsBody>(target);
-    const auto* c = m_scene.tryGet<BoxCollider>(target);
-    auto* t = m_scene.tryGet<Transform>(target);
-    if (p == nullptr || c == nullptr || t == nullptr || !p->pushable || m_scene.tryGet<KinematicBody>(target) != nullptr) {
-        return 0.0f;
-    }
-    dx *= std::clamp(1.0f / p->mass, 0.05f, 1.0f);
-    const physics::SolidOwner self = ownerOf(target);
-    const Rect box = c->worldRect(m_scene.worldPosition(target));
-    physics::MoveResult r = m_collision.moveBox(box, {dx, 0.0f}, 0.0f, self);
-    float moved = r.moved.x;
-    // A row of crates: push the next one, then follow it.
-    if ((r.hitLeft || r.hitRight) && r.wallOwner != physics::kNoOwner && depth < 4) {
-        const float next = shove(solidEntity(r.wallOwner), dx - moved, depth + 1);
-        if (next != 0.0f) {
-            const physics::MoveResult again = m_collision.moveBox(r.box, {next, 0.0f}, 0.0f, self);
-            moved += again.moved.x;
-            r.box = again.box;
-        }
-    }
-    if (moved == 0.0f) return 0.0f;
-    moveWorld(m_scene, target, *t, {moved, 0.0f});
-    m_collision.setBox(self, r.box);
-    p->velocity.x = moved / m_dt;
-    return moved;
-}
-
-void GameSession::pushBody(Entity pusher, KinematicBody& body, Vec2 wanted, const physics::MoveResult& first) {
-    const float remaining = wanted.x - first.moved.x;
-    if (remaining == 0.0f || (remaining > 0.0f) != first.hitRight) return;
-    const float moved = shove(solidEntity(first.wallOwner), remaining, 0);
-    if (moved == 0.0f) return;
-    // The character follows.
-    auto& pc = m_scene.get<BoxCollider>(pusher);
-    auto& pt = m_scene.get<Transform>(pusher);
-    const physics::MoveResult follow =
-        m_collision.moveBox(pc.worldRect(m_scene.worldPosition(pusher)), {moved, 0.0f});
-    moveWorld(m_scene, pusher, pt, follow.moved);
-    if (follow.moved.x != 0.0f) {
-        // Still walking (into the crate): keep the speed it wanted.
-        body.hitWall = false;
-        body.velocity.x = wanted.x / m_dt;
-    }
-}
-
 std::optional<scripting::IScriptHost::RayResult> GameSession::raycast(Vec2 from, Vec2 to, Entity ignore,
                                                                       bool solidsOnly) const {
-    const physics::SolidOwner skip = ignore.isNull() ? physics::kNoOwner : ownerOf(ignore);
-    std::optional<RayResult> best;
-    if (const auto hit = m_collision.raycast(from, to, skip)) {
-        best = RayResult{hit->point, hit->normal, hit->distance, solidEntity(hit->owner)};
-    }
-    if (!solidsOnly) {
-        // Moving bodies are not in the collision world: test their boxes too.
-        const Vec2 d = to - from;
-        const float total = length(d);
-        for (const Entity e : m_scene.entities()) {
-            if (e == ignore || m_scene.tryGet<KinematicBody>(e) == nullptr) continue;
-            const auto* c = m_scene.tryGet<BoxCollider>(e);
-            if (c == nullptr || c->isTrigger || m_scene.tryGet<Transform>(e) == nullptr) continue;
-            physics::CollisionWorld one;
-            one.addBox(c->worldRect(m_scene.worldPosition(e)), 1);
-            if (const auto hit = one.raycast(from, to); hit && (!best || hit->distance < best->distance)) {
-                best = RayResult{hit->point, hit->normal, hit->distance, e};
-            }
-        }
-        (void)total;
-    }
-    return best;
+    const auto hit = m_physics.raycast(from, to, ignore, solidsOnly);
+    if (!hit) return std::nullopt;
+    return RayResult{hit->point, hit->normal, hit->distance, hit->entity};
 }
 
 std::optional<std::vector<Vec2>> GameSession::findPath(Vec2 from, Vec2 to, Vec2 size, int maxNodes,
@@ -944,93 +788,28 @@ std::optional<std::vector<Vec2>> GameSession::findPath(Vec2 from, Vec2 to, Vec2 
     options.bodySize = size;
     options.maxNodes = maxNodes;
     options.diagonal = diagonal;
-    auto path = physics::findPath(m_collision, from, to, options);
+    auto path = physics::findPath(m_physics.world(), from, to, options);
     if (!path) return std::nullopt;
     return std::move(path->points);
 }
 
-void GameSession::moveKinematicBodies() {
-    m_scene.registry().each<KinematicBody, BoxCollider, Transform>(
-        [&](Entity e, KinematicBody& body, BoxCollider& c, Transform& t) {
-            const Vec2 wanted = body.velocity * m_dt;
-            const physics::MoveResult r = moveBody(m_collision, body, c.worldRect(m_scene.worldPosition(e)), m_dt);
-            moveWorld(m_scene, e, t, r.moved);
-            if ((r.hitLeft || r.hitRight) && r.wallOwner != physics::kNoOwner) pushBody(e, body, wanted, r);
-            body.ground = kNullEntity;
-            if (r.hitBottom && r.groundOwner != physics::kNoOwner) body.ground = solidEntity(r.groundOwner);
-        });
-}
-
 void GameSession::updateTriggers() {
-    // Trigger colliders against moving bodies. O(triggers x bodies), which is
-    // fine for the scene sizes of this milestone; a broadphase comes later.
-    struct Box {
-        Entity entity;
-        Rect rect;
-    };
-    std::vector<Box> triggers;
-    std::vector<Box> bodies;
-    for (const Entity e : m_scene.entities()) {
-        const auto* c = m_scene.tryGet<BoxCollider>(e);
-        if (c == nullptr || m_scene.tryGet<Transform>(e) == nullptr) continue;
-        if (c->isTrigger) {
-            triggers.push_back({e, c->worldRect(m_scene.worldPosition(e))});
-        } else if (m_scene.tryGet<KinematicBody>(e) != nullptr || m_scene.tryGet<PhysicsBody>(e) != nullptr) {
-            bodies.push_back({e, c->worldRect(m_scene.worldPosition(e))});
-        }
-    }
-    // Bodies filed in buckets: each trigger looks only at the bodies near it.
-    constexpr float kBucket = 64.0f;
-    std::unordered_map<std::int64_t, std::vector<std::uint32_t>> buckets;
-    const auto bucket = [](int x, int y) {
-        return (static_cast<std::int64_t>(x) << 32) ^ static_cast<std::int64_t>(static_cast<std::uint32_t>(y));
-    };
-    const auto cells = [&](const Rect& r, auto&& fn) {
-        const int x0 = static_cast<int>(std::floor(r.left() / kBucket));
-        const int y0 = static_cast<int>(std::floor(r.top() / kBucket));
-        const int x1 = std::min(x0 + 64, static_cast<int>(std::floor(r.right() / kBucket)));
-        const int y1 = std::min(y0 + 64, static_cast<int>(std::floor(r.bottom() / kBucket)));
-        for (int y = y0; y <= y1; ++y) {
-            for (int x = x0; x <= x1; ++x) fn(bucket(x, y));
-        }
-    };
-    for (std::uint32_t i = 0; i < bodies.size(); ++i) {
-        cells(bodies[i].rect, [&](std::int64_t k) { buckets[k].push_back(i); });
-    }
-    std::vector<TriggerPair> current;
-    std::vector<std::uint32_t> near;
-    for (const Box& trig : triggers) {
-        near.clear();
-        cells(trig.rect, [&](std::int64_t k) {
-            if (const auto it = buckets.find(k); it != buckets.end()) near.insert(near.end(), it->second.begin(), it->second.end());
-        });
-        std::sort(near.begin(), near.end());
-        near.erase(std::unique(near.begin(), near.end()), near.end());
-        for (const std::uint32_t i : near) {
-            const Box& body = bodies[i];
-            if (trig.entity != body.entity && trig.rect.intersects(body.rect)) current.push_back({trig.entity, body.entity});
-        }
-    }
-    const auto less = [](const TriggerPair& a, const TriggerPair& b) {
-        return pairLess(a.trigger, a.other, b.trigger, b.other);
-    };
-    std::sort(current.begin(), current.end(), less);
+    std::vector<TriggerOverlap> current = m_physics.triggerOverlaps();
+    std::vector<TriggerOverlap> entered;
+    std::vector<TriggerOverlap> exited;
+    std::set_difference(current.begin(), current.end(), m_triggerOverlaps.begin(), m_triggerOverlaps.end(),
+                        std::back_inserter(entered));
+    std::set_difference(m_triggerOverlaps.begin(), m_triggerOverlaps.end(), current.begin(), current.end(),
+                        std::back_inserter(exited));
+    m_triggerOverlaps = std::move(current);
 
-    std::vector<TriggerPair> entered;
-    std::vector<TriggerPair> exited;
-    std::set_difference(current.begin(), current.end(), m_triggerPairs.begin(), m_triggerPairs.end(),
-                        std::back_inserter(entered), less);
-    std::set_difference(m_triggerPairs.begin(), m_triggerPairs.end(), current.begin(), current.end(),
-                        std::back_inserter(exited), less);
-    m_triggerPairs = std::move(current);
-
-    for (const TriggerPair& p : exited) {
+    for (const TriggerOverlap& p : exited) {
         if (m_scene.isAlive(p.trigger) && m_scene.isAlive(p.other)) {
             m_scripts->triggerExit(p.trigger, p.other);
             m_scripts->triggerExit(p.other, p.trigger);
         }
     }
-    for (const TriggerPair& p : entered) {
+    for (const TriggerOverlap& p : entered) {
         // An earlier handler in this phase may have destroyed one of them.
         if (!m_scene.isAlive(p.trigger) || !m_scene.isAlive(p.other)) continue;
         if (std::find(m_pendingDestroy.begin(), m_pendingDestroy.end(), p.trigger) != m_pendingDestroy.end()) continue;

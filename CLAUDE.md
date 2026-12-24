@@ -6,7 +6,7 @@ the code and CI fit together, and what was learned the hard way. **Read it
 all before doing anything.** Then read the parts of `ROADMAP.md`,
 `ARCHITECTURE.md`, `CONTRIBUTING.md` and `docs/` that the task touches.
 
-Last updated: 2026-12-17, after Milestone 49b (v0.49.1). **Next: Milestone 50.**
+Last updated: 2026-12-24, after Milestone 50 (v0.50.0). **Next: Milestone 51.**
 Update this file whenever a rule, a habit or the state changes (at least
 the "Where we are" section after every milestone).
 
@@ -109,18 +109,71 @@ changing; never claim a result that was not tested** (say "untested" or
 
 ## 5. Where we are (update after every milestone)
 
-- **Version 0.49.1.** Milestones 0-49 are done (47 Fonts in four
+- **Version 0.50.0.** Milestones 0-50 are done (47 Fonts in four
   parts: 47a-47d, ADR 0072-0075; 48 in two: 48a rich text, ADR 0076, and
   48b text effects, ADR 0077; 49 in two: 49a groups on the website, ADR
-  0078, and 49b groups for creators and in games, ADR 0079). **Next:
-  Milestone 50 "Real physics: bodies and shapes"** (v0.50.0; see the
-  pointers below). The four test games are
+  0078, and 49b groups for creators and in games, ADR 0079; 50 real
+  physics, ADR 0080). **Next: Milestone 51 "Physics queries and
+  scripts"** (v0.51.0; see the pointers below). The four test games are
   permanent checks, also on phones (rule 4).
 - **The real-iPhone test app (TestFlight) waits for launch**: it needs a
   paid Apple Developer account, and he has an iPhone 14 Pro and no Mac
   (his decision, 2026-12-06). The Android test app is the CI artifact
   `android-apk`.
 - Recent milestones, so you know what exists:
+  - **50 Real physics: bodies and shapes** (ADR 0080, docs/physics.md):
+    **Box2D 3.2.0** vendored unchanged in `third_party/box2d` (commit
+    `178495ba...`; `python3 tools/update_box2d.py` fetches and checks it;
+    our own `CMakeLists.txt` there: `-ffp-contract=off`, `/fp:precise`,
+    Debug at -O2, `BOX2D_DISABLE_SIMD` in browsers). `engine/physics`:
+    `Shapes.hpp` (`Convex{points[8], count, radius}`, `boxShape`,
+    `circleShape`, `capsuleShape`, `placedAt`, `gapBetween`, `overlaps`,
+    `sweep`, `rayAgainst`, `convexPieces`, `convexHull`, `simplified`,
+    `uprightBox` = "it is an upright box: exact rect maths"),
+    `RigidWorld.hpp` (the only user of Box2D; its owner says all there is
+    before each `step`: `solid`, `character`, `body(owner, settings, state,
+    pieces, carried)`, `push`, `weighDown`; owner = entity index + 1, 0 =
+    tiles; `forget`, `passingThrough`; state that differs from what the last
+    step left = put there by its owner; 16 px = 1 m, 480 small steps a
+    second), `Mover.cpp` (`CollisionWorld::moveShape`: characters of every
+    shape, slopes to 50 degrees `kSteepest`; box among boxes = the old
+    arithmetic digit for digit). `engine/core` Math: `Turn`, `turnOf`
+    (exact at quarter turns), `angleOf`, `wrapAngle`, `boundsAround`.
+    `engine/scene` now depends on physics: `Colliders.hpp` is the one place
+    that says where colliders are (`collidersOn`, `appendColliders`,
+    `bodyOf`, `appendBodyPieces`; **`ColliderFinder`** = the same answers
+    for loops over all entities; `Registry::all<T>()`).
+    Components: `CircleCollider{radius, offset, isTrigger}`,
+    `CapsuleCollider{size, offset, isTrigger, upright}`,
+    `PolygonCollider{points 3..64, offset, isTrigger, oneWay, upright}`
+    (new `FieldKind::PointList`), `BoxCollider.upright`,
+    `PhysicsBody.{rollingFriction, turns}` + runtime `spin`, `onGround`,
+    `KinematicBody.floating`; requirements may be "A|B|C" (`kAnyCollider`).
+    A body's shape = its own solid colliders + those of descendants without
+    a body of their own (a KinematicBody ends it); an upright collider keeps
+    its body from turning; a character's shape = only its own colliders
+    (`characterShape`, Movement.hpp).
+    `engine/runtime` `ScenePhysics` (used by GameSession): `moveBodies`
+    (stepRigidWorld, SceneSolids::rebuild, carryRiders), `moveCharacters`,
+    `triggerOverlaps`, `raycast`, `isBlocked`; the client predicts with the
+    same `SceneSolids`. Order in a tick: scripts, bodies, solids, riders,
+    controllers, characters (move, push, weigh down), triggers. **Scene
+    format 6** (`migrateScene5To6`: old boxes `upright`, old bodies `turns:
+    false`; prefabs and the clipboard too), **protocol 22**. Scripts:
+    `entity.velocity/onGround` for bodies, `entity.spin`,
+    `applyImpulse(impulse, at?)`. Studio: `engine/editor` `ColliderFit.hpp`
+    ("Fit to Picture": outline of a picture for polygons),
+    `StudioApp::addComponent/fitCollider`, corner list in the Inspector,
+    outlines in the viewport, Ribbon "Physics", Toolbox category Physics +
+    Ramp + Hill (library 61 assets, 54 objects), template Crate Climb.
+    Test games: shooter bunker gap + barrels/crates (`bullet.luau` pushes),
+    puzzle ball rolls; their routes were recorded again. After
+    `tools/generate_test_games.py hd-platformer` restore
+    `testgames/hd-platformer/fonts/inter.pxfont` (kept at version 1).
+    Tests: test_shapes, test_mover, test_rigid_world (a fingerprint of 80
+    things after 480 ticks, the same on every CI platform), test_colliders,
+    test_scene_physics, test_collider_fit. Speed (Release, ms a tick): big
+    world 0.48 (0.41 before), 200-crate heap 0.12, 10,000 blocks 1.5.
   - **49b (W) Groups for creators and in games** (ADR 0079,
     docs/website.md#games-of-a-group, docs/scripting.md#groups,
     docs/studio.md#publishing-for-a-group): **database version 12**
@@ -1011,23 +1064,28 @@ changing; never claim a result that was not tested** (say "untested" or
     side (top-down example uses it); `settings.display.orientation` per
     game (Android `setRequestedOrientation` via JNI, iOS hint +
     `requestGeometryUpdate`); `px-player --window-size WxH --safe-area L,T,R,B`.
-- **Pointers for Milestone 50 "Real physics: bodies and shapes"**
-  (v0.50.0): ADR 0004 said "own kinematic collision first, Box2D later";
-  today's physics is `engine/physics` (`CollisionWorld`: swept AABB boxes
-  that never turn, raycasts; `Pathfinding`) used by `runtime`
-  (`Movement.cpp`, KinematicBody, the controllers, `applyImpulse` from M17,
-  ADR 0042). A new dependency (Box2D v3 is the likely choice) goes in
-  `docs/dependencies.md`, pinned with a hash, and must build for every CI
-  target (Android, iOS, WebAssembly, MinGW, MSVC). Keep the simulation
-  deterministic (fixed ticks; check Box2D's cross-platform determinism),
-  replicated (protocol bump if new fields replicate), and the existing
-  controllers and the four test games working (the physics puzzle's ball
-  should roll; the shooter's tank collider should turn). Milestones 51
-  (queries/scripts) and 52 (Studio) build on it: 50 may need splitting
-  (rule 6).
+- **Pointers for Milestone 51 "Physics queries and scripts"** (v0.51.0):
+  rays (`Physics.raycast`), overlaps (`Physics.overlap(position, size)`, a
+  box only) and triggers already go by the true shapes (M50,
+  `ScenePhysics`). Missing: **shape casts** (`physics::sweep` and
+  `CollisionWorld` have the maths for solids; characters are not among the
+  solids), overlap with other shapes, **contact events** (what hit what,
+  where, how hard; `RigidWorld` gets Box2D's contacts only inside; characters
+  meet things in `pushWhatItMet`), and in **client scripts** `raycast` and
+  `findPath` give nothing (`ClientScripts` has no `ScenePhysics`; the client
+  has a `SceneSolids`). New API entries: `kBindings` in `Api.cpp`, regenerate
+  docs/scripting-api.md; events need `ScriptSystem` lifecycle names (like
+  `TriggerEnter`), visual script nodes come from the API reference.
 - **Known open issues** (keep honest about them):
   - Nothing has been tried on a **real phone**, gamepad or Mac yet (see the
     "Blockers and open items" table at the top of ROADMAP.md).
+  - Physics (M50): its speed on real phones is unmeasured; online, bodies are
+    not predicted (pushing one is corrected: puzzle ~40, shooter ~80 times
+    over their routes; M56); something pressed hard by a much heavier thing can
+    go through a floor one tile thick; a very fast rolling ball sits up to a
+    pixel deep; stacks of eight sink about 0.4 px; characters do not climb
+    steps, and bodies stop at characters instead of shoving them (M55); the
+    level has no friction or bounce of its own (M52).
   - The GPU renderer is proven equal on lavapipe (Linux CI) and on the
     macOS (Metal) and Windows (Direct3D 12) CI runners, never on a real
     graphics chip; its speed is unmeasured. Studio keeps an unused
@@ -1185,7 +1243,7 @@ changing; never claim a result that was not tested** (say "untested" or
    line for anything a phone check must see.
 5. **ADR**: a new `docs/adr/00NN-name.md` (copy the style of the last one:
    Context, Decision, Consequences) and a line in `docs/adr/README.md`.
-   The last one is **0079**.
+   The last one is **0080**.
 6. **Version**: the minor version is the milestone number (Milestone 30 =
    `0.30.0`). Change it in:
    - `CMakeLists.txt` (`project(... VERSION x.y.z)`),
@@ -1308,14 +1366,14 @@ Read `ARCHITECTURE.md` for the full module table. In short:
 | `engine/core` | logging, `Result`/`Status`/`makeError`, math (`Vec2`, `Vec2i`, `Rect` with `contains`), `Color`, `Guid`, file systems, `FixedStepClock`, `Key`, sandbox |
 | `engine/assets` | asset ids, registry, image decoding |
 | `engine/shading` | the shader language: compiler, the shader machine on the processor (docs/shaders.md) |
-| `engine/scene` | entities, components (`Components.hpp`), component descriptors (`ComponentInfo.cpp`) |
-| `engine/physics` | collision world, swept AABB movement, raycasts, A* |
+| `engine/scene` | entities, components (`Components.hpp`), component descriptors (`ComponentInfo.cpp`), where colliders are (`Colliders.hpp`) |
+| `engine/physics` | shapes (`Shapes.hpp`), characters (`CollisionWorld`, `Mover.cpp`), rigid bodies (`RigidWorld`: Box2D), raycasts, A* |
 | `engine/project` | project.json (`ProjectFormat.cpp`), scenes, prefabs, packages, touch layouts, display settings |
 | `engine/scripting` | Luau VM sandbox, `ScriptSystem`, the API (`Api.cpp`, `kBindings`), visual scripts (`Graph.cpp`) |
-| `engine/runtime` | `GameSession` (implements `IScriptHost`), input (`Input.hpp`: actions, `InputFrame`), movement (`Movement.cpp`), `TouchControls`, client scripts (`ClientScripts`) |
+| `engine/runtime` | `GameSession` (implements `IScriptHost`), input (`Input.hpp`: actions, `InputFrame`), movement (`Movement.cpp`), physics in the scene (`ScenePhysics`), `TouchControls`, client scripts (`ClientScripts`) |
 | `engine/render` | `IRenderer2D`, cameras, text, scene rendering, particles, lighting, `ShapeTextures` (smooth circles), `Presentation` |
 | `engine/platform_sdl` | `SdlPlatform` (window, input, fingers, gamepads, vibration, presentation, orientation), `SdlRenderer2D`, `SdlAudio`, `IosHaptics.mm` |
-| `engine/net` | protocol (`Protocol.hpp`, `kProtocolVersion` = **21**), `GameServer`, `GameClient`, replication, encryption, LAN (`Lan.cpp`), game sharing |
+| `engine/net` | protocol (`Protocol.hpp`, `kProtocolVersion` = **22**), `GameServer`, `GameClient`, replication, encryption, LAN (`Lan.cpp`), game sharing |
 | `engine/online` | the platform client, package checks, stores |
 | `engine/editor` | Studio's model without UI (`EditorProject`, `SceneDocument` with undo, library) |
 | `apps/player` | `PlayerApp.cpp` (the game: input, HUD, menu, touch controls), `PlayerChat.cpp`, `PlayerTouchLayout.cpp`, `PlayerSettings`, `Launcher.cpp` (ImGui launcher sharing the window), `main.cpp` |

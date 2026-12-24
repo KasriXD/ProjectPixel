@@ -296,6 +296,11 @@ public:
     void insertLibraryObject(std::size_t index, std::optional<Vec2> at = std::nullopt);
     void insertLibraryImage(const assets::AssetId& image, std::optional<Vec2> at = std::nullopt);
     void attachLibraryScript(const assets::AssetId& script, scene::Entity entity);
+    // Adds a component and what it needs, as one undo step; new colliders are as large as
+    // the entity's picture. False (and says why) if it cannot.
+    bool addComponent(scene::Entity entity, const scene::ComponentInfo& component);
+    // Gives a collider the shape of the entity's picture (docs/physics.md#fitting-a-shape-to-its-picture).
+    void fitCollider(scene::Entity entity, std::string_view component);
     void applyLibraryShader(const assets::AssetId& shader, scene::Entity entity);
     // A ready-made screen effect look (editor::effectLooks()) added to the Screen Effects service.
     void addEffectLook(std::size_t index);

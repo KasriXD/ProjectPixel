@@ -1,0 +1,32 @@
+{
+  "format": "px.entities",
+  "formatVersion": 1,
+  "sceneFormatVersion": 6,
+  "entities": [
+    {
+      "id": "b938d987-daaa-5d40-9323-cb43935e3dc0",
+      "name": "Ball",
+      "components": {
+        "Transform": {
+          "position": [0, 0]
+        },
+        "Sprite": {
+          "texture": "cae7b72d-f7bd-5f1a-a84b-a80ed772cffb",
+          "size": [16, 16],
+          "layer": 3
+        },
+        "CircleCollider": {
+          "radius": 8,
+          "offset": [0, 0],
+          "isTrigger": false
+        },
+        "PhysicsBody": {
+          "bounce": 0.7,
+          "friction": 600,
+          "rollingFriction": 25,
+          "mass": 0.4
+        }
+      }
+    }
+  ]
+}

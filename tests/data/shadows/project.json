@@ -4,7 +4,7 @@
   "id": "0508dd1e-8527-5ac0-bf7f-c88b9a0ac2df",
   "name": "Test: Shadows",
   "description": "A dark yard with a bright sky (a layer the darkness does not cover), lit windows, a lantern carried around, a turning spotlight, banded light, a low sun, and a wall, a box, a barrel and an arrow that cast shadows: the lighting's picture checks (docs/lighting.md).",
-  "engineVersion": "0.45.0",
+  "engineVersion": "0.50.0",
   "startScene": "62c015a3-3eb7-5e3b-b24f-cdd0b6c2e3b7",
   "settings": {
     "gameType": "topdown",

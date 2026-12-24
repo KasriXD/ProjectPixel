@@ -2,6 +2,7 @@
 #include "StudioApp.hpp"
 
 #include "px/core/Utf8.hpp"
+#include "px/editor/ColliderFit.hpp"
 #include "px/editor/Markdown.hpp"
 #include "px/editor/Picking.hpp"
 #include "px/editor/Prefabs.hpp"
@@ -617,11 +618,7 @@ void InspectorPanel::drawAddComponent(StudioApp& app, Entity entity) {
                     ImGui::SeparatorText(std::string(category).c_str());
                     header = true;
                 }
-                if (ImGui::MenuItem(std::string(c.name).c_str())) {
-                    if (auto added = app.document()->addComponent(entity, c); !added) {
-                        app.notify(added.error().message, true);
-                    }
-                }
+                if (ImGui::MenuItem(std::string(c.name).c_str())) app.addComponent(entity, c);
                 ui::tooltip(c.description);
             }
         }
@@ -734,6 +731,16 @@ void InspectorPanel::drawComponent(StudioApp& app, Scene& scene, Entity entity, 
             ui::tooltip("Guesses which way each pixel of the picture faces, so lights in dark scenes light its near "
                         "side (the Normal Map window).");
         }
+    }
+    if (editor::canFitCollider(info.name) && !playing) {
+        // docs/physics.md#fitting-a-shape-to-its-picture
+        const auto* sprite = scene.tryGet<Sprite>(entity);
+        ImGui::BeginDisabled(sprite == nullptr);
+        if (ImGui::SmallButton("Fit to Picture")) app.fitCollider(entity, info.name);
+        ImGui::EndDisabled();
+        ui::tooltip(info.name == "PolygonCollider"
+                        ? "Gives it the outline of the sprite's picture"
+                        : "Gives it the size and place of what is drawn in the sprite's picture");
     }
     if (info.name == "Tilemap") drawTilemapTools(app, scene, entity);
     if (info.name == "Text") drawRichTextTools(app, scene, entity, *static_cast<Text*>(data));
@@ -1060,6 +1067,62 @@ bool InspectorPanel::drawField(StudioApp& app, Scene& scene, const ComponentInfo
                 });
             }
             ui::tooltip("Adds the next frame to the right of the last one");
+            break;
+        }
+        case FieldKind::PointList: {
+            auto& list = f.ref<std::vector<Vec2>>(data);
+            // Only what still makes a shape is taken: a point pulled through another side waits
+            // at the last place where it could be.
+            const auto put = [&](std::vector<Vec2> next) {
+                if (scene::pointsProblem(f, next).empty()) list = std::move(next);
+            };
+            int removeIndex = -1;
+            for (std::size_t i = 0; i < list.size(); ++i) {
+                ImGui::PushID(static_cast<int>(i));
+                float xy[2] = {list[i].x, list[i].y};
+                ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - ImGui::GetFontSize() * 1.8f);
+                changed |= m_edit.commit(ImGui::DragFloat2("##point", xy, f.step, rangeLow(f.range, f.step),
+                                                           rangeHigh(f.range), "%.4g", clampFlags(f.range)),
+                                         undoLabel, [&] {
+                                             std::vector<Vec2> next = list;
+                                             next[i] = {xy[0], xy[1]};
+                                             put(std::move(next));
+                                         });
+                ImGui::SameLine();
+                ImGui::BeginDisabled(list.size() <= f.minCount);
+                if (ImGui::SmallButton("x")) removeIndex = static_cast<int>(i);
+                ui::tooltip("Remove this corner");
+                ImGui::EndDisabled();
+                ImGui::PopID();
+            }
+            if (removeIndex >= 0) {
+                changed = m_edit.commit(true, undoLabel, [&] {
+                    std::vector<Vec2> next = list;
+                    next.erase(next.begin() + removeIndex);
+                    put(std::move(next));
+                });
+            }
+            ImGui::BeginDisabled(list.size() >= f.maxCount || list.empty());
+            if (ImGui::SmallButton("+ corner")) {
+                changed = m_edit.commit(true, undoLabel, [&] {
+                    // In the middle of the longest side, where it changes nothing until it is moved.
+                    std::size_t at = 0;
+                    float longest = -1.0f;
+                    for (std::size_t i = 0; i < list.size(); ++i) {
+                        const Vec2 side = list[(i + 1) % list.size()] - list[i];
+                        if (dot(side, side) > longest) {
+                            longest = dot(side, side);
+                            at = i;
+                        }
+                    }
+                    std::vector<Vec2> next = list;
+                    next.insert(next.begin() + static_cast<std::ptrdiff_t>(at) + 1,
+                                (list[at] + list[(at + 1) % list.size()]) * 0.5f);
+                    put(std::move(next));
+                });
+            }
+            ImGui::EndDisabled();
+            ui::tooltip("Adds a corner in the middle of the longest side");
             break;
         }
         case FieldKind::TileGrid:

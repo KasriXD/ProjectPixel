@@ -229,7 +229,7 @@ version 3; engines before 0.47.3 refuse it ("update Project Pixel").
 ```json
 {
   "format": "px.scene",
-  "formatVersion": 5,
+  "formatVersion": 6,
   "name": "Level 1",
   "settings": { "backgroundColor": "#9bd4f0", "killPlaneY": 264, "music": "054111fa-...", "musicVolume": 0.6 },
   "entities": [
@@ -239,7 +239,7 @@ version 3; engines before 0.47.3 refuse it ("update Project Pixel").
       "components": {
         "Transform": { "position": [56, 168] },
         "Sprite": { "texture": "2e723cc5-...", "size": [16, 16], "layer": 10 },
-        "BoxCollider": { "size": [10, 14], "offset": [0, 1] },
+        "BoxCollider": { "size": [10, 14], "offset": [0, 1], "upright": true },
         "KinematicBody": {},
         "PlatformerController": { "maxSpeed": 110, "jumpSpeed": 300 },
         "Player": {}
@@ -367,9 +367,10 @@ table that the loader, the writer and Studio's Properties panel use. In short:
 | `Sprite`, `SpriteAnimation` | draw an image; play frames on it. A Sprite's `shader` (a shader asset id), `shaderParams` (up to 16 `"name=value"` texts: `"amount=0.5"`, `"edge=#ffcc00"`, `"offset=1,0.5"`) and `blend` (`"normal"`, `"add"` or `"multiply"`) are written only when not the default ([shaders.md](shaders.md)); so is its `normalMap` (a texture id, since 0.46.0: [lighting.md](lighting.md#normal-maps)) |
 | `Animator` | play animation clips on the Sprite: idle/run/jump/fall follow a controller ([animation.md](animation.md)) |
 | `Tilemap` | grid of tiles from a tileset; `rows` are strings of space-separated tile numbers or `.` for empty; `normalMap` (a texture laid out as the tileset, since 0.46.0) is written only when set ([lighting.md](lighting.md#normal-maps)) |
-| `BoxCollider` | solid box or trigger |
+| `BoxCollider`, `CircleCollider`, `CapsuleCollider`, `PolygonCollider` | the shape things collide with, solid or a trigger ([physics.md](physics.md#shapes)). A PolygonCollider's `points` are its corners, 3 to 64 `[x, y]` around the entity's position; its sides may not cross. An entity may have one of each |
+| `PhysicsBody` | falls, rolls, tips over and is pushed: gravity, bounce, friction, mass and so on ([physics.md](physics.md#physics-bodies)) |
 | `KinematicBody` | moved by velocity, stopped by solids |
-| `PlatformerController` | running and jumping; requires `Transform`, `BoxCollider`, `KinematicBody` |
+| `PlatformerController` | running and jumping; requires `Transform`, `KinematicBody` and a collider (any of the four) |
 | `TopDownController` | walking in eight directions without gravity, seen from above; requires the same |
 | `Player` | the player character; respawns at its spawn point (its start position unless a script moves it) |
 | `Camera` | the view; can follow an entity |
@@ -385,10 +386,10 @@ table and must have the same type: number, `true`/`false`, string, or vector
 per entity; each runs as its own instance (see [scripting.md](scripting.md)).
 
 Physics and rendering use world positions (the composed transform of the
-entity and its ancestors). Colliders and tilemaps are axis-aligned: rotation
-and scale do not apply to them. Solid `BoxCollider`s without a
-`KinematicBody` may be moved by scripts (moving platforms); bodies standing
-on them are carried along.
+entity and its ancestors). Colliders turn with their entity unless `upright`
+is true; scale does not change their size (a negative one mirrors them).
+Tilemaps neither turn nor scale. Solid colliders without a `KinematicBody` may
+be moved by scripts (moving platforms); what stands on them is carried along.
 
 ### Copied entities
 
@@ -434,6 +435,7 @@ nothing else stored in the scene.
 | 3 | 0.3 | Entity `parent` (hierarchy). `Script` replaced by `Scripts`, a list, so an entity can have several behaviours | `"Script": {...}` becomes `"Scripts": [{...}]`; behaviour is unchanged |
 | 4 | 0.22 | Services (`Service` component), module scripts (`ModuleScript`), `settings.music` and `settings.musicVolume` | The services are added after the other entities, which stay in the World; nothing else changes |
 | 5 | 0.23 | Services Loads First, Player Screen and Player Setup; teams (`Team` component, `Player.team`) | The new services are added; nothing else changes |
+| 6 | 0.50 | Colliders turn with their entity (`BoxCollider.upright`: not); `CircleCollider`, `CapsuleCollider`, `PolygonCollider`; bodies that roll and tip over (`PhysicsBody.turns`, `rollingFriction`) ([physics.md](physics.md)) | Every `BoxCollider` gets `"upright": true` and every `PhysicsBody` `"turns": false`: they stay as level as they were. Prefabs and copied entities too |
 
 | Prefab format | Engine | Change | Migration |
 |---|---|---|---|

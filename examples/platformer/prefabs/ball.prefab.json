@@ -1,0 +1,44 @@
+{
+  "format": "px.prefab",
+  "formatVersion": 1,
+  "sceneFormatVersion": 6,
+  "entities": [
+    {
+      "id": "1f83cd24-a1e1-54db-9fd2-ae74202ad535",
+      "name": "Ball",
+      "components": {
+        "Transform": {
+          "position": [0, 0],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "d73f2d83-be6c-522e-a0fe-e2dbc22c2575",
+          "source": [0, 0, 0, 0],
+          "size": [16, 16],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 3,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "CircleCollider": {
+          "radius": 8,
+          "offset": [0, 0],
+          "isTrigger": false
+        },
+        "PhysicsBody": {
+          "gravity": 900,
+          "bounce": 0.7,
+          "friction": 600,
+          "rollingFriction": 25,
+          "drag": 0,
+          "mass": 0.4,
+          "maxSpeed": 800,
+          "pushable": true
+        }
+      }
+    }
+  ]
+}

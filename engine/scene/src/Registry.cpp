@@ -86,9 +86,4 @@ void Registry::clearComponents(Entity entity) {
     }
 }
 
-bool Registry::isAlive(Entity entity) const {
-    return entity.index < m_generations.size() && m_alive[entity.index] != 0 &&
-           m_generations[entity.index] == entity.generation;
-}
-
 } // namespace px::scene

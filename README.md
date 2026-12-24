@@ -25,7 +25,7 @@ the programs, play a game, make your first game and play together.
   double-click `Start website` in the download ([guide](docs/website.md)).
 - **Linux and macOS:** [Building](#building) below.
 
-## Current status (version 0.49.1)
+## Current status (version 0.50.0)
 
 Milestones 0 (engineering foundation), 1 (engine prototype), 2 (Luau
 scripting), 3 (Studio foundation), 4 (multiplayer prototype), 5 (visual
@@ -120,9 +120,11 @@ colours, bold, slanted, underlined and struck through, and the game's pictures i
 with Studio's buttons), 48b (text effects: letters that wave or shake, and texts that type out letter by letter
 with pauses, speeds and a typing sound), 49a (groups on the website: players and creators start groups with
 members, roles that say what each may do, join requests, bans, a shout, a log of what happened and a page of their
-own) and 49b (groups for creators and in games: games owned by a group and published from Studio by its makers,
-"by GROUP" on game pages, earnings to the group's owner, and scripts that read a player's group and role) are
-complete. See
+own), 49b (groups for creators and in games: games owned by a group and published from Studio by its makers,
+"by GROUP" on game pages, earnings to the group's owner, and scripts that read a player's group and role) and 50
+(real physics: bodies that roll, tip over, stack and lean on each other, worked out by Box2D, with round, capsule
+and polygon shapes that turn, friction and bounciness, and characters that walk on them, ride them and weigh on
+them) are complete. See
 [ROADMAP.md](ROADMAP.md) for detail.
 
 | Area | Status |
@@ -142,7 +144,7 @@ complete. See
 | Soft light and shadows: spotlights, a sun, hard-edged lights and light in bands for pixel art, shadow casters (boxes, circles, the outline of a picture, a tilemap's tiles) with soft-edged shadows, layers the darkness does not cover (a bright sky, lit windows); changed from scripts and replicated; Studio shows lights' reach and casters' outlines, Toolbox Spotlight, Sunlight and Shadow Block; the same picture in both renderers | Implemented; the top-down example (an evening sun) and the isometric game (trees and rocks in the lantern light) use it, and a shadows scene is compared picture by picture in both renderers and on emulated phones. **Not yet tried on a real phone or graphics chip** ([guide](docs/lighting.md)) |
 | Normal maps and colour: light that follows the shape of a drawing (normal maps on sprites and tiles, guessed by Studio's Normal Map window or drawn), light heights, coloured shadows through glass, light drawn finer than the game's pixels; replicated; the same picture in both renderers (the graphics chip or the processor) | Implemented; the top-down example (rocks and trees) and the isometric game (rocks and crystals) use it, and a normal maps scene is compared picture by picture in both renderers and on emulated phones. **Not yet tried on a real phone or graphics chip** ([guide](docs/lighting.md#normal-maps)) |
 | High-resolution mode: a Smooth look beside the pixel-perfect one, pictures and fonts with more detail (sharp on phones and large screens), smaller copies of smooth pictures (mipmaps) for clean shrinking, clean edges between smooth tiles, movement by screen pixels; Studio's Look setting and a picture's Smooth and Detail | Implemented; the HD test game uses it, compared picture by picture with both renderers, also on a small phone's screen. **Not yet tried on a real phone or high-DPI monitor** ([guide](docs/high-resolution.md)) |
-| Test games: an HD platformer (smooth art at 1280 x 720, a smooth font), a top-down shooter (sprites turning to any angle, waves, multiplayer), a physics puzzle (crates to push and stack, pressure plates, a heavy block kicked by a piston, a bouncing ball) and an isometric island (diamond cells, a plateau with stairs, walking behind trees, hopping), generated like the examples | Implemented; played to the end in the tests, in a simulated network and on the emulated Android phone and simulated iPhone in CI. **Not yet played by a person** ([guide](docs/test-games.md)) |
+| Test games: an HD platformer (smooth art at 1280 x 720, a smooth font), a top-down shooter (sprites turning to any angle, waves, multiplayer), a physics puzzle (crates to push and stack, pressure plates, a heavy block kicked by a piston, a ball that rolls and bounces) and an isometric island (diamond cells, a plateau with stairs, walking behind trees, hopping), generated like the examples | Implemented; played to the end in the tests, in a simulated network and on the emulated Android phone and simulated iPhone in CI. **Not yet played by a person** ([guide](docs/test-games.md)) |
 | Sound: effects and music from scripts (`Sound.play`, `entity:playSound`, `Sound.playMusic`, ...) and sound sources, heard from where they happen, mixed by the engine (32 voices, music and effects volumes), sent to each player in multiplayer; WAV, Ogg Vorbis and QOA, stored as QOA by the platform; volume settings in the player; listening in Studio | Implemented; the examples' playthroughs are mixed and checked in CI, the real player plays through SDL's disk driver, unit tests cover decoders (fuzzed), mixer, scripts and network. **Not yet heard by a person on a speaker** ([guide](docs/audio.md)) |
 | Text: a Text component in the world or on the screen (the HUD, only to its player in multiplayer), UTF-8 with wrapping, alignment, shadows and boxes; a built-in pixel font (Latin, Greek, Cyrillic) and fonts made in Studio from TrueType/OpenType files; outline fonts at any size with the font's rules (Arabic and Hebrew right to left, Indian and South-East Asian scripts, Chinese, Japanese and Korean), fallback fonts, lines broken by Unicode's rules; rich text (colours, bold, slanted, lines and pictures inside texts), letters that wave or shake, typing out with a sound | Implemented; verified by screenshots of both examples and the fonts and rich text test scenes, shaping checked against HarfBuzz, line breaking against Unicode's tests. **Not tried on a real phone** ([guide](docs/text.md)) |
 | Entity/component scene model with stable ids, parent/child hierarchy | Implemented, unit tested |
@@ -186,7 +188,8 @@ complete. See
 | Posts 2.0: replies under posts (a page per post to share), up to 4 pictures a post (checked in a sandbox, made at most 1600 pixels, turned upright, hidden data such as the place removed), links that open (another website asks first), six reactions, @mentions with suggestions, notifications with a choice of who may mention you, an example community | Implemented; tested against a real platform (C++), driven in headless Chromium at computer and phone sizes and on four emulated phones. **Not yet tried on a real phone or by several people** ([guide](docs/website.md#replies-pictures-and-reactions)) |
 | Website 3.0: a sidebar (a drawer on phones), one search box for games, people, the catalog and communities, messages between friends (blocks, word list, reports), Pixels+ (three plans, monthly Pixels, a bigger daily reward, a badge), Pixel packs, an Inventory; packs and Pixels+ free in test mode | Implemented; tested against a real platform (C++), driven in headless Chromium at computer and phone sizes ([guide](docs/website.md#messages)) |
 | The store: paid games (a price set on the website, Buy instead of Play), passes and consumables declared in Project Settings and sold in games with `Store.prompt` (the engine asks, never the game) and on the game's page, 70% to the creator, a Creations page with sales and earnings | Implemented; tested in C++ (the script API, the question over the network, the platform's API, a purchase through a real game server charging the buyer and paying the creator) and in the website's browser test at computer and phone sizes ([guide](docs/store.md)) |
-| Engine power: scripts read and change any component (`entity:get/set`), tweens with easing, physics bodies that fall, bounce and get pushed, raycasts and area queries, paths around walls (A*), particles, darkness and lights, panels, bars and buttons (buttons press input actions), faster big worlds | Implemented; unit tests for each, a 1024 x 256 tile world with about 2,900 things under 16 ms per tick in a debug build, a px-player screenshot with lights, particles and UI ([physics](docs/physics.md), [effects](docs/effects.md), [game UI](docs/game-ui.md)) |
+| Physics: rigid bodies that fall, slide, roll, tip over, stack and bounce (Box2D behind our own interface), with box, circle, capsule and polygon shapes that turn with their things, friction, rolling friction, bounciness, mass and drag; characters of every shape walk up slopes, stand on bodies, ride them, push them and weigh on them; triggers by the true shapes; "Fit to Picture" and ready-made crates, balls, barrels, boulders, planks and logs in Studio | Implemented; unit tests for the shapes, the bodies and the characters, the physics puzzle and the shooter use it, the same to the last digit with three compilers. **Not yet tried on a real phone**; in multiplayer bodies are not predicted on the player's device yet ([guide](docs/physics.md)) |
+| Engine power: scripts read and change any component (`entity:get/set`), tweens with easing, raycasts and area queries, paths around walls (A*), particles, darkness and lights, panels, bars and buttons (buttons press input actions), faster big worlds | Implemented; unit tests for each, a 1024 x 256 tile world with about 2,900 things under 16 ms per tick in a debug build, a px-player screenshot with lights, particles and UI ([physics](docs/physics.md), [effects](docs/effects.md), [game UI](docs/game-ui.md)) |
 | Real payments (buying Pixels, cashing out), persistent worlds | Planned |
 
 ## Building
@@ -370,7 +373,7 @@ engine/            engine modules (static libraries), one folder per module
   crypto/          secure random numbers, hashing, password hashing, signatures
   assets/          asset ids, asset registry, image decoding and PNG writing
   scene/           entities, components, scenes
-  physics/         kinematic AABB collision, one-way platforms, slopes
+  physics/         shapes, character movement (slopes, one-way platforms), rigid bodies (Box2D)
   project/         project, scene, prefab, animation, tileset and font file formats
   scripting/       Luau sandbox, resource limits, gameplay API, Script lifecycle, visual scripts
   runtime/         headless fixed-tick game simulation and gameplay systems
@@ -413,7 +416,7 @@ third_party/       vendored libraries (stb, qoa, doctest, Luau subset, Dear ImGu
 - [docs/social.md](docs/social.md): profiles, friends, presence, joining and inviting, blocking, reports
 - [docs/leaderboards.md](docs/leaderboards.md): declaring leaderboards, the script API, where scores are kept
 - [docs/store.md](docs/store.md): paid games, passes and things sold in games, the creator's share, Creations
-- [docs/physics.md](docs/physics.md): physics bodies, raycasts, overlaps, impulses and paths
+- [docs/physics.md](docs/physics.md): physics bodies, shapes, characters and bodies, raycasts, overlaps, impulses and paths
 - [docs/effects.md](docs/effects.md): particles, darkness and lights
 - [docs/game-ui.md](docs/game-ui.md): panels, bars and buttons
 - [docs/project-format.md](docs/project-format.md): `project.json` and scene files

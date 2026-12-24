@@ -1,11 +1,12 @@
 #include "px/editor/Picking.hpp"
 
+#include "px/scene/Colliders.hpp"
 #include "px/scene/Services.hpp"
 
 #include <algorithm>
+#include <array>
 #include <climits>
 #include <cmath>
-#include <numbers>
 
 namespace px::editor {
 
@@ -27,15 +28,10 @@ Rect spriteRect(const Sprite& sprite, const Transform& world) {
 
 // Whether a world point hits a sprite, honouring rotation around the position.
 bool spriteContains(const Sprite& sprite, const Transform& world, Vec2 point) {
-    Vec2 p = point;
     if (world.rotation != 0.0f) {
-        const double r = -static_cast<double>(world.rotation) * std::numbers::pi / 180.0;
-        const auto c = static_cast<float>(std::cos(r));
-        const auto s = static_cast<float>(std::sin(r));
-        const Vec2 d = point - world.position;
-        p = world.position + Vec2{d.x * c - d.y * s, d.x * s + d.y * c};
+        point = world.position + turnOf(static_cast<double>(world.rotation)).undo(point - world.position);
     }
-    return spriteRect(sprite, world).contains(p);
+    return spriteRect(sprite, world).contains(point);
 }
 
 Rect handleRect(Vec2 position, float handleSize) {
@@ -93,14 +89,19 @@ Rect entityBounds(const Scene& scene, Entity entity, float handleSize) {
     if (const auto* sprite = scene.tryGet<Sprite>(entity)) {
         Rect r = spriteRect(*sprite, world);
         if (world.rotation != 0.0f) {
-            const float radius = length(r.size());
-            r = Rect::fromCenter(world.position, {2.0f * radius, 2.0f * radius});
+            // Around its corners where they are now.
+            const Turn turn = turnOf(static_cast<double>(world.rotation));
+            std::array corners{Vec2{r.x, r.y}, Vec2{r.x + r.w, r.y}, Vec2{r.x + r.w, r.y + r.h}, Vec2{r.x, r.y + r.h}};
+            for (Vec2& corner : corners)
+                corner = world.position + turn.apply(corner - world.position);
+            r = boundsAround(corners);
         }
         add(r);
     }
     if (const auto* a = scene.tryGet<Avatar>(entity)) add(avatarRect(*a, world));
     if (const auto* map = scene.tryGet<Tilemap>(entity)) add(map->worldBounds(world.position));
-    if (const auto* collider = scene.tryGet<BoxCollider>(entity)) add(collider->worldRect(world.position));
+    for (const ColliderPiece& piece : collidersOf(scene, entity))
+        add(physics::boundsOf(piece.shape));
     if (!any) add(handleRect(world.position, handleSize));
     return bounds;
 }
@@ -130,7 +131,9 @@ std::vector<Entity> pickAll(const Scene& scene, Vec2 viewPoint, float handleSize
             hits.push_back({e, 2, a->layer, i});
             continue;
         }
-        if (const auto* collider = scene.tryGet<BoxCollider>(e); collider && collider->worldRect(world.position).contains(point)) {
+        const auto pieces = collidersOf(scene, e);
+        if (std::ranges::any_of(pieces,
+                                [&](const ColliderPiece& p) { return physics::containsPoint(p.shape, point); })) {
             hits.push_back({e, 1, INT_MAX, i});
             continue;
         }

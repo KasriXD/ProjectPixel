@@ -445,6 +445,7 @@ Entity SceneDocument::createEntity(EntityPreset preset, std::string name, Entity
                 c.size = {10, 8}; // the feet: the head may overlap walls above, as seen from above
                 c.offset = {0, 4};
             }
+            c.upright = true; // a picture that a script tilts does not get stuck on the ground
             m_scene.set(e, c);
             m_scene.set(e, KinematicBody{});
             if (preset == EntityPreset::Player) {

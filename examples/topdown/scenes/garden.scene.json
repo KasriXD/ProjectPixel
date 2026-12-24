@@ -1,6 +1,6 @@
 {
   "format": "px.scene",
-  "formatVersion": 5,
+  "formatVersion": 6,
   "name": "Garden",
   "settings": {
     "backgroundColor": "#3e8e41",
@@ -1248,7 +1248,8 @@
           "size": [10, 8],
           "offset": [0, 4],
           "isTrigger": false,
-          "oneWay": false
+          "oneWay": false,
+          "upright": true
         },
         "KinematicBody": {},
         "TopDownController": {

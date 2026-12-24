@@ -139,7 +139,11 @@ public:
     [[nodiscard]] Entity create();
     // Removes all components and invalidates the handle. No-op for dead handles.
     void destroy(Entity entity);
-    [[nodiscard]] bool isAlive(Entity entity) const;
+    // (Here, for every look at a component asks it.)
+    [[nodiscard]] bool isAlive(Entity entity) const {
+        return entity.index < m_generations.size() && m_alive[entity.index] != 0 &&
+               m_generations[entity.index] == entity.generation;
+    }
     [[nodiscard]] std::size_t aliveCount() const { return m_aliveCount; }
 
     // Adds or replaces component T.
@@ -179,6 +183,23 @@ public:
     template <class T>
     [[nodiscard]] bool has(Entity entity) const {
         return tryGet<T>(entity) != nullptr;
+    }
+
+    // All components of one type, looked up once: for asking about very many entities, all
+    // of them alive. Good until an entity gets its first component of that type.
+    template <class T>
+    class All {
+    public:
+        [[nodiscard]] const T* of(Entity entity) const { return m_pool ? m_pool->get(entity.index) : nullptr; }
+
+    private:
+        friend class Registry;
+        explicit All(const detail::ComponentPool<T>* pool) : m_pool(pool) {}
+        const detail::ComponentPool<T>* m_pool;
+    };
+    template <class T>
+    [[nodiscard]] All<T> all() const {
+        return All<T>(pool<T>());
     }
 
     template <class T>

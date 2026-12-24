@@ -85,6 +85,13 @@ LIBRARY_TEXTURES = {
     "shrub": ("shrub.png", "Shrub", "Decoration", [T], {}),
     "avatar_icon": ("avatar_icon.png", "Avatar Hero", "Characters", BOTH, {}),
     "torch": ("torch.png", "Torch", "Effects", BOTH, {}),
+    "ball": ("ball.png", "Ball", "Physics", BOTH, {}),
+    "barrel": ("barrel.png", "Barrel", "Physics", BOTH, {}),
+    "boulder": ("boulder.png", "Boulder", "Physics", BOTH, {}),
+    "plank": ("plank.png", "Plank", "Physics", [P], {}),
+    "log": ("log.png", "Log", "Physics", [P], {}),
+    "ramp": ("ramp.png", "Ramp", "Platforms", [P], {}),
+    "hill": ("hill.png", "Hill", "Ground", [P], {}),
 }
 LIBRARY_SCRIPTS = {
     "hazard": ("hazard.luau", "Hazard", "Sends the player back to its spawn point on touch"),
@@ -132,8 +139,10 @@ def transform(x=0, y=0):
     return {"Transform": {"position": [x, y]}}
 
 
-def sprite(texture, size, source=None, layer=5):
+def sprite(texture, size, source=None, layer=5, pivot=None):
     s = {"texture": TEX[texture], "size": list(size), "layer": layer}
+    if pivot:
+        s["pivot"] = list(pivot)
     if source:
         s["source"] = list(source)
     return {"Sprite": s}
@@ -143,8 +152,27 @@ def animation(frames, fps=8):
     return {"SpriteAnimation": {"frames": [list(f) for f in frames], "framesPerSecond": fps}}
 
 
-def collider(size, offset=(0, 0), trigger=False):
-    return {"BoxCollider": {"size": list(size), "offset": list(offset), "isTrigger": trigger}}
+def collider(size, offset=(0, 0), trigger=False, upright=False):
+    c = {"size": list(size), "offset": list(offset), "isTrigger": trigger}
+    if upright:  # characters: it stays as it is, however the picture is turned
+        c["upright"] = True
+    return {"BoxCollider": c}
+
+
+def circle(radius):
+    return {"CircleCollider": {"radius": radius, "offset": [0, 0], "isTrigger": False}}
+
+
+def capsule(size):
+    return {"CapsuleCollider": {"size": list(size), "offset": [0, 0], "isTrigger": False}}
+
+
+def polygon(points):
+    return {"PolygonCollider": {"points": [list(p) for p in points], "offset": [0, 0], "isTrigger": False}}
+
+
+def body(**settings):
+    return {"PhysicsBody": settings}
 
 
 def scripts(*items):
@@ -196,24 +224,28 @@ def objects():
         "The player: runs and jumps with the arrow keys and Space.", ("player", None),
         entity("platformer_player", "Player", transform(), sprite("player_sheet", (16, 16), (0, 0, 16, 16), layer=10),
                {"Animator": {k: CLIP["player_" + k] for k in ("idle", "run", "jump", "fall")}},
-               collider((10, 14), (0, 1)), {"KinematicBody": {}}, {"PlatformerController": {}}, {"Player": {}}))
+               collider((10, 14), (0, 1), upright=True), {"KinematicBody": {}}, {"PlatformerController": {}},
+               {"Player": {}}))
     add("topdown_player", "Top-down Hero", "Characters", [T],
         "The player: walks in every direction with the arrow keys or WASD.", ("hero", None),
         entity("topdown_player", "Player", transform(), sprite("hero_sheet", (16, 16), (0, 0, 16, 16), layer=10),
                {"Animator": {"idle": CLIP["hero_idle"], "run": CLIP["hero_walk"]}},
-               collider((10, 8), (0, 4)), {"KinematicBody": {}}, {"TopDownController": {}}, {"Player": {}}))
+               collider((10, 8), (0, 4), upright=True), {"KinematicBody": {}}, {"TopDownController": {}},
+               {"Player": {}}))
 
     # Avatar heroes (docs/avatars.md): each player looks like their own avatar from the website.
     add("platformer_avatar", "Avatar Hero", "Characters", [P],
         "The player, looking like each player's own avatar from the website: runs and jumps with the arrow "
         "keys and Space.", ("avatar_icon", None),
-        entity("platformer_avatar", "Player", transform(), {"Avatar": {"layer": 10}}, collider((10, 26), (0, 2)),
-               {"KinematicBody": {}}, {"PlatformerController": {}}, {"Player": {}}))
+        entity("platformer_avatar", "Player", transform(), {"Avatar": {"layer": 10}},
+               collider((10, 26), (0, 2), upright=True), {"KinematicBody": {}}, {"PlatformerController": {}},
+               {"Player": {}}))
     add("topdown_avatar", "Avatar Hero", "Characters", [T],
         "The player, looking like each player's own avatar from the website: walks in every direction and "
         "turns to face the way it goes.", ("avatar_icon", None),
         entity("topdown_avatar", "Player", transform(), {"Avatar": {"layer": 10, "facing": "down"}},
-               collider((10, 8), (0, 11)), {"KinematicBody": {}}, {"TopDownController": {}}, {"Player": {}}))
+               collider((10, 8), (0, 11), upright=True), {"KinematicBody": {}}, {"TopDownController": {}},
+               {"Player": {}}))
 
     # Items.
     add("coin", "Coin", "Items", BOTH, "Collect for 1 point. Counted by Level Rules.", ("coin", (0, 0, 16, 16)),
@@ -250,7 +282,7 @@ def objects():
         "Goes after the player when they come near, finding its way around walls; touching it sends them back.",
         ("beetle", (0, 0, 16, 16)),
         entity("hunter", "Hunting Beetle", transform(), sprite("beetle", (16, 16), (0, 0, 16, 16), layer=6),
-               animation(strip(2), 8), collider((10, 10), trigger=True), {"KinematicBody": {}},
+               animation(strip(2), 8), collider((10, 10), trigger=True, upright=True), {"KinematicBody": {}},
                scripts(("chaser", {"speed": 40, "range": 120}), ("hazard", {}))))
     add("beetle", "Beetle", "Enemies", [T], "Patrols up and down; touching it sends the player back.",
         ("beetle", (0, 0, 16, 16)),
@@ -269,16 +301,68 @@ def objects():
     add("crate", "Crate", "Platforms", BOTH, "A solid block to stand on or walk around.", ("tiles", (48, 0, 16, 16)),
         entity("crate", "Crate", transform(), sprite("tiles", (16, 16), (48, 0, 16, 16), layer=2),
                collider((16, 16))))
-    add("push_crate", "Pushable Crate", "Platforms", [P],
-        "A crate that falls and can be pushed: walk into it. Stand on it to reach higher.",
+    add("ramp", "Ramp", "Platforms", [P],
+        "A wooden slope to walk up, and for things to roll down. Turn it, mirror it or make it longer in Properties "
+        "(its shape is a Polygon Collider).", ("ramp", None),
+        # Its position is the middle of its lowest row of tiles: dropped on the grid it stands on the ground.
+        entity("ramp", "Ramp", transform(), sprite("ramp", (48, 24), layer=2, pivot=(0.5, 0.6666667)),
+               polygon([(24, -16), (24, 8), (-24, 8)])))
+
+    # Things the physics moves (docs/physics.md): they fall, roll, tip over, bounce and stack, and characters push
+    # them. In games seen from above nothing pulls them down, and the floor slows them.
+    add("push_crate", "Pushable Crate", "Physics", [P],
+        "A crate that falls and can be pushed: walk into it. Stand on it to reach higher. It never tips over.",
         ("tiles", (48, 0, 16, 16)),
         entity("push_crate", "Pushable Crate", transform(), sprite("tiles", (16, 16), (48, 0, 16, 16), layer=2),
-               collider((16, 16)), {"PhysicsBody": {"gravity": 900, "friction": 900, "mass": 1.5}}))
-    add("push_block", "Pushable Block", "Platforms", [T],
+               collider((16, 16)), body(gravity=900, friction=900, mass=1.5, turns=False)))
+    add("push_block", "Pushable Block", "Physics", [T],
         "A heavy block the player pushes by walking into it: puzzles, blocking paths.",
         ("topdown_tiles", (0, 16, 16, 16)),
         entity("push_block", "Pushable Block", transform(), sprite("topdown_tiles", (16, 16), (0, 16, 16, 16), layer=2),
-               collider((15, 15)), {"PhysicsBody": {"gravity": 0, "friction": 900, "mass": 2}}))
+               collider((15, 15)), body(gravity=0, friction=900, mass=2, turns=False)))
+    add("loose_crate", "Loose Crate", "Physics", [P],
+        "A light crate that tumbles: it slides, tips over edges and falls on its side. Good for stacks to knock over.",
+        ("tiles", (48, 0, 16, 16)),
+        entity("loose_crate", "Loose Crate", transform(), sprite("tiles", (16, 16), (48, 0, 16, 16), layer=2),
+               collider((16, 16)), body(friction=500, bounce=0.1, mass=0.5)))
+    add("loose_crate_topdown", "Loose Crate", "Physics", [T],
+        "A light crate that slides and turns when it is pushed at a corner.", ("tiles", (48, 0, 16, 16)),
+        entity("loose_crate_topdown", "Loose Crate", transform(),
+               sprite("tiles", (16, 16), (48, 0, 16, 16), layer=2), collider((16, 16)),
+               body(gravity=0, friction=300, bounce=0.2, mass=0.5)))
+    add("ball", "Ball", "Physics", [P], "A ball that rolls and bounces: push it, or drop it from high up.",
+        ("ball", None),
+        entity("ball", "Ball", transform(), sprite("ball", (16, 16), layer=3), circle(8),
+               body(bounce=0.7, friction=600, rollingFriction=25, mass=0.4)))
+    add("ball_topdown", "Ball", "Physics", [T], "A ball to kick around: walk into it. It bounces off walls.",
+        ("ball", None),
+        entity("ball_topdown", "Ball", transform(), sprite("ball", (16, 16), layer=3), circle(8),
+               body(gravity=0, bounce=0.8, friction=45, mass=0.4)))
+    add("barrel", "Barrel", "Physics", [P], "A barrel on its side: it rolls down slopes and over whatever is there.",
+        ("barrel", None),
+        entity("barrel", "Barrel", transform(), sprite("barrel", (16, 16), layer=3), circle(8),
+               body(bounce=0.15, friction=700, rollingFriction=15, mass=1.5)))
+    add("barrel_topdown", "Barrel", "Physics", [T], "A barrel to push out of the way; it does not catch on corners.",
+        ("barrel", None),
+        entity("barrel_topdown", "Barrel", transform(), sprite("barrel", (16, 16), layer=3), circle(8),
+               body(gravity=0, bounce=0.2, friction=300, mass=1.5)))
+    add("boulder", "Boulder", "Physics", [P],
+        "A heavy round rock: hard to get moving, and hard to stop. It throws crates aside.", ("boulder", None),
+        entity("boulder", "Boulder", transform(), sprite("boulder", (32, 32), layer=3), circle(16),
+               body(bounce=0.05, friction=500, rollingFriction=10, mass=8)))
+    add("boulder_topdown", "Boulder", "Physics", [T], "A heavy round rock: it takes a while to push it away.",
+        ("boulder", None),
+        entity("boulder_topdown", "Boulder", transform(), sprite("boulder", (32, 32), layer=3), circle(16),
+               body(gravity=0, bounce=0.05, friction=250, mass=8)))
+    add("plank", "Plank", "Physics", [P],
+        "A long board to build with: on two crates it is a table, over a barrel a seesaw. It tips where somebody "
+        "stands.", ("plank", None),
+        entity("plank", "Plank", transform(), sprite("plank", (48, 8), layer=2), collider((48, 8)),
+               body(friction=500, mass=0.7)))
+    add("log", "Log", "Physics", [P], "A piece of a tree with round ends (a Capsule Collider): it slides and tips.",
+        ("log", None),
+        entity("log", "Log", transform(), sprite("log", (32, 12), layer=2), capsule((32, 12)),
+               body(friction=700, mass=2)))
 
     # Goals and rules.
     add("checkpoint", "Checkpoint", "Goals", BOTH, "After touching it, the player respawns here.",
@@ -369,6 +453,13 @@ def objects():
     add("ground_strip", "Ground", "Ground", [P], "A solid strip of grass and dirt, 16 tiles wide. Paint more in it.",
         ("tiles", (0, 0, 16, 16)),
         entity("ground_strip", "Ground", transform(), tilemap("tiles", 4, ground, True, 0)))
+    # As high as tools/library_art.py draws it, down to where its picture ends in the ground.
+    outline = [(x - 64, round(8 - library_art.hill_height(x), 2)) for x in range(0, 129, 8)]
+    add("hill", "Hill", "Ground", [P],
+        "A round grassy hill to walk over, and for balls to roll down. Drop it just above the ground: its lowest row "
+        "of tiles covers the grass. Its shape is a Polygon Collider.", ("hill", None),
+        entity("hill", "Hill", transform(), sprite("hill", (128, 48), layer=1),
+               polygon(outline + [(64, 24), (-64, 24)])))
     meadow = [[1 if scatter(x, y, 10) else 0 for x in range(20)] for y in range(12)]
     add("meadow", "Meadow", "Ground", [T], "A 20 x 12 field of grass to walk on (not solid).",
         ("topdown_tiles", (0, 0, 16, 16)),
@@ -452,7 +543,7 @@ def main():
     object_list = []
     for key, name, category, types, description, icon, entities in objects():
         path = f"objects/{key}.entities.json"
-        doc = {"format": "px.entities", "formatVersion": 1, "sceneFormatVersion": 3, "entities": entities}
+        doc = {"format": "px.entities", "formatVersion": 1, "sceneFormatVersion": 6, "entities": entities}
         (LIB / path).write_text(example.dump_pretty(doc) + "\n")
         texture, source = icon
         item = {"id": lid("object/" + key), "name": name, "category": category, "gameTypes": types,

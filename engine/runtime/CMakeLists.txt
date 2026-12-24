@@ -18,6 +18,7 @@ px_add_module(runtime
         src/InputScript.cpp
         src/Movement.cpp
         src/PlayerData.cpp
+        src/ScenePhysics.cpp
         src/TouchControls.cpp
         src/TickBlend.cpp
         src/TextTyping.cpp

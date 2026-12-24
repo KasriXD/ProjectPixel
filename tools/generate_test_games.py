@@ -177,14 +177,14 @@ class Project:
         return fid
 
     def prefab(self, key, name, entities):
-        doc = {"format": "px.prefab", "formatVersion": 1, "sceneFormatVersion": 3, "entities": entities}
+        doc = {"format": "px.prefab", "formatVersion": 1, "sceneFormatVersion": 6, "entities": entities}
         self.write(f"prefabs/{key}.prefab.json", dump(doc) + "\n")
         pid = self.id("prefab/" + key)
         self.assets.append({"id": pid, "type": "prefab", "name": name, "path": f"prefabs/{key}.prefab.json"})
         return pid
 
     def scene(self, key, name, settings, entities):
-        doc = {"format": "px.scene", "formatVersion": 3, "name": name, "settings": settings, "entities": entities}
+        doc = {"format": "px.scene", "formatVersion": 6, "name": name, "settings": settings, "entities": entities}
         self.write(f"scenes/{key}.scene.json", dump(doc) + "\n")
         sid = self.id("scene/" + key)
         self.assets.append({"id": sid, "type": "scene", "name": name, "path": f"scenes/{key}.scene.json"})
@@ -409,11 +409,13 @@ def make_hd_platformer():
                 "BoxCollider": {"size": [52, 26], "offset": [0, 18], "isTrigger": True},
                 "Scripts": [{"script": S["hazard"], "properties": {}}]}, "hazards"))
         elif ch == "W":
-            # The saw turns (Spin) and sends the player back (Hazard).
+            # The saw turns (Spin) and sends the player back (Hazard). It is
+            # round, and so is its shape: the blade inside the teeth, the same
+            # however far it has turned.
             E.append(entity(p, f"saw/{x}", "Saw", {
                 "Transform": {"position": [cx, floor - 26]},
                 "Sprite": {"texture": tex["saw"], "size": [112, 112], "layer": -1},
-                "BoxCollider": {"size": [76, 52], "offset": [0, -8], "isTrigger": True},
+                "CircleCollider": {"radius": 40, "isTrigger": True},
                 "Scripts": [{"script": S["spin"], "properties": {"speed": 240}},
                             {"script": S["hazard"], "properties": {}}]}, "hazards"))
         elif ch == "K":
@@ -458,7 +460,7 @@ def make_hd_platformer():
         "Transform": {"position": spawn},
         "Sprite": {"texture": tex["hero"], "source": [0, 0, 64 * D, 96 * D], "size": [64, 96], "layer": 10},
         "Animator": {"idle": clips["idle"], "run": clips["run"], "jump": clips["jump"], "fall": clips["fall"]},
-        "BoxCollider": {"size": [36, 80], "offset": [0, 8]},
+        "BoxCollider": {"size": [36, 80], "offset": [0, 8], "upright": True},
         "KinematicBody": {},
         # The example's numbers, four times larger: the tiles are 64 pixels, not 16.
         "PlatformerController": {"maxSpeed": 440, "acceleration": 4000, "deceleration": 5200,
@@ -509,6 +511,12 @@ def make_hd_platformer():
 ARENA_W, ARENA_H = 24, 14
 PILLARS = [(6, 4), (16, 4), (6, 8), (16, 8)]  # 2 x 2 blocks of wall
 PADS = [(3, 3), (20, 3), (3, 10), (20, 10), (11, 2)]
+# A wall with a gap one tile (64) wide: the tank, 70 long and 48 wide, only gets through it
+# because its collider turns with it.
+BUNKER = [(9, 10), (10, 10), (11, 10), (13, 10), (14, 10), (15, 10)]
+# Loose things to push about, to hide behind and to shoot at: (x, y, turned).
+BARRELS = [(676, 302), (948, 470), (420, 448), (1130, 420), (1220, 500), (330, 620)]
+CRATES = [(604, 392, 10), (1000, 330, -20), (600, 560, 30), (980, 590, 0), (330, 300, 45), (1240, 640, 15)]
 
 
 def arena_tiles():
@@ -519,7 +527,7 @@ def arena_tiles():
             near_pad = any(abs(x - px) + abs(y - py) == 1 for px, py in PADS)
             frow.append(3 if near_pad else (x * 7 + y * 13) % 3)
             wall = x in (0, ARENA_W - 1) or y in (0, ARENA_H - 1) or any(
-                px <= x < px + 2 and py <= y < py + 2 for px, py in PILLARS)
+                px <= x < px + 2 and py <= y < py + 2 for px, py in PILLARS) or (x, y) in BUNKER
             wrow.append((5 if (x + y) % 5 == 0 else 4) if wall else None)
         floor.append(frow)
         walls.append(wrow)
@@ -537,6 +545,8 @@ def make_shooter():
         "rotor": p.texture("rotor", "Drone Blades", art.make_rotor()),
         "spark": p.texture("spark", "Spark", art.make_spark()),
         "pad": p.texture("pad", "Spawn Pad", art.make_pad()),
+        "barrel": p.texture("barrel", "Barrel", art.make_barrel_top()),
+        "crate": p.texture("crate", "Crate", art.make_crate(48)),
     }
     S = {name: p.script(f"{name}.luau", title, OWN_SCRIPTS) for name, title in (
         ("tank", "Tank"), ("bullet", "Bullet"), ("drone", "Drone"), ("waves", "Waves"), ("boom", "Boom"),
@@ -601,6 +611,18 @@ def make_shooter():
         E.append(entity(p, f"pad/{i}", f"Pad {i}", {
             "Transform": {"position": [x * T + T // 2, y * T + T // 2]},
             "Sprite": {"texture": tex["pad"], "size": [96, 96], "layer": -5}, "Tags": ["pad"]}, "pads"))
+    # Seen from above there is no gravity: friction with the floor slows loose things down everywhere.
+    loose = {"gravity": 0, "friction": 700, "bounce": 0.2}
+    E.append(entity(p, "loose", "Loose Things", {}))
+    for i, (x, y) in enumerate(BARRELS, start=1):
+        E.append(entity(p, f"barrel/{i}", f"Barrel {i}", {
+            "Transform": {"position": [x, y]}, "Sprite": {"texture": tex["barrel"], "size": [44, 44], "layer": 5},
+            "CircleCollider": {"radius": 21}, "PhysicsBody": {**loose, "mass": 0.8}}, "loose"))
+    for i, (x, y, turned) in enumerate(CRATES, start=1):
+        E.append(entity(p, f"crate/{i}", f"Crate {i}", {
+            "Transform": {"position": [x, y], "rotation": turned},
+            "Sprite": {"texture": tex["crate"], "size": [48, 48], "layer": 5},
+            "BoxCollider": {"size": [48, 48]}, "PhysicsBody": {**loose, "mass": 1.2}}, "loose"))
     E.append(entity(p, "rules", "Waves", {"Scripts": [{"script": S["waves"], "properties": {}}]}))
     # Top centre: the engine's objective line and, on phones, the Chat
     # button take the top left corner, the pause button the top right.
@@ -611,8 +633,8 @@ def make_shooter():
         "text": "GET READY", "font": font, "anchor": "top", "align": "center", "color": "#9fe8ff",
         "shadow": "#10131c", "screen": True}}))
     E.append(entity(p, "tank", "Tank", {
-        "Transform": {"position": [ARENA_W * T // 2, ARENA_H * T // 2 + 16]},
-        "BoxCollider": {"size": [56, 56]}, "KinematicBody": {},
+        "Transform": {"position": [ARENA_W * T // 2 + T // 2, ARENA_H * T // 2 + 16]},
+        "BoxCollider": {"size": [70, 48]}, "KinematicBody": {},
         "TopDownController": {"maxSpeed": 300, "acceleration": 2200, "deceleration": 2800},
         "Player": {}, "Scripts": [{"script": S["tank"], "properties": {}}]}))
     E.append(entity(p, "tank/body", "Body", {"Transform": {"position": [0, 0]},
@@ -634,9 +656,10 @@ def make_shooter():
     p.finish({
         "format": "px.project", "formatVersion": 2, "id": p.id("project"), "name": "Test: Rotating Shooter",
         "description": "A test game: a top-down shooter with rotating sprites (a tank whose body and turret turn, "
-                       "drones that turn as they fly, spinning blades, bullets turned the way they fly), in smooth "
-                       "art at 960 x 540, with smooth movement (positions, turns and sizes between pixels and between "
-                       "ticks). What it cannot do yet is listed in docs/test-games.md.",
+                       "drones that turn as they fly, spinning blades, bullets turned the way they fly) and loose "
+                       "barrels and crates to push and shoot at, in smooth art at 960 x 540, with smooth movement "
+                       "(positions, turns and sizes between pixels and between ticks). What it cannot do yet is "
+                       "listed in docs/test-games.md.",
         "engineVersion": "0.45.0", "startScene": scene,
         "settings": {"gameType": "topdown", "tickRate": 60,
                      "display": {"virtualResolution": [960, 540], "scaling": "letterbox", "windowScale": 1,
@@ -656,8 +679,8 @@ LT = art.LT
 #      to climb the ledge (3 tiles up: higher than a jump);
 #   C  step on the switch (x 23): the piston kicks the heavy steel block into
 #      the acid pit (x 28-32), where it becomes a stepping stone;
-#   D  push the bouncing ball into the wide slot (x 37-38; a rolling ball would
-#      roll over a narrow one): gate 2 (x 40) opens to the exit.
+#   D  give the ball a push: it rolls into the wide slot (x 37-38): gate 2 (x 40)
+#      opens to the exit.
 LAB_W, LAB_H = 44, 12
 LAB_LEDGE_TOP = 6  # the ledge's first row (y 288)
 LAB_PIT = range(28, 33)
@@ -731,14 +754,17 @@ def make_physics_puzzle():
         p.sound(name, file)
     font = p.font("hud", "HUD Font", 26)
 
-    def crate_components(position):
+    # The crate for the slot stays level: one that turns could tip into it and get stuck there
+    # (docs/physics.md#crates-and-holes). Those that drop from the chute tumble.
+    def crate_components(position, turns=True):
+        body = {"gravity": 1400, "friction": 900, "mass": 1}
         return {"Transform": {"position": position},
                 "Sprite": {"texture": tex["crate"], "size": [40, 40], "layer": 4},
                 "BoxCollider": {"size": [40, 40]},
-                "PhysicsBody": {"gravity": 1400, "friction": 900, "mass": 1}, "Tags": ["crate"]}
+                "PhysicsBody": body if turns else {**body, "turns": False}, "Tags": ["crate"]}
 
-    crate_prefab = p.prefab("crate", "Crate", [{"id": p.id("prefab-entity/crate"), "name": "Crate",
-                                                "components": crate_components([0, 0])}])
+    p.prefab("crate", "Crate", [{"id": p.id("prefab-entity/crate"), "name": "Crate",
+                                 "components": crate_components([0, 0])}])
 
     g = lab_grid()
     walls = [[None if c == "." else (0 if c == "=" else (4 if (x * 5 + y * 3) % 11 == 0 else 1))
@@ -796,8 +822,7 @@ def make_physics_puzzle():
                        "visible": False}}, key))
 
     # Room A: a crate, the slot with plate A, gate A.
-    E.append(entity(p, "crate/start", "Crate", {**crate_components([5 * LT + LT // 2, floor_y - 20]),
-                                                "PrefabInstance": {"prefab": crate_prefab}}))
+    E.append(entity(p, "crate/start", "Crate", crate_components([5 * LT + LT // 2, floor_y - 20], turns=False)))
     plate("A", "A")
     gate("A", "A")
     # Room B: the button and the chute the crates drop from.
@@ -828,12 +853,12 @@ def make_physics_puzzle():
             "Sprite": {"texture": tex["acid"], "size": [LT, 24], "layer": 5},
             "BoxCollider": {"size": [LT, 20], "offset": [0, 2], "isTrigger": True},
             "Scripts": [{"script": S["hazard"], "properties": {}}]}, "acid"))
-    # Room D: the bouncing ball, plate B, gate B and the exit.
+    # Room D: the ball, plate B, gate B and the exit.
     E.append(entity(p, "ball", "Ball", {
         "Transform": {"position": [35 * LT + LT // 2, ledge_y - 20]},
         "Sprite": {"texture": tex["ball"], "size": [40, 40], "layer": 4},
-        "BoxCollider": {"size": [40, 40]},
-        "PhysicsBody": {"gravity": 1400, "bounce": 0.75, "friction": 200, "mass": 0.5}}))
+        "CircleCollider": {"radius": 20},
+        "PhysicsBody": {"gravity": 1400, "bounce": 0.6, "friction": 700, "rollingFriction": 30, "mass": 0.5}}))
     plate("B", "B")
     gate("B", "B")
     E.append(entity(p, "exit", "Exit", {
@@ -854,7 +879,7 @@ def make_physics_puzzle():
         "Transform": {"position": [2 * LT + LT // 2, floor_y - 36]},
         "Sprite": {"texture": tex["hero"], "source": [0, 0, 64, 96], "size": [48, 72], "layer": 10},
         "Animator": {"idle": clips["idle"], "run": clips["run"], "jump": clips["jump"], "fall": clips["fall"]},
-        "BoxCollider": {"size": [28, 60], "offset": [0, 6]},
+        "BoxCollider": {"size": [28, 60], "offset": [0, 6], "upright": True},
         "KinematicBody": {},
         # A jump reaches 133 pixels up: a crate (40) helps, the ledge (144) needs two.
         "PlatformerController": {"maxSpeed": 260, "acceleration": 2600, "deceleration": 3400,
@@ -866,7 +891,7 @@ def make_physics_puzzle():
     p.finish({
         "format": "px.project", "formatVersion": 2, "id": p.id("project"), "name": "Test: Physics Puzzle",
         "description": "A test game: a physics puzzle (crates to push and stack, pressure plates that open gates, "
-                       "a heavy steel block kicked into an acid pit, a bouncing ball), in smooth art at 960 x 540. "
+                       "a heavy steel block kicked into an acid pit, a rolling ball), in smooth art at 960 x 540. "
                        "What it cannot do yet is listed in docs/test-games.md.",
         "engineVersion": "0.45.0", "startScene": scene,
         "settings": {"gameType": "platformer", "tickRate": 60,
@@ -2025,8 +2050,12 @@ def make_rich_text():
                                     "900 -\n")
 
 
-MAKERS = {"hd-platformer": lambda: make_hd_platformer(), "fonts": make_fonts, "normals": make_normals,
-          "rich-text": make_rich_text}
+MAKERS = {
+    "hd-platformer": make_hd_platformer, "shooter": make_shooter, "physics-puzzle": make_physics_puzzle,
+    "isometric": make_isometric, "turning-pixels": make_turning_pixels, "camera-views": make_camera_views,
+    "layers": make_layers, "materials": make_materials, "effects": make_effects, "shadows": make_shadows,
+    "normals": make_normals, "fonts": make_fonts, "rich-text": make_rich_text,
+}
 
 
 def main():

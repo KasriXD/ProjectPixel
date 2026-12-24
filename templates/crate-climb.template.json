@@ -5,11 +5,11 @@
   "order": 60,
   "gameType": "platformer",
   "projectName": "Crate Climb",
-  "description": "Physics to play with: push a crate to the wall and climb it, bounce a ball around, then reach the flag.",
+  "description": "Physics to play with: push a crate to the wall and climb it, roll a boulder down into towers of crates, kick a ball over a hill, then reach the flag.",
   "features": [
     "Physics",
-    "Pushable crates",
-    "Bouncing"
+    "Crates to push and climb",
+    "Things that roll and tumble"
   ],
   "background": "#a6d6f0",
   "maps": [
@@ -20,19 +20,19 @@
         " ",
         " ",
         " ",
+        "                                o o",
+        "                               -----",
         " ",
         " ",
         " ",
-        "                                               o o",
-        "                                              -----",
-        "                          o   o   o   o  J",
-        "                       [==================]",
-        "                       ####################",
-        "                       ####################",
-        "   P  s     C   C      ####################     b     C     F",
-        "[=====================]#################### [==================]",
-        "########################################### ####################",
-        "########################################### ####################"
+        "                         o  J            o     O                                 o o",
+        "                       [=========================\\                                                   o",
+        "                       ###########################\\",
+        "                       ############################\\",
+        "   P  s     C   C      #############################\\    o                   b    h         r        C        F",
+        "[=====================]##############################==============================================================]",
+        "####################################################################################################################",
+        "####################################################################################################################"
       ],
       "legend": {
         "=": 0,
@@ -44,6 +44,8 @@
         "M": 7,
         "-": 10,
         "~": 11,
+        "/": 8,
+        "\\": 9,
         "P": {
           "object": "Platformer Hero",
           "components": {
@@ -61,21 +63,20 @@
         "F": {
           "object": "Goal Flag"
         },
-        "o": {
-          "object": "Coin"
+        "O": {
+          "object": "Boulder"
         },
         "b": {
-          "object": "Pushable Crate",
-          "name": "Bouncy Crate",
-          "components": {
-            "PhysicsBody": {
-              "bounce": 0.75,
-              "mass": 0.6
-            },
-            "Sprite": {
-              "tint": "#ffb0b0"
-            }
-          }
+          "object": "Ball"
+        },
+        "r": {
+          "object": "Barrel"
+        },
+        "h": {
+          "object": "Hill"
+        },
+        "o": {
+          "object": "Coin"
         },
         "s": {
           "object": "Sign",
@@ -84,6 +85,62 @@
           }
         }
       }
+    }
+  ],
+  "objects": [
+    {
+      "object": "Loose Crate",
+      "at": [
+        [
+          1008,
+          200
+        ],
+        [
+          1008,
+          184
+        ],
+        [
+          1008,
+          168
+        ],
+        [
+          992,
+          144
+        ],
+        [
+          1024,
+          144
+        ],
+        [
+          1136,
+          200
+        ],
+        [
+          1136,
+          184
+        ],
+        [
+          1120,
+          160
+        ],
+        [
+          1152,
+          160
+        ]
+      ]
+    },
+    {
+      "object": "Plank",
+      "at": [
+        [
+          1008,
+          156
+        ],
+        [
+          1136,
+          172
+        ]
+      ]
     }
   ]
 }

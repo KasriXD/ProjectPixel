@@ -1,0 +1,32 @@
+{
+  "format": "px.entities",
+  "formatVersion": 1,
+  "sceneFormatVersion": 6,
+  "entities": [
+    {
+      "id": "3720ad87-93d9-5e4f-b747-ca65751a22bb",
+      "name": "Boulder",
+      "components": {
+        "Transform": {
+          "position": [0, 0]
+        },
+        "Sprite": {
+          "texture": "e2b9d32e-ad34-50bd-b1b5-810941f3566b",
+          "size": [32, 32],
+          "layer": 3
+        },
+        "CircleCollider": {
+          "radius": 16,
+          "offset": [0, 0],
+          "isTrigger": false
+        },
+        "PhysicsBody": {
+          "gravity": 0,
+          "bounce": 0.05,
+          "friction": 250,
+          "mass": 8
+        }
+      }
+    }
+  ]
+}

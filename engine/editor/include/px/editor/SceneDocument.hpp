@@ -136,7 +136,8 @@ public:
     // selected. Null where nothing can be (Atmosphere, Audio, Teams, Chat).
     scene::Entity createScriptItem(assets::AssetId script, std::string name, scene::Entity parent, bool module);
     // Adds the component and any it requires (PlatformerController brings
-    // Transform, BoxCollider and KinematicBody). Services take none (but the
+    // Transform, KinematicBody and, if there is no collider yet, a BoxCollider).
+    // Services take none (but the
     // Atmosphere its Lighting), a module script nothing else, and what is in
     // Server Scripts only Scripts and ModuleScript.
     [[nodiscard]] Status addComponent(scene::Entity entity, const scene::ComponentInfo& component);

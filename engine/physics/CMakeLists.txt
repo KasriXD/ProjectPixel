@@ -1,6 +1,11 @@
 px_add_module(physics
     SOURCES
         src/CollisionWorld.cpp
+        src/Mover.cpp
         src/Pathfinding.cpp
+        src/RigidWorld.cpp
+        src/Shapes.cpp
     DEPS
-        px::core)
+        px::core
+    PRIVATE_DEPS
+        px_box2d)

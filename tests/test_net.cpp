@@ -134,6 +134,21 @@ Scene replicationScene() {
     sky.number = -20;
     sky.lit = false;
     scene.set(scene.createEntity("Sky"), sky);
+    // Colliders of every shape, bodies that do not turn and floating ones (protocol 22).
+    const Entity rock = scene.createEntity("Rock");
+    scene.set(rock, Transform{{90, 40}, 15.0f});
+    scene.set(rock, PolygonCollider{{{0, -8}, {8, 8}, {0, 4}, {-8, 8}}, {1, 2}, false, false, true});
+    PhysicsBody tumbles;
+    tumbles.rollingFriction = 12.0f;
+    tumbles.turns = false;
+    scene.set(rock, tumbles);
+    const Entity pill = scene.createEntity("Pill");
+    scene.set(pill, Transform{{120, 40}});
+    scene.set(pill, CapsuleCollider{{8, 20}, {}, false, true});
+    scene.set(pill, CircleCollider{12.0f, {0, 4}, true});
+    KinematicBody drifts;
+    drifts.floating = true;
+    scene.set(pill, drifts);
     return scene;
 }
 
@@ -456,6 +471,22 @@ TEST_CASE("Net: world deltas reproduce the current state from any baseline") {
     ByteReader r(w.data());
     CHECK_FALSE(readWorldDelta(r, WorldState{}));
 
+    // An outline that is none is refused, and so is one of too many points or of no numbers.
+    const std::vector<Vec2> good = scene.get<PolygonCollider>(scene.findByName("Rock")).points;
+    std::vector<Vec2> many;
+    for (int i = 0; i < 65; ++i)
+        many.push_back({static_cast<float>(i), static_cast<float>(i * i)});
+    for (const std::vector<Vec2>& points :
+         {std::vector<Vec2>{{0, 0}, {8, 8}, {8, 0}, {0, 8}}, std::vector<Vec2>{{0, 0}, {8, 8}}, many,
+          std::vector<Vec2>{{0, 0}, {8, 8}, {std::numeric_limits<float>::infinity(), 0}}}) {
+        scene.get<PolygonCollider>(scene.findByName("Rock")).points = points;
+        ByteWriter badShape;
+        writeWorldDelta(badShape, changed, captureWorld(scene, ids, 3));
+        ByteReader badShapeReader(badShape.data());
+        CHECK_FALSE(readWorldDelta(badShapeReader, changed));
+    }
+    scene.get<PolygonCollider>(scene.findByName("Rock")).points = good;
+
     // A shader setting that is not one (from a broken or hostile server) is refused.
     scene.get<Sprite>(body).shaderParams = {"flash"};
     ByteWriter bad;
@@ -497,6 +528,8 @@ TEST_CASE("Net: a client's scene replica follows the world states") {
     s.set(hat, Transform{{0, -8}});
     s.get<Text>(s.findByName("Label")).text = "Score: 1";
     s.get<AudioSource>(s.findByName("Label")).playing = false;
+    s.get<PolygonCollider>(s.findByName("Rock")).points[0] = {1, -8};
+    s.get<KinematicBody>(s.findByName("Pill")).floating = false;
     // A server script turns a screen effect on and changes another.
     s.get<ColorGrade>(s.findByName("Night")).enabled = true;
     s.get<Distortion>(s.findByName("Heat")).amount = 5.0f;
@@ -521,6 +554,13 @@ TEST_CASE("Net: a client's scene replica follows the world states") {
     CHECK(client.get<Distortion>(client.findByName("Heat")).kind == "heat");
     CHECK(client.get<ScreenShader>(client.findByName("Custom")).shaderParams ==
           std::vector<std::string>{"amount=0.25"});
+    CHECK(client.get<PolygonCollider>(client.findByName("Rock")).points ==
+          std::vector<Vec2>{{1, -8}, {8, 8}, {0, 4}, {-8, 8}});
+    CHECK(client.get<PolygonCollider>(client.findByName("Rock")).upright);
+    CHECK_FALSE(client.get<PhysicsBody>(client.findByName("Rock")).turns);
+    CHECK(client.get<CapsuleCollider>(client.findByName("Pill")).size == Vec2{8, 20});
+    CHECK(client.get<CircleCollider>(client.findByName("Pill")).isTrigger);
+    CHECK_FALSE(client.get<KinematicBody>(client.findByName("Pill")).floating);
     // Client-only components are left alone.
     CHECK(client.tryGet<Camera>(client.findByName("Camera")) != nullptr);
     CHECK(client.tryGet<SpriteAnimation>(client.findByName("Coin")) != nullptr);

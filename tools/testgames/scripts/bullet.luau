@@ -1,10 +1,13 @@
 -- Bullet: flies the way it faces (its rotation), stops at walls and hits
--- drones (tag "enemy"). A spawned bullet is turned by whoever fired it.
+-- drones (tag "enemy"). Loose things (barrels, crates) stop it too and get a
+-- knock where it hits them, so they turn as well. A spawned bullet is turned
+-- by whoever fired it.
 
 local Bullet = {
     properties = {
         speed = 900, -- units per second
         lifetime = 1.2, -- seconds before it disappears on its own
+        knock = 110, -- how hard it hits loose things
     },
 }
 
@@ -22,8 +25,12 @@ function Bullet:Tick(dt)
     end
     local from = self.entity.position
     local to = from + self.direction * self.speed * dt
-    if Physics.raycast(from, to, { solidsOnly = true }) then
-        World.spawn("Spark", from)
+    local hit = Physics.raycast(from, to, { solidsOnly = true })
+    if hit then
+        World.spawn("Spark", hit.position)
+        if hit.entity and hit.entity:hasComponent("PhysicsBody") then
+            hit.entity:applyImpulse(self.direction * self.knock, hit.position)
+        end
         self.entity:destroy()
         return
     end

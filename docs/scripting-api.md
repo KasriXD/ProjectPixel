@@ -14,7 +14,7 @@ Functions a behaviour table may define. The engine calls them; see the lifecycle
 |---|---|---|---|
 | `function Behaviour:Start()` | event | all | Runs once, before the first Tick, after every entity of the scene exists. Set up state here. |
 | `function Behaviour:Tick(dt: number)` | event | all | Runs every simulation tick (60 per second by default). dt is the fixed tick length in seconds. Only behaviours that define Tick cost anything per tick. |
-| `function Behaviour:TriggerEnter(other: Entity)` | event | all | A moving body (KinematicBody) started overlapping a trigger collider. Both entities receive it. |
+| `function Behaviour:TriggerEnter(other: Entity)` | event | all | A character (KinematicBody) or a physics body started overlapping a trigger collider. Both entities receive it. |
 | `function Behaviour:TriggerExit(other: Entity)` | event | all | The overlap ended, or the other entity was destroyed. |
 | `function Behaviour:Destroy()` | event | all | The entity is about to be removed. It is still readable here. Not called when the whole session ends. |
 | `function Behaviour:PlayerJoined(player: Entity)` | event | all | A player joined; `player` is their character. Every behaviour receives it, after the character's own Start. Playing alone, it runs once for the player at the start. |
@@ -219,8 +219,8 @@ Questions about the world: what a line hits, what is in an area (docs/physics.md
 
 | Member | Kind | Available in | Description |
 |---|---|---|---|
-| `Physics.raycast(from: vector, to: vector, options: table?): table?` | function, pure | all | The first thing on the line from `from` to `to`: solid tiles, solid boxes and, unless options.solidsOnly, moving bodies (characters). nil if nothing. The answer has position, normal (the side hit), distance and entity (nil for tiles). options.ignore: an entity to see through (usually the one looking). One-way platforms and triggers never stop it. |
-| `Physics.overlap(position: vector, size: vector): {Entity}` | function, pure | all | Every entity whose BoxCollider (solid or trigger) overlaps the box of `size` centred on `position`. |
+| `Physics.raycast(from: vector, to: vector, options: table?): table?` | function, pure | all | The first thing on the line from `from` to `to`: solid tiles, solid things of any shape (physics bodies too) and, unless options.solidsOnly, characters. nil if nothing. The answer has position, normal (the side hit), distance and entity (nil for tiles). options.ignore: an entity to see through (usually the one looking). One-way platforms and triggers never stop it. |
+| `Physics.overlap(position: vector, size: vector): {Entity}` | function, pure | all | Every entity with a collider (solid or trigger, of any shape) that overlaps the box of `size` centred on `position`. |
 | `Physics.findPath(from: vector, to: vector, options: table?): {vector}?` | function, pure | all | A way around walls from `from` to `to`: the points to walk to, in order, ending at `to` (straight lines between them are clear). nil when there is none or `to` is inside a wall. For top-down games and things that fly (it knows nothing of gravity). options: size (the body that must fit, default Vec2(12, 12)), maxNodes (how hard to look, default 4000, at most 20000), diagonal (default true). |
 
 ## Tween
@@ -247,8 +247,9 @@ An `Entity` is a handle to a scene entity. Properties need the named component; 
 | `entity.localRotation: number` | property (read/write), pure | all | Rotation relative to the parent, in degrees. |
 | `entity.scale: vector` | property (read/write), pure | all | Scale relative to the parent (Transform). Negative values mirror. |
 | `entity.parent: Entity?` | property (read-only), pure | all | The parent entity, or nil for top-level entities. Change it with setParent. |
-| `entity.velocity: vector` | property (read/write), pure | all | Velocity in units per second (KinematicBody). |
-| `entity.onGround: boolean` | property (read-only), pure | all | True if the body is standing on something (KinematicBody). |
+| `entity.velocity: vector` | property (read/write), pure | all | Velocity in units per second (KinematicBody or PhysicsBody). Players' devices are not told how fast physics bodies move: there it is 0 for them. |
+| `entity.onGround: boolean` | property (read-only), pure | all | True if the body is standing or lying on something (KinematicBody or PhysicsBody). |
+| `entity.spin: number` | property (read/write), pure | all | How fast a PhysicsBody turns, in degrees per second, clockwise. |
 | `entity.visible: boolean` | property (read/write), pure | all | Whether the entity is drawn (its Sprite, Text, Panel, Bar or Button). |
 | `entity.flipX: boolean` | property (read/write), pure | all | Mirrors the Sprite horizontally. |
 | `entity.text: string` | property (read/write), pure | all | What the entity's Text says. Assign to change it (at most 2000 bytes), e.g. `self.entity.text = "Coins: " .. coins`. |
@@ -270,7 +271,7 @@ An `Entity` is a handle to a scene entity. Properties need the named component; 
 | `entity:emit(count: number?)` | method | all (client: own items) | A burst of `count` particles (default 10, at most 500) from the entity's ParticleEmitter, even when it is not emitting: an explosion, a puff of dust, coins sparkling. |
 | `entity:setShaderParam(name: string, value: any)` | method | all (client: own items) | Changes one of the sprite's shader settings (a `param` of its shader, docs/shaders.md#params): a number, a vector, or text like "#ff8800" (a colour) or "1, 0.5, 0". E.g. `entity:setShaderParam("flash", 1)` when the player is hit. |
 | `entity:getShaderParam(name: string): any` | method, pure | all | The sprite's shader setting with this name: a number, or the setting's text ("#ff8800", "1, 0.5"); nil when the sprite does not set it (its shader's starting value is used). |
-| `entity:applyImpulse(impulse: vector)` | method | authority | Pushes a PhysicsBody (its velocity changes by impulse / mass) or a character's KinematicBody (by impulse: knock-back, launch pads). Y points down: Vec2(0, -300) throws it up. |
+| `entity:applyImpulse(impulse: vector, at: vector?)` | method | authority | Pushes a PhysicsBody (its velocity changes by impulse / mass) or a character's KinematicBody (by impulse: knock-back, launch pads). Y points down: Vec2(0, -300) throws it up. With `at`, a point in the world, the push lands there: beside its middle, it also makes the body spin. |
 | `entity:get(component: string, field: string): any` | method, pure | all | Reads any field of a component by name, as in docs/components.md: numbers, booleans, text, vectors, colours ("#rrggbbaa"), assets (by name), entities and lists of text. E.g. `entity:get("Light", "radius")`. |
 | `entity:set(component: string, field: string, value: any)` | method | all (client: own items) | Changes any field of a component by name, checked like a scene file (ranges, choices, lengths). Assets are given by name. E.g. `entity:set("Sprite", "tint", "#ff0000")`. |
 | `entity:addComponent(component: string): boolean` | method | authority | Adds a component with its default values (and any it needs). False if the entity has it already. Not Scripts, Player or PrefabInstance. |

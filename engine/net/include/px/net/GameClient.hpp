@@ -9,6 +9,7 @@
 #include "px/runtime/ClientScripts.hpp"
 #include "px/runtime/GameLoader.hpp"
 #include "px/runtime/Movement.hpp"
+#include "px/runtime/ScenePhysics.hpp"
 
 #include <cstdint>
 #include <deque>
@@ -162,13 +163,19 @@ public:
 
 private:
     struct Predicted {
-        Vec2 position;
+        scene::Transform transform;
         scene::KinematicBody body;
-        scene::BoxCollider box;
+        std::optional<scene::BoxCollider> box;
+        std::optional<scene::CircleCollider> circle;
+        std::optional<scene::CapsuleCollider> capsule;
+        std::optional<scene::PolygonCollider> polygon;
         std::optional<scene::PlatformerController> platformer;
         std::optional<scene::TopDownController> topDown;
         Vec2 spawnPoint;
         bool flipX = false;
+        std::vector<physics::SolidOwner> ignored; // solids that are not in its way
+
+        [[nodiscard]] scene::ColliderSet colliders() const;
     };
 
     GameClient(const runtime::LoadedGame& game, std::unique_ptr<INetEndpoint> endpoint, const ClientOptions& options);
@@ -222,6 +229,7 @@ private:
     scene::Scene m_latest; // the newest snapshot, for prediction collision
     SceneReplica m_latestReplica;
     physics::CollisionWorld m_collision;
+    runtime::SceneSolids m_solids; // the solids in m_collision
     std::uint64_t m_tilemapHash = 0;
     Rect m_worldBounds{};
 

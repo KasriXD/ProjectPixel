@@ -57,6 +57,10 @@ class Canvas:
         self._shape(lambda d: d.polygon([(x * SS, y * SS) for x, y in points], fill=fill, outline=outline,
                                         width=int(width * SS) if outline else 0))
 
+    def wedge(self, x0, y0, x1, y1, start, end, fill):
+        """A slice of the ellipse in a box, from one angle to another (degrees, clockwise)."""
+        self._shape(lambda d: d.pieslice(self.s(x0, y0, x1, y1), start, end, fill=fill))
+
     def line(self, points, fill, width):
         self._shape(lambda d: d.line([(x * SS, y * SS) for x, y in points], fill=fill, width=int(width * SS),
                                      joint="curve"))
@@ -377,15 +381,15 @@ def make_arena_tiles():
 
 
 def make_tank_body(size=80):
-    """Seen from above, facing right: two treads and a hull."""
+    """Seen from above, facing right: two treads and a hull, 70 long and 48 wide."""
     c = Canvas(size, size)
-    for y0 in (8, size - 24):
-        c.rect(6, y0, size - 6, y0 + 16, hexrgb("#2b2f3a"), radius=7)
-        for x in range(10, size - 8, 9):
-            c.rect(x, y0 + 2, x + 4, y0 + 14, hexrgb("#4b5162"), radius=1.5)
-    c.rect(12, 18, size - 10, size - 18, hexrgb("#4f9a5a"), radius=10)
-    c.rect(16, 22, size - 22, 30, hexrgb("#7fc98a"), radius=3)
-    c.poly([(size - 14, 26), (size - 6, size / 2), (size - 14, size - 26)], hexrgb("#3c7a45"))
+    for y0 in (16, size - 28):
+        c.rect(5, y0, size - 5, y0 + 12, hexrgb("#2b2f3a"), radius=5)
+        for x in range(9, size - 8, 9):
+            c.rect(x, y0 + 2, x + 4, y0 + 10, hexrgb("#4b5162"), radius=1.5)
+    c.rect(9, 23, size - 9, size - 23, hexrgb("#4f9a5a"), radius=8)
+    c.rect(13, 26, size - 22, 32, hexrgb("#7fc98a"), radius=3)
+    c.poly([(size - 14, 29), (size - 6, size / 2), (size - 14, size - 29)], hexrgb("#3c7a45"))
     return c.done()
 
 
@@ -396,6 +400,18 @@ def make_turret(size=80):
     c.rect(size - 12, size / 2 - 7, size - 2, size / 2 + 7, hexrgb("#1d222c"), radius=3)
     c.ellipse(size / 2 - 17, size / 2 - 17, size / 2 + 17, size / 2 + 17, hexrgb("#6fbf7a"))
     c.ellipse(size / 2 - 11, size / 2 - 13, size / 2 + 3, size / 2 - 3, hexrgb("#a8e3b0"))
+    return c.done()
+
+
+def make_barrel_top(size=44):
+    """An oil barrel from above: its rim, its lid and the two caps in it (they show how it turns)."""
+    c = Canvas(size, size)
+    c.ellipse(1, 1, size - 1, size - 1, hexrgb("#7a2f22"))
+    c.ellipse(3, 3, size - 3, size - 3, hexrgb("#d86a3c"))
+    c.ellipse(7, 7, size - 7, size - 7, hexrgb("#b84c2b"))
+    c.rect(9, size / 2 - 2.5, size - 9, size / 2 + 2.5, hexrgb("#d86a3c"))
+    c.ellipse(11, size / 2 - 4.5, 20, size / 2 + 4.5, hexrgb("#3a1912"))
+    c.ellipse(size - 17, size / 2 - 3, size - 11, size / 2 + 3, hexrgb("#f2c14e"))
     return c.done()
 
 
@@ -523,11 +539,13 @@ def make_steel_block(size=96):
 
 
 def make_ball(size=40):
+    """A beach ball: slices in three colours show how it rolls."""
     c = Canvas(size, size)
-    c.ellipse(1, 1, size - 1, size - 1, hexrgb("#e2475b"))
-    c.ellipse(1, 1, size - 1, size - 1, None, outline=hexrgb("#8f2235"), width=2)
-    c.line([(4, size / 2), (size - 4, size / 2)], hexrgb("#ffd23f"), 4)
-    c.ellipse(9, 7, 19, 15, hexrgb("#ffffff", 170))
+    c.ellipse(0.5, 0.5, size - 0.5, size - 0.5, hexrgb("#8f2235"))
+    for k, colour in enumerate(("#e2475b", "#fff3d6", "#ffd23f") * 2):
+        c.wedge(2.5, 2.5, size - 2.5, size - 2.5, k * 60, k * 60 + 60, hexrgb(colour))
+    c.ellipse(size / 2 - 4.5, size / 2 - 4.5, size / 2 + 4.5, size / 2 + 4.5, hexrgb("#8f2235"))
+    c.ellipse(size / 2 - 2.5, size / 2 - 2.5, size / 2 + 2.5, size / 2 + 2.5, hexrgb("#fff3d6"))
     return c.done()
 
 

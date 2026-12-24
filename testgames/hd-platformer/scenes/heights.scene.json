@@ -1,6 +1,6 @@
 {
   "format": "px.scene",
-  "formatVersion": 5,
+  "formatVersion": 6,
   "name": "Sunset Heights",
   "settings": {
     "backgroundColor": "#f6c7a0",
@@ -960,11 +960,10 @@
           "flipY": false,
           "visible": true
         },
-        "BoxCollider": {
-          "size": [76, 52],
-          "offset": [0, -8],
-          "isTrigger": true,
-          "oneWay": false
+        "CircleCollider": {
+          "radius": 40,
+          "offset": [0, 0],
+          "isTrigger": true
         },
         "Scripts": [
           {
@@ -1230,7 +1229,8 @@
           "size": [36, 80],
           "offset": [0, 8],
           "isTrigger": false,
-          "oneWay": false
+          "oneWay": false,
+          "upright": true
         },
         "KinematicBody": {},
         "PlatformerController": {

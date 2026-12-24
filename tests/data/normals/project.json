@@ -4,7 +4,7 @@
   "id": "afaf0129-5e17-59ae-9a35-a3e51872e415",
   "name": "Test: Normal Maps",
   "description": "A dark room of tiles and rocks with normal maps (one turning, one mirrored), a lantern moving round them, a low torch, a low sun, blue and red glass casting coloured shadows, and light detail 2: the normal maps' picture checks (docs/lighting.md#normal-maps).",
-  "engineVersion": "0.45.0",
+  "engineVersion": "0.50.0",
   "startScene": "e7228dff-d4ab-5671-9a20-af7da22d81d8",
   "settings": {
     "gameType": "topdown",

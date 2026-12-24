@@ -10,6 +10,7 @@
 #include "px/avatar/Avatar.hpp"
 #include "px/core/Log.hpp"
 #include "px/core/Version.hpp"
+#include "px/editor/ColliderFit.hpp"
 #include "px/editor/EffectLooks.hpp"
 #include "px/editor/Picking.hpp"
 #include "px/editor/Prefabs.hpp"
@@ -1271,6 +1272,40 @@ void StudioApp::attachLibraryScript(const assets::AssetId& script, scene::Entity
     const auto* entry = m_project->asset(script);
     notify(std::format("Added {} to {}", entry != nullptr ? entry->name : "the behaviour",
                        m_document->scene().get<scene::EntityInfo>(entity).name));
+}
+
+bool StudioApp::addComponent(scene::Entity entity, const scene::ComponentInfo& component) {
+    if (!m_document || m_play) return false;
+    std::vector<std::string_view> had;
+    for (const scene::ComponentInfo& c : scene::componentTypes()) {
+        if (c.has(m_document->scene(), entity)) had.push_back(c.name);
+    }
+    m_document->beginEdit(std::format("Add {}", component.name)); // one undo step
+    const auto added = m_document->addComponent(entity, component);
+    if (added) {
+        for (const scene::ComponentInfo& c : scene::componentTypes()) {
+            const bool isNew = c.has(m_document->scene(), entity) && std::ranges::find(had, c.name) == had.end();
+            if (isNew && editor::canFitCollider(c.name) &&
+                m_document->scene().tryGet<scene::Sprite>(entity) != nullptr) {
+                fitCollider(entity, c.name);
+            }
+        }
+    }
+    m_document->endEdit();
+    if (!added) notify(added.error().message, true);
+    return added.ok();
+}
+
+void StudioApp::fitCollider(scene::Entity entity, std::string_view component) {
+    if (!m_document || m_play || !m_textures) return;
+    const auto* sprite = m_document->scene().tryGet<scene::Sprite>(entity);
+    std::vector<render::Outline> outlines;
+    if (sprite != nullptr && !sprite->texture.isNil()) {
+        outlines = m_textures->pictureOutlines(sprite->texture, sprite->source);
+    }
+    if (auto fitted = editor::fitCollider(*m_document, entity, component, outlines); !fitted) {
+        notify(fitted.error().message, true);
+    }
 }
 
 void StudioApp::applyLibraryShader(const assets::AssetId& shader, scene::Entity entity) {
@@ -2780,6 +2815,39 @@ void StudioApp::runSmokeTest() {
                 m_document->scene().tryGet<scene::ShadowCaster>(caster) == nullptr ||
                 render::shadowOutlines(m_document->scene(), caster, textures(), tilesets()).empty()) {
                 return fail("Insert > Shadows made no shadow caster with an outline");
+            }
+            // Colliders added to a picture have the size of what is drawn on it
+            // (docs/physics.md#fitting-a-shape-to-its-picture).
+            for (const scene::Entity e : m_document->scene().entities()) {
+                const auto* drawn = m_document->scene().tryGet<scene::Sprite>(e);
+                if (drawn == nullptr || drawn->texture.isNil()) continue;
+                const scene::Sprite sprite = *drawn;
+                const auto& outlines = m_textures->pictureOutlines(sprite.texture, sprite.source);
+                if (outlines.empty()) continue; // nothing solid on it
+                Rect solid = boundsAround(outlines.front());
+                for (const auto& outline : outlines)
+                    solid = unite(solid, boundsAround(outline));
+                const scene::Entity rock = m_document->createEntity(editor::EntityPreset::Sprite, "Rock",
+                                                                    scene::kNullEntity, {100, 100}, sprite.texture);
+                created.push_back(rock);
+                m_document->beginEdit("Edit Sprite");
+                m_document->sceneForEdit().get<scene::Sprite>(rock) = sprite;
+                m_document->markChanged();
+                m_document->endEdit();
+                if (!addComponent(rock, *scene::findComponentType("PhysicsBody")) ||
+                    !addComponent(rock, *scene::findComponentType("PolygonCollider"))) {
+                    return fail("a physics body and a shape could not be added to a sprite");
+                }
+                const auto* box = m_document->scene().tryGet<scene::BoxCollider>(rock);
+                const auto* shape = m_document->scene().tryGet<scene::PolygonCollider>(rock);
+                if (box == nullptr || shape == nullptr || shape->points.size() < 4 ||
+                    std::fabs(box->size.x - solid.w * sprite.size.x) > 0.02f ||
+                    std::fabs(box->size.y - solid.h * sprite.size.y) > 0.02f) {
+                    return fail("colliders added to a sprite were not fitted to its picture");
+                }
+                log::info("Smoke test: a box of {:g} x {:g} and a shape with {} corners fitted to a picture",
+                          box->size.x, box->size.y, shape->points.size());
+                break;
             }
             // The Normal Map window for a sprite's picture (docs/lighting.md#making-a-normal-map),
             // its preview checked next frame; not made (nothing is saved into the example).

@@ -1,6 +1,6 @@
 {
   "format": "px.scene",
-  "formatVersion": 5,
+  "formatVersion": 6,
   "name": "Effects",
   "settings": {
     "backgroundColor": "#283040"

@@ -64,7 +64,7 @@ lights, are blocked: it casts a shadow.
 | Field | | Default |
 |---|---|---|
 | `shape` | `"box"` (turned with the entity), `"circle"`, `"picture"` (the outline of the sprite's picture: see-through parts let light through) or `"tiles"` (a tilemap's solid tiles) | `"box"` |
-| `size` | the box's width and height, or the circle's width (0: the sprite's size, else the box collider's) | 0, 0 |
+| `size` | the box's width and height, or the circle's width (0: the sprite's size, else its colliders as they are) | 0, 0 |
 | `offset` | where the shape is, from the entity's position | 0, 0 |
 | `opacity` | how much light it stops: 1 all of it, 0.5 half (glass, leaves) | 1 |
 | `height` | times a light's `shadowLength`: taller things cast longer shadows | 1 |

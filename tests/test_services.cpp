@@ -217,7 +217,7 @@ TEST_CASE("Services: old scene files get them; files keep the rules; prefabs and
                                                             "Server Vault", "Player Screen", "Player Setup", "Audio",
                                                             "Teams", "Chat"});
     const std::string saved = project::serializeScene(old.value());
-    CHECK(contains(saved, "\"formatVersion\": 5"));
+    CHECK(contains(saved, "\"formatVersion\": 6"));
     auto again = project::parseScene(saved, "saved.scene.json");
     REQUIRE(again.ok());
     CHECK(project::serializeScene(again.value()) == saved);

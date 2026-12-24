@@ -443,15 +443,7 @@ void GameClient::rebuildCollision() {
         runtime::addTilemapCollision(m_latest, m_collision, m_loaded.tilesets.get());
         m_worldBounds = runtime::tilemapBounds(m_latest);
     }
-    m_collision.clearBoxes();
-    for (const Entity e : m_latest.entities()) {
-        const auto* c = m_latest.tryGet<BoxCollider>(e);
-        if (c == nullptr || c->isTrigger || m_latest.tryGet<Transform>(e) == nullptr ||
-            m_latest.tryGet<KinematicBody>(e) != nullptr) {
-            continue;
-        }
-        m_collision.addBox(c->worldRect(m_latest.worldPosition(e)), e.index + 1, runtime::colliderShape(*c));
-    }
+    m_solids.rebuild(m_latest, m_collision);
 }
 
 NetId GameClient::ownNetId(const WorldState& state) const {
@@ -479,7 +471,7 @@ Entity GameClient::character() const {
 
 std::optional<Vec2> GameClient::predictedPosition() const {
     if (!m_predicted) return std::nullopt;
-    return m_predicted->position;
+    return m_predicted->transform.position;
 }
 
 void GameClient::reconcile(const WorldState& newest, std::uint32_t lastInputSequence) {
@@ -495,12 +487,22 @@ void GameClient::reconcile(const WorldState& newest, std::uint32_t lastInputSequ
         return;
     }
     Predicted p;
-    Transform t;
     Player player;
     PlatformerController platformer;
     TopDownController topDown;
-    if (!readInto(m_viewReplica, *es, "Transform", t) || !readInto(m_viewReplica, *es, "KinematicBody", p.body) ||
-        !readInto(m_viewReplica, *es, "BoxCollider", p.box) || !readInto(m_viewReplica, *es, "Player", player)) {
+    const auto read = [&](std::string_view component, auto& into) {
+        return readInto(m_viewReplica, *es, component, into);
+    };
+    const auto readIfThere = [&]<typename T>(std::string_view component, std::optional<T>& into) {
+        T value;
+        if (read(component, value)) into = std::move(value);
+    };
+    readIfThere("BoxCollider", p.box);
+    readIfThere("CircleCollider", p.circle);
+    readIfThere("CapsuleCollider", p.capsule);
+    readIfThere("PolygonCollider", p.polygon);
+    if (!read("Transform", p.transform) || !read("KinematicBody", p.body) || p.colliders().empty() ||
+        !read("Player", player)) {
         m_predicted.reset();
         return;
     }
@@ -512,14 +514,17 @@ void GameClient::reconcile(const WorldState& newest, std::uint32_t lastInputSequ
     }
     Sprite sprite;
     if (readInto(m_viewReplica, *es, "Sprite", sprite)) p.flipX = sprite.flipX;
-    p.position = t.position;
     p.spawnPoint = player.spawnPoint;
+    // What it holds is not in its way, and neither is a body it is in: one that was put
+    // into it (thrown from its hand) goes through it until they have parted.
+    m_solids.appendHeldBy(m_latestReplica.entityOf(own), p.ignored);
+    m_collision.bodiesInside(runtime::characterShape(p.colliders(), p.transform), 0.5f, p.ignored);
 
     // Replay what the server has not seen yet.
     for (const PendingInput& in : m_pending) step(p, in.frame);
 
     if (m_predicted) {
-        const Vec2 error = m_predicted->position - p.position;
+        const Vec2 error = m_predicted->transform.position - p.transform.position;
         const float distance = std::sqrt(error.x * error.x + error.y * error.y);
         if (distance > kTeleportDistance) {
             m_smoothing = {};
@@ -540,6 +545,11 @@ void GameClient::reconcile(const WorldState& newest, std::uint32_t lastInputSequ
     m_predicted = p;
 }
 
+ColliderSet GameClient::Predicted::colliders() const {
+    return {box ? &*box : nullptr, circle ? &*circle : nullptr, capsule ? &*capsule : nullptr,
+            polygon ? &*polygon : nullptr};
+}
+
 void GameClient::step(Predicted& p, const runtime::InputFrame& input) const {
     const float dt = 1.0f / static_cast<float>(m_tickRate);
     Sprite sprite;
@@ -547,10 +557,12 @@ void GameClient::step(Predicted& p, const runtime::InputFrame& input) const {
     if (p.platformer) runtime::stepPlatformerControl(*p.platformer, p.body, &sprite, input, m_characterActions, dt);
     if (p.topDown) runtime::stepTopDownControl(*p.topDown, p.body, &sprite, input, m_characterActions, dt);
     p.flipX = sprite.flipX;
-    const physics::MoveResult r = runtime::moveBody(m_collision, p.body, p.box.worldRect(p.position), dt);
-    p.position += r.moved;
-    if (const auto& kill = m_latest.settings().killPlaneY; kill && p.position.y > *kill) {
-        p.position = p.spawnPoint;
+    Vec2& position = p.transform.position;
+    const runtime::Gait gait = runtime::gaitOf(p.body, p.topDown ? &*p.topDown : nullptr);
+    const auto shape = runtime::characterShape(p.colliders(), p.transform);
+    position += runtime::moveBody(m_collision, p.body, shape, gait, dt, p.ignored).moved;
+    if (const auto& kill = m_latest.settings().killPlaneY; kill && position.y > *kill) {
+        position = p.spawnPoint;
         runtime::resetMotion(&p.body, p.platformer ? &*p.platformer : nullptr);
     }
 }
@@ -562,7 +574,7 @@ void GameClient::tick(const runtime::InputFrame& input) {
         while (m_pending.size() > kMaxPendingInputs) m_pending.pop_front();
         sendInputs();
         if (m_predicted) {
-            m_predictedBefore = m_predicted->position;
+            m_predictedBefore = m_predicted->transform.position;
             step(*m_predicted, input);
         }
     }
@@ -621,7 +633,7 @@ void GameClient::updateView(double now, float tickProgress) {
     const Entity own = character();
     if (!own.isNull() && m_predicted) {
         m_smoothing = m_smoothing * static_cast<float>(std::exp(-dt / kSmoothingSeconds));
-        Vec2 at = m_predicted->position;
+        Vec2 at = m_predicted->transform.position;
         if (m_predictedBefore && tickProgress < 1.0f) {
             // Smooth movement: between the last two predicted ticks (a jump
             // further than a teleport is shown at once).

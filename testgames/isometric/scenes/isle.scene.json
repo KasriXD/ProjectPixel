@@ -1,6 +1,6 @@
 {
   "format": "px.scene",
-  "formatVersion": 5,
+  "formatVersion": 6,
   "name": "Isle of Lights",
   "settings": {
     "backgroundColor": "#3a9fc4"

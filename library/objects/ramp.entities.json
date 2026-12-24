@@ -1,0 +1,31 @@
+{
+  "format": "px.entities",
+  "formatVersion": 1,
+  "sceneFormatVersion": 6,
+  "entities": [
+    {
+      "id": "f242f7ae-af46-5cb7-b161-2c12a28daa73",
+      "name": "Ramp",
+      "components": {
+        "Transform": {
+          "position": [0, 0]
+        },
+        "Sprite": {
+          "texture": "d7e8a588-bfaf-57dc-bd76-5f4bbcdb726c",
+          "size": [48, 24],
+          "layer": 2,
+          "pivot": [0.5, 0.6666667]
+        },
+        "PolygonCollider": {
+          "points": [
+            [24, -16],
+            [24, 8],
+            [-24, 8]
+          ],
+          "offset": [0, 0],
+          "isTrigger": false
+        }
+      }
+    }
+  ]
+}

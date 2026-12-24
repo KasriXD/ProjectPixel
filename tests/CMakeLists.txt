@@ -5,6 +5,12 @@ add_executable(px_tests
     test_assets.cpp
     test_scene.cpp
     test_physics.cpp
+    test_shapes.cpp
+    test_mover.cpp
+    test_rigid_world.cpp
+    test_collider_fit.cpp
+    test_colliders.cpp
+    test_scene_physics.cpp
     test_project.cpp
     test_runtime.cpp
     test_render.cpp
@@ -52,7 +58,7 @@ add_executable(px_tests
 target_link_libraries(px_tests PRIVATE
     px_doctest
     px::core px::crypto px::assets px::shading px::text px::avatar px::scene px::physics px::project px::scripting px::runtime px::net px::audio px::render
-    px::editor px::fontbake)
+    px::editor px::fontbake px_box2d)
 target_compile_definitions(px_tests PRIVATE
     PX_EXAMPLES_DIR="${PX_EXAMPLES_DIR}"
     PX_TEST_DATA_DIR="${CMAKE_CURRENT_SOURCE_DIR}/data"

@@ -2,23 +2,15 @@
 
 #include <algorithm>
 
-#include <cmath>
-#include <numbers>
-
 namespace px::scene {
 
 namespace {
 
 // Rotation by `degrees` clockwise in Y-down coordinates. Exactly zero
-// rotation skips the trigonometry so unrotated hierarchies stay exact (and
-// therefore identical on every platform).
-Vec2 rotate(Vec2 v, float degrees) {
-    if (degrees == 0.0f) return v;
-    const double radians = static_cast<double>(degrees) * std::numbers::pi / 180.0;
-    const auto c = static_cast<float>(std::cos(radians));
-    const auto s = static_cast<float>(std::sin(radians));
-    return {v.x * c - v.y * s, v.x * s + v.y * c};
-}
+// rotation is left out so unrotated hierarchies stay exact; turnOf is the
+// same on every platform (and exact for quarter turns), so children of
+// turned entities are at the same place everywhere too.
+Vec2 rotate(Vec2 v, float degrees) { return degrees == 0.0f ? v : turnOf(degrees).apply(v); }
 
 float safeDivide(float value, float by) { return by == 0.0f ? 0.0f : value / by; }
 

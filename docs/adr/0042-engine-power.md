@@ -1,7 +1,7 @@
 # ADR 0042: Engine power: effects drawn per screen, physics on the kinematic world, UI as input
 
 - Status: Accepted
-- Date: 2026-12-02
+- Date: 2026-12-02, updated 2026-12-24
 
 ## Context
 
@@ -28,7 +28,9 @@ scripts with limits (ADR 0010).
    friction, drag and mass, solid for everything else, pushed by characters
    (rows of up to five). Raycasts and overlaps answer scripts. Rotation and
    joints are not needed by the games people make today (ADR 0004 still holds
-   if they become needed).
+   if they become needed). (Since [ADR 0080](0080-rigid-bodies-with-box2d.md)
+   physics bodies are rigid bodies moved by Box2D: they turn, stack and lean on
+   each other.)
 4. **Paths**: A* on a grid laid over the collision world (cell = tile size)
    for a body of a given size, straightened by line-of-sight checks, with a
    node limit. Top-down only.
@@ -69,4 +71,5 @@ scripts with limits (ADR 0010).
 - The replication schema changed (new components and tile runs): players and
   servers must be the same version, as before.
 - Bodies do not push characters, lights cast no shadows, and every player
-  still receives the whole world.
+  still receives the whole world. (Lights do since ADR 0070; bodies carry
+  characters since ADR 0080, and will push them with Milestone 55.)

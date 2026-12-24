@@ -66,7 +66,7 @@ TEST_CASE("Example project manifest loads") {
     CHECK(manifest->settings.display.scaling == ScalingMode::Integer);
     CHECK(manifest->input.find("jump") != nullptr);
     CHECK(manifest->input.find("jump")->keys.front() == Key::Space);
-    CHECK(manifest->assets.size() == 25); // 6 images, 4 sounds, 6 scripts, 1 graph, 2 prefabs, 4 animations,
+    CHECK(manifest->assets.size() == 28); // 7 images, 4 sounds, 6 scripts, 1 graph, 4 prefabs, 4 animations,
                                           // 1 tileset, 1 scene
     CHECK(manifest->settings.scripting.apiVersion == 1);
     REQUIRE(manifest->leaderboards.size() == 1);
@@ -330,7 +330,16 @@ TEST_CASE("Scene validation errors point at the problem") {
     // Controller without its required components.
     const std::string controller = R"({"id": "cccccccc-0000-4000-8000-000000000001",
         "components": {"PlatformerController": {}}})";
-    CHECK(contains(sceneError(sceneWithEntities(controller)), "requires Transform, BoxCollider and KinematicBody"));
+    CHECK(contains(sceneError(sceneWithEntities(controller)),
+                   "requires Transform, KinematicBody and a collider (BoxCollider, CircleCollider, CapsuleCollider "
+                   "or PolygonCollider) on the same entity"));
+    // Any collider will do.
+    for (const char* collider : {"BoxCollider", "CircleCollider", "CapsuleCollider", "PolygonCollider"}) {
+        const std::string round = std::string(R"({"id": "cccccccc-0000-4000-8000-000000000001",
+            "components": {"PlatformerController": {}, "Transform": {}, "KinematicBody": {}, ")") +
+                                  collider + R"(": {}}})";
+        CHECK(sceneError(sceneWithEntities(round)).empty());
+    }
 }
 
 TEST_CASE("Tilemap rows are validated") {
@@ -399,6 +408,63 @@ TEST_CASE("Scene format 2 Script components become Scripts lists") {
     const std::string saved = serializeScene(scene.value());
     CHECK(contains(saved, "\"Scripts\": ["));
     CHECK_FALSE(contains(saved, "\"Script\":"));
+}
+
+TEST_CASE("Scene format 5 becomes 6: what never turned stays upright") {
+    const std::string body = R"({"id": "cccccccc-0000-4000-8000-000000000001", "name": "Crate",
+        "components": {"Transform": {"rotation": 30}, "BoxCollider": {"size": [16, 16]}, "PhysicsBody": {"mass": 2}}})";
+    const auto file = [&](int version) {
+        return std::string(R"({ "format": "px.scene", "formatVersion": )") + std::to_string(version) +
+               R"(, "name": "T", "entities": [)" + body + "] }";
+    };
+    auto old = parseScene(file(5), "old.scene.json");
+    REQUIRE_MESSAGE(old.ok(), (old.ok() ? "" : old.error().message));
+    Entity crate = old->findByName("Crate");
+    CHECK(old->get<BoxCollider>(crate).upright);
+    CHECK_FALSE(old->get<PhysicsBody>(crate).turns);
+    CHECK(old->get<PhysicsBody>(crate).mass == 2.0f);
+    // Saving writes that down, and it stays.
+    const std::string saved = serializeScene(old.value());
+    CHECK(contains(saved, "\"formatVersion\": 6"));
+    CHECK(contains(saved, "\"upright\": true"));
+    CHECK(contains(saved, "\"turns\": false"));
+    auto again = parseScene(saved, "saved.scene.json");
+    REQUIRE(again.ok());
+    CHECK(again->get<BoxCollider>(again->findByName("Crate")).upright);
+
+    // New files: it turns, with its collider.
+    auto fresh = parseScene(file(6), "new.scene.json");
+    REQUIRE(fresh.ok());
+    crate = fresh->findByName("Crate");
+    CHECK_FALSE(fresh->get<BoxCollider>(crate).upright);
+    CHECK(fresh->get<PhysicsBody>(crate).turns);
+}
+
+TEST_CASE("Polygon colliders: points are saved, loaded and checked") {
+    const auto polygon = [](const std::string& points) {
+        return R"({ "format": "px.scene", "formatVersion": 6, "name": "T", "entities": [
+            {"id": "cccccccc-0000-4000-8000-000000000001", "name": "Rock",
+             "components": {"Transform": {}, "PolygonCollider": {"points": )" +
+               points + "}}}] }";
+    };
+    auto scene = parseScene(polygon("[[0, -8], [10.5, 8], [-8, 8]]"), "rock.scene.json");
+    REQUIRE_MESSAGE(scene.ok(), (scene.ok() ? "" : scene.error().message));
+    const std::vector<Vec2> want{{0, -8}, {10.5f, 8}, {-8, 8}};
+    CHECK(scene->get<PolygonCollider>(scene->findByName("Rock")).points == want);
+    auto again = parseScene(serializeScene(scene.value()), "again.scene.json");
+    REQUIRE(again.ok());
+    CHECK(again->get<PolygonCollider>(again->findByName("Rock")).points == want);
+
+    const std::string where = "entities[0] ('Rock').components.PolygonCollider.points";
+    CHECK(contains(sceneError(polygon("[[0, 0], [1, 1]]")), where + ": needs at least 3 points"));
+    CHECK(contains(sceneError(polygon("[[0, 0], [1, 1], [2, 2]]")), where + ": all its points are on one line"));
+    CHECK(contains(sceneError(polygon("[[0, 0], [8, 8], [8, 0], [0, 8]]")), where + ": two of its sides cross"));
+    CHECK(contains(sceneError(polygon("[[0, 0], [1], [2, 2]]")), "points[1]: expected [x, y]"));
+    CHECK(contains(sceneError(polygon("7")), "expected an array of points"));
+    std::string many = "[";
+    for (int i = 0; i < 65; ++i)
+        many += (i > 0 ? ", [" : "[") + std::to_string(i) + ", " + std::to_string(i * i) + "]";
+    CHECK(contains(sceneError(polygon(many + "]")), "too many points; the limit is 64"));
 }
 
 TEST_CASE("Value ranges come from the component descriptors") {
@@ -480,7 +546,7 @@ TEST_CASE("Every component survives a save and load with its descriptor") {
     CHECK(contains(problems[0].message, "is a scene, not a texture"));
     scene.registry().remove<KinematicBody>(e);
     CHECK(contains(validateEntity(scene, e, &registry).back().message,
-                   "requires Transform, BoxCollider and KinematicBody"));
+                   "requires Transform, KinematicBody and a collider"));
 }
 
 TEST_CASE("Descriptors: names, labels and requirements") {
@@ -511,6 +577,14 @@ TEST_CASE("Descriptors: names, labels and requirements") {
     controller.add(scene, e);
     REQUIRE(dependents(scene, e, *findComponentType("BoxCollider")).size() == 1);
     CHECK(dependents(scene, e, *findComponentType("Sprite")).empty());
+
+    // With another collider beside it, the box is not needed any more...
+    scene.set(e, CircleCollider{});
+    CHECK(dependents(scene, e, *findComponentType("BoxCollider")).empty());
+    scene.registry().remove<BoxCollider>(e);
+    // ...and then the circle is: nothing is missing.
+    CHECK(missingRequirements(scene, e, controller).empty());
+    CHECK(dependents(scene, e, *findComponentType("CircleCollider")).size() == 1);
 }
 
 TEST_CASE("Copy and paste of entities keeps internal references") {

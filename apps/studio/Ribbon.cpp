@@ -166,10 +166,7 @@ void insertComponent(StudioApp& app, std::string_view name) {
                                         : name == "ShadowCaster"  ? "Shadow Caster"
                                                                   : name));
     }
-    if (auto added = doc->addComponent(entity, *info); !added) {
-        app.notify(added.error().message, true);
-        return;
-    }
+    if (!app.addComponent(entity, *info)) return;
     app.select(entity);
     if (name == "Light" || name == "ShadowCaster") {
         const scene::ComponentInfo* lighting = scene::findComponentType("Lighting");
@@ -431,8 +428,9 @@ void Ribbon::drawInsert(StudioApp& app) {
                       canEdit)) {
             insertComponent(app, "ParticleEmitter");
         }
-        if (bigButton(app, "physics", "Physics", std::format("Makes it fall, bounce and get pushed around.{}", target),
-                      {}, canEdit)) {
+        if (bigButton(app, "physics", "Physics",
+                      std::format("Makes it fall, roll, tip over, bounce and get pushed around.{}", target), {},
+                      canEdit)) {
             insertComponent(app, "PhysicsBody");
         }
         Column c;
@@ -470,13 +468,16 @@ void Ribbon::drawInsert(StudioApp& app) {
                                                  "enemies and more")) {
             app.showToolboxCategory({});
         }
-        constexpr const char* kCategories[] = {"Characters", "Ground", "Platforms", "Items", "Enemies",
-                                               "Hazards",    "Goals",  "Effects",   "Decoration"};
-        const float w = columnWidth({"Characters", "Decoration", "Platforms"}, false);
-        for (std::size_t col = 0; col < 3; ++col) {
+        // (Long names together: the whole tab still fits a small window.)
+        constexpr const char* kCategories[4][3] = {{"Characters", "Platforms", "Decoration"},
+                                                   {"Enemies", "Hazards", "Physics"},
+                                                   {"Ground", "Effects", "Goals"},
+                                                   {"Items", "", ""}};
+        for (const auto& column : kCategories) {
             Column c;
-            for (std::size_t row = 0; row < 3; ++row) {
-                const char* category = kCategories[col * 3 + row];
+            const float w = columnWidth({column[0], column[1], column[2]}, false);
+            for (const char* category : column) {
+                if (*category == '\0') continue;
                 if (smallButton(app, nullptr, category, std::format("Show the Toolbox's {}", category), w)) {
                     app.showToolboxCategory(category);
                 }

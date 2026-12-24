@@ -1083,3 +1083,65 @@ TEST_CASE("Netgame: a kept place ends after the hold; a new connection takes ove
     for (int i = 0; i < 10; ++i) h.step();
     CHECK(h.server->playerCount() == 1);
 }
+
+TEST_CASE("Netgame: round characters are predicted on turned ground; everyone sees bodies roll") {
+    // A place of our own: a hero with a round collider, a hill, a turned plank, a ball.
+    runtime::LoadedGame game = loadExample("platformer");
+    Scene scene;
+    const auto put = [&](const char* name, Vec2 at, float turned) {
+        const Entity e = scene.createEntity(name);
+        scene.set(e, Transform{at, turned});
+        return e;
+    };
+    const Entity floor = put("Floor", {500, 210}, 0.0f);
+    scene.set(floor, BoxCollider{{1200, 20}});
+    const Entity hill = put("Hill", {0, 0}, 0.0f);
+    scene.set(hill, PolygonCollider{{{200, 200}, {280, 160}, {330, 160}, {400, 200}}});
+    const Entity plank = put("Plank", {470, 190}, -25.0f);
+    scene.set(plank, BoxCollider{{80, 10}});
+    const Entity slope = put("Slope", {0, 0}, 0.0f);
+    scene.set(slope, PolygonCollider{{{700, 200}, {700, 120}, {800, 200}}});
+    const Entity ball = put("Ball", {704, 100}, 0.0f);
+    scene.set(ball, CircleCollider{8.0f});
+    scene.set(ball, PhysicsBody{});
+    const Entity hero = put("Hero", {120, 190}, 0.0f);
+    scene.set(hero, CircleCollider{7.0f, {0, 1}});
+    scene.set(hero, KinematicBody{});
+    scene.set(hero, PlatformerController{});
+    scene.set(hero, Player{});
+    // What it holds is not in its way.
+    const Entity shield = scene.createEntity("Shield", hero);
+    scene.set(shield, Transform{{10, 0}});
+    scene.set(shield, BoxCollider{{4, 12}});
+    ensureServices(scene);
+    game.startScene = std::move(scene);
+
+    Harness h(std::move(game));
+    LinkConditions link;
+    link.latencyMs = 50;
+    GameClient& ada = h.addClient("Ada", link);
+    h.runUntilPlaying();
+    h.run(30);
+    const float startX = h.serverPosition(ada.player()).x;
+    CHECK(h.serverPosition(ada.player()).y ==
+          doctest::Approx(192.0f).epsilon(0.0001)); // the shield does not hold it up
+    float turned = 0.0f;
+    float highest = 1000.0f;
+    h.hold(0, {"move_right"});
+    for (int i = 0; i < 240; ++i) {
+        h.step();
+        const Entity seen = ada.view().findByName("Ball");
+        REQUIRE_FALSE(seen.isNull());
+        turned = std::max(turned, std::abs(ada.view().get<Transform>(seen).rotation));
+        highest = std::min(highest, h.serverPosition(ada.player()).y);
+    }
+    h.hold(0, {});
+    h.run(60);
+    CHECK(h.serverPosition(ada.player()).x > startX + 300.0f); // over the hill and up the plank
+    CHECK(highest < 153.0f);
+    const auto view = h.viewPosition(0, ada.player());
+    REQUIRE(view);
+    CHECK(near(*view, h.serverPosition(ada.player()), 0.05f));
+    CHECK(ada.stats().corrections == 0);
+    CHECK(turned > 90.0f);
+}

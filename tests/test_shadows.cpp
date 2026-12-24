@@ -355,6 +355,27 @@ TEST_CASE("Shadows: casters' outlines: boxes turn, circles, tiles, pictures") {
     REQUIRE(outlines.size() == 1);
     CHECK(render::outlineArea(outlines[0]) == doctest::Approx(3.14159f * 64.0f).epsilon(0.05));
 
+    // Without a picture: its colliders as they are, turned, of any shape.
+    const Entity ramp = scene.createEntity("Ramp");
+    scene.set(ramp, Transform{{200.0f, 100.0f}, 90.0f});
+    PolygonCollider triangle;
+    triangle.points = {{20.0f, -10.0f}, {-20.0f, 10.0f}, {20.0f, 10.0f}}; // the other way round
+    scene.set(ramp, triangle);
+    scene.set(ramp, CircleCollider{5.0f, {30.0f, 0.0f}});
+    scene.set(ramp, ShadowCaster{});
+    outlines = render::shadowOutlines(scene, ramp);
+    REQUIRE(outlines.size() == 2);
+    CHECK(render::outlineArea(outlines[0]) == doctest::Approx(3.14159f * 25.0f).epsilon(0.05));
+    CHECK(boundsAround(outlines[0]).center().y == doctest::Approx(130.0f)); // its right, turned, is down
+    CHECK(render::outlineArea(outlines[1]) == doctest::Approx(400.0f));     // clockwise again
+    CHECK(boundsAround(outlines[1]).w == doctest::Approx(20.0f));
+    CHECK(boundsAround(outlines[1]).h == doctest::Approx(40.0f));
+    // A circle caster takes the space around them.
+    scene.set(ramp, round);
+    outlines = render::shadowOutlines(scene, ramp);
+    REQUIRE(outlines.size() == 1);
+    CHECK(boundsAround(outlines[0]).center().x == doctest::Approx(200.0f));
+
     // Tiles: solid ones joined, in the world.
     const Entity wall = scene.createEntity("Wall");
     scene.set(wall, Transform{{0.0f, 0.0f}});

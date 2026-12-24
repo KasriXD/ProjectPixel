@@ -1,5 +1,6 @@
 px_add_module(scene
     SOURCES
+        src/Colliders.cpp
         src/ComponentInfo.cpp
         src/Components.cpp
         src/Layers.cpp
@@ -9,4 +10,5 @@ px_add_module(scene
     DEPS
         px::core
         px::assets
+        px::physics
         px::shading)

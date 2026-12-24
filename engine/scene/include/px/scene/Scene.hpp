@@ -71,7 +71,10 @@ public:
     [[nodiscard]] std::size_t entityCount() const { return m_order.size(); }
 
     // --- Hierarchy ---------------------------------------------------------------------
-    [[nodiscard]] Entity parent(Entity entity) const;
+    [[nodiscard]] Entity parent(Entity entity) const {
+        if (!isAlive(entity) || entity.index >= m_parents.size()) return kNullEntity;
+        return m_parents[entity.index];
+    }
     [[nodiscard]] std::vector<Entity> children(Entity entity) const;
     [[nodiscard]] bool hasChildren(Entity entity) const;
     // True if `ancestor` is the parent, grandparent, ... of `entity`.

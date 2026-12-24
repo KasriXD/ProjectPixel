@@ -41,6 +41,9 @@ set_target_properties(px_monocypher PROPERTIES POSITION_INDEPENDENT_CODE ON)
 # Luau: scripting language compiler and VM.
 add_subdirectory(luau)
 
+# Box2D: rigid bodies (px_physics; docs/physics.md).
+add_subdirectory(box2d)
+
 # ENet: UDP transport for multiplayer (not for the browser).
 if(PX_ENABLE_ENET)
     add_subdirectory(enet)

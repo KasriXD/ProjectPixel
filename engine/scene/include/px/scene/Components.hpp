@@ -32,6 +32,7 @@ struct Transform {
     Vec2 position{};       // world units (1 unit = 1 pixel at zoom 1), Y-down
     float rotation = 0.0f; // degrees, clockwise
     Vec2 scale{1.0f, 1.0f};
+    bool operator==(const Transform&) const = default;
 };
 
 // Maps a point from the space described by `space` (e.g. a parent's world
@@ -106,44 +107,80 @@ struct Tilemap {
     }
 };
 
-// Axis-aligned box centred on Transform.position + offset.
-// Solid colliders block kinematic bodies; triggers only report overlaps.
+// Colliders are what the physics, the triggers and the rays go by (docs/physics.md).
+// Solid ones block what moves; triggers only report overlaps. They turn (and flip, when
+// a scale is negative) with their entity, but keep the size they were given. An entity may
+// have several of them: together they are one shape. `offset` is where they are, around
+// the entity's position. scene/Colliders.hpp gives them as shapes.
 struct BoxCollider {
     Vec2 size{16.0f, 16.0f};
     Vec2 offset{};
     bool isTrigger = false;
-    bool oneWay = false; // solid only from above: bodies jump up through it (platforms)
+    bool oneWay = false;  // solid only from above: bodies jump up through it (platforms)
+    bool upright = false; // does not turn with its entity
 
+    // The box while its entity is not turned.
     [[nodiscard]] Rect worldRect(Vec2 position) const { return Rect::fromCenter(position + offset, size); }
+};
+
+struct CircleCollider {
+    float radius = 8.0f;
+    Vec2 offset{};
+    bool isTrigger = false;
+};
+
+// A box of `size` whose shorter ends are round.
+struct CapsuleCollider {
+    Vec2 size{12.0f, 24.0f};
+    Vec2 offset{};
+    bool isTrigger = false;
+    bool upright = false;
+};
+
+// Any outline that does not cross itself.
+struct PolygonCollider {
+    std::vector<Vec2> points{{0.0f, -8.0f}, {8.0f, 8.0f}, {-8.0f, 8.0f}};
+    Vec2 offset{};
+    bool isTrigger = false;
+    bool oneWay = false; // solid only from above
+    bool upright = false;
 };
 
 // A body moved by gameplay code and stopped by solid geometry.
 struct KinematicBody {
+    // Seen from above: no floors or ceilings, it slides along whatever it meets
+    // (as TopDownController bodies always do).
+    bool floating = false;
     Vec2 velocity{};         // runtime
     bool onGround = false;   // runtime
     bool hitCeiling = false; // runtime
     bool hitWall = false;    // runtime
     Entity ground;           // runtime: solid entity it stands on (null for tiles); used to carry riders
+    Vec2 groundPoint{};      // runtime: where it stands on it
 };
 
-// A box that falls, slides, bounces and can be pushed: crates, balls, rocks.
-// The engine moves it by its velocity with gravity, stopped by solid tiles and
-// boxes; characters stand on it and push it by walking into it. Needs a
-// Transform and a solid BoxCollider (ignored on entities with a KinematicBody).
+// Something that falls, slides, rolls, tumbles, bounces, stacks and can be
+// pushed: crates, balls, rocks, planks. The engine moves it (docs/physics.md);
+// characters stand on it and push it by walking into it. Its shape is its solid
+// colliders and those of its children that have no body of their own. Needs a
+// Transform (ignored on entities with a KinematicBody).
 struct PhysicsBody {
-    float gravity = 900.0f;   // units/s^2 downwards (0: top-down games, floating things)
-    float bounce = 0.0f;      // 0: stops where it hits; 1: bounces back as fast
-    float friction = 600.0f;  // units/s^2 of slowing while sliding on the ground (without gravity: always)
-    float drag = 0.0f;        // share of its speed lost per second in the air
-    float mass = 1.0f;        // heavier things are harder to push and move less from impulses
-    float maxSpeed = 800.0f;  // units/s on each axis
-    bool pushable = true;     // characters push it by walking into it
-    Vec2 velocity{};          // runtime
-    bool onGround = false;    // runtime
+    float gravity = 900.0f;        // units/s^2 downwards (0: top-down games, floating things)
+    float bounce = 0.0f;           // 0: stops where it hits; 1: bounces back as fast
+    float friction = 600.0f;       // units/s^2 of slowing while sliding on the ground (without gravity: always)
+    float rollingFriction = 40.0f; // units/s^2 of slowing while rolling on the ground
+    float drag = 0.0f;             // share of its speed lost per second in the air
+    float mass = 1.0f;             // heavier things are harder to push and move less from impulses
+    float maxSpeed = 800.0f;       // units/s on each axis
+    bool pushable = true;          // characters push it by walking into it
+    bool turns = true;             // rolls, tips over and spins (false: it keeps its turn)
+    Vec2 velocity{};               // runtime: of its middle
+    float spin = 0.0f;             // runtime: degrees per second, clockwise
+    bool onGround = false;         // runtime
 };
 
-// Reusable side-view character movement. Requires Transform, BoxCollider and
-// KinematicBody. Reads the "move_left", "move_right" and "jump" actions.
+// Reusable side-view character movement. Requires Transform, KinematicBody and
+// a collider. Reads the "move_left", "move_right" and "jump" actions.
 struct PlatformerController {
     float maxSpeed = 110.0f;        // units/s
     float acceleration = 1200.0f;   // units/s^2 on the ground
@@ -162,8 +199,8 @@ struct PlatformerController {
 };
 
 // Reusable top-down character movement: seen from above, no gravity, moving
-// in all eight directions at the same speed. Requires Transform, BoxCollider
-// and KinematicBody. Reads the "move_left", "move_right", "move_up" and
+// in all eight directions at the same speed. Requires Transform, KinematicBody
+// and a collider. Reads the "move_left", "move_right", "move_up" and
 // "move_down" actions.
 struct TopDownController {
     float maxSpeed = 80.0f;       // units/s
@@ -518,7 +555,7 @@ struct ShadowCaster {
     // "box" (size, turned with the entity), "circle" (size.x across), "picture"
     // (the outline of the sprite's picture) or "tiles" (a tilemap's solid tiles).
     std::string shape = "box";
-    Vec2 size{};             // 0: the sprite's size, else the box collider's
+    Vec2 size{};             // 0: the sprite's size, else its colliders as they are
     Vec2 offset{};           // from the entity's position
     float opacity = 1.0f;    // how much light it stops: 1 all of it, 0.5 half
     float height = 1.0f;     // times a light's shadowLength (taller things cast longer shadows)

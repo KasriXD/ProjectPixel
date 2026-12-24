@@ -1,6 +1,6 @@
 {
   "format": "px.scene",
-  "formatVersion": 5,
+  "formatVersion": 6,
   "name": "Turning Pixels",
   "settings": {
     "backgroundColor": "#3a4a5c"

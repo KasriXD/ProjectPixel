@@ -1,6 +1,6 @@
 {
   "format": "px.scene",
-  "formatVersion": 5,
+  "formatVersion": 6,
   "name": "Level 1",
   "settings": {
     "backgroundColor": "#9bd4f0",
@@ -1324,6 +1324,175 @@
       }
     },
     {
+      "id": "180b9d25-b054-5aac-a093-520921134844",
+      "name": "Loose Things",
+      "components": {}
+    },
+    {
+      "id": "83991500-515f-5642-b077-4a723e8fe4ac",
+      "name": "Ball",
+      "parent": "180b9d25-b054-5aac-a093-520921134844",
+      "components": {
+        "Transform": {
+          "position": [1152, 168],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "d73f2d83-be6c-522e-a0fe-e2dbc22c2575",
+          "source": [0, 0, 0, 0],
+          "size": [16, 16],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 3,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "CircleCollider": {
+          "radius": 8,
+          "offset": [0, 0],
+          "isTrigger": false
+        },
+        "PhysicsBody": {
+          "gravity": 900,
+          "bounce": 0.7,
+          "friction": 600,
+          "rollingFriction": 25,
+          "drag": 0,
+          "mass": 0.4,
+          "maxSpeed": 800,
+          "pushable": true
+        },
+        "PrefabInstance": {
+          "prefab": "d1512cd6-03fe-542b-9612-daf2b57b23d9"
+        }
+      }
+    },
+    {
+      "id": "36fb0650-46eb-5f17-8595-d57464768a9b",
+      "name": "Crate 1",
+      "parent": "180b9d25-b054-5aac-a093-520921134844",
+      "components": {
+        "Transform": {
+          "position": [1188, 168],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "782c3432-d57a-558a-a29f-2eb189772494",
+          "source": [48, 0, 16, 16],
+          "size": [16, 16],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 2,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "BoxCollider": {
+          "size": [16, 16],
+          "offset": [0, 0],
+          "isTrigger": false,
+          "oneWay": false
+        },
+        "PhysicsBody": {
+          "gravity": 900,
+          "bounce": 0.1,
+          "friction": 500,
+          "drag": 0,
+          "mass": 0.5,
+          "maxSpeed": 800,
+          "pushable": true
+        },
+        "PrefabInstance": {
+          "prefab": "b806a26e-21c5-5f11-a579-4d1d0b477f59"
+        }
+      }
+    },
+    {
+      "id": "3666e40a-23e8-5a10-8917-2c49c5f2fa17",
+      "name": "Crate 2",
+      "parent": "180b9d25-b054-5aac-a093-520921134844",
+      "components": {
+        "Transform": {
+          "position": [1204, 168],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "782c3432-d57a-558a-a29f-2eb189772494",
+          "source": [48, 0, 16, 16],
+          "size": [16, 16],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 2,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "BoxCollider": {
+          "size": [16, 16],
+          "offset": [0, 0],
+          "isTrigger": false,
+          "oneWay": false
+        },
+        "PhysicsBody": {
+          "gravity": 900,
+          "bounce": 0.1,
+          "friction": 500,
+          "drag": 0,
+          "mass": 0.5,
+          "maxSpeed": 800,
+          "pushable": true
+        },
+        "PrefabInstance": {
+          "prefab": "b806a26e-21c5-5f11-a579-4d1d0b477f59"
+        }
+      }
+    },
+    {
+      "id": "25bb8984-b50f-5477-a5bc-18ee38e509e5",
+      "name": "Crate 3",
+      "parent": "180b9d25-b054-5aac-a093-520921134844",
+      "components": {
+        "Transform": {
+          "position": [1196, 152],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "782c3432-d57a-558a-a29f-2eb189772494",
+          "source": [48, 0, 16, 16],
+          "size": [16, 16],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 2,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "BoxCollider": {
+          "size": [16, 16],
+          "offset": [0, 0],
+          "isTrigger": false,
+          "oneWay": false
+        },
+        "PhysicsBody": {
+          "gravity": 900,
+          "bounce": 0.1,
+          "friction": 500,
+          "drag": 0,
+          "mass": 0.5,
+          "maxSpeed": 800,
+          "pushable": true
+        },
+        "PrefabInstance": {
+          "prefab": "b806a26e-21c5-5f11-a579-4d1d0b477f59"
+        }
+      }
+    },
+    {
       "id": "5fe5e5a3-bef5-5731-b31f-3b81ff283b9e",
       "name": "Score",
       "components": {
@@ -1407,7 +1576,8 @@
           "size": [10, 14],
           "offset": [0, 1],
           "isTrigger": false,
-          "oneWay": false
+          "oneWay": false,
+          "upright": true
         },
         "KinematicBody": {},
         "PlatformerController": {

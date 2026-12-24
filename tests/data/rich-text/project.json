@@ -4,7 +4,7 @@
   "id": "f4eeee34-610f-574e-ad16-cf83477b8997",
   "name": "Test: Rich Text",
   "description": "Words in colours, bold, slanted, underlined and struck through in a smooth outline font, pixel-art letters and the built-in letters, pictures and tiles inside texts, a wrapped box, a colour inside a joined Arabic word, a screen text, waving and shaking words and a text typing out: the rich text picture checks (docs/text.md#rich-text, docs/text.md#text-effects).",
-  "engineVersion": "0.48.1",
+  "engineVersion": "0.50.0",
   "startScene": "d77762fd-2b06-5934-a6bb-381218a7e634",
   "settings": {
     "gameType": "topdown",

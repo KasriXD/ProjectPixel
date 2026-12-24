@@ -1,6 +1,6 @@
 {
   "format": "px.scene",
-  "formatVersion": 5,
+  "formatVersion": 6,
   "name": "Crate Lab",
   "settings": {
     "backgroundColor": "#1c202a",
@@ -122,14 +122,12 @@
           "drag": 0,
           "mass": 1,
           "maxSpeed": 800,
-          "pushable": true
+          "pushable": true,
+          "turns": false
         },
         "Tags": [
           "crate"
-        ],
-        "PrefabInstance": {
-          "prefab": "a01f4d19-74fd-5cca-82a0-2625fd69f1c9"
-        }
+        ]
       }
     },
     {
@@ -666,16 +664,16 @@
           "flipY": false,
           "visible": true
         },
-        "BoxCollider": {
-          "size": [40, 40],
+        "CircleCollider": {
+          "radius": 20,
           "offset": [0, 0],
-          "isTrigger": false,
-          "oneWay": false
+          "isTrigger": false
         },
         "PhysicsBody": {
           "gravity": 1400,
-          "bounce": 0.75,
-          "friction": 200,
+          "bounce": 0.6,
+          "friction": 700,
+          "rollingFriction": 30,
           "drag": 0,
           "mass": 0.5,
           "maxSpeed": 800,
@@ -892,7 +890,8 @@
           "size": [28, 60],
           "offset": [0, 6],
           "isTrigger": false,
-          "oneWay": false
+          "oneWay": false,
+          "upright": true
         },
         "KinematicBody": {},
         "PlatformerController": {

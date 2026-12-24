@@ -1,5 +1,6 @@
 #include "px/editor/Tutorial.hpp"
 
+#include "px/scene/Colliders.hpp"
 #include "px/scene/Components.hpp"
 
 #include <array>
@@ -20,8 +21,7 @@ TutorialScene describeForTutorial(const scene::Scene& scene, const assets::Asset
                 }
             }
         }
-        if (const auto* box = scene.tryGet<scene::BoxCollider>(e);
-            box != nullptr && !box->isTrigger && scene.tryGet<scene::KinematicBody>(e) == nullptr &&
+        if (scene::collidersOn(scene, e).anySolid() && scene.tryGet<scene::KinematicBody>(e) == nullptr &&
             scene.tryGet<scene::Player>(e) == nullptr && scene.tryGet<scene::Scripts>(e) == nullptr) {
             out.ground = true; // a solid block (scripted ones move or vanish: crates, lock blocks)
         }

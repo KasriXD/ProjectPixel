@@ -1,6 +1,6 @@
 {
   "format": "px.scene",
-  "formatVersion": 5,
+  "formatVersion": 6,
   "name": "Arena",
   "settings": {
     "backgroundColor": "#1c2030"
@@ -105,7 +105,7 @@
             "4 . . . . . . . . . . . . . . . . . . . . . . 5",
             "4 . . . . . 4 5 . . . . . . . . 4 5 . . . . . 4",
             "4 . . . . . 5 4 . . . . . . . . 5 4 . . . . . 4",
-            "5 . . . . . . . . . . . . . . . . . . . . . . 4",
+            "5 . . . . . . . . 4 5 4 . 4 4 5 . . . . . . . 4",
             "4 . . . . . . . . . . . . . . . . . . . . . . 4",
             "4 . . . . . . . . . . . . . . . . . . . . . . 5",
             "4 4 5 4 4 4 4 5 4 4 4 4 5 4 4 4 4 5 4 4 4 4 5 4"
@@ -249,6 +249,461 @@
       }
     },
     {
+      "id": "ed9b3a21-55cc-5aac-8761-3b5d44b2650f",
+      "name": "Loose Things",
+      "components": {}
+    },
+    {
+      "id": "9d971478-4765-5fc2-87dc-ce5fa337c6d3",
+      "name": "Barrel 1",
+      "parent": "ed9b3a21-55cc-5aac-8761-3b5d44b2650f",
+      "components": {
+        "Transform": {
+          "position": [676, 302],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "4165b2dd-2568-55d6-8a2d-e5d8a0376cc3",
+          "source": [0, 0, 0, 0],
+          "size": [44, 44],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 5,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "CircleCollider": {
+          "radius": 21,
+          "offset": [0, 0],
+          "isTrigger": false
+        },
+        "PhysicsBody": {
+          "gravity": 0,
+          "bounce": 0.2,
+          "friction": 700,
+          "drag": 0,
+          "mass": 0.8,
+          "maxSpeed": 800,
+          "pushable": true
+        }
+      }
+    },
+    {
+      "id": "36d5672d-ca8a-532d-87f8-95a63e0039dd",
+      "name": "Barrel 2",
+      "parent": "ed9b3a21-55cc-5aac-8761-3b5d44b2650f",
+      "components": {
+        "Transform": {
+          "position": [948, 470],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "4165b2dd-2568-55d6-8a2d-e5d8a0376cc3",
+          "source": [0, 0, 0, 0],
+          "size": [44, 44],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 5,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "CircleCollider": {
+          "radius": 21,
+          "offset": [0, 0],
+          "isTrigger": false
+        },
+        "PhysicsBody": {
+          "gravity": 0,
+          "bounce": 0.2,
+          "friction": 700,
+          "drag": 0,
+          "mass": 0.8,
+          "maxSpeed": 800,
+          "pushable": true
+        }
+      }
+    },
+    {
+      "id": "0f0ebef3-ddde-5703-8c96-d0da6b08488a",
+      "name": "Barrel 3",
+      "parent": "ed9b3a21-55cc-5aac-8761-3b5d44b2650f",
+      "components": {
+        "Transform": {
+          "position": [420, 448],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "4165b2dd-2568-55d6-8a2d-e5d8a0376cc3",
+          "source": [0, 0, 0, 0],
+          "size": [44, 44],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 5,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "CircleCollider": {
+          "radius": 21,
+          "offset": [0, 0],
+          "isTrigger": false
+        },
+        "PhysicsBody": {
+          "gravity": 0,
+          "bounce": 0.2,
+          "friction": 700,
+          "drag": 0,
+          "mass": 0.8,
+          "maxSpeed": 800,
+          "pushable": true
+        }
+      }
+    },
+    {
+      "id": "a708bd76-fee5-5539-8f4a-e1d5eecf1a99",
+      "name": "Barrel 4",
+      "parent": "ed9b3a21-55cc-5aac-8761-3b5d44b2650f",
+      "components": {
+        "Transform": {
+          "position": [1130, 420],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "4165b2dd-2568-55d6-8a2d-e5d8a0376cc3",
+          "source": [0, 0, 0, 0],
+          "size": [44, 44],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 5,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "CircleCollider": {
+          "radius": 21,
+          "offset": [0, 0],
+          "isTrigger": false
+        },
+        "PhysicsBody": {
+          "gravity": 0,
+          "bounce": 0.2,
+          "friction": 700,
+          "drag": 0,
+          "mass": 0.8,
+          "maxSpeed": 800,
+          "pushable": true
+        }
+      }
+    },
+    {
+      "id": "30472e20-69a9-54ed-96ab-ee1751091e9a",
+      "name": "Barrel 5",
+      "parent": "ed9b3a21-55cc-5aac-8761-3b5d44b2650f",
+      "components": {
+        "Transform": {
+          "position": [1220, 500],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "4165b2dd-2568-55d6-8a2d-e5d8a0376cc3",
+          "source": [0, 0, 0, 0],
+          "size": [44, 44],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 5,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "CircleCollider": {
+          "radius": 21,
+          "offset": [0, 0],
+          "isTrigger": false
+        },
+        "PhysicsBody": {
+          "gravity": 0,
+          "bounce": 0.2,
+          "friction": 700,
+          "drag": 0,
+          "mass": 0.8,
+          "maxSpeed": 800,
+          "pushable": true
+        }
+      }
+    },
+    {
+      "id": "64f09431-27cb-58d4-9ee6-352d58947f41",
+      "name": "Barrel 6",
+      "parent": "ed9b3a21-55cc-5aac-8761-3b5d44b2650f",
+      "components": {
+        "Transform": {
+          "position": [330, 620],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "4165b2dd-2568-55d6-8a2d-e5d8a0376cc3",
+          "source": [0, 0, 0, 0],
+          "size": [44, 44],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 5,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "CircleCollider": {
+          "radius": 21,
+          "offset": [0, 0],
+          "isTrigger": false
+        },
+        "PhysicsBody": {
+          "gravity": 0,
+          "bounce": 0.2,
+          "friction": 700,
+          "drag": 0,
+          "mass": 0.8,
+          "maxSpeed": 800,
+          "pushable": true
+        }
+      }
+    },
+    {
+      "id": "9c64af35-92ce-5349-92ce-5d7b91d731e6",
+      "name": "Crate 1",
+      "parent": "ed9b3a21-55cc-5aac-8761-3b5d44b2650f",
+      "components": {
+        "Transform": {
+          "position": [604, 392],
+          "rotation": 10,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "ffcd40e3-9820-5284-afaf-9d2dca982969",
+          "source": [0, 0, 0, 0],
+          "size": [48, 48],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 5,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "BoxCollider": {
+          "size": [48, 48],
+          "offset": [0, 0],
+          "isTrigger": false,
+          "oneWay": false
+        },
+        "PhysicsBody": {
+          "gravity": 0,
+          "bounce": 0.2,
+          "friction": 700,
+          "drag": 0,
+          "mass": 1.2,
+          "maxSpeed": 800,
+          "pushable": true
+        }
+      }
+    },
+    {
+      "id": "468b1fe0-dffd-5e2a-bb96-136e544bcdd7",
+      "name": "Crate 2",
+      "parent": "ed9b3a21-55cc-5aac-8761-3b5d44b2650f",
+      "components": {
+        "Transform": {
+          "position": [1000, 330],
+          "rotation": -20,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "ffcd40e3-9820-5284-afaf-9d2dca982969",
+          "source": [0, 0, 0, 0],
+          "size": [48, 48],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 5,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "BoxCollider": {
+          "size": [48, 48],
+          "offset": [0, 0],
+          "isTrigger": false,
+          "oneWay": false
+        },
+        "PhysicsBody": {
+          "gravity": 0,
+          "bounce": 0.2,
+          "friction": 700,
+          "drag": 0,
+          "mass": 1.2,
+          "maxSpeed": 800,
+          "pushable": true
+        }
+      }
+    },
+    {
+      "id": "e79f6c09-e1c6-58a6-946e-3e62ce69acbb",
+      "name": "Crate 3",
+      "parent": "ed9b3a21-55cc-5aac-8761-3b5d44b2650f",
+      "components": {
+        "Transform": {
+          "position": [600, 560],
+          "rotation": 30,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "ffcd40e3-9820-5284-afaf-9d2dca982969",
+          "source": [0, 0, 0, 0],
+          "size": [48, 48],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 5,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "BoxCollider": {
+          "size": [48, 48],
+          "offset": [0, 0],
+          "isTrigger": false,
+          "oneWay": false
+        },
+        "PhysicsBody": {
+          "gravity": 0,
+          "bounce": 0.2,
+          "friction": 700,
+          "drag": 0,
+          "mass": 1.2,
+          "maxSpeed": 800,
+          "pushable": true
+        }
+      }
+    },
+    {
+      "id": "f73cd823-f633-5a33-8774-c5bad6fc61de",
+      "name": "Crate 4",
+      "parent": "ed9b3a21-55cc-5aac-8761-3b5d44b2650f",
+      "components": {
+        "Transform": {
+          "position": [980, 590],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "ffcd40e3-9820-5284-afaf-9d2dca982969",
+          "source": [0, 0, 0, 0],
+          "size": [48, 48],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 5,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "BoxCollider": {
+          "size": [48, 48],
+          "offset": [0, 0],
+          "isTrigger": false,
+          "oneWay": false
+        },
+        "PhysicsBody": {
+          "gravity": 0,
+          "bounce": 0.2,
+          "friction": 700,
+          "drag": 0,
+          "mass": 1.2,
+          "maxSpeed": 800,
+          "pushable": true
+        }
+      }
+    },
+    {
+      "id": "3cfaa294-c1f0-5b36-a4cb-bab846efcb35",
+      "name": "Crate 5",
+      "parent": "ed9b3a21-55cc-5aac-8761-3b5d44b2650f",
+      "components": {
+        "Transform": {
+          "position": [330, 300],
+          "rotation": 45,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "ffcd40e3-9820-5284-afaf-9d2dca982969",
+          "source": [0, 0, 0, 0],
+          "size": [48, 48],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 5,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "BoxCollider": {
+          "size": [48, 48],
+          "offset": [0, 0],
+          "isTrigger": false,
+          "oneWay": false
+        },
+        "PhysicsBody": {
+          "gravity": 0,
+          "bounce": 0.2,
+          "friction": 700,
+          "drag": 0,
+          "mass": 1.2,
+          "maxSpeed": 800,
+          "pushable": true
+        }
+      }
+    },
+    {
+      "id": "d5eb6c62-d1eb-55cf-bb97-9bca811d71d6",
+      "name": "Crate 6",
+      "parent": "ed9b3a21-55cc-5aac-8761-3b5d44b2650f",
+      "components": {
+        "Transform": {
+          "position": [1240, 640],
+          "rotation": 15,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "ffcd40e3-9820-5284-afaf-9d2dca982969",
+          "source": [0, 0, 0, 0],
+          "size": [48, 48],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 5,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "BoxCollider": {
+          "size": [48, 48],
+          "offset": [0, 0],
+          "isTrigger": false,
+          "oneWay": false
+        },
+        "PhysicsBody": {
+          "gravity": 0,
+          "bounce": 0.2,
+          "friction": 700,
+          "drag": 0,
+          "mass": 1.2,
+          "maxSpeed": 800,
+          "pushable": true
+        }
+      }
+    },
+    {
       "id": "544a1ad7-3903-5137-aba9-35b4139b673b",
       "name": "Waves",
       "components": {
@@ -319,12 +774,12 @@
       "name": "Tank",
       "components": {
         "Transform": {
-          "position": [768, 464],
+          "position": [800, 464],
           "rotation": 0,
           "scale": [1, 1]
         },
         "BoxCollider": {
-          "size": [56, 56],
+          "size": [70, 48],
           "offset": [0, 0],
           "isTrigger": false,
           "oneWay": false

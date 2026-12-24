@@ -3,6 +3,7 @@
 #include "StudioApp.hpp"
 #include "Theme.hpp"
 
+#include "px/scene/Colliders.hpp"
 #include "px/scene/Components.hpp"
 
 #include <algorithm>
@@ -176,7 +177,9 @@ const char* entityIcon(const scene::Scene& scene, scene::Entity e) {
     if (scene.tryGet<AudioSource>(e) != nullptr) return "sound";
     if (scene.tryGet<PhysicsBody>(e) != nullptr) return "physics";
     if (scene.tryGet<Sprite>(e) != nullptr) return "sprite";
-    if (const auto* box = scene.tryGet<BoxCollider>(e)) return box->isTrigger ? "trigger" : "block";
+    if (const ColliderSet colliders = collidersOn(scene, e); !colliders.empty()) {
+        return colliders.anySolid() ? "block" : "trigger";
+    }
     if (scene.tryGet<Scripts>(e) != nullptr) return "script";
     if (scene.tryGet<Transform>(e) == nullptr) return "folder"; // a group
     return "frame";                                            // an empty entity

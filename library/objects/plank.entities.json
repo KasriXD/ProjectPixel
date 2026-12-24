@@ -1,0 +1,30 @@
+{
+  "format": "px.entities",
+  "formatVersion": 1,
+  "sceneFormatVersion": 6,
+  "entities": [
+    {
+      "id": "4534ae8e-96da-5bf0-a138-f9ca23db98e1",
+      "name": "Plank",
+      "components": {
+        "Transform": {
+          "position": [0, 0]
+        },
+        "Sprite": {
+          "texture": "b7955933-1e9b-57c1-acff-7c391440c898",
+          "size": [48, 8],
+          "layer": 2
+        },
+        "BoxCollider": {
+          "size": [48, 8],
+          "offset": [0, 0],
+          "isTrigger": false
+        },
+        "PhysicsBody": {
+          "friction": 500,
+          "mass": 0.7
+        }
+      }
+    }
+  ]
+}

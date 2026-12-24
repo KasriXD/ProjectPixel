@@ -1,6 +1,6 @@
 {
   "format": "px.scene",
-  "formatVersion": 5,
+  "formatVersion": 6,
   "name": "Shadows",
   "settings": {
     "backgroundColor": "#305878"

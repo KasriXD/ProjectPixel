@@ -36,7 +36,9 @@ the loader, editor and docs disagree.
 - Only requirements whose absence makes a scene invalid are declared
   (`PlatformerController` requires `Transform`, `BoxCollider` and
   `KinematicBody`); adding a requirement later would reject files that
-  loaded before, so it needs a format version and migration.
+  loaded before, so it needs a format version and migration. (Since
+  [ADR 0080](0080-rigid-bodies-with-box2d.md) a requirement can also be one of
+  several components: any collider will do.)
 - Descriptors are static tables in C++; there is no runtime registration and
   no reflection library.
 

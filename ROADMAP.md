@@ -5,7 +5,7 @@ Status key: **Done** (implemented and verified), **Partial**, **Planned**.
 
 ## Current focus
 
-Milestones 0-49 are done. Milestone 29 (every screen shape) draws every
+Milestones 0-50 are done. Milestone 29 (every screen shape) draws every
 game **inside the screen's safe area** (away from notches, rounded corners
 and home bars), lets a game **show more of the world** on screens shaped
 unlike it (`"fit": "expand"`: a 320 x 180 game is 400 x 180 on a 20:9
@@ -134,7 +134,13 @@ its makers (a role with the new "games" permission) publish them from
 Studio, they are shown "by" the group, their earnings go to the group's
 owner, and scripts read a player's groups and roles (`Groups.rankIn`), with
 test groups for playing in Studio.
-Next: Milestone 50 (real physics: bodies and shapes).
+Milestone 50 (real physics) makes things that are pulled, pushed and hit
+move like real ones: balls roll, planks tip, crates stack and lean on each
+other, seen from the side and from above, worked out by a proven physics
+library (Box2D). Things can be round, capsules or any outline, turn with
+their picture, and have friction and bounciness; characters walk up slopes
+of any shape, stand on bodies, ride them, push them and weigh on them.
+Next: Milestone 51 (physics queries and scripts).
 
 ## Blockers and open items
 
@@ -3287,6 +3293,58 @@ CI: branch run 50148226726 passed all 15 jobs; main run 50154266431 passed
 all 15 (macOS was cancelled before it started, with no runner, and passed
 when re-run) and released v0.49.1.
 
+## Milestone 50: Real physics: bodies and shapes (**Done**)
+
+Things that fall, slide, roll, tip over, stack and bounce like real ones,
+worked out by Box2D 3.2, and colliders of every shape for everything
+([ADR 0080](docs/adr/0080-rigid-bodies-with-box2d.md); guide:
+[physics.md](docs/physics.md)). Older games keep the bodies they had (the
+scene format moves to version 6 by itself).
+
+- [x] **A proven library**: Box2D 3.2.0 (MIT, C), vendored unchanged and
+      pinned (`tools/update_box2d.py`), behind `physics::RigidWorld`; built
+      so that every compiler, processor and browser gets the same numbers.
+- [x] **Shapes**: Circle, Capsule and Polygon Colliders (3 to 64 corners,
+      also bent inwards) beside the Box Collider; all turn with their thing
+      (or stay **Upright**); several shapes, also on children, make one
+      body. Triggers, `Physics.raycast` and `Physics.overlap` go by the true
+      shapes.
+- [x] **Bodies**: `PhysicsBody` things turn, roll, tip over, stack and lean
+      on each other; friction, **rolling friction**, bounce, drag, mass, a
+      highest speed and a **Turns** switch; made of tiles or shapes, the
+      ground has no seams to trip over; crates fall into holes of their own
+      width; what lies still is exactly still (pixel art stays sharp).
+- [x] **Characters** of every shape walk up slopes to 50 degrees, stand on
+      bodies and go along (also when they turn), push them, weigh on them
+      (seesaws) and bump them from below. A box among boxes and tiles moves
+      digit for digit as before.
+- [x] **Scripts**: `entity.velocity` and `entity.onGround` of bodies,
+      `entity.spin`, `entity:applyImpulse(impulse, at)` (a push beside the
+      middle spins).
+- [x] **Multiplayer**: the new shapes and fields are sent (protocol 22);
+      a player's device predicts its character among every shape.
+- [x] **Studio**: *Fit to Picture* (a size, or the picture's outline for a
+      polygon) and a list of corners in Properties, outlines of every shape
+      in the Scene view, picking and selection boxes that follow turned
+      things, the *Physics* button, a **Physics** category in the Toolbox
+      (Pushable Crate and Block, Loose Crate, Ball, Barrel, Boulder, Plank,
+      Log), a Ramp and a Hill.
+- [x] **Examples**: the template *Crate Climb* (a boulder into towers of
+      crates, a ball over a hill); the platformer example's ball and crates;
+      the test games: the shooter's tank collider turns, barrels and crates
+      that bullets push, the puzzle's ball rolls and its crates tumble, the
+      HD platformer's saw is round.
+- [x] **Speed**: a level of 10,000 blocks costs what it did (1.5 ms a tick),
+      a heap of 200 crates 0.12 ms, the unit tests' big world 0.5 ms (0.4
+      before).
+- [x] Tests: `test_shapes.cpp`, `test_mover.cpp`, `test_rigid_world.cpp` (with
+      a fingerprint of 80 tumbling things that every CI platform must
+      match), `test_colliders.cpp`, `test_scene_physics.cpp`,
+      `test_collider_fit.cpp`, and new cases for the scene format, the
+      network, scripts, Studio's editing and picking.
+
+Verified: all 49 tests pass (581 unit tests among them).
+
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
 
 The founder's goal: Project Pixel can make **every kind of 2D game, and some
@@ -3453,21 +3511,28 @@ engine ones.
 
 ### Physics
 
-50. **Real physics: bodies and shapes**: a proven physics library (most
-    likely Box2D) with circles, polygons, capsules and slopes; rigid bodies
-    that stack, roll and bounce; friction and bounciness.
+50. (**Done**) **Real physics: bodies and shapes**: a proven physics library
+    (Box2D) with circles, polygons, capsules and slopes; rigid bodies that
+    stack, roll and bounce; friction and bounciness.
     *From the test games (M34):* colliders are boxes that never turn: the
     shooter's tank turns but its collider does not.
     *From the test games (M35):* the physics puzzle's ball is a box that
     bounces but never rolls or turns; a body standing on a moving body is
-    not carried along.
+    not carried along. (All done in M50.)
 51. **Physics queries and scripts**: triggers, raycasts, shape casts and
     contact events for every shape, in the script API; the existing
     controllers keep working.
+    *From Milestone 50:* rays, overlaps and triggers already go by the true
+    shapes; there are no shape casts and no contact events (what hit what,
+    where and how hard), and in client scripts `Physics.raycast` and
+    `Physics.findPath` find nothing.
 52. **Physics in Studio**: editing collision shapes, a physics debug view,
     physics materials.
     *From the test games (M35):* no way to see the boxes the physics uses
     while playing.
+    *From Milestone 50:* a polygon's corners are typed in Properties, not
+    dragged in the Scene view; the level (tiles, solid things) has no
+    friction or bounciness of its own (ice, trampolines): only bodies do.
 53. **Joints**: hinges, springs, sliders, welds, motors.
     *From the test games (M35):* the puzzle's gates and piston are moved by
     scripts (tweens), not sliders or motors.
@@ -3480,9 +3545,14 @@ engine ones.
     route is corrected about 70 times (the game still plays).
     *From the test games (M35):* physics bodies do not push characters (the
     puzzle's sliding steel block would stop at a player).
+    *From Milestone 50:* characters do not climb steps: a loose plank on the
+    ground is pushed, not walked onto.
 56. **Physics in multiplayer**: rigid bodies sent to players and predicted.
     *From the test games (M35):* standing on and pushing the puzzle's crates
     is corrected on the player's device about 45 times over its route.
+    *From Milestone 50:* still so (about 40 times; about 80 in the shooter,
+    whose tank now drives around crates and barrels); on players' devices a
+    body's `velocity` reads 0.
 57. **(W) Messages: instant**: messages arrive at once, with safe limits for
     who may message whom.
 

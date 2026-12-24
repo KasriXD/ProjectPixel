@@ -357,6 +357,24 @@ TEST_CASE("Editor: picking finds the topmost thing under the mouse") {
     CHECK(editor::pick(scene, {300, 300}) == kNullEntity);
 
     CHECK(entityBounds(scene, ground) == Rect{0, 0, 64, 16});
+    // A turned picture: the box around where its corners are, and it is hit where it is drawn.
+    const Entity turned = scene.createEntity("Turned");
+    scene.set(turned, Transform{{200, 100}, 90.0f});
+    Sprite plank;
+    plank.size = {40, 10};
+    scene.set(turned, plank);
+    CHECK(entityBounds(scene, turned) == Rect{195, 80, 10, 40});
+    CHECK(editor::pick(scene, {200, 118}) == turned);
+    CHECK(editor::pick(scene, {218, 100}) == kNullEntity);
+    scene.get<Transform>(turned).rotation = 45.0f;
+    const Rect aslant = entityBounds(scene, turned);
+    CHECK(aslant.center() == Vec2{200, 100});
+    CHECK(aslant.w == doctest::Approx(50.0 / std::sqrt(2.0)));
+    CHECK(aslant.h == doctest::Approx(50.0 / std::sqrt(2.0)));
+    CHECK(editor::pick(scene, {212, 112}) == turned);
+    CHECK(editor::pick(scene, {212, 88}) == kNullEntity);
+    scene.destroyEntity(turned);
+
     const auto inside = entitiesInside(scene, Rect{30, 0, 20, 20});
     CHECK(inside == std::vector<Entity>{trigger});
     CHECK(snapToGrid({7.9f, -8.2f}, 16.0f) == Vec2{0, -16});
@@ -1113,9 +1131,17 @@ TEST_CASE("Templates: every template makes a project that loads and plays withou
         }
         if (info.id == "crate-climb") {
             CHECK(scene.get<PlatformerController>(session->player()).jumpSpeed == doctest::Approx(320.0f));
-            int crates = 0;
-            for (const Entity e : scene.entities()) crates += scene.tryGet<PhysicsBody>(e) != nullptr;
-            CHECK(crates == 4);
+            // Everything that rolls and tumbles lies where it was put until somebody comes.
+            int bodies = 0;
+            for (const Entity e : scene.entities()) {
+                const auto* body = scene.tryGet<PhysicsBody>(e);
+                if (body == nullptr) continue;
+                ++bodies;
+                CAPTURE(scene.get<EntityInfo>(e).name);
+                CHECK(body->velocity == Vec2{});
+                CHECK(scene.get<Transform>(e).rotation == 0.0f);
+            }
+            CHECK(bodies == 17);
         }
         if (info.id == "coin-rush") CHECK(session->state().objective.starts_with("COINS 0/"));
     }
@@ -1155,7 +1181,7 @@ TEST_CASE("Templates: the format is checked, with clear messages") {
     CHECK(made.error().message.find("no 'Platformer Hero' for topdown games") != std::string::npos);
 }
 
-TEST_CASE("Templates: a simple bot finishes Crate Climb by pushing a crate to the wall and climbing it") {
+TEST_CASE("Templates: a simple bot finishes Crate Climb: up a crate, the boulder into the towers, over the hill") {
     const Library library = must(Library::load(kLibrary));
     const auto templates = loadTemplates(std::filesystem::path(PX_TEMPLATES_DIR));
     const auto it = std::find_if(templates.begin(), templates.end(), [](const auto& t) { return t.id == "crate-climb"; });
@@ -1171,7 +1197,21 @@ TEST_CASE("Templates: a simple bot finishes Crate Climb by pushing a crate to th
     float lastX = -1.0f;
     int stuck = 0;
     int held = 0;
-    for (int tick = 0; tick < 60 * 40 && !session->state().levelComplete; ++tick) {
+    const auto find = [&](std::string_view name) {
+        std::vector<Entity> found;
+        for (const Entity e : session->scene().entities()) {
+            if (session->scene().get<EntityInfo>(e).name.starts_with(name)) found.push_back(e);
+        }
+        return found;
+    };
+    const std::vector<Entity> tower = find("Loose Crate");
+    REQUIRE(tower.size() == 9);
+    std::vector<Vec2> stood;
+    for (const Entity e : tower)
+        stood.push_back(session->scene().worldPosition(e));
+    int touched = 0; // the tick the tower was first hit
+    for (int tick = 0; tick < 60 * 60 && !session->state().levelComplete; ++tick) {
+        if (touched == 0 && length(session->scene().worldPosition(tower[0]) - stood[0]) > 2.0f) touched = tick;
         const Entity hero = session->player();
         const auto& body = session->scene().get<KinematicBody>(hero);
         const float x = session->scene().worldPosition(hero).x;
@@ -1189,4 +1229,13 @@ TEST_CASE("Templates: a simple bot finishes Crate Climb by pushing a crate to th
     }
     CHECK(session->state().levelComplete);
     CHECK(session->state().scriptErrors == 0);
+    // The boulder rolled down the slope into the tower, and nothing of that stands as it did.
+    REQUIRE(find("Boulder").size() == 1);
+    CHECK(session->scene().worldPosition(find("Boulder").front()).x > 48.0f * 16.0f);
+    CHECK(touched > 0);
+    int moved = 0;
+    for (std::size_t i = 0; i < tower.size(); ++i) {
+        moved += length(session->scene().worldPosition(tower[i]) - stood[i]) > 8.0f;
+    }
+    CHECK(moved >= 4);
 }

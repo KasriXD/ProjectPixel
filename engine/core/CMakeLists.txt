@@ -7,6 +7,7 @@ px_add_module(core
         src/Guid.cpp
         src/Keys.cpp
         src/Log.cpp
+        src/Math.cpp
         src/Memory.cpp
         src/Result.cpp
         src/Sandbox.cpp

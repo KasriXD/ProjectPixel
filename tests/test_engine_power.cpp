@@ -258,7 +258,8 @@ TEST_CASE("Physics bodies fall, land, bounce and slide to a stop") {
     GameSession& s = *session;
     run(s, 120);
     // Resting on the floor (top y = 160): the centre is 8 above.
-    CHECK(s.scene().worldPosition(crate).y == doctest::Approx(152.0f));
+    CHECK(s.scene().worldPosition(crate).y == doctest::Approx(152.0f).epsilon(0.0001));
+    CHECK(s.scene().get<Transform>(crate).rotation == 0.0f);
     CHECK(s.scene().get<PhysicsBody>(crate).onGround);
     CHECK(s.scene().get<PhysicsBody>(crate).velocity.y == doctest::Approx(0.0f));
     // The ball bounced: at some point after landing it went up again.
@@ -275,7 +276,7 @@ TEST_CASE("Physics bodies fall, land, bounce and slide to a stop") {
     }
     CHECK(rose);
     run(*second, 300);
-    CHECK(second->scene().worldPosition(b).y == doctest::Approx(152.0f));
+    CHECK(second->scene().worldPosition(b).y == doctest::Approx(152.0f).epsilon(0.0001));
     // Sliding: a shove along the ground stops after a while.
     s.scene().get<PhysicsBody>(crate).velocity = {200.0f, 0.0f};
     run(s, 60);

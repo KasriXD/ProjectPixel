@@ -13,6 +13,7 @@ mechanism: [ADR 0002](adr/0002-dependency-management.md)).
 | stb_image | 2.30 | MIT / public domain | Vendored in `third_party/stb`, compiled in one C file with only PNG/JPEG/BMP/TGA enabled and no stdio | `assets` (private) |
 | Luau | 0.743 (`9d7748a4`) | MIT (`third_party/luau/LICENSE.txt`; Lua 5.1 parts: `lua_LICENSE.txt`) | Vendored subset in `third_party/luau` (Common, Ast, Bytecode, Compiler, VM), see [ADR 0009](adr/0009-luau-integration.md) | `scripting` (private) |
 | Dear ImGui | 1.92.9b, docking branch (`b48d1afb`) | MIT (`third_party/imgui/LICENSE.txt`) | Vendored in `third_party/imgui` (core, SDL3 platform backend, SDL_Renderer backend, `std::string` helpers), see [ADR 0013](adr/0013-studio-ui-dear-imgui.md) | Studio and px-player's launcher ([ADR 0029](adr/0029-launcher-in-the-player.md)); never games |
+| Box2D | 3.2.0 (`178495ba`) | MIT (`third_party/box2d/LICENSE`) | Vendored unmodified in `third_party/box2d` with our own CMake target, see [ADR 0080](adr/0080-rigid-bodies-with-box2d.md) | `physics` (private): rigid bodies |
 | ENet | 1.3.18 (`2662c0de`) | MIT (`third_party/enet/LICENSE`) | Vendored unmodified in `third_party/enet` with our own CMake target; not built for WebAssembly (`PX_ENABLE_ENET`) | `net` (private): the UDP transport |
 | cpp-httplib | 0.62.0 (`74ef3c42`) | MIT (`third_party/httplib/LICENSE`) | Vendored in `third_party/httplib`, split by its own `split.py` into `httplib.h` + `httplib.cc`; TLS through Mbed TLS | `online` (client: desktop and phones), `services/platform` (server), `net` (WebSockets); not in the browser |
 | Mbed TLS | 3.6.7 | Apache-2.0 | Downloaded release tarball, SHA-256 pinned, static libraries; only with the platform (`PX_ENABLE_TLS`) | HTTPS and `wss://` in cpp-httplib ([ADR 0025](adr/0025-tls-with-mbed-tls.md)) |
@@ -117,6 +118,34 @@ mechanism: [ADR 0002](adr/0002-dependency-management.md)).
    look at Studio (layout, fonts, docking, text input).
 4. Update the version in this file and `third_party/VERSIONS.md`, commit.
 
+### Box2D
+
+- **Why:** rigid bodies that roll, tip and stack are years of work to get
+  right; Box2D is the best-known 2D physics library, actively maintained, in
+  plain C without dependencies, and made to give the same result on every
+  computer.
+- **Kept private:** only `engine/physics/src/RigidWorld.cpp` includes it. The
+  rest of the engine uses `px::physics::RigidWorld`
+  ([ADR 0080](adr/0080-rigid-bodies-with-box2d.md)).
+- **The same everywhere:** built without merged multiply-adds
+  (`-ffp-contract=off`, `/fp:precise`), and in the browser without SIMD (its
+  plain C code gives the same numbers). A test compares a fingerprint of a
+  long simulation on every CI platform.
+- **Alternatives:** Chipmunk2D (hardly maintained), Rapier (needs a Rust
+  compiler for every platform), our own solver (ADR 0042: good enough only for
+  boxes that never turn).
+- **Build impact:** 43 C files, about half a minute of one core.
+
+#### Updating Box2D
+
+```sh
+python3 tools/update_box2d.py vX.Y.Z
+```
+
+copies the sources, headers and license of that tag. Then read the header of
+the script: a new version may change the fingerprint in
+`tests/test_rigid_world.cpp` and the recorded routes of the test games.
+
 ### ENet
 - **Why:** the UDP transport for multiplayer ([ADR 0018](adr/0018-multiplayer-networking.md)):
   connections, reliable ordered and unreliable messages on separate
@@ -209,9 +238,3 @@ Playwright with headless Chromium (browser tests,
 `tools/browser`), aiosmtpd (a real SMTP server for the accounts test),
 certbot (the Compose file's certificates; its own image), Ubuntu 24.04 (the
 container image's base).
-
-## Evaluated, planned
-
-| Dependency | Version checked | License | Planned for | Notes |
-|---|---|---|---|---|
-| Box2D | 3.2.0 | MIT | Rigid-body physics, when a game needs it | C, CMake ≥ 3.22. Will sit behind the `physics` module; see [ADR 0004](adr/0004-physics.md). |

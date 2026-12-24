@@ -87,7 +87,7 @@ Runtime: `current` (The clip playing now.), `scripted` (The clip a script chose 
 
 ## BoxCollider
 
-*Physics.* An axis-aligned box. Solid boxes block moving bodies; triggers report overlaps.
+*Physics.* A box that things collide with. Solid ones block what moves; triggers report overlaps. Like all colliders it turns with its entity (docs/physics.md).
 
 | Field | Type | Default | Allowed values | Description |
 |---|---|---|---|---|
@@ -95,38 +95,76 @@ Runtime: `current` (The clip playing now.), `scripted` (The clip a script chose 
 | `offset` | vector | [0, 0] |  | Centre of the box relative to the entity's position. |
 | `isTrigger` | boolean | false |  | Triggers do not block; they report overlaps to scripts (TriggerEnter/TriggerExit). |
 | `oneWay` | boolean | false |  | A solid box that is only a floor: bodies jump up through it, walk through it sideways and land on top (platforms). |
+| `upright` | boolean | false |  | Stays as it is however its entity turns (and keeps a physics body from turning). |
+
+## CircleCollider
+
+*Physics.* A circle that things collide with: balls, coins, wheels.
+
+| Field | Type | Default | Allowed values | Description |
+|---|---|---|---|---|
+| `radius` | number | 8 | must be positive | From its middle to its edge. |
+| `offset` | vector | [0, 0] |  | Its middle relative to the entity's position. |
+| `isTrigger` | boolean | false |  | Triggers do not block; they report overlaps to scripts (TriggerEnter/TriggerExit). |
+
+## CapsuleCollider
+
+*Physics.* A box with round ends that things collide with: characters that slip past corners, logs, pills.
+
+| Field | Type | Default | Allowed values | Description |
+|---|---|---|---|---|
+| `size` | vector | [12, 24] | must be positive | Width and height. The two shorter ends are round, so taller than wide stands and wider than tall lies down. |
+| `offset` | vector | [0, 0] |  | Its middle relative to the entity's position. |
+| `isTrigger` | boolean | false |  | Triggers do not block; they report overlaps to scripts (TriggerEnter/TriggerExit). |
+| `upright` | boolean | false |  | Stays as it is however its entity turns (and keeps a physics body from turning). |
+
+## PolygonCollider
+
+*Physics.* Any outline that things collide with: hills, ramps, rocks, ships.
+
+| Field | Type | Default | Allowed values | Description |
+|---|---|---|---|---|
+| `points` | list of points | [[0, -8], [8, 8], [-8, 8]] | 3 to 64 points | The corners, one after the other around the shape, relative to the entity's position. The outline may bend inwards but not cross itself. |
+| `offset` | vector | [0, 0] |  | Moves the whole shape. |
+| `isTrigger` | boolean | false |  | Triggers do not block; they report overlaps to scripts (TriggerEnter/TriggerExit). |
+| `oneWay` | boolean | false |  | A solid shape that is only a floor: bodies jump up through it, walk through it sideways and land on top (hills, bridges). |
+| `upright` | boolean | false |  | Stays as it is however its entity turns (and keeps a physics body from turning). |
 
 ## KinematicBody
 
-*Physics.* Moves by its velocity and stops at solid tiles and boxes (needs a BoxCollider and a Transform to move).
+*Physics.* Moves by its velocity and stops at solid tiles and colliders (needs a collider and a Transform to move).
 
-No saved fields: `{}`.
+| Field | Type | Default | Allowed values | Description |
+|---|---|---|---|---|
+| `floating` | boolean | false |  | Seen from above: there are no floors or ceilings, and it slides along whatever it meets. Bodies with a TopDownController always do. |
 
 Runtime: `velocity` (Units per second.), `onGround` (Standing on something.), `hitCeiling` (Bumped into something above this tick.), `hitWall` (Bumped into something sideways this tick.)
 
 ## PhysicsBody
 
-*Physics.* Falls, slides, bounces and can be pushed: crates, balls, rocks. Characters stand on it and push it; scripts give it impulses.
+*Physics.* Falls, slides, rolls, tumbles, bounces and stacks: crates, balls, rocks, planks. Characters stand on it and push it; scripts give it impulses. Its shape is its colliders and those of its children without a body of their own.
 
-Requires Transform and BoxCollider on the same entity.
+Requires Transform and a collider (BoxCollider, CircleCollider, CapsuleCollider or PolygonCollider) on the same entity.
 
 | Field | Type | Default | Allowed values | Description |
 |---|---|---|---|---|
 | `gravity` | number | 900 | must be between -10000 and 10000 | Pull downwards in units per second per second (0: top-down games, things that float). |
 | `bounce` | number | 0 | must be between 0 and 1 | How much it bounces back when it hits something: 0 stops, 1 bounces back as fast as it came. |
-| `friction` | number | 600 | must be between 0 and 1e+05 | How quickly it stops sliding on the ground, in units per second per second (without gravity: always). |
+| `friction` | number | 600 | must be between 0 and 1e+05 | How quickly it stops sliding on the ground, in units per second per second (without gravity: always). It is also what makes it roll instead of slide. |
+| `rollingFriction` | number | 40 | must be between 0 and 1e+05 | How quickly it stops rolling on the ground, in units per second per second (0: it rolls on for ever). |
 | `drag` | number | 0 | must be between 0 and 100 | Share of its speed lost per second in the air (0: none). |
 | `mass` | number | 1 | must be greater than 0 and at most 1e+05 | Heavier things are harder to push and move less from impulses. |
 | `maxSpeed` | number | 800 | must be between 0 and 1e+05 | Fastest speed on each axis, units per second. |
 | `pushable` | boolean | true |  | Characters push it by walking into it. |
+| `turns` | boolean | true |  | It rolls, tips over and spins. Off: however it is hit, it keeps the turn it has. |
 
-Runtime: `velocity` (Units per second.), `onGround` (Resting on something.)
+Runtime: `velocity` (Units per second, of its middle.), `spin` (How fast it turns, degrees per second, clockwise.), `onGround` (Resting on something.)
 
 ## PlatformerController
 
 *Gameplay.* Side-view running and jumping driven by the move_left, move_right and jump input actions.
 
-Requires Transform, BoxCollider and KinematicBody on the same entity.
+Requires Transform, KinematicBody and a collider (BoxCollider, CircleCollider, CapsuleCollider or PolygonCollider) on the same entity.
 
 | Field | Type | Default | Allowed values | Description |
 |---|---|---|---|---|
@@ -147,7 +185,7 @@ Runtime: `coyoteTimer` (Coyote time left.), `jumpBufferTimer` (Buffered jump tim
 
 *Gameplay.* Top-down walking in all directions, driven by the move_left, move_right, move_up and move_down input actions.
 
-Requires Transform, BoxCollider and KinematicBody on the same entity.
+Requires Transform, KinematicBody and a collider (BoxCollider, CircleCollider, CapsuleCollider or PolygonCollider) on the same entity.
 
 | Field | Type | Default | Allowed values | Description |
 |---|---|---|---|---|
@@ -386,7 +424,7 @@ Runtime: `emitted` (Particles asked for by entity:emit so far.)
 | Field | Type | Default | Allowed values | Description |
 |---|---|---|---|---|
 | `shape` | text | "box" | `box`, `circle`, `picture`, `tiles` | Its shape: a "box" (turned with the entity), a "circle", the outline of the sprite's "picture" (see-through parts let light through), or a tilemap's solid "tiles". |
-| `size` | vector | [0, 0] | must be between 0 and 1e+05 | The box's width and height, or the circle's width (0: the sprite's size, else the box collider's). |
+| `size` | vector | [0, 0] | must be between 0 and 1e+05 | The box's width and height, or the circle's width (0: the sprite's size, else its colliders as they are). |
 | `offset` | vector | [0, 0] |  | Where the shape is, from the entity's position. |
 | `opacity` | number | 1 | must be between 0 and 1 | How much light it stops: 1 all of it, 0.5 half (glass, leaves). |
 | `height` | number | 1 | must be between 0 and 1000 | Times a light's shadow length: taller things cast longer shadows (only for lights with a shadowLength). |

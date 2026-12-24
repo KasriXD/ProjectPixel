@@ -29,5 +29,6 @@
 133 -                    # wait for the moving platform (scripts/moving_platform.luau) to arrive
 30 move_right            # step onto it
 88 -                     # ride without input: the platform carries the player through coin 13
-90 move_right            # step off at the far side; coin 14 completes the level (scripts/level_rules.luau)
+90 move_right            # step off at the far side and push the ball and the crates along;
+                         # coin 14 completes the level (scripts/level_rules.luau)
 20 -

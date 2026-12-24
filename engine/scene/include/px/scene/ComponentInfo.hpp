@@ -33,6 +33,7 @@ enum class FieldKind : std::uint8_t {
     EntityRef,  // Guid of another entity in the same scene (nil = none)
     StringList, // std::vector<std::string>
     RectList,   // std::vector<Rect>
+    PointList,  // std::vector<Vec2>
     TileGrid,   // a Tilemap's width, height and tiles (access returns the Tilemap)
     ScriptList, // the Scripts component's attached scripts (access returns the Scripts)
 };
@@ -83,6 +84,8 @@ struct FieldInfo {
     std::span<const std::string_view> choices; // String fields: the allowed values (empty: any text)
     // StringList fields: what is wrong with one entry ("" when it is fine).
     std::string (*checkItem)(std::string_view item) = nullptr;
+    // PointList fields: what is wrong with the points ("" when they are fine).
+    std::string (*checkPoints)(std::span<const Vec2> points) = nullptr;
 
     [[nodiscard]] bool isRuntime() const { return (flags & kFieldRuntime) != 0; }
     [[nodiscard]] bool isRequired() const { return (flags & kFieldRequired) != 0; }
@@ -112,6 +115,10 @@ struct FieldInfo {
         checkItem = check;
         return *this;
     }
+    constexpr FieldInfo& withPointsCheck(std::string (*check)(std::span<const Vec2>)) {
+        checkPoints = check;
+        return *this;
+    }
     // Whether `value` is allowed by `choices`.
     [[nodiscard]] bool allows(std::string_view value) const {
         if (choices.empty()) return true;
@@ -134,7 +141,9 @@ struct ComponentInfo {
     std::string_view category;    // grouping in Studio's "Add Component" menu
     std::string_view description;
     std::span<const FieldInfo> fields;
-    std::span<const std::string_view> requiredComponents; // must be on the same entity
+    // Must be on the same entity. "A|B|C": any one of them will do (the first is the
+    // one that comes when there is none).
+    std::span<const std::string_view> requiredComponents;
     std::uint32_t flags = kComponentNone;
 
     bool (*has)(const Scene&, Entity) = nullptr;
@@ -165,13 +174,16 @@ inline constexpr std::size_t kMaxShaderParams = 16;
 // "must be one of: "a", "b"" for a String field with choices.
 [[nodiscard]] std::string describeChoices(const FieldInfo& f);
 
+// What is wrong with the points of a PointList field: how many, values, `checkPoints` ("" if nothing).
+[[nodiscard]] std::string pointsProblem(const FieldInfo& f, std::span<const Vec2> points);
+
 // A problem with an entity's components that would make its scene fail to
 // load, e.g. a missing required component. Checked by the file format and
 // shown by Studio.
 struct ComponentProblem {
     std::string component; // component name ("" for the entity itself)
     std::string field;     // field name, if any
-    std::string message;   // "requires Transform, BoxCollider and KinematicBody on the same entity"
+    std::string message;   // "requires Sprite on the same entity"
 };
 
 // Problems that a scene loader would reject, for one entity: required
@@ -184,7 +196,8 @@ struct ComponentProblem {
 // the entity does not have yet. Studio adds these together with it.
 [[nodiscard]] std::vector<const ComponentInfo*> missingRequirements(const Scene& scene, Entity entity,
                                                                     const ComponentInfo& component);
-// Components on the entity that require `component` (removing it would break them).
+// Components on the entity that require `component` and have nothing else that will do
+// (removing it would break them).
 [[nodiscard]] std::vector<const ComponentInfo*> dependents(const Scene& scene, Entity entity,
                                                            const ComponentInfo& component);
 

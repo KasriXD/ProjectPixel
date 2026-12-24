@@ -4,8 +4,12 @@
 #include "px/physics/CollisionWorld.hpp"
 #include "px/project/Tileset.hpp"
 #include "px/runtime/Input.hpp"
+#include "px/scene/Colliders.hpp"
 #include "px/scene/Components.hpp"
 #include "px/scene/Scene.hpp"
+
+#include <span>
+#include <vector>
 
 // Character movement and cameras as plain functions, shared by the
 // authoritative simulation (GameSession) and by network clients, which
@@ -32,11 +36,24 @@ void stepPlatformerControl(scene::PlatformerController& c, scene::KinematicBody&
 void stepTopDownControl(scene::TopDownController& c, scene::KinematicBody& body, scene::Sprite* sprite,
                         const InputFrame& input, const CharacterActions& actions, float dt);
 
-// Moves a body's collider box (in world space) by velocity * dt through the
-// collision world, X then Y. Updates the contact flags and stops velocity
-// into whatever it hit. Returns the result (displacement and what it stands on).
-physics::MoveResult moveBody(const physics::CollisionWorld& world, scene::KinematicBody& body, const Rect& box,
-                             float dt);
+// What moves when a character moves: its solid colliders, in the world (its triggers if it
+// has nothing else).
+[[nodiscard]] std::vector<physics::Convex> characterShape(const scene::ColliderSet& colliders,
+                                                          const scene::Transform& world);
+// How a character gets along.
+enum class Gait {
+    Walking,  // on floors, under ceilings
+    Drifting, // seen from above: it slides along whatever it meets, and goes on that way
+    Steered,  // the same, but somebody steers it: along a wall it still wants to go where it is steered
+};
+[[nodiscard]] Gait gaitOf(const scene::KinematicBody& body, const scene::TopDownController* controller);
+
+// Moves a character of this shape by velocity * dt through the collision world. Updates the
+// contact flags and stops its velocity into whatever it hit. `ignore`: solids (or physics
+// bodies) that do not stop it. Returns how far it went and what it met.
+physics::MoveResult moveBody(const physics::CollisionWorld& world, scene::KinematicBody& body,
+                             std::span<const physics::Convex> shape, Gait gait, float dt,
+                             std::span<const physics::SolidOwner> ignore = {});
 
 // Clears motion state after a teleport (respawn).
 void resetMotion(scene::KinematicBody* body, scene::PlatformerController* platformer);
@@ -49,8 +66,6 @@ void resetMotion(scene::KinematicBody* body, scene::PlatformerController* platfo
 // slopes); without, every tile is solid.
 void addTilemapCollision(const scene::Scene& scene, physics::CollisionWorld& world,
                          const project::TilesetLibrary* tilesets = nullptr);
-// The shape a box collider gives the collision world (solid or one-way).
-[[nodiscard]] physics::Shape colliderShape(const scene::BoxCollider& collider);
 
 // Poses an avatar from how its body moves (standing, walking, jumping, falling), turns
 // it the way it goes and advances its frame by `dt`. `platformer`: side view (jumps,

@@ -68,6 +68,15 @@ void writeField(ByteWriter& w, const FieldInfo& f, const void* component) {
             }
             break;
         }
+        case FieldKind::PointList: {
+            const auto& list = f.ref<std::vector<Vec2>>(component);
+            w.varint(list.size());
+            for (const Vec2 p : list) {
+                w.f32(p.x);
+                w.f32(p.y);
+            }
+            break;
+        }
         case FieldKind::TileGrid: {
             const auto& map = *static_cast<const Tilemap*>(component);
             w.varint(static_cast<std::uint64_t>(map.width));
@@ -171,6 +180,18 @@ void readField(ByteReader& r, const FieldInfo& f, void* component) {
             if (component != nullptr) f.ref<std::vector<Rect>>(component) = std::move(list);
             break;
         }
+        case FieldKind::PointList: {
+            const std::size_t n = r.count(maxList, 8);
+            std::vector<Vec2> list(n);
+            for (Vec2& p : list) {
+                p.x = r.f32();
+                p.y = r.f32();
+            }
+            // Checked like a scene file: a shape's outline must be one (docs/physics.md#shapes).
+            if (r.ok() && !pointsProblem(f, list).empty()) r.fail();
+            if (component != nullptr) f.ref<std::vector<Vec2>>(component) = std::move(list);
+            break;
+        }
         case FieldKind::TileGrid: {
             const std::uint64_t width = r.varint();
             const std::uint64_t height = r.varint();
@@ -215,7 +236,10 @@ std::vector<ReplicatedComponent> buildReplicated() {
         // SpriteAnimation is not sent: its result (Sprite.source) is.
         {"Tilemap", {}, false},
         {"BoxCollider", {}, false},
-        {"KinematicBody", {"velocity", "onGround"}, false},
+        {"CircleCollider", {}, false},
+        {"CapsuleCollider", {}, false},
+        {"PolygonCollider", {}, false},
+        {"KinematicBody", {"floating", "velocity", "onGround"}, false},
         {"PhysicsBody", {}, false},
         {"PlatformerController", {}, false},
         {"TopDownController", {}, false},
@@ -339,7 +363,7 @@ NetGameState readGame(ByteReader& r) {
 }
 
 // Index of the first field of component `c` among the present components' fields.
-std::size_t firstField(std::uint32_t mask, std::size_t c) {
+std::size_t firstField(std::uint64_t mask, std::size_t c) {
     std::size_t n = 0;
     const auto comps = replicatedComponents();
     for (std::size_t i = 0; i < c; ++i) {
@@ -443,7 +467,7 @@ WorldState captureWorld(const Scene& scene, NetIdMap& ids, std::uint32_t tick) {
         for (std::size_t i = 0; i < comps.size(); ++i) {
             const void* data = comps[i].info->getConst(scene, e);
             if (data == nullptr) continue;
-            s.components |= 1u << i;
+            s.components |= std::uint64_t{1} << i;
             for (const FieldInfo* f : comps[i].fields) {
                 w.data().clear();
                 writeField(w, *f, data);
@@ -527,7 +551,8 @@ void writeWorldDelta(ByteWriter& w, const WorldState& baseline, const WorldState
 
 Result<WorldState> readWorldDelta(ByteReader& r, const WorldState& baseline) {
     const auto comps = replicatedComponents();
-    const std::uint32_t allComponents = comps.size() >= 32 ? 0xFFFFFFFFu : (1u << comps.size()) - 1u;
+    const std::uint64_t allComponents =
+        comps.size() >= 64 ? ~std::uint64_t{0} : (std::uint64_t{1} << comps.size()) - 1u;
     const auto bad = [](std::string_view what) {
         return Error{ErrorCode::InvalidData, std::string("Malformed snapshot: ") + std::string(what)};
     };
@@ -580,7 +605,7 @@ Result<WorldState> readWorldDelta(ByteReader& r, const WorldState& baseline) {
             e.parent = readId();
             const std::uint64_t mask = r.varint();
             if (!r.ok() || e.guid.isNil() || mask > allComponents) return bad("new entity");
-            e.components = static_cast<std::uint32_t>(mask);
+            e.components = mask;
             for (std::size_t i = 0; i < comps.size(); ++i) {
                 if (((e.components >> i) & 1u) != 0 && !readAll(e, i)) return bad("entity field");
             }
@@ -599,7 +624,7 @@ Result<WorldState> readWorldDelta(ByteReader& r, const WorldState& baseline) {
         if ((flags & kComponentsChanged) != 0) {
             const std::uint64_t mask = r.varint();
             if (mask > allComponents) r.fail();
-            e.components = static_cast<std::uint32_t>(mask);
+            e.components = mask;
         }
         if (!r.ok()) return bad("entity change");
         for (std::size_t i = 0; i < comps.size(); ++i) {

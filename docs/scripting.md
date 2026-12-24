@@ -105,7 +105,7 @@ scripts rely on it.
 |---|---|---|
 | `Start()` | once, at the beginning of the first tick after the instance exists; every scene entity already exists | |
 | `Tick(dt)` | every tick, after all `Start`s of that tick | fixed tick length in seconds |
-| `TriggerEnter(other)` | a moving body (`KinematicBody`) begins to overlap a trigger collider; **both** entities receive it | the other Entity |
+| `TriggerEnter(other)` | something that moves (a character or a [physics body](physics.md)) begins to overlap a trigger collider; **both** entities receive it | the other Entity |
 | `TriggerExit(other)` | the overlap ends, or the other entity is destroyed | the other Entity |
 | `Destroy()` | just before the entity is removed (it is still readable) | |
 | `PlayerJoined(player)` | a player joined (alone: once, at the start); every started instance receives it | the player's character |
@@ -416,8 +416,8 @@ run at once.
 
 ## Physics, paths, effects and game UI
 
-`Physics.raycast`, `Physics.overlap`, `Physics.findPath` and
-`entity:applyImpulse` are in [physics.md](physics.md);
+`Physics.raycast`, `Physics.overlap`, `Physics.findPath`,
+`entity:applyImpulse` and `entity.spin` are in [physics.md](physics.md);
 `entity:emit` (particle bursts) and lighting in [effects.md](effects.md);
 panels, bars and buttons in [game-ui.md](game-ui.md).
 

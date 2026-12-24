@@ -86,13 +86,49 @@ void stepTopDownControl(TopDownController& c, KinematicBody& body, Sprite* sprit
     }
 }
 
-physics::MoveResult moveBody(const physics::CollisionWorld& world, KinematicBody& body, const Rect& box, float dt) {
-    // A body on the ground stays on it while walking down slopes and small steps.
+std::vector<physics::Convex> characterShape(const ColliderSet& colliders, const Transform& world) {
+    std::vector<ColliderPiece> pieces;
+    appendColliders(colliders, world, pieces);
+    const bool anySolid = std::ranges::any_of(pieces, [](const ColliderPiece& p) { return !p.isTrigger; });
+    std::vector<physics::Convex> shape;
+    shape.reserve(pieces.size());
+    for (const ColliderPiece& p : pieces) {
+        if (!p.isTrigger || !anySolid) shape.push_back(p.shape);
+    }
+    return shape;
+}
+
+Gait gaitOf(const KinematicBody& body, const TopDownController* controller) {
+    if (controller != nullptr) return Gait::Steered;
+    return body.floating ? Gait::Drifting : Gait::Walking;
+}
+
+physics::MoveResult moveBody(const physics::CollisionWorld& world, KinematicBody& body,
+                             std::span<const physics::Convex> shape, Gait gait, float dt,
+                             std::span<const physics::SolidOwner> ignore) {
     const Vec2 delta = body.velocity * dt;
-    const float snap = body.onGround && body.velocity.y >= 0.0f ? std::abs(delta.x) + 1.0f : 0.0f;
-    physics::MoveResult r = world.moveBox(box, delta, snap);
-    body.onGround = r.hitBottom;
+    const bool floating = gait != Gait::Walking;
+    physics::MoveOptions options;
+    options.ignore = ignore;
+    options.floating = floating;
+    // A body on the ground stays on it while walking down slopes and small steps.
+    if (!floating && body.onGround && body.velocity.y >= 0.0f) options.snapDown = std::abs(delta.x) + 1.0f;
+    const physics::MoveResult r = world.moveShape(shape, delta, options);
     body.hitCeiling = r.hitTop;
+    if (floating) {
+        body.onGround = false;
+        body.hitWall = r.hitCount > 0;
+        // Steered along a slanted wall, it keeps the speed it wants: the controller would
+        // take the part the wall adds for a mistake, and slow it down.
+        const bool getsAlong = gait == Gait::Steered && dot(r.moved, delta) > 0.02f * dot(delta, delta);
+        for (const physics::MoveHit& hit : r.allHits()) {
+            const bool slanted = std::min(std::abs(hit.normal.x), std::abs(hit.normal.y)) > 0.01f;
+            const float into = dot(body.velocity, hit.normal);
+            if (into < 0.0f && !(getsAlong && slanted)) body.velocity -= hit.normal * into;
+        }
+        return r;
+    }
+    body.onGround = r.hitBottom;
     body.hitWall = r.hitLeft || r.hitRight;
     if (r.hitBottom && body.velocity.y > 0.0f) body.velocity.y = 0.0f;
     if (r.hitTop && body.velocity.y < 0.0f) body.velocity.y = 0.0f;
@@ -101,7 +137,11 @@ physics::MoveResult moveBody(const physics::CollisionWorld& world, KinematicBody
 }
 
 void resetMotion(KinematicBody* body, PlatformerController* platformer) {
-    if (body != nullptr) *body = KinematicBody{};
+    if (body != nullptr) {
+        const bool floating = body->floating; // a setting, not motion
+        *body = KinematicBody{};
+        body->floating = floating;
+    }
     if (platformer != nullptr) {
         platformer->coyoteTimer = 0.0f;
         platformer->jumpBufferTimer = 0.0f;
@@ -156,10 +196,6 @@ void addTilemapCollision(const Scene& scene, physics::CollisionWorld& world, con
         }
         world.addGrid(std::move(grid));
     }
-}
-
-physics::Shape colliderShape(const BoxCollider& collider) {
-    return collider.oneWay ? physics::Shape::OneWay : physics::Shape::Solid;
 }
 
 void animateAvatar(scene::Avatar& a, const KinematicBody* body, bool platformer, float dt) {

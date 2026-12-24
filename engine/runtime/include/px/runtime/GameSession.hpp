@@ -2,7 +2,6 @@
 
 #include "px/core/Guid.hpp"
 #include "px/core/Result.hpp"
-#include "px/physics/CollisionWorld.hpp"
 #include "px/project/Animation.hpp"
 #include "px/project/Prefab.hpp"
 #include "px/project/Project.hpp"
@@ -10,9 +9,10 @@
 #include "px/runtime/ClientScripts.hpp"
 #include "px/runtime/Input.hpp"
 #include "px/runtime/Leaderboards.hpp"
-#include "px/runtime/Store.hpp"
-#include "px/runtime/PlayerData.hpp"
 #include "px/runtime/Movement.hpp"
+#include "px/runtime/PlayerData.hpp"
+#include "px/runtime/ScenePhysics.hpp"
+#include "px/runtime/Store.hpp"
 #include "px/scene/Scene.hpp"
 #include "px/scripting/ScriptHost.hpp"
 #include "px/scripting/ScriptLibrary.hpp"
@@ -306,7 +306,7 @@ public:
     // The music `player` hears: their own, else everyone's (playing alone: kNoPlayer).
     [[nodiscard]] const MusicState& musicFor(PlayerId player) const;
     [[nodiscard]] const ActionSet& actions() const { return m_actions; }
-    [[nodiscard]] const physics::CollisionWorld& collisionWorld() const { return m_collision; }
+    [[nodiscard]] const physics::CollisionWorld& collisionWorld() const { return m_physics.world(); }
     [[nodiscard]] scripting::ScriptSystem& scripts() { return *m_scripts; }
 
     [[nodiscard]] std::uint64_t tickCount() const override { return m_tick; }
@@ -345,16 +345,8 @@ private:
     void flushPhase();
     void flushCreated();
     void flushDestroyed();
-    void updateMovingSolids();
     void updatePlatformers();
     void updateTopDown();
-    void moveKinematicBodies();
-    void updatePhysicsBodies();
-    // A character walked into a pushable PhysicsBody: move it, then the character after it.
-    void pushBody(scene::Entity pusher, scene::KinematicBody& body, Vec2 wanted, const physics::MoveResult& first);
-    [[nodiscard]] scene::Entity solidEntity(physics::SolidOwner owner) const;
-    // Moves a pushable body sideways by up to `dx` (less when heavy), pushing the ones it meets; how far it went.
-    float shove(scene::Entity target, float dx, int depth);
     void updateTriggers();
     void updateKillPlane();
     void updateAnimations();
@@ -430,16 +422,6 @@ private:
     void scriptError(const scripting::ScriptError& error) override;
     void scriptEvent(std::string_view name, std::string_view valueText) override;
 
-    struct TriggerPair {
-        scene::Entity trigger;
-        scene::Entity other;
-        bool operator==(const TriggerPair&) const = default;
-    };
-    struct SolidState {
-        scene::Entity entity;
-        Vec2 position;
-    };
-
     scene::Scene m_scene;
     ActionSet m_actions;
     CharacterActions m_characterActions;
@@ -476,7 +458,7 @@ private:
     std::vector<scene::Entity> m_pendingJoins;  // characters whose PlayerJoined is due
     std::vector<scene::Entity> m_pendingLeaves; // characters whose PlayerLeft is due
     std::vector<std::pair<scene::Entity, bool>> m_pendingAway; // characters whose PlayerAway (true) / PlayerBack is due
-    physics::CollisionWorld m_collision;
+    ScenePhysics m_physics{m_scene};
     Rect m_worldBounds{};
     GameState m_state;
     std::vector<GameEvent> m_events;
@@ -511,9 +493,7 @@ private:
     std::uint64_t m_spawnCount = 0;              // entities spawned so far (derives their ids)
     std::size_t m_spawnedThisTick = 0;
     bool m_staticCollisionDirty = false;         // a tilemap was spawned or destroyed
-    std::vector<TriggerPair> m_triggerPairs;    // overlapping now, in a stable order
-    std::vector<SolidState> m_solids;           // solid boxes and their positions last tick
-    std::unordered_map<physics::SolidOwner, scene::Entity> m_solidOwners; // owner -> entity, for m_solids
+    std::vector<TriggerOverlap> m_triggerOverlaps; // now, in their order
 };
 
 } // namespace px::runtime

@@ -17,6 +17,10 @@ function(px_target_defaults target)
             -Wall -Wextra -Wpedantic -Wshadow -Wnon-virtual-dtor -Wcast-align
             -Wunused -Woverloaded-virtual -Wnull-dereference -Wformat=2
             -Wimplicit-fallthrough -Wmisleading-indentation)
+        # Each multiplication and addition is a rounded step of its own. Phones and
+        # Macs (ARM) could join the two into one, a little more exact but different:
+        # games must play out the same on every machine (docs/physics.md).
+        target_compile_options(${target} PRIVATE -ffp-contract=off)
         if(PX_WARNINGS_AS_ERRORS)
             target_compile_options(${target} PRIVATE -Werror)
         endif()

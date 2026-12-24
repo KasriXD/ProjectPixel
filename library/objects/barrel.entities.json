@@ -1,0 +1,32 @@
+{
+  "format": "px.entities",
+  "formatVersion": 1,
+  "sceneFormatVersion": 6,
+  "entities": [
+    {
+      "id": "fa91fcbd-4d3f-5ead-8ee4-526ca48d4e15",
+      "name": "Barrel",
+      "components": {
+        "Transform": {
+          "position": [0, 0]
+        },
+        "Sprite": {
+          "texture": "ed563db3-426c-5cce-9bbb-48b11032f6a8",
+          "size": [16, 16],
+          "layer": 3
+        },
+        "CircleCollider": {
+          "radius": 8,
+          "offset": [0, 0],
+          "isTrigger": false
+        },
+        "PhysicsBody": {
+          "bounce": 0.15,
+          "friction": 700,
+          "rollingFriction": 15,
+          "mass": 1.5
+        }
+      }
+    }
+  ]
+}

@@ -4,7 +4,7 @@
   "id": "a1fdfae9-109a-5a98-b2c8-f4c57a658ab3",
   "name": "Test: Fonts",
   "description": "Inter as an outline font at many sizes (one growing and shrinking), kerning, Swedish and Russian letters, Press Start 2P as pixel-art letters, wrapped and screen texts, the objective line in Inter, Arabic and Hebrew right to left, Devanagari, Thai, Khmer and Sinhala letters that combine, and Chinese, Japanese and Korean from fallback fonts, in Noto Sans: the fonts' picture checks (docs/text.md#outline-fonts).",
-  "engineVersion": "0.47.3",
+  "engineVersion": "0.50.0",
   "startScene": "30cb4db2-9a17-56ec-9daa-9a87ad391280",
   "settings": {
     "gameType": "topdown",

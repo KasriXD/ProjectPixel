@@ -1,6 +1,6 @@
 {
   "format": "px.scene",
-  "formatVersion": 5,
+  "formatVersion": 6,
   "name": "Layers",
   "settings": {
     "backgroundColor": "#88b0d8"

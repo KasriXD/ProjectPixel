@@ -17,7 +17,7 @@ Nothing you do changes the template itself.
 | **Obby** | Platformer | A jumping course: gaps, spikes, a spring, a moving platform and checkpoints, with a flag at the end. Falling brings you back to the last checkpoint. |
 | **Coin Rush** | Platformer | Collect every coin to win: platforms to jump through, a spring, slimes to dodge. |
 | **Dark Dungeon** | Top-down | Explore by torchlight: find the key, open the treasure room and reach the stairs. Hunting beetles chase you around the walls. |
-| **Crate Climb** | Platformer | Physics to play with: push a crate to the wall and climb it, bounce a ball around, then reach the flag. |
+| **Crate Climb** | Platformer | Physics to play with: push a crate to the wall and climb it, roll a boulder down into towers of crates, kick a ball over a hill, then reach the flag. |
 | **Sunny Hills** | Platformer | The platformer example: a finished level with art, animations, sounds and scripts to look into. |
 | **Garden Quest** | Top-down | The top-down example: a garden with keys, gates, beetles and an exit, with all its scripts. |
 
@@ -132,7 +132,8 @@ are written by `tools/generate_templates.py`; their pictures were made with
   dungeon must be dark with a light on the hero, and so on);
 - the format checks (each kind of mistake has a clear message);
 - a simple bot that finishes Crate Climb (it pushes the crate to the wall,
-  climbs it and reaches the flag).
+  climbs it, sends the boulder down into the towers of crates and reaches the
+  flag).
 
 Studio's tutorial smoke test also goes back to the start page after the
 tutorial, opens the Templates page, chooses *Dark Dungeon* in the Create

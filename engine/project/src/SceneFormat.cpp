@@ -95,9 +95,28 @@ void migrateScene3To4(Json&, std::vector<std::string>&) {}
 // changes: readScene adds the new services.
 void migrateScene4To5(Json&, std::vector<std::string>&) {}
 
+// Version 5 -> 6: colliders turn with their entity, and physics bodies roll, spin and
+// tip over (docs/physics.md). In older files neither did, so what they hold is told
+// not to: those games play as they did, until their creator unticks it.
+void migrateScene5To6(Json& root, std::vector<std::string>&) {
+    auto entities = root.find("entities");
+    if (entities == root.end() || !entities->is_array()) return;
+    for (auto& entity : *entities) {
+        if (!entity.is_object()) continue;
+        auto components = entity.find("components");
+        if (components == entity.end() || !components->is_object()) continue;
+        const auto put = [&](const char* component, const char* field, bool value) {
+            auto c = components->find(component);
+            if (c != components->end() && c->is_object() && !c->contains(field)) (*c)[field] = value;
+        };
+        put("BoxCollider", "upright", true);
+        put("PhysicsBody", "turns", false);
+    }
+}
+
 // Scene format migrations: kSceneMigrations[i] upgrades version i+1 to i+2.
-constexpr std::array<detail::Migration, 4> kSceneMigrations{&migrateScene1To2, &migrateScene2To3, &migrateScene3To4,
-                                                            &migrateScene4To5};
+constexpr std::array<detail::Migration, 5> kSceneMigrations{&migrateScene1To2, &migrateScene2To3, &migrateScene3To4,
+                                                            &migrateScene4To5, &migrateScene5To6};
 
 // --- Tilemap rows -------------------------------------------------------------
 // Each row is a string of whitespace-separated tokens: "." for empty or a
@@ -292,6 +311,15 @@ void readField(const FieldInfo& f, void* data, const Json& j, const std::string&
             }
             break;
         }
+        case FieldKind::PointList: {
+            if (!j.is_array()) fail(path, "expected an array of points, e.g. [[0, -8], [8, 8], [-8, 8]]");
+            if (j.size() > f.maxCount) fail(path, std::format("too many points; the limit is {}", f.maxCount));
+            auto& list = f.ref<std::vector<Vec2>>(data);
+            list.assign(j.size(), Vec2{});
+            for (std::size_t i = 0; i < j.size(); ++i)
+                detail::readValue(j[i], detail::indexPath(path, i), list[i]);
+            break; // (validateEntity checks the shape they make)
+        }
         case FieldKind::TileGrid: readTileGrid(*static_cast<Tilemap*>(data), j, path); break;
         case FieldKind::ScriptList: readScriptList(*static_cast<Scripts*>(data), j, path, f); break;
     }
@@ -316,6 +344,12 @@ Json writeField(const FieldInfo& f, const void* data) {
         case FieldKind::RectList: {
             Json list = Json::array();
             for (const auto& r : f.ref<std::vector<Rect>>(data)) list.push_back(toJson(r));
+            return list;
+        }
+        case FieldKind::PointList: {
+            Json list = Json::array();
+            for (const Vec2 p : f.ref<std::vector<Vec2>>(data))
+                list.push_back(toJson(p));
             return list;
         }
         case FieldKind::TileGrid: {

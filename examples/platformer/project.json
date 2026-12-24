@@ -4,7 +4,7 @@
   "id": "af5d3a02-6054-58d1-a81c-23a97281ae0f",
   "name": "Example Platformer",
   "description": "Run and jump through a small level: collect every coin, ride the moving platform and reach the flag as fast as you can. It is an example that comes with Project Pixel: open it in Studio to see how it is made.",
-  "engineVersion": "0.49.1",
+  "engineVersion": "0.50.0",
   "startScene": "e0464a98-2756-52ff-8acd-37c81877ff1a",
   "settings": {
     "gameType": "platformer",
@@ -101,6 +101,13 @@
       "type": "texture",
       "name": "Player Sheet",
       "path": "assets/player_sheet.png",
+      "filter": "nearest"
+    },
+    {
+      "id": "d73f2d83-be6c-522e-a0fe-e2dbc22c2575",
+      "type": "texture",
+      "name": "Ball",
+      "path": "assets/ball.png",
       "filter": "nearest"
     },
     {
@@ -210,6 +217,18 @@
       "type": "prefab",
       "name": "Sparkle",
       "path": "prefabs/sparkle.prefab.json"
+    },
+    {
+      "id": "b806a26e-21c5-5f11-a579-4d1d0b477f59",
+      "type": "prefab",
+      "name": "Crate",
+      "path": "prefabs/crate.prefab.json"
+    },
+    {
+      "id": "d1512cd6-03fe-542b-9612-daf2b57b23d9",
+      "type": "prefab",
+      "name": "Ball",
+      "path": "prefabs/ball.prefab.json"
     },
     {
       "id": "e0464a98-2756-52ff-8acd-37c81877ff1a",

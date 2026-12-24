@@ -90,11 +90,6 @@ void Scene::setParentLink(Entity child, Entity parent) {
     m_parents[child.index] = parent;
 }
 
-Entity Scene::parent(Entity entity) const {
-    if (!isAlive(entity) || entity.index >= m_parents.size()) return kNullEntity;
-    return m_parents[entity.index];
-}
-
 std::vector<Entity> Scene::children(Entity entity) const {
     std::vector<Entity> out;
     if (entity.isNull()) {
@@ -274,6 +269,10 @@ Status Scene::setParents(std::span<const std::pair<Entity, Entity>> links) {
 // --- Transforms ----------------------------------------------------------------------------
 
 Transform Scene::worldTransform(Entity entity) const {
+    if (parent(entity).isNull()) { // most things
+        const auto* t = tryGet<Transform>(entity);
+        return t != nullptr ? *t : Transform{};
+    }
     std::array<Entity, kMaxHierarchyDepth + 1> chain{};
     std::size_t count = 0;
     for (Entity e = entity; !e.isNull() && count < chain.size(); e = parent(e)) chain[count++] = e;

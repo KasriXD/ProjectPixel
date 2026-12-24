@@ -14,9 +14,6 @@ using Polygon = std::vector<GeometryVertex>;
 
 constexpr float kPi = std::numbers::pi_v<float>;
 
-float cross(Vec2 a, Vec2 b) { return a.x * b.y - a.y * b.x; }
-float dot(Vec2 a, Vec2 b) { return a.x * b.x + a.y * b.y; }
-
 Vec2 normalized(Vec2 v) {
     const float l = length(v);
     return l > 0.0f ? v / l : Vec2{};

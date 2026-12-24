@@ -1,7 +1,7 @@
 {
   "format": "px.entities",
   "formatVersion": 1,
-  "sceneFormatVersion": 3,
+  "sceneFormatVersion": 6,
   "entities": [
     {
       "id": "166b783e-0c1b-5adc-a0d8-3ae61153cf26",
@@ -23,7 +23,8 @@
         "BoxCollider": {
           "size": [10, 8],
           "offset": [0, 4],
-          "isTrigger": false
+          "isTrigger": false,
+          "upright": true
         },
         "KinematicBody": {},
         "TopDownController": {},

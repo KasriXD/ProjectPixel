@@ -7,6 +7,7 @@
 #include "px/render/ScaledRenderer.hpp"
 #include "px/render/SceneRenderer.hpp"
 #include "px/runtime/TouchControls.hpp"
+#include "px/scene/Colliders.hpp"
 
 #include <imgui.h>
 
@@ -1160,11 +1161,22 @@ void ViewportPanel::drawOverlays(StudioApp& app, Scene& scene, ImVec2 origin, Im
     // Colliders.
     if (s.showColliders) {
         const scene::WorldFilter world(scene);
+        std::vector<ImVec2> points;
         for (const Entity e : scene.entities()) {
-            const auto* c = scene.tryGet<BoxCollider>(e);
-            if (c == nullptr || scene.tryGet<Transform>(e) == nullptr || !world.inWorld(e)) continue;
-            const auto [a, b] = screenRect(c->worldRect(scene.worldPosition(e)));
-            dl->AddRect(a, b, c->isTrigger ? color(255, 220, 40, 200) : color(60, 230, 90, 200));
+            if (!world.inWorld(e)) continue;
+            for (const scene::ColliderOutline& line : scene::colliderOutlines(scene, e)) {
+                const ImU32 lineColor = line.isTrigger ? color(255, 220, 40, 200) : color(60, 230, 90, 200);
+                if (line.box) {
+                    const auto [a, b] = screenRect(*line.box);
+                    dl->AddRect(a, b, lineColor);
+                    continue;
+                }
+                points.clear();
+                for (const Vec2 p : line.points)
+                    points.push_back(worldToScreen(p, origin));
+                dl->AddPolyline(points.data(), static_cast<int>(points.size()), lineColor, 1.0f, ImDrawFlags_Closed);
+                if (line.middle) dl->AddLine(points.front(), worldToScreen(*line.middle, origin), lineColor);
+            }
         }
     }
 

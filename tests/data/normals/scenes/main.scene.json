@@ -1,6 +1,6 @@
 {
   "format": "px.scene",
-  "formatVersion": 5,
+  "formatVersion": 6,
   "name": "Normal Maps",
   "settings": {
     "backgroundColor": "#101018"

@@ -1,0 +1,44 @@
+{
+  "format": "px.prefab",
+  "formatVersion": 1,
+  "sceneFormatVersion": 6,
+  "entities": [
+    {
+      "id": "a82939b0-f1a9-5797-9b07-036b0f5c003e",
+      "name": "Crate",
+      "components": {
+        "Transform": {
+          "position": [0, 0],
+          "rotation": 0,
+          "scale": [1, 1]
+        },
+        "Sprite": {
+          "texture": "782c3432-d57a-558a-a29f-2eb189772494",
+          "source": [48, 0, 16, 16],
+          "size": [16, 16],
+          "pivot": [0.5, 0.5],
+          "tint": "#ffffff",
+          "layer": 2,
+          "flipX": false,
+          "flipY": false,
+          "visible": true
+        },
+        "BoxCollider": {
+          "size": [16, 16],
+          "offset": [0, 0],
+          "isTrigger": false,
+          "oneWay": false
+        },
+        "PhysicsBody": {
+          "gravity": 900,
+          "bounce": 0.1,
+          "friction": 500,
+          "drag": 0,
+          "mass": 0.5,
+          "maxSpeed": 800,
+          "pushable": true
+        }
+      }
+    }
+  ]
+}

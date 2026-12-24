@@ -26,28 +26,20 @@ CollisionWorld::Span CollisionWorld::spanOf(const Rect& r) {
     return s;
 }
 
-void CollisionWorld::file(std::uint32_t index, const Span& s) {
+void CollisionWorld::add(const Solid& solid) {
+    const auto index = static_cast<std::uint32_t>(m_boxes.size());
+    m_boxes.push_back(solid);
+    m_seen.push_back(0);
+    const Span s = spanOf(solid.rect);
     for (int y = s.y0; y <= s.y1; ++y) {
-        for (int x = s.x0; x <= s.x1; ++x) m_buckets[bucketKey(x, y)].push_back(index);
-    }
-}
-
-void CollisionWorld::unfile(std::uint32_t index, const Span& s) {
-    for (int y = s.y0; y <= s.y1; ++y) {
-        for (int x = s.x0; x <= s.x1; ++x) {
-            auto it = m_buckets.find(bucketKey(x, y));
-            if (it == m_buckets.end()) continue;
-            auto& list = it->second;
-            if (const auto at = std::find(list.begin(), list.end(), index); at != list.end()) {
-                *at = list.back();
-                list.pop_back();
-            }
-        }
+        for (int x = s.x0; x <= s.x1; ++x)
+            m_buckets[bucketKey(x, y)].push_back(index);
     }
 }
 
 void CollisionWorld::clear() {
     m_grids.clear();
+    ++m_gridsRevision;
     clearBoxes();
 }
 
@@ -55,23 +47,30 @@ void CollisionWorld::addGrid(SolidGrid grid) {
     if (grid.width <= 0 || grid.height <= 0 || grid.cellSize.x <= 0.0f || grid.cellSize.y <= 0.0f) return;
     grid.solid.resize(static_cast<std::size_t>(grid.width) * static_cast<std::size_t>(grid.height), 0);
     m_grids.push_back(std::move(grid));
+    ++m_gridsRevision;
 }
 
-void CollisionWorld::addBox(const Rect& box, SolidOwner owner, Shape shape) {
-    if (box.empty() || shape == Shape::Empty) return;
-    const auto index = static_cast<std::uint32_t>(m_boxes.size());
-    m_boxes.push_back(Solid{box, owner, shape});
-    m_spans.push_back(spanOf(box));
-    m_seen.push_back(0);
-    file(index, m_spans.back());
-    if (owner != kNoOwner) m_ownerBox.try_emplace(owner, index);
+void CollisionWorld::addBox(const Rect& box, SolidOwner owner, Shape shape, SolidOwner body) {
+    if (box.empty() || (shape != Shape::Solid && shape != Shape::OneWay)) return;
+    add(Solid{box, owner, shape, body, 0});
+}
+
+void CollisionWorld::addShape(const Convex& shape, SolidOwner owner, bool oneWay, SolidOwner body) {
+    if (const auto box = uprightBox(shape)) {
+        addBox(*box, owner, oneWay ? Shape::OneWay : Shape::Solid, body);
+        return;
+    }
+    const Rect bounds = boundsOf(shape);
+    if (bounds.empty()) return;
+    add(Solid{bounds, owner, oneWay ? Shape::OneWayConvex : Shape::Convex, body,
+              static_cast<std::uint32_t>(m_shapes.size())});
+    m_shapes.push_back(shape);
 }
 
 void CollisionWorld::clearBoxes() {
     m_boxes.clear();
-    m_spans.clear();
+    m_shapes.clear();
     m_seen.clear();
-    m_ownerBox.clear();
     for (auto& [key, list] : m_buckets) list.clear(); // keep the buckets: the same ones come back
 }
 
@@ -96,7 +95,7 @@ void CollisionWorld::querySolids(const Rect& region, std::vector<Solid>& out) co
                 out.push_back(Solid{Rect{grid.origin.x + static_cast<float>(x) * grid.cellSize.x,
                                          grid.origin.y + static_cast<float>(y) * grid.cellSize.y, grid.cellSize.x,
                                          grid.cellSize.y},
-                                    kNoOwner, shape});
+                                    kNoOwner, shape, kNoOwner, 0});
             }
         }
     }
@@ -153,6 +152,7 @@ struct Floor {
     float allowed = 0.0f;
     bool found = false;
     SolidOwner owner = kNoOwner;
+    Rect rect{};
 };
 
 Floor findFloor(const std::vector<Solid>& solids, const Rect& box, float startBottom, float limit, float lift) {
@@ -163,20 +163,22 @@ Floor findFloor(const std::vector<Solid>& solids, const Rect& box, float startBo
         if (!overlapsX(box, s)) continue;
         float top = 0.0f;
         switch (solid.shape) {
-            case Shape::Empty: continue;
-            case Shape::Solid:
-                if (s.top() < bottom - CollisionWorld::kSkin) continue; // beside or above: not a floor
-                top = s.top();
-                break;
-            case Shape::OneWay:
-                if (s.top() < startBottom - CollisionWorld::kSkin || s.top() < bottom - CollisionWorld::kSkin) continue;
-                top = s.top();
-                break;
-            case Shape::SlopeUpRight:
-            case Shape::SlopeUpLeft:
-                top = slopeSurface(solid, box);
-                if (bottom - top > lift + CollisionWorld::kSkin) continue; // deep inside: not walking onto it
-                break;
+        case Shape::Empty:
+        case Shape::Convex:
+        case Shape::OneWayConvex: continue; // (moveFreely's)
+        case Shape::Solid:
+            if (s.top() < bottom - CollisionWorld::kSkin) continue; // beside or above: not a floor
+            top = s.top();
+            break;
+        case Shape::OneWay:
+            if (s.top() < startBottom - CollisionWorld::kSkin || s.top() < bottom - CollisionWorld::kSkin) continue;
+            top = s.top();
+            break;
+        case Shape::SlopeUpRight:
+        case Shape::SlopeUpLeft:
+            top = slopeSurface(solid, box);
+            if (bottom - top > lift + CollisionWorld::kSkin) continue; // deep inside: not walking onto it
+            break;
         }
         const float allowed = top - bottom;
         if (allowed > limit) continue;
@@ -184,6 +186,7 @@ Floor findFloor(const std::vector<Solid>& solids, const Rect& box, float startBo
             floor.allowed = allowed;
             floor.owner = solid.owner;
             floor.found = true;
+            floor.rect = s;
         }
     }
     return floor;
@@ -191,7 +194,17 @@ Floor findFloor(const std::vector<Solid>& solids, const Rect& box, float startBo
 
 } // namespace
 
-MoveResult CollisionWorld::moveBox(const Rect& box, Vec2 delta, float snapDown, SolidOwner ignore) const {
+MoveResult CollisionWorld::moveBox(const Rect& box, Vec2 delta, float snapDown) const {
+    const Convex shape = boxShape(box);
+    return moveShape({&shape, 1}, delta, MoveOptions{snapDown, {}, false});
+}
+
+MoveResult CollisionWorld::moveShape(std::span<const Convex> pieces, Vec2 delta, const MoveOptions& options) const {
+    const auto upright = pieces.size() == 1 ? uprightBox(pieces.front()) : std::nullopt;
+    if (!upright) return moveFreely(pieces, delta, options);
+    const Rect box = *upright;
+    const float snapDown = options.snapDown;
+
     MoveResult result;
     result.box = box;
 
@@ -203,11 +216,28 @@ MoveResult CollisionWorld::moveBox(const Rect& box, Vec2 delta, float snapDown, 
     swept.h += lift;
     std::vector<Solid> solids;
     querySolids(swept, solids);
-    if (ignore != kNoOwner) std::erase_if(solids, [ignore](const Solid& s) { return s.owner == ignore; });
+    if (!options.ignore.empty()) std::erase_if(solids, [&](const Solid& s) { return s.isOf(options.ignore); });
+    // Bodies, shapes, and boxes it got into (one came at it) are for the shapes' rules.
+    const auto needsShapes = [&box](const Solid& s) {
+        if (s.body != kNoOwner || s.shape == Shape::Convex || s.shape == Shape::OneWayConvex) return true;
+        const Rect& r = s.rect;
+        return s.shape == Shape::Solid && std::min(box.right(), r.right()) - std::max(box.left(), r.left()) > kSkin &&
+               std::min(box.bottom(), r.bottom()) - std::max(box.top(), r.top()) > kSkin;
+    };
+    if (std::any_of(solids.begin(), solids.end(), needsShapes)) return moveFreely(pieces, delta, options);
+
+    const auto ranInto = [&result](SolidOwner owner, Vec2 normal, Vec2 point) {
+        result.hits[result.hitCount++] = MoveHit{owner, kNoOwner, normal, point};
+    };
+    // The middle of what two stretches share.
+    const auto shared = [](float from, float to, float otherFrom, float otherTo) {
+        return (std::max(from, otherFrom) + std::min(to, otherTo)) * 0.5f;
+    };
 
     // X axis: only fully solid shapes block sideways movement.
     if (delta.x != 0.0f) {
         float dx = delta.x;
+        const Solid* wall = nullptr;
         for (const Solid& solid : solids) {
             if (solid.shape != Shape::Solid) continue;
             const Rect& s = solid.rect;
@@ -217,17 +247,24 @@ MoveResult CollisionWorld::moveBox(const Rect& box, Vec2 delta, float snapDown, 
                 const float allowed = s.left() - result.box.right();
                 if (allowed < dx) {
                     dx = allowed;
-                    result.hitRight = true;
-                    result.wallOwner = solid.owner;
+                    wall = &solid;
                 }
             } else if (dx < 0.0f && s.right() <= result.box.left() + kSkin) {
                 const float allowed = s.right() - result.box.left();
                 if (allowed > dx) {
                     dx = allowed;
-                    result.hitLeft = true;
-                    result.wallOwner = solid.owner;
+                    wall = &solid;
                 }
             }
+        }
+        if (wall != nullptr) {
+            const bool right = delta.x > 0.0f;
+            const Rect& s = wall->rect;
+            result.hitRight = right;
+            result.hitLeft = !right;
+            result.wallOwner = wall->owner;
+            ranInto(wall->owner, {right ? -1.0f : 1.0f, 0.0f},
+                    {right ? s.left() : s.right(), shared(box.top(), box.bottom(), s.top(), s.bottom())});
         }
         result.box.x += dx;
         result.moved.x = dx;
@@ -237,6 +274,7 @@ MoveResult CollisionWorld::moveBox(const Rect& box, Vec2 delta, float snapDown, 
     float dy = delta.y;
     if (dy < 0.0f) {
         // Up: only solid ceilings stop it.
+        const Solid* ceiling = nullptr;
         for (const Solid& solid : solids) {
             if (solid.shape != Shape::Solid) continue;
             const Rect& s = solid.rect;
@@ -245,43 +283,32 @@ MoveResult CollisionWorld::moveBox(const Rect& box, Vec2 delta, float snapDown, 
                 const float allowed = s.bottom() - result.box.top();
                 if (allowed > dy) {
                     dy = allowed;
-                    result.hitTop = true;
+                    ceiling = &solid;
                 }
             }
         }
+        if (ceiling != nullptr) {
+            const Rect& s = ceiling->rect;
+            result.hitTop = true;
+            ranInto(ceiling->owner, {0.0f, 1.0f},
+                    {shared(result.box.left(), result.box.right(), s.left(), s.right()), s.bottom()});
+        }
     } else if (dy > 0.0f || snapDown > 0.0f) {
         // Down: floors, slopes lifting the box, then snapping.
-        const Floor floor = findFloor(solids, result.box, box.bottom(), dy, std::abs(result.moved.x));
+        Floor floor = findFloor(solids, result.box, box.bottom(), dy, std::abs(result.moved.x));
+        if (!floor.found && snapDown > 0.0f) floor = findFloor(solids, result.box, box.bottom(), dy + snapDown, 0.0f);
         if (floor.found) {
             dy = floor.allowed;
             result.hitBottom = true;
             result.groundOwner = floor.owner;
-        } else if (snapDown > 0.0f) {
-            const Floor below = findFloor(solids, result.box, box.bottom(), dy + snapDown, 0.0f);
-            if (below.found) {
-                dy = below.allowed;
-                result.hitBottom = true;
-                result.groundOwner = below.owner;
-            }
+            result.groundPoint = {shared(result.box.left(), result.box.right(), floor.rect.left(), floor.rect.right()),
+                                  result.box.bottom() + dy};
+            if (options.floating) ranInto(floor.owner, {0.0f, -1.0f}, result.groundPoint);
         }
     }
     result.box.y += dy;
     result.moved.y = dy;
     return result;
-}
-
-void CollisionWorld::setBox(SolidOwner owner, const Rect& rect) {
-    const auto found = m_ownerBox.find(owner);
-    if (found == m_ownerBox.end()) return;
-    const std::uint32_t i = found->second; // an owner (an entity) has one box
-    m_boxes[i].rect = rect;
-    const Span now = spanOf(rect);
-    const Span& was = m_spans[i];
-    if (now.x0 != was.x0 || now.y0 != was.y0 || now.x1 != was.x1 || now.y1 != was.y1) {
-        unfile(i, was);
-        file(i, now);
-        m_spans[i] = now;
-    }
 }
 
 namespace {
@@ -370,17 +397,54 @@ std::optional<RayHit> CollisionWorld::raycast(Vec2 from, Vec2 to, SolidOwner ign
         }
     }
     for (const Solid& s : m_boxes) {
-        if (s.shape == Shape::OneWay || (ignore != kNoOwner && s.owner == ignore)) continue;
-        consider(s.rect, s.owner);
+        if (s.shape == Shape::OneWay || s.shape == Shape::OneWayConvex || s.isOf({&ignore, 1})) continue;
+        if (s.shape == Shape::Solid) {
+            consider(s.rect, s.owner);
+        } else if (rayBox(from, d, s.rect)) {
+            const auto touch = rayAgainst(from, d, m_shapes[s.convex]);
+            if (touch && (!best || touch->t < best->distance)) {
+                best = RayHit{from + d * touch->t, touch->normal, touch->t, s.owner};
+            }
+        }
     }
     if (best) best->distance *= lengthTotal;
     return best;
 }
 
+Convex CollisionWorld::shapeOf(const Solid& solid) const {
+    const bool convex = solid.shape == Shape::Convex || solid.shape == Shape::OneWayConvex;
+    return convex ? m_shapes[solid.convex] : boxShape(solid.rect);
+}
+
 bool CollisionWorld::overlapsSolid(const Rect& box) const {
     std::vector<Solid> solids;
     querySolids(box, solids);
-    return std::any_of(solids.begin(), solids.end(), [&](const Solid& s) { return s.rect.intersects(box); });
+    return std::any_of(solids.begin(), solids.end(), [&](const Solid& s) {
+        if (!s.rect.intersects(box)) return false;
+        const bool convex = s.shape == Shape::Convex || s.shape == Shape::OneWayConvex;
+        return !convex || overlaps(boxShape(box), m_shapes[s.convex]);
+    });
+}
+
+bool CollisionWorld::overlapsSolid(const Convex& shape) const {
+    if (const auto box = uprightBox(shape)) return overlapsSolid(*box);
+    const Rect bounds = boundsOf(shape);
+    std::vector<Solid> solids;
+    querySolids(bounds, solids);
+    return std::any_of(solids.begin(), solids.end(),
+                       [&](const Solid& s) { return s.rect.intersects(bounds) && overlaps(shape, shapeOf(s)); });
+}
+
+void CollisionWorld::bodiesInside(std::span<const Convex> pieces, float deep, std::vector<SolidOwner>& out) const {
+    std::vector<Solid> solids;
+    for (const Convex& piece : pieces) {
+        solids.clear();
+        querySolids(boundsOf(piece), solids);
+        for (const Solid& s : solids) {
+            if (s.body == kNoOwner || std::find(out.begin(), out.end(), s.body) != out.end()) continue;
+            if (gapBetween(piece, shapeOf(s)).distance < -deep) out.push_back(s.body);
+        }
+    }
 }
 
 } // namespace px::physics

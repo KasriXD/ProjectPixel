@@ -290,6 +290,86 @@
       ]
     },
     {
+      "id": "cae7b72d-f7bd-5f1a-a84b-a80ed772cffb",
+      "type": "texture",
+      "name": "Ball",
+      "path": "art/ball.png",
+      "filter": "nearest",
+      "category": "Physics",
+      "gameTypes": [
+        "platformer",
+        "topdown"
+      ]
+    },
+    {
+      "id": "ed563db3-426c-5cce-9bbb-48b11032f6a8",
+      "type": "texture",
+      "name": "Barrel",
+      "path": "art/barrel.png",
+      "filter": "nearest",
+      "category": "Physics",
+      "gameTypes": [
+        "platformer",
+        "topdown"
+      ]
+    },
+    {
+      "id": "e2b9d32e-ad34-50bd-b1b5-810941f3566b",
+      "type": "texture",
+      "name": "Boulder",
+      "path": "art/boulder.png",
+      "filter": "nearest",
+      "category": "Physics",
+      "gameTypes": [
+        "platformer",
+        "topdown"
+      ]
+    },
+    {
+      "id": "b7955933-1e9b-57c1-acff-7c391440c898",
+      "type": "texture",
+      "name": "Plank",
+      "path": "art/plank.png",
+      "filter": "nearest",
+      "category": "Physics",
+      "gameTypes": [
+        "platformer"
+      ]
+    },
+    {
+      "id": "1ff46f1b-5e41-5196-b534-211e3f9ddf75",
+      "type": "texture",
+      "name": "Log",
+      "path": "art/log.png",
+      "filter": "nearest",
+      "category": "Physics",
+      "gameTypes": [
+        "platformer"
+      ]
+    },
+    {
+      "id": "d7e8a588-bfaf-57dc-bd76-5f4bbcdb726c",
+      "type": "texture",
+      "name": "Ramp",
+      "path": "art/ramp.png",
+      "filter": "nearest",
+      "category": "Platforms",
+      "gameTypes": [
+        "platformer"
+      ]
+    },
+    {
+      "id": "f0873e64-6b05-50ee-bda4-e7b71257af7c",
+      "type": "texture",
+      "name": "Hill",
+      "path": "art/hill.png",
+      "filter": "nearest",
+      "category": "Ground",
+      "gameTypes": [
+        "platformer"
+      ]
+    },
+    {
       "id": "6e4305bc-7bc9-5d55-ac23-da6ce36fc45a",
       "type": "script",
       "name": "Coin",
@@ -843,13 +923,26 @@
       }
     },
     {
-      "id": "d04ab540-5f29-522f-bf0c-0b8210d81dbc",
-      "name": "Pushable Crate",
+      "id": "04866e3c-50b8-54f0-b4f8-8c6e5748502d",
+      "name": "Ramp",
       "category": "Platforms",
       "gameTypes": [
         "platformer"
       ],
-      "description": "A crate that falls and can be pushed: walk into it. Stand on it to reach higher.",
+      "description": "A wooden slope to walk up, and for things to roll down. Turn it, mirror it or make it longer in Properties (its shape is a Polygon Collider).",
+      "path": "objects/ramp.entities.json",
+      "icon": {
+        "texture": "d7e8a588-bfaf-57dc-bd76-5f4bbcdb726c"
+      }
+    },
+    {
+      "id": "d04ab540-5f29-522f-bf0c-0b8210d81dbc",
+      "name": "Pushable Crate",
+      "category": "Physics",
+      "gameTypes": [
+        "platformer"
+      ],
+      "description": "A crate that falls and can be pushed: walk into it. Stand on it to reach higher. It never tips over.",
       "path": "objects/push_crate.entities.json",
       "icon": {
         "texture": "782c3432-d57a-558a-a29f-2eb189772494",
@@ -859,7 +952,7 @@
     {
       "id": "68b6ca3a-4d06-5f7e-b467-67e4aabd6d65",
       "name": "Pushable Block",
-      "category": "Platforms",
+      "category": "Physics",
       "gameTypes": [
         "topdown"
       ],
@@ -868,6 +961,138 @@
       "icon": {
         "texture": "e57017b1-776a-5b4b-a329-b8a74ea514c8",
         "source": [0, 16, 16, 16]
+      }
+    },
+    {
+      "id": "95fdd403-47bc-5b19-9888-37d97ccdfdeb",
+      "name": "Loose Crate",
+      "category": "Physics",
+      "gameTypes": [
+        "platformer"
+      ],
+      "description": "A light crate that tumbles: it slides, tips over edges and falls on its side. Good for stacks to knock over.",
+      "path": "objects/loose_crate.entities.json",
+      "icon": {
+        "texture": "782c3432-d57a-558a-a29f-2eb189772494",
+        "source": [48, 0, 16, 16]
+      }
+    },
+    {
+      "id": "2b8e5db8-e4b1-5248-b775-5deae85651d2",
+      "name": "Loose Crate",
+      "category": "Physics",
+      "gameTypes": [
+        "topdown"
+      ],
+      "description": "A light crate that slides and turns when it is pushed at a corner.",
+      "path": "objects/loose_crate_topdown.entities.json",
+      "icon": {
+        "texture": "782c3432-d57a-558a-a29f-2eb189772494",
+        "source": [48, 0, 16, 16]
+      }
+    },
+    {
+      "id": "6721116f-2292-522f-b69a-23036466b377",
+      "name": "Ball",
+      "category": "Physics",
+      "gameTypes": [
+        "platformer"
+      ],
+      "description": "A ball that rolls and bounces: push it, or drop it from high up.",
+      "path": "objects/ball.entities.json",
+      "icon": {
+        "texture": "cae7b72d-f7bd-5f1a-a84b-a80ed772cffb"
+      }
+    },
+    {
+      "id": "e07bd858-0cfa-5096-a3fd-59619452102c",
+      "name": "Ball",
+      "category": "Physics",
+      "gameTypes": [
+        "topdown"
+      ],
+      "description": "A ball to kick around: walk into it. It bounces off walls.",
+      "path": "objects/ball_topdown.entities.json",
+      "icon": {
+        "texture": "cae7b72d-f7bd-5f1a-a84b-a80ed772cffb"
+      }
+    },
+    {
+      "id": "e9b314ee-aeba-563f-9f2f-7f628482af97",
+      "name": "Barrel",
+      "category": "Physics",
+      "gameTypes": [
+        "platformer"
+      ],
+      "description": "A barrel on its side: it rolls down slopes and over whatever is there.",
+      "path": "objects/barrel.entities.json",
+      "icon": {
+        "texture": "ed563db3-426c-5cce-9bbb-48b11032f6a8"
+      }
+    },
+    {
+      "id": "1e28c439-4055-5dd6-9279-46b185df7b8b",
+      "name": "Barrel",
+      "category": "Physics",
+      "gameTypes": [
+        "topdown"
+      ],
+      "description": "A barrel to push out of the way; it does not catch on corners.",
+      "path": "objects/barrel_topdown.entities.json",
+      "icon": {
+        "texture": "ed563db3-426c-5cce-9bbb-48b11032f6a8"
+      }
+    },
+    {
+      "id": "5eaa1d3a-d437-5625-afc6-1eb83a5aa9f1",
+      "name": "Boulder",
+      "category": "Physics",
+      "gameTypes": [
+        "platformer"
+      ],
+      "description": "A heavy round rock: hard to get moving, and hard to stop. It throws crates aside.",
+      "path": "objects/boulder.entities.json",
+      "icon": {
+        "texture": "e2b9d32e-ad34-50bd-b1b5-810941f3566b"
+      }
+    },
+    {
+      "id": "fb6e71c0-298c-5186-8db1-81f669d2b4eb",
+      "name": "Boulder",
+      "category": "Physics",
+      "gameTypes": [
+        "topdown"
+      ],
+      "description": "A heavy round rock: it takes a while to push it away.",
+      "path": "objects/boulder_topdown.entities.json",
+      "icon": {
+        "texture": "e2b9d32e-ad34-50bd-b1b5-810941f3566b"
+      }
+    },
+    {
+      "id": "f5605e36-0b58-5311-822d-40a89aff3811",
+      "name": "Plank",
+      "category": "Physics",
+      "gameTypes": [
+        "platformer"
+      ],
+      "description": "A long board to build with: on two crates it is a table, over a barrel a seesaw. It tips where somebody stands.",
+      "path": "objects/plank.entities.json",
+      "icon": {
+        "texture": "b7955933-1e9b-57c1-acff-7c391440c898"
+      }
+    },
+    {
+      "id": "679e6346-34fe-5111-b58a-6bb04c467933",
+      "name": "Log",
+      "category": "Physics",
+      "gameTypes": [
+        "platformer"
+      ],
+      "description": "A piece of a tree with round ends (a Capsule Collider): it slides and tips.",
+      "path": "objects/log.entities.json",
+      "icon": {
+        "texture": "1ff46f1b-5e41-5196-b534-211e3f9ddf75"
       }
     },
     {
@@ -1081,6 +1306,19 @@
       "icon": {
         "texture": "782c3432-d57a-558a-a29f-2eb189772494",
         "source": [0, 0, 16, 16]
+      }
+    },
+    {
+      "id": "0140d13f-ccd5-58a2-8565-be8a94c87e78",
+      "name": "Hill",
+      "category": "Ground",
+      "gameTypes": [
+        "platformer"
+      ],
+      "description": "A round grassy hill to walk over, and for balls to roll down. Drop it just above the ground: its lowest row of tiles covers the grass. Its shape is a Polygon Collider.",
+      "path": "objects/hill.entities.json",
+      "icon": {
+        "texture": "f0873e64-6b05-50ee-bda4-e7b71257af7c"
       }
     },
     {

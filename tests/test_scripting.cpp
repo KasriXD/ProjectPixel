@@ -595,7 +595,7 @@ TEST_CASE("Entity API reads and writes components; destroyed entities are detect
     CHECK(p[0] == "Hero\t36\tOther");
     CHECK(p[1] == "10\t20\t45\t3");
     CHECK(p[2] == "true\tfalse\ttrue\tfalse");
-    CHECK(contains(p[3], "entity 'Other' has no KinematicBody component"));
+    CHECK(contains(p[3], "entity 'Other' has no KinematicBody or PhysicsBody component"));
     CHECK(contains(p[4], "unknown component 'Sprit' (did you mean 'Sprite'?)"));
     CHECK(contains(p[5], "Entity has no member 'posiiton' (did you mean 'position'?)"));
     CHECK(contains(p[6], "Entity.id is read-only"));
@@ -1125,7 +1125,7 @@ TEST_CASE("Scene format 1 Collectible components migrate to tags with a warning"
     REQUIRE(warnings.size() == 1);
     CHECK(contains(warnings[0], "old.scene.json: scene format 1 -> 2: 1 Collectible component(s) were converted"));
     // Saving writes the current version.
-    CHECK(contains(project::serializeScene(scene.value()), "\"formatVersion\": 5"));
+    CHECK(contains(project::serializeScene(scene.value()), "\"formatVersion\": 6"));
 }
 
 TEST_CASE("Projects requiring a newer scripting API are refused") {

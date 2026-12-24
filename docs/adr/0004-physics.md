@@ -1,7 +1,7 @@
 # ADR 0004: Own kinematic collision first, Box2D later
 
 - Status: Accepted
-- Date: 2026-10-22
+- Date: 2026-10-22, updated 2026-12-24
 
 ## Context
 Milestone 1 needs reliable collision with solid platforms and tiles,
@@ -16,6 +16,9 @@ deterministic simulation.
 - **Box2D v3 (MIT, C)** is the planned rigid-body engine, added behind the
   `physics` module when a game needs dynamic bodies. Gameplay code and the
   rest of the engine will keep talking to `px::physics` types only.
+  (Added in Milestone 50 this way:
+  [ADR 0080](0080-rigid-bodies-with-box2d.md). Characters kept the kinematic
+  world, which moves every convex shape since.)
 
 ## Alternatives considered
 - **Box2D for everything now:** platformer characters built from rigid
@@ -29,4 +32,5 @@ deterministic simulation.
   collisions at tile seams, and is covered by unit tests.
 - Static geometry is built once per session; moving solid platforms need a
   dynamic-solids extension (planned with Milestone 2's scripting examples).
-- Slopes and one-way platforms are not supported yet.
+- Slopes and one-way platforms are not supported yet. (They are since
+  Milestone 5.)

@@ -1,26 +1,33 @@
 # A full playthrough of the physics puzzle ("Crate Lab"). One line = <ticks> <actions>.
 # Room A: push the crate into the slot (plate A opens gate A), walk on to the button.
-168 move_right
-30 -
-# Room B: stepping on the button dropped a crate; two jumps on it drop two more.
+178 move_right
+40 -
+# Room B: stepping on the button dropped a crate; a jump on it drops a second one on top.
 8 jump
-50 -
-8 jump
-50 -
-# Climb the stack of crates onto the ledge, over the blast switch: the piston
-# kicks the steel block into the acid pit.
-35 move_right
-10 move_right+jump
-30 move_right
-10 move_right+jump
+110 -
+# Up onto the two crates, then onto the ledge.
+50 move_right
+10 -
+24 move_right+jump
 40 move_right
-10 move_right+jump
-78 move_right
-# Room C: jump down onto the steel block in the pit, then up onto the far side.
-10 move_right+jump
-40 move_right
-10 move_right+jump
-# Room D: push the ball into the wide slot (plate B opens gate B), jump out, go through the exit.
+10 -
+24 move_right+jump
+# Over the blast switch: the piston kicks the steel block, which tips over the
+# edge into the acid pit.
 60 move_right
-10 move_right+jump
-80 move_right
+80 -
+# Room C: jump down onto the block, then up onto the far side.
+6 move_right
+24 move_right+jump
+40 move_right
+20 -
+24 move_right+jump
+10 move_right
+30 -
+# Room D: a push, and the ball rolls into the wide slot by itself (plate B
+# opens gate B). Over the slot, through the exit.
+20 move_right
+90 -
+8 move_right
+24 move_right+jump
+100 move_right

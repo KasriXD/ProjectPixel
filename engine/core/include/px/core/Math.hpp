@@ -2,6 +2,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <span>
 
 // Basic 2D math. World space is Y-down (docs/engine/coordinates.md).
 namespace px {
@@ -76,6 +77,18 @@ constexpr Rect unite(const Rect& a, const Rect& b) {
     return {l, t, r - l, btm - t};
 }
 
+// Smallest rectangle around all points (nothing: an empty one at 0, 0).
+constexpr Rect boundsAround(std::span<const Vec2> points) {
+    if (points.empty()) return {};
+    Vec2 low = points.front();
+    Vec2 high = low;
+    for (const Vec2 p : points) {
+        low = {std::min(low.x, p.x), std::min(low.y, p.y)};
+        high = {std::max(high.x, p.x), std::max(high.y, p.y)};
+    }
+    return {low.x, low.y, high.x - low.x, high.y - low.y};
+}
+
 constexpr float lerp(float a, float b, float t) { return a + (b - a) * t; }
 
 // From angle `a` towards angle `b` (degrees), the short way round: from 350 to
@@ -100,5 +113,35 @@ constexpr float approach(float current, float target, float maxDelta) {
 }
 
 constexpr float signOf(float v) { return v > 0.0f ? 1.0f : (v < 0.0f ? -1.0f : 0.0f); }
+
+constexpr float dot(Vec2 a, Vec2 b) { return a.x * b.x + a.y * b.y; }
+// Positive when turning from `a` to `b` goes clockwise on the screen (Y points down).
+constexpr float cross(Vec2 a, Vec2 b) { return a.x * b.y - a.y * b.x; }
+
+// --- Turning --------------------------------------------------------------------------------
+
+// A turn by an angle, kept as its cosine and sine. Positive angles are
+// clockwise on the screen (Y points down).
+struct Turn {
+    float c = 1.0f;
+    float s = 0.0f;
+
+    [[nodiscard]] constexpr Vec2 apply(Vec2 v) const { return {v.x * c - v.y * s, v.x * s + v.y * c}; }
+    [[nodiscard]] constexpr Vec2 undo(Vec2 v) const { return {v.x * c + v.y * s, v.y * c - v.x * s}; }
+    constexpr bool operator==(const Turn&) const = default;
+};
+
+// The turn by `degrees`. The standard library's sine and cosine may differ in
+// the last digit from one system to the next; these are worked out with plain
+// additions and multiplications, so a game turns things exactly the same way
+// on every computer, phone and server. Quarter turns are exact.
+[[nodiscard]] Turn turnOf(double degrees);
+
+// The direction (x, y) as an angle in degrees, -180 to 180 (0: to the right,
+// 90: down). The same everywhere, like turnOf. (0, 0) gives 0.
+[[nodiscard]] float angleOf(double x, double y);
+
+// `degrees` as the same direction between -180 (left out) and 180.
+[[nodiscard]] float wrapAngle(float degrees);
 
 } // namespace px

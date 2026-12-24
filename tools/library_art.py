@@ -4,6 +4,7 @@ All art is original. Each function returns a Pillow image; tools/generate_librar
 saves them. Sizes are multiples of 16 so they line up with 16-pixel tiles.
 """
 
+import math
 import random
 
 from PIL import Image
@@ -721,6 +722,163 @@ def make_single(rows, palette):
     return img
 
 
+# --------------------------------------------------------------------------- physics
+# Things that roll, tip over and slide (docs/physics.md). The colliders in
+# tools/generate_library.py have exactly these shapes. Whatever rolls has marks
+# all round, so that one sees it turn.
+
+WOOD, WOOD_DK, WOOD_LT = hexrgb("#b07a3c"), hexrgb("#7a5226"), hexrgb("#d39a55")
+WOOD_EDGE = hexrgb("#4a2f14")
+
+
+def disc(size, color_at):
+    """A round picture `size` across: color_at(dx, dy, distance) from its middle."""
+    img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    r = size / 2
+    for y in range(size):
+        for x in range(size):
+            dx, dy = x + 0.5 - r, y + 0.5 - r
+            d = math.hypot(dx, dy)
+            if d <= r + 0.1:
+                img.putpixel((x, y), color_at(dx, dy, d))
+    return img
+
+
+def make_ball():
+    """A beach ball: six stripes from its middle."""
+    colors = [hexrgb("#e8483c"), hexrgb("#fff4dc"), hexrgb("#f2b830"), hexrgb("#fff4dc"), hexrgb("#3c8ee0"),
+              hexrgb("#fff4dc")]
+
+    def color(dx, dy, d):
+        if d < 1.6:
+            return hexrgb("#fff4dc")
+        return colors[int((math.degrees(math.atan2(dy, dx)) % 360) // 60)]
+    img = disc(16, color)
+    outline(img, hexrgb("#3a2430"))
+    return img
+
+
+def make_barrel():
+    """The round end of a barrel: boards in a metal ring."""
+    def color(dx, dy, d):
+        if d > 5.7:
+            return hexrgb("#8f97a6") if (dx + dy) < 0 else hexrgb("#6c7484")
+        return WOOD_DK if int(dx + 100) % 4 == 0 else WOOD_LT if int(dx + 100) % 4 == 1 else WOOD
+    img = disc(16, color)
+    outline(img, hexrgb("#33373f"))
+    return img
+
+
+def make_boulder():
+    """32x32: a heavy round rock with cracks."""
+    rng = random.Random(5)
+    base, dark, light = hexrgb("#8a8f98"), hexrgb("#6d727b"), hexrgb("#a9aeb7")
+    img = disc(32, lambda dx, dy, d: base)
+    for _ in range(9):  # patches
+        cx, cy, r = rng.uniform(6, 26), rng.uniform(6, 26), rng.uniform(2, 4.5)
+        shade = rng.choice([dark, light])
+        for y in range(32):
+            for x in range(32):
+                if (x - cx) ** 2 + (y - cy) ** 2 <= r * r and img.getpixel((x, y))[3]:
+                    img.putpixel((x, y), shade)
+    crack = hexrgb("#4f545d")
+    for points in ([(8, 6), (12, 9), (13, 13), (17, 15), (18, 19)], [(17, 15), (22, 13), (25, 14)],
+                   [(13, 13), (9, 17), (10, 22)]):
+        for (x0, y0), (x1, y1) in zip(points, points[1:]):
+            steps = max(abs(x1 - x0), abs(y1 - y0))
+            for i in range(steps + 1):
+                img.putpixel((x0 + round((x1 - x0) * i / steps), y0 + round((y1 - y0) * i / steps)), crack)
+    outline(img, hexrgb("#3a3e45"))
+    return img
+
+
+def make_plank():
+    """48x8: a long board."""
+    img = Image.new("RGBA", (48, 8), WOOD)
+    for y, color in ((0, WOOD_EDGE), (1, WOOD_LT), (6, WOOD_DK), (7, WOOD_EDGE)):
+        for x in range(48):
+            img.putpixel((x, y), color)
+    for y in range(8):
+        for x in (0, 47):
+            img.putpixel((x, y), WOOD_EDGE)
+    for x0, x1, y in ((4, 15, 3), (20, 37, 4), (30, 43, 3), (9, 18, 5)):  # grain
+        for x in range(x0, x1):
+            img.putpixel((x, y), WOOD_DK)
+    for x in (3, 44):  # nails
+        for y in (2, 5):
+            img.putpixel((x, y), hexrgb("#c9ccd2"))
+    return img
+
+
+def make_log():
+    """32x12, with round ends: a log on its side."""
+    img = Image.new("RGBA", (32, 12), (0, 0, 0, 0))
+    bark, bark_dk, bark_lt = hexrgb("#8d5a2b"), hexrgb("#6b421d"), hexrgb("#a9713a")
+    for y in range(12):
+        for x in range(32):
+            middle = min(max(x + 0.5, 6), 26)
+            if math.hypot(x + 0.5 - middle, y + 0.5 - 6) <= 6.1:
+                img.putpixel((x, y), bark_lt if y < 3 else bark_dk if y > 8 else bark)
+    for x0, x1, y in ((5, 14, 4), (16, 25, 5), (8, 20, 7), (3, 9, 6), (21, 27, 8)):
+        for x in range(x0, x1):
+            img.putpixel((x, y), bark_dk)
+    for y in range(12):  # its cut end, with rings
+        for x in range(22, 32):
+            d = math.hypot((x + 0.5 - 27) * 1.35, y + 0.5 - 6)
+            if d <= 5.6 and img.getpixel((x, y))[3]:
+                img.putpixel((x, y), hexrgb("#e0b878") if int(d) % 2 == 0 else hexrgb("#c4925a"))
+    outline(img, hexrgb("#3f2710"))
+    return img
+
+
+def make_ramp():
+    """48x24: a wooden wedge that rises to the right."""
+    img = Image.new("RGBA", (48, 24), (0, 0, 0, 0))
+    for x in range(48):
+        top = 23 - x // 2
+        for y in range(top, 24):
+            depth = y - top
+            if depth < 1:
+                color = WOOD_LT
+            elif depth < 4:
+                color = WOOD if (x // 2) % 6 else WOOD_DK  # boards to walk on
+            elif depth < 5:
+                color = WOOD_EDGE
+            elif x >= 45 or y >= 21:
+                color = WOOD_DK if x in (45, 47) or y in (21, 23) else WOOD  # the frame
+            else:
+                color = hexrgb("#6a4522") if (x + y) % 8 else hexrgb("#5a3a1c")
+            img.putpixel((x, y), color)
+    return img
+
+
+def make_hill():
+    """128x48: a round grassy hill, 32 high; the lowest 16 rows cover the grass of the ground it is on."""
+    img = Image.new("RGBA", (128, 48), (0, 0, 0, 0))
+    grass, grass_lt, grass_dk = hexrgb("#5bb450"), hexrgb("#8fd16a"), hexrgb("#3e8e41")
+    dirt, dirt_dk, dirt_lt = hexrgb("#a0663c"), hexrgb("#7d4a2a"), hexrgb("#c48450")
+    rng = random.Random(12)
+    for x in range(128):
+        top = 32 - hill_height(x + 0.5)
+        for y in range(max(0, round(top)), 48):
+            depth = y - round(top)
+            if depth < 1 or (depth < 2 and rng.random() < 0.3):
+                color = grass_lt
+            elif depth < 4:
+                color = grass
+            elif depth < 5 or (depth < 6 and rng.random() < 0.3):
+                color = grass_dk if rng.random() < 0.8 else grass
+            else:
+                color = dirt if rng.random() < 0.97 else rng.choice([dirt_dk, dirt_lt])
+            img.putpixel((x, y), color)
+    return img
+
+
+def hill_height(x):
+    """How high the hill is, `x` from its left end (0 to 128)."""
+    return 32 * math.sin(math.pi * x / 128) ** 2
+
+
 def make_all():
     """Every library-only image, by file name."""
     return {
@@ -742,4 +900,11 @@ def make_all():
         "tree.png": make_tree(),
         "rock.png": make_rock(),
         "shrub.png": make_shrub(),
+        "ball.png": make_ball(),
+        "barrel.png": make_barrel(),
+        "boulder.png": make_boulder(),
+        "plank.png": make_plank(),
+        "log.png": make_log(),
+        "ramp.png": make_ramp(),
+        "hill.png": make_hill(),
     }

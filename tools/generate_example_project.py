@@ -3,12 +3,12 @@
 
 Produces:
   assets/tiles.png, assets/player.png, assets/player_sheet.png, assets/coin.png,
-  assets/scenery.png, assets/platform.png
+  assets/scenery.png, assets/platform.png, assets/ball.png
   animations/player_{idle,run,jump,fall}.anim.json
   tilesets/tiles.tileset.json (slopes and one-way planks)
   graphs/drift.graph.json (a visual script: the clouds drift)
   scenes/level1.scene.json
-  prefabs/coin.prefab.json, prefabs/sparkle.prefab.json
+  prefabs/{coin,sparkle,crate,ball}.prefab.json
   project.json
 The Luau scripts in scripts/ are hand-written and not generated; the sounds
 in sounds/ are made by tools/examples/make_sounds.py.
@@ -31,8 +31,14 @@ import uuid
 
 from PIL import Image
 
+from library_art import make_ball
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent / "examples" / "platformer"
 NS = uuid.UUID("6f1d8a52-3c0e-4b8e-9a51-0e6c2f7b9d10")
+
+
+# The Server Scripts service's fixed id (scene::serviceId); saving adds the other services.
+SERVER_SCRIPTS = "50585345-5256-4943-4500-000000000004"
 
 
 def gid(name: str) -> str:
@@ -422,6 +428,10 @@ PLANKS = [(17, 8), (18, 8), (19, 8)]
 # travelling right until it touches the far side.
 PLATFORM_COLUMN, PLATFORM_ROW, PLATFORM_TILES = 62, 11, 3
 PLATFORM_TRAVEL = (70 - 62 - PLATFORM_TILES) * 16
+# Loose things on the last stretch (docs/physics.md): a ball to kick into a
+# small stack of crates, with the last coin behind them. In pixels.
+BALL = (1152, 168)
+CRATES = [(1188, 168), (1204, 168), (1196, 152)]
 
 
 def build_level():
@@ -535,6 +545,22 @@ def coin_components(tex, script, position):
         "Scripts": [{"script": script["coin"], "properties": {"value": 1, "effect": "Sparkle", "sound": "Coin"}}]}
 
 
+def crate_components(tex, position):
+    """A loose crate: it is pushed, stacked, thrown over and falls (the crate of the tileset)."""
+    return {"Transform": {"position": list(position)},
+            "Sprite": {"texture": tex["tiles"], "source": [48, 0, 16, 16], "size": [16, 16], "layer": 2},
+            "BoxCollider": {"size": [16, 16]},
+            "PhysicsBody": {"friction": 500, "bounce": 0.1, "mass": 0.5}}
+
+
+def ball_components(tex, position):
+    """A beach ball: its shape is a circle, so it rolls."""
+    return {"Transform": {"position": list(position)},
+            "Sprite": {"texture": tex["ball"], "size": [16, 16], "layer": 3},
+            "CircleCollider": {"radius": 8},
+            "PhysicsBody": {"friction": 600, "rollingFriction": 25, "bounce": 0.7, "mass": 0.4}}
+
+
 def main():
     (ROOT / "assets").mkdir(parents=True, exist_ok=True)
     (ROOT / "scenes").mkdir(parents=True, exist_ok=True)
@@ -544,8 +570,10 @@ def main():
     make_coin().save(ROOT / "assets" / "coin.png")
     make_scenery().save(ROOT / "assets" / "scenery.png")
     make_platform().save(ROOT / "assets" / "platform.png")
+    make_ball().save(ROOT / "assets" / "ball.png")
 
-    tex = {name: gid("asset/" + name) for name in ("tiles", "player", "coin", "scenery", "platform", "player_sheet")}
+    tex = {name: gid("asset/" + name)
+           for name in ("tiles", "player", "coin", "scenery", "platform", "player_sheet", "ball")}
     clips = {name: gid("asset/animation/player_" + name) for name in PLAYER_CLIPS}
     tileset_id = gid("asset/tileset/tiles")
     (ROOT / "tilesets").mkdir(parents=True, exist_ok=True)
@@ -562,7 +590,7 @@ def main():
     drift_id = gid("asset/graph/drift")
     (ROOT / "graphs").mkdir(parents=True, exist_ok=True)
     (ROOT / "graphs" / "drift.graph.json").write_text(json.dumps(drift_graph(LEVEL_WIDTH * 16), indent=2) + "\n")
-    prefab = {name: gid("asset/prefab/" + name) for name in ("coin", "sparkle")}
+    prefab = {name: gid("asset/prefab/" + name) for name in ("coin", "sparkle", "crate", "ball")}
     scene_id = gid("asset/level1")
     player_id = gid("entity/player")
 
@@ -623,11 +651,14 @@ def main():
         "BoxCollider": {"size": [width_px, 16]},
         "Scripts": [{"script": script["moving_platform"],
                      "properties": {"offset": [PLATFORM_TRAVEL, 0], "period": 4}}]}})
-    entities.append({"id": gid("entity/level-rules"), "name": "Level Rules", "components": {
-        "Scripts": [{"script": script["level_rules"],
-                     "properties": {"tag": "coin", "message": "ALL COINS COLLECTED!", "music": "Theme",
-                                    "completeSound": "Complete", "scoreText": "Score"}},
-                    {"script": script["best_time"], "properties": {"board": "fastest"}}]}})
+    loose_group = gid("entity/group/loose")
+    entities.append({"id": loose_group, "name": "Loose Things", "components": {}})
+    entities.append({"id": gid("entity/ball"), "name": "Ball", "parent": loose_group, "components": {
+        **ball_components(tex, BALL), "PrefabInstance": {"prefab": prefab["ball"]}}})
+    for i, position in enumerate(CRATES, start=1):
+        entities.append({"id": gid(f"entity/crate/{i}"), "name": f"Crate {i}", "parent": loose_group, "components": {
+            **crate_components(tex, position), "PrefabInstance": {"prefab": prefab["crate"]}}})
+
     # Text: the score in the top-right corner of the screen (the HUD), and a
     # hint in the world above where the player starts.
     entities.append({"id": gid("entity/hud/score"), "name": "Score", "components": {
@@ -643,13 +674,21 @@ def main():
         "Transform": {"position": spawn},
         "Sprite": {"texture": tex["player_sheet"], "source": [0, 0, 16, 16], "size": [16, 16], "layer": 10},
         "Animator": {"idle": clips["idle"], "run": clips["run"], "jump": clips["jump"], "fall": clips["fall"]},
-        "BoxCollider": {"size": [10, 14], "offset": [0, 1]},
+        "BoxCollider": {"size": [10, 14], "offset": [0, 1], "upright": True},
         "KinematicBody": {},
         "PlatformerController": {"maxSpeed": 110, "jumpSpeed": 300, "gravity": 900},
         "Player": {},
         "Scripts": [{"script": script["player_sounds"], "properties": {"jump": "Jump"}}]}})
 
-    # Prefabs: the coin placed above, and the sparkle a collected coin spawns (World.spawn).
+    entities.append({"id": SERVER_SCRIPTS, "name": "Server Scripts",
+                     "components": {"Service": {"kind": "serverScripts"}}})
+    entities.append({"id": gid("entity/level-rules"), "name": "Level Rules", "parent": SERVER_SCRIPTS, "components": {
+        "Scripts": [{"script": script["level_rules"],
+                     "properties": {"tag": "coin", "message": "ALL COINS COLLECTED!", "completeSound": "Complete",
+                                    "scoreText": "Score"}},
+                    {"script": script["best_time"], "properties": {"board": "fastest"}}]}})
+
+    # Prefabs: the coins, crates and ball placed above, and the sparkle a collected coin spawns (World.spawn).
     (ROOT / "prefabs").mkdir(parents=True, exist_ok=True)
     prefabs = {
         "coin": {"id": gid("prefab-entity/coin"), "name": "Coin", "components": coin_components(tex, script, [0, 0])},
@@ -658,16 +697,19 @@ def main():
             "Sprite": {"texture": tex["coin"], "source": [0, 0, 16, 16], "size": [10, 10], "tint": "#fff6a0",
                        "layer": 20},
             "Scripts": [{"script": script["sparkle"], "properties": {"lifetime": 0.35, "rise": 30}}]}},
+        "crate": {"id": gid("prefab-entity/crate"), "name": "Crate", "components": crate_components(tex, [0, 0])},
+        "ball": {"id": gid("prefab-entity/ball"), "name": "Ball", "components": ball_components(tex, [0, 0])},
     }
     for name, root in prefabs.items():
-        doc = {"format": "px.prefab", "formatVersion": 1, "sceneFormatVersion": 3, "entities": [root]}
+        doc = {"format": "px.prefab", "formatVersion": 1, "sceneFormatVersion": 6, "entities": [root]}
         (ROOT / "prefabs" / f"{name}.prefab.json").write_text(dump_pretty(doc) + "\n")
 
     scene = {
         "format": "px.scene",
-        "formatVersion": 3,
+        "formatVersion": 6,
         "name": "Level 1",
-        "settings": {"backgroundColor": "#9bd4f0", "killPlaneY": num(len(LEVEL) * 16 + 40)},
+        "settings": {"backgroundColor": "#9bd4f0", "killPlaneY": num(len(LEVEL) * 16 + 40),
+                     "music": sound["theme"], "musicVolume": 0.6},
         "entities": entities,
     }
     (ROOT / "scenes" / "level1.scene.json").write_text(dump_pretty(scene) + "\n")
@@ -682,7 +724,8 @@ def main():
         "startScene": scene_id,
         "settings": {"gameType": "platformer", "tickRate": 60,
                      "display": {"virtualResolution": [320, 180], "scaling": "integer", "windowScale": 3},
-                     "scripting": {"apiVersion": 1}},
+                     "scripting": {"apiVersion": 1},
+                     "touchControls": {"buttons": [{"action": "jump", "size": 17}]}},
         "input": {"actions": {
             "move_left": ["Left", "A"],
             "move_right": ["Right", "D"],
@@ -698,6 +741,7 @@ def main():
             {"id": tex["platform"], "type": "texture", "name": "Platform", "path": "assets/platform.png", "filter": "nearest"},
             {"id": tex["player_sheet"], "type": "texture", "name": "Player Sheet", "path": "assets/player_sheet.png",
              "filter": "nearest"},
+            {"id": tex["ball"], "type": "texture", "name": "Ball", "path": "assets/ball.png", "filter": "nearest"},
             {"id": tileset_id, "type": "tileset", "name": "Tiles", "path": "tilesets/tiles.tileset.json"},
             *[{"id": clips[name], "type": "animation", "name": f"Player {name.title()}",
                "path": f"animations/player_{name}.anim.json"} for name in PLAYER_CLIPS],
@@ -716,6 +760,8 @@ def main():
             {"id": drift_id, "type": "graph", "name": "Drift", "path": "graphs/drift.graph.json"},
             {"id": prefab["coin"], "type": "prefab", "name": "Coin", "path": "prefabs/coin.prefab.json"},
             {"id": prefab["sparkle"], "type": "prefab", "name": "Sparkle", "path": "prefabs/sparkle.prefab.json"},
+            {"id": prefab["crate"], "type": "prefab", "name": "Crate", "path": "prefabs/crate.prefab.json"},
+            {"id": prefab["ball"], "type": "prefab", "name": "Ball", "path": "prefabs/ball.prefab.json"},
             {"id": scene_id, "type": "scene", "name": "Level 1", "path": "scenes/level1.scene.json"},
         ],
     }

@@ -16,8 +16,8 @@ OUT = os.path.join(ROOT, "templates")
 
 # Platformer tiles (library "tiles"): 0 grass top, 4/5 grass top with a left/right
 # edge, 1 dirt, 6 dark dirt, 2 stone, 7 metal, 10 wooden plank and 11 stone ledge
-# (both one-way: jump up through them).
-PLATFORMER_TILES = {"=": 0, "[": 4, "]": 5, "#": 1, "%": 6, "S": 2, "M": 7, "-": 10, "~": 11}
+# (both one-way: jump up through them), 8/9 slopes (up to the right, up to the left).
+PLATFORMER_TILES = {"=": 0, "[": 4, "]": 5, "#": 1, "%": 6, "S": 2, "M": 7, "-": 10, "~": 11, "/": 8, "\\": 9}
 # Top-down floor (library "topdown_tiles", not solid): 0 grass, 1 flowers, 2 path,
 # 3 sand, 5 stone floor, 6 wood floor, 13 cobbles, 14 carpet, 15 tiles.
 TOPDOWN_FLOOR = {",": 0, "*": 1, ":": 2, ";": 3, "_": 5, "w": 6, "c": 13, "r": 14, "t": 15}
@@ -245,39 +245,56 @@ def dungeon():
 
 
 def crate_climb():
-    g = Grid(64, 16)
+    g = Grid(116, 16)
     top = 13
+    high = top - 4                             # the high ground: 4 tiles up
     g.ground(0, 22, top)
-    g.fill(23, top - 4, 42, top - 4, "=")      # the high ground: 4 tiles up
-    g.fill(23, top - 3, 42, 15, "#")
-    g.put(23, top - 4, "[")
-    g.put(42, top - 4, "]")
     g.put(3, top - 1, "P")
     g.put(6, top - 1, "s")
     g.put(12, top - 1, "C")
     g.put(16, top - 1, "C")
-    g.ground(44, 63, top)
-    g.put(41, top - 5, "J")
-    g.fill(46, top - 6, 50, top - 6, "-")
-    g.put(48, top - 1, "b")
-    g.put(54, top - 1, "C")
-    g.put(60, top - 1, "F")
-    for x in (26, 30, 34, 38, 47, 49):
-        g.put(x, top - 5 if x < 41 else top - 7, "o")
+    g.fill(23, high, 52, high, "=")
+    g.fill(23, high + 1, 52, 15, "#")
+    g.put(23, high, "[")
+    for i in range(4):                         # a slope down at its right end
+        g.put(49 + i, high + i, "\\")
+        for y in range(high, high + i):
+            g.put(49 + i, y, " ")
+    g.put(28, high - 1, "J")                   # up to the planks and their coins
+    g.fill(31, high - 5, 35, high - 5, "-")
+    g.put(47, high - 1, "O")                   # the boulder...
+    g.ground(53, 115, top)
+    g.put(53, top, "=")
+    # ...and what it rolls into: two towers of crates, each with a plank across it and a crate on
+    # both ends of that, as good as in balance.
+    crates, planks = [], []
+    for middle, crates_high in ((63 * 16, 3), (71 * 16, 2)):
+        roof = top * 16 - 16 * crates_high
+        crates += [[middle, top * 16 - 8 - 16 * i] for i in range(crates_high)]
+        planks.append([middle, roof - 4])
+        crates += [[middle + side, roof - 16] for side in (-16, 16)]
+    g.put(82, top - 1, "h")                    # a hill: 8 tiles wide
+    g.put(77, top - 1, "b")
+    g.put(92, top - 1, "r")
+    g.put(101, top - 1, "C")
+    g.put(110, top - 1, "F")
+    for x, y in [(25, high - 1), (32, high - 6), (34, high - 6), (41, high - 1), (57, top - 1), (81, top - 5),
+                 (83, top - 5), (101, top - 4)]:
+        g.put(x, y, "o")
     write("crate-climb", {
         "name": "Crate Climb", "order": 60, "gameType": "platformer", "projectName": "Crate Climb",
-        "description": "Physics to play with: push a crate to the wall and climb it, bounce a ball around, then "
-                       "reach the flag.",
-        "features": ["Physics", "Pushable crates", "Bouncing"],
+        "description": "Physics to play with: push a crate to the wall and climb it, roll a boulder down into "
+                       "towers of crates, kick a ball over a hill, then reach the flag.",
+        "features": ["Physics", "Crates to push and climb", "Things that roll and tumble"],
         "background": "#a6d6f0",
         "maps": [{"object": "Ground", "name": "Ground", "rows": g.rows(), "legend": platformer_legend(
             # A bit more jump: a crate (1 tile) and a jump get up 4 tiles; a jump alone does not.
             P=piece("Platformer Hero", components={"PlatformerController": {"jumpSpeed": 320}}),
             C=piece("Pushable Crate"), J=piece("Spring"), F=piece("Goal Flag"),
+            O=piece("Boulder"), b=piece("Ball"), r=piece("Barrel"), h=piece("Hill"),
             o=piece("Coin"),
-            b=piece("Pushable Crate", name="Bouncy Crate",
-                    components={"PhysicsBody": {"bounce": 0.75, "mass": 0.6}, "Sprite": {"tint": "#ffb0b0"}}),
             s=piece("Sign", properties={"message": "Too high? Push a crate to the wall and climb on it."}))}],
+        "objects": [{"object": "Loose Crate", "at": crates}, {"object": "Plank", "at": planks}],
     })
 
 

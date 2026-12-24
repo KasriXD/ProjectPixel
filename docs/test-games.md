@@ -9,8 +9,8 @@ engine has to keep them playing, on computers and on phones.
 | Game | Folder | What it shows |
 |---|---|---|
 | **HD Platformer** ("Sunset Heights") | `testgames/hd-platformer` | Smooth art at 1280 x 720 (not pixel art) in the Smooth look, its pictures and font at 2x detail ([high-resolution games](high-resolution.md)): a hero with idle, run, jump and fall animations, slopes, planks you can jump up through, gems, spikes, a spinning saw, a checkpoint, a moving platform, a spring and a finish line. Its words use Inter as an [outline font](text.md#outline-fonts), drawn sharp at any size, and so do the engine's own words (objective, hints, touch buttons; since 0.47.0). Its camera looks ahead the way the hero runs, lets small hops happen inside a dead zone and catches up smoothly; phones see the world 1.5 times closer ([cameras](cameras.md), since 0.40.0). The sun, the far hills and the clouds are on [layers](layers.md) of their own that move slower than the world (parallax), the hills repeat sideways and the clouds drift by themselves (since 0.41.0). |
-| **Rotating Shooter** ("Arena") | `testgames/shooter` | Sprites that turn to any angle: a tank whose body turns the way it drives, a turret that turns to aim at the nearest drone, bullets flying at any angle, drones that turn to chase you and spinning blades, all with [smooth movement](smooth-movement.md) (between pixels and between ticks, since 0.39.0). Three waves of drones, particles and a camera shake when they explode, a radar in the top-right corner (a second camera, since 0.40.0), a health bar only you see. Two or more players can play together. |
-| **Physics Puzzle** ("Crate Lab") | `testgames/physics-puzzle` | Things that fall, slide, bounce and get pushed: push a crate into a slot onto a pressure plate to open a gate; step on a button to drop crates and stack two to climb a ledge too high to jump; step on a switch so a piston kicks a heavy steel block into an acid pit, then use it as a stepping stone; push a bouncing ball onto the last plate. |
+| **Rotating Shooter** ("Arena") | `testgames/shooter` | Sprites that turn to any angle: a tank whose body turns the way it drives, a turret that turns to aim at the nearest drone, bullets flying at any angle, drones that turn to chase you and spinning blades, all with [smooth movement](smooth-movement.md) (between pixels and between ticks, since 0.39.0). The tank's [shape](physics.md#shapes) turns with it, so it fits through the gap in the bunker's wall only lengthwise, and barrels and crates lie around that its bullets and its front push about (since 0.50.0). Three waves of drones, particles and a camera shake when they explode, a radar in the top-right corner (a second camera, since 0.40.0), a health bar only you see. Two or more players can play together. |
+| **Physics Puzzle** ("Crate Lab") | `testgames/physics-puzzle` | Things that fall, slide, bounce and get pushed: push a crate into a slot onto a pressure plate to open a gate; step on a button to drop crates and stack two to climb a ledge too high to jump; step on a switch so a piston kicks a heavy steel block into an acid pit, then use it as a stepping stone; push a ball that rolls and bounces onto the last plate. Its bodies are [rigid](physics.md#physics-bodies) since 0.50.0: the ball rolls, dropped crates tumble, and the steel block tips over the edge of the pit. |
 | **Isometric Island** ("Isle of Lights") | `testgames/isometric` | A world seen from an angle (2.5D): diamond-shaped ground, a raised plateau you climb by stairs, trees you walk behind and in front of, a bridge to a small island, hopping (your shadow stays on the ground). Find six crystals to open the portal. Its scripts work out what is drawn in front (see [How the isometric island works](#how-the-isometric-island-works)). |
 
 ## Playing them
@@ -123,21 +123,24 @@ written down under the milestone that will add it in
 - ~~**The engine's own words** (47)~~: done in 0.47.0: the HD platformer's
   objective line, hints and touch buttons use its own font
   ([text](text.md#the-engines-own-words)).
-- **Turning colliders** (50): the tank turns, its box collider does not.
+- ~~**Turning colliders** (50)~~: done in 0.50.0: the tank's collider turns
+  with it ([shapes](physics.md#shapes)).
 - **Moving platforms in multiplayer** (55): riding a platform or a spring is
   corrected on the player's device instead of predicted.
 - **Atlas padding** (58), **HUD corners** (69), **many bullets** (92),
   **aiming with the mouse, the right stick or a second thumb** (93) and a
   **limit on one sound playing many times at once** (117).
-- **Round things and stacks** (50): the ball is a box that bounces but
-  never rolls or turns; a crate on a moving crate is not carried along.
-- **A physics debug view** (52): you cannot see the boxes the physics uses.
+- ~~**Round things and stacks** (50)~~: done in 0.50.0: the ball is round and
+  rolls, crates turn, and what lies on a moving crate goes along
+  ([physics](physics.md)).
+- **A physics debug view** (52): you cannot see the shapes the physics uses
+  while playing.
 - **Joints** (53): the gates and the piston are moved by scripts, not
   hinges or sliders.
 - **Bodies that push characters** (55): a sliding block stops at a player
   instead of pushing them.
 - **Physics in multiplayer** (56): standing on and pushing crates is
-  corrected on the player's device (about 45 times over the puzzle).
+  corrected on the player's device (about 40 times over the puzzle).
 - **Depth and heights** (103): the island's scripts sort what is drawn in
   front and work out heights; the character has no built-in isometric
   movement, so online it is not predicted (it moves when the server says).

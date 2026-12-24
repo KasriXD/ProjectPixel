@@ -1,9 +1,11 @@
 #include "px/scene/ComponentInfo.hpp"
 
+#include "px/physics/Shapes.hpp"
 #include "px/shading/Shader.hpp"
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <format>
 #include <unordered_map>
 #include <utility>
@@ -35,6 +37,8 @@ constexpr FieldKind kindOf() {
     else if constexpr (std::is_same_v<M, Guid>) return FieldKind::EntityRef;
     else if constexpr (std::is_same_v<M, std::vector<std::string>>) return FieldKind::StringList;
     else if constexpr (std::is_same_v<M, std::vector<Rect>>) return FieldKind::RectList;
+    else if constexpr (std::is_same_v<M, std::vector<Vec2>>)
+        return FieldKind::PointList;
     else static_assert(sizeof(M) == 0, "no FieldKind for this member type");
 }
 
@@ -92,6 +96,11 @@ ComponentInfo component(std::string_view name, std::string_view category, std::s
 }
 
 constexpr double kInf = kUnbounded;
+
+constexpr std::string_view kUprightHelp = "Stays as it is however its entity turns (and keeps a physics body from "
+                                          "turning).";
+// Any of these gives an entity a shape.
+constexpr std::string_view kAnyCollider = "BoxCollider|CircleCollider|CapsuleCollider|PolygonCollider";
 
 // --- Tables -------------------------------------------------------------------------------------
 // Field order is the order fields are written to files. Descriptions are
@@ -186,14 +195,55 @@ struct Tables {
         field<&BoxCollider::oneWay>("oneWay", "A solid box that is only a floor: bodies jump up through it, walk "
                                               "through it sideways and land on top (platforms).")
             .withLabel("One-way"),
+        field<&BoxCollider::upright>("upright", kUprightHelp).withFlags(kFieldWrittenIfChanged),
+    };
+    std::vector<FieldInfo> circleCollider{
+        field<&CircleCollider::radius>("radius", "From its middle to its edge.")
+            .withRange(0.0, kInf, true)
+            .withStep(0.5f),
+        field<&CircleCollider::offset>("offset", "Its middle relative to the entity's position.").withStep(1.0f),
+        field<&CircleCollider::isTrigger>("isTrigger", "Triggers do not block; they report overlaps to scripts "
+                                                       "(TriggerEnter/TriggerExit).")
+            .withLabel("Trigger"),
+    };
+    std::vector<FieldInfo> capsuleCollider{
+        field<&CapsuleCollider::size>("size", "Width and height. The two shorter ends are round, so taller than wide "
+                                              "stands and wider than tall lies down.")
+            .withRange(0.0, kInf, true)
+            .withStep(1.0f),
+        field<&CapsuleCollider::offset>("offset", "Its middle relative to the entity's position.").withStep(1.0f),
+        field<&CapsuleCollider::isTrigger>("isTrigger", "Triggers do not block; they report overlaps to scripts "
+                                                        "(TriggerEnter/TriggerExit).")
+            .withLabel("Trigger"),
+        field<&CapsuleCollider::upright>("upright", kUprightHelp).withFlags(kFieldWrittenIfChanged),
+    };
+    std::vector<FieldInfo> polygonCollider{
+        field<&PolygonCollider::points>("points", "The corners, one after the other around the shape, relative to the "
+                                                  "entity's position. The outline may bend inwards but not cross "
+                                                  "itself.")
+            .withRange(-100000.0, 100000.0)
+            .withCount(3, physics::kMaxPolygonPoints)
+            .withPointsCheck(&physics::polygonProblem)
+            .withStep(1.0f),
+        field<&PolygonCollider::offset>("offset", "Moves the whole shape.").withStep(1.0f),
+        field<&PolygonCollider::isTrigger>("isTrigger", "Triggers do not block; they report overlaps to scripts "
+                                                        "(TriggerEnter/TriggerExit).")
+            .withLabel("Trigger"),
+        field<&PolygonCollider::oneWay>("oneWay", "A solid shape that is only a floor: bodies jump up through it, "
+                                                  "walk through it sideways and land on top (hills, bridges).")
+            .withLabel("One-way"),
+        field<&PolygonCollider::upright>("upright", kUprightHelp).withFlags(kFieldWrittenIfChanged),
     };
     std::vector<FieldInfo> kinematicBody{
+        field<&KinematicBody::floating>("floating", "Seen from above: there are no floors or ceilings, and it slides "
+                                                    "along whatever it meets. Bodies with a TopDownController always "
+                                                    "do.")
+            .withFlags(kFieldWrittenIfChanged),
         field<&KinematicBody::velocity>("velocity", "Units per second.").withFlags(kFieldRuntime),
         field<&KinematicBody::onGround>("onGround", "Standing on something.").withFlags(kFieldRuntime),
         field<&KinematicBody::hitCeiling>("hitCeiling", "Bumped into something above this tick.")
             .withFlags(kFieldRuntime),
-        field<&KinematicBody::hitWall>("hitWall", "Bumped into something sideways this tick.")
-            .withFlags(kFieldRuntime),
+        field<&KinematicBody::hitWall>("hitWall", "Bumped into something sideways this tick.").withFlags(kFieldRuntime),
     };
     std::vector<FieldInfo> physicsBody{
         field<&PhysicsBody::gravity>("gravity", "Pull downwards in units per second per second (0: top-down "
@@ -205,9 +255,15 @@ struct Tables {
             .withRange(0.0, 1.0)
             .withStep(0.05f),
         field<&PhysicsBody::friction>("friction", "How quickly it stops sliding on the ground, in units per "
-                                                  "second per second (without gravity: always).")
+                                                  "second per second (without gravity: always). It is also what makes "
+                                                  "it roll instead of slide.")
             .withRange(0.0, 100000.0)
             .withStep(10.0f),
+        field<&PhysicsBody::rollingFriction>("rollingFriction", "How quickly it stops rolling on the ground, in units "
+                                                                "per second per second (0: it rolls on for ever).")
+            .withRange(0.0, 100000.0)
+            .withStep(5.0f)
+            .withFlags(kFieldWrittenIfChanged),
         field<&PhysicsBody::drag>("drag", "Share of its speed lost per second in the air (0: none).")
             .withRange(0.0, 100.0)
             .withStep(0.1f),
@@ -218,7 +274,11 @@ struct Tables {
             .withRange(0.0, 100000.0)
             .withStep(10.0f),
         field<&PhysicsBody::pushable>("pushable", "Characters push it by walking into it."),
-        field<&PhysicsBody::velocity>("velocity", "Units per second.").withFlags(kFieldRuntime),
+        field<&PhysicsBody::turns>("turns", "It rolls, tips over and spins. Off: however it is hit, it keeps the turn "
+                                            "it has.")
+            .withFlags(kFieldWrittenIfChanged),
+        field<&PhysicsBody::velocity>("velocity", "Units per second, of its middle.").withFlags(kFieldRuntime),
+        field<&PhysicsBody::spin>("spin", "How fast it turns, degrees per second, clockwise.").withFlags(kFieldRuntime),
         field<&PhysicsBody::onGround>("onGround", "Resting on something.").withFlags(kFieldRuntime),
     };
     std::vector<FieldInfo> platformer{
@@ -733,7 +793,7 @@ struct Tables {
                                              "through), or a tilemap's solid \"tiles\".")
             .withChoices(shadowShapes),
         field<&ShadowCaster::size>("size", "The box's width and height, or the circle's width (0: the sprite's "
-                                           "size, else the box collider's).")
+                                           "size, else its colliders as they are).")
             .withRange(0.0, 100000.0)
             .withStep(1.0f),
         field<&ShadowCaster::offset>("offset", "Where the shape is, from the entity's position.").withStep(1.0f),
@@ -883,9 +943,9 @@ struct Tables {
 
     // Only requirements whose absence makes a scene invalid are listed;
     // adding one rejects files that loaded before.
-    std::vector<std::string_view> characterRequires{"Transform", "BoxCollider", "KinematicBody"};
+    std::vector<std::string_view> characterRequires{"Transform", "KinematicBody", kAnyCollider};
     std::vector<std::string_view> spriteRequires{"Sprite"};
-    std::vector<std::string_view> bodyRequires{"Transform", "BoxCollider"};
+    std::vector<std::string_view> bodyRequires{"Transform", kAnyCollider};
 
     std::vector<ComponentInfo> components;
 
@@ -904,15 +964,28 @@ struct Tables {
             component<Tilemap>("Tilemap", "Rendering", "A grid of tiles from a tileset image; can be solid ground.",
                                tilemap),
             component<BoxCollider>("BoxCollider", "Physics",
-                                   "An axis-aligned box. Solid boxes block moving bodies; triggers report overlaps.",
+                                   "A box that things collide with. Solid ones block what moves; triggers report "
+                                   "overlaps. Like all colliders it turns with its entity (docs/physics.md).",
                                    boxCollider),
+            component<CircleCollider>("CircleCollider", "Physics",
+                                      "A circle that things collide with: balls, coins, "
+                                      "wheels.",
+                                      circleCollider),
+            component<CapsuleCollider>("CapsuleCollider", "Physics",
+                                       "A box with round ends that things collide with: characters that slip past "
+                                       "corners, logs, pills.",
+                                       capsuleCollider),
+            component<PolygonCollider>("PolygonCollider", "Physics",
+                                       "Any outline that things collide with: hills, ramps, rocks, ships.",
+                                       polygonCollider),
             component<KinematicBody>("KinematicBody", "Physics",
-                                     "Moves by its velocity and stops at solid tiles and boxes (needs a "
-                                     "BoxCollider and a Transform to move).",
+                                     "Moves by its velocity and stops at solid tiles and colliders (needs a "
+                                     "collider and a Transform to move).",
                                      kinematicBody),
             component<PhysicsBody>("PhysicsBody", "Physics",
-                                   "Falls, slides, bounces and can be pushed: crates, balls, rocks. Characters "
-                                   "stand on it and push it; scripts give it impulses.",
+                                   "Falls, slides, rolls, tumbles, bounces and stacks: crates, balls, rocks, planks. "
+                                   "Characters stand on it and push it; scripts give it impulses. Its shape is its "
+                                   "colliders and those of its children without a body of their own.",
                                    physicsBody, bodyRequires),
             component<PlatformerController>("PlatformerController", "Gameplay",
                                             "Side-view running and jumping driven by the move_left, move_right "
@@ -1030,14 +1103,43 @@ const Tables& tables() {
     return t;
 }
 
-
-std::string joinNames(const std::vector<std::string_view>& names) {
+std::string joinNames(const std::vector<std::string>& names, std::string_view last) {
     std::string out;
     for (std::size_t i = 0; i < names.size(); ++i) {
-        if (i > 0) out += i + 1 == names.size() ? " and " : ", ";
+        if (i > 0) out += i + 1 == names.size() ? std::format(" {} ", last) : std::string(", ");
         out += names[i];
     }
     return out;
+}
+
+// The components that will do for a requirement ("A|B|C"), the first one first.
+std::vector<const ComponentInfo*> alternatives(std::string_view requirement) {
+    std::vector<const ComponentInfo*> out;
+    while (!requirement.empty()) {
+        const std::size_t bar = std::min(requirement.find('|'), requirement.size());
+        if (const ComponentInfo* c = findComponentType(requirement.substr(0, bar))) out.push_back(c);
+        requirement.remove_prefix(std::min(bar + 1, requirement.size()));
+    }
+    return out;
+}
+
+bool isMet(const Scene& scene, Entity entity, std::string_view requirement) {
+    const auto will = alternatives(requirement);
+    return will.empty() ||
+           std::any_of(will.begin(), will.end(), [&](const ComponentInfo* c) { return c->has(scene, entity); });
+}
+
+// "Transform, KinematicBody and a collider (BoxCollider, CircleCollider, ... or PolygonCollider)".
+std::string describeRequirements(std::span<const std::string_view> requirements) {
+    std::vector<std::string> parts;
+    for (const std::string_view requirement : requirements) {
+        std::vector<std::string> names;
+        for (const ComponentInfo* c : alternatives(requirement))
+            names.emplace_back(c->name);
+        std::string text = joinNames(names, "or");
+        parts.push_back(requirement == kAnyCollider ? std::format("a collider ({})", text) : std::move(text));
+    }
+    return joinNames(parts, "and");
 }
 
 void checkNumber(std::vector<ComponentProblem>& out, const ComponentInfo& c, const FieldInfo& f, double value) {
@@ -1086,10 +1188,21 @@ std::string_view fieldKindName(FieldKind kind) noexcept {
         case FieldKind::EntityRef: return "entity";
         case FieldKind::StringList: return "list of text";
         case FieldKind::RectList: return "list of rectangles";
+        case FieldKind::PointList: return "list of points";
         case FieldKind::TileGrid: return "tile grid";
         case FieldKind::ScriptList: return "list of scripts";
     }
     return "?";
+}
+
+std::string pointsProblem(const FieldInfo& f, std::span<const Vec2> points) {
+    if (points.size() < f.minCount) return std::format("needs at least {} points", f.minCount);
+    if (points.size() > f.maxCount) return std::format("has too many points; the limit is {}", f.maxCount);
+    for (const Vec2 p : points) {
+        if (!std::isfinite(p.x) || !std::isfinite(p.y)) return "has a point that is nowhere";
+        if (!f.range.contains(p.x) || !f.range.contains(p.y)) return f.range.describe();
+    }
+    return f.checkPoints != nullptr ? f.checkPoints(points) : std::string();
 }
 
 std::string NumberRange::describe() const {
@@ -1151,14 +1264,10 @@ std::vector<ComponentProblem> validateEntity(const Scene& scene, Entity entity, 
         const void* data = c.getConst(scene, entity);
         if (data == nullptr) continue;
 
-        std::vector<std::string_view> missing;
-        for (const std::string_view req : c.requiredComponents) {
-            const ComponentInfo* r = findComponentType(req);
-            if (r != nullptr && !r->has(scene, entity)) missing.push_back(req);
-        }
-        if (!missing.empty()) {
-            std::vector<std::string_view> all(c.requiredComponents.begin(), c.requiredComponents.end());
-            out.push_back({std::string(c.name), "", std::format("requires {} on the same entity", joinNames(all))});
+        if (!std::all_of(c.requiredComponents.begin(), c.requiredComponents.end(),
+                         [&](std::string_view requirement) { return isMet(scene, entity, requirement); })) {
+            out.push_back({std::string(c.name), "",
+                           std::format("requires {} on the same entity", describeRequirements(c.requiredComponents))});
         }
         if (c.name == "Camera") {
             // Its area is a part of the screen: something to draw in, inside the screen.
@@ -1236,6 +1345,12 @@ std::vector<ComponentProblem> validateEntity(const Scene& scene, Entity entity, 
                     }
                     break;
                 }
+                case FieldKind::PointList: {
+                    if (std::string why = pointsProblem(f, f.ref<std::vector<Vec2>>(data)); !why.empty()) {
+                        out.push_back({std::string(c.name), std::string(f.name), std::move(why)});
+                    }
+                    break;
+                }
                 case FieldKind::TileGrid: {
                     const auto& map = *static_cast<const Tilemap*>(data);
                     if (map.width < 1 || map.height < 1) {
@@ -1293,8 +1408,8 @@ std::vector<const ComponentInfo*> missingRequirements(const Scene& scene, Entity
         const ComponentInfo* c = pending.back();
         pending.pop_back();
         for (const std::string_view req : c->requiredComponents) {
-            const ComponentInfo* r = findComponentType(req);
-            if (r == nullptr || r->has(scene, entity)) continue;
+            if (isMet(scene, entity, req)) continue;
+            const ComponentInfo* r = alternatives(req).front();
             if (std::find(needed.begin(), needed.end(), r) != needed.end()) continue;
             needed.push_back(r);
             pending.push_back(r);
@@ -1312,10 +1427,15 @@ std::vector<const ComponentInfo*> dependents(const Scene& scene, Entity entity, 
     std::vector<const ComponentInfo*> out;
     for (const ComponentInfo& c : componentTypes()) {
         if (!c.has(scene, entity)) continue;
-        if (std::find(c.requiredComponents.begin(), c.requiredComponents.end(), component.name) !=
-            c.requiredComponents.end()) {
-            out.push_back(&c);
-        }
+        // It needs this one if nothing else on the entity will do.
+        const auto needs = [&](std::string_view requirement) {
+            const auto will = alternatives(requirement);
+            return std::find(will.begin(), will.end(), &component) != will.end() &&
+                   std::none_of(will.begin(), will.end(), [&](const ComponentInfo* other) {
+                       return other != &component && other->has(scene, entity);
+                   });
+        };
+        if (std::any_of(c.requiredComponents.begin(), c.requiredComponents.end(), needs)) out.push_back(&c);
     }
     return out;
 }
@@ -1396,6 +1516,14 @@ std::string formatFieldValue(const FieldInfo& f, const void* data) {
         }
         case FieldKind::StringList: return std::format("{} entries", f.ref<std::vector<std::string>>(data).size());
         case FieldKind::RectList: return std::format("{} entries", f.ref<std::vector<Rect>>(data).size());
+        case FieldKind::PointList: {
+            const auto& points = f.ref<std::vector<Vec2>>(data);
+            if (points.size() > 4) return std::format("{} points", points.size());
+            std::string out;
+            for (const Vec2 p : points)
+                out += std::format("{}[{}, {}]", out.empty() ? "" : ", ", num(p.x), num(p.y));
+            return "[" + out + "]";
+        }
         case FieldKind::TileGrid: {
             const auto& map = *static_cast<const Tilemap*>(data);
             return std::format("{} x {} tiles", map.width, map.height);
@@ -1422,8 +1550,7 @@ std::string generateComponentReferenceMarkdown() {
         const void* data = c.getConst(scratch, e);
         out += std::format("\n## {}\n\n*{}.* {}\n", c.name, c.category, c.description);
         if (!c.requiredComponents.empty()) {
-            std::vector<std::string_view> req(c.requiredComponents.begin(), c.requiredComponents.end());
-            out += std::format("\nRequires {} on the same entity.\n", joinNames(req));
+            out += std::format("\nRequires {} on the same entity.\n", describeRequirements(c.requiredComponents));
         }
         if ((c.flags & kComponentInlineField) != 0) {
             const FieldInfo& f = c.fields.front();
@@ -1447,7 +1574,8 @@ std::string generateComponentReferenceMarkdown() {
                 }
             }
             if (f.maxCount != std::numeric_limits<std::size_t>::max() && f.kind != FieldKind::ScriptList) {
-                allowed = std::format("{} to {} entries", f.minCount, f.maxCount);
+                allowed = std::format("{} to {} {}", f.minCount, f.maxCount,
+                                      f.kind == FieldKind::PointList ? "points" : "entries");
             }
             const std::string def = f.isRequired() ? std::string("required") : formatFieldValue(f, data);
             out += std::format("| `{}` | {} | {} | {} | {} |\n", f.name, fieldKindName(f.kind), def, allowed,

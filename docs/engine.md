@@ -55,12 +55,13 @@ seconds. Each tick runs, in order:
 1. **Scripts**: `Start` for new script instances, then tweens advance
    ([scripting.md](scripting.md#tweens)), then `Tick`
    ([scripting.md](scripting.md#execution-order)).
-2. **Moving solids**: solid colliders are re-read every tick (scripts may
-   move them); bodies standing on a solid that moved are carried by the same
-   offset, through collision.
-3. **Physics bodies**: `PhysicsBody` entities fall, slide (friction), lose
-   speed to drag, move through the collision world and bounce
-   ([physics.md](physics.md)).
+2. **Physics bodies**: `PhysicsBody` entities fall, slide, roll, tip over and
+   bounce, among solids and characters as they are now (scripts may have moved
+   them); what a moving solid meets is pushed, and what stands on it goes
+   along ([physics.md](physics.md)).
+3. **Solids**: solid colliders, those of bodies too, are read again for the
+   characters; characters standing on something that moved or turned are
+   carried by it, through collision.
 4. **Character control**: `PlatformerController` reads actions, applies
    acceleration, gravity, jump (with coyote time and jump buffering) and jump
    cut, and flips the sprite. Then `TopDownController` moves in eight
@@ -68,19 +69,20 @@ seconds. Each tick runs, in order:
    normalised so they are not faster), with separate acceleration and
    deceleration per axis, remembers the facing direction and flips the
    sprite when walking left.
-5. **Kinematic movement**: moves each body by `velocity * dt` through the
-   collision world, X then Y; sets ground/ceiling/wall contacts, records
-   which solid entity it stands on, and zeroes velocity into walls. A body
-   walking into a pushable `PhysicsBody` pushes it (and the ones behind it)
-   and follows.
+5. **Kinematic movement**: moves each character by `velocity * dt` through
+   the collision world, X then Y (along the surface on slopes); sets
+   ground/ceiling/wall contacts, records which solid entity it stands on, and
+   zeroes velocity into walls. A character walking into a pushable
+   `PhysicsBody` pushes it (and the ones behind it), and weighs down the one
+   it stands on; both take effect in the next tick's step 2.
 6. **Triggers**: overlaps between trigger colliders and moving bodies
    (characters and physics bodies) are compared with the previous tick;
    `TriggerExit`/`TriggerEnter` go to the scripts of both entities.
 7. **Kill plane**: respawns players below `killPlaneY` at their spawn point
    (`PlayerRespawned`); scripts respawn players the same way with
    `entity:respawn()`.
-7. **Animation**: advances `SpriteAnimation` and updates `Sprite.source`.
-8. **Cameras**: follow targets, clamp to level bounds.
+8. **Animation**: advances `SpriteAnimation` and updates `Sprite.source`.
+9. **Cameras**: follow targets, clamp to level bounds.
 
 After the script and trigger phases, entities destroyed by scripts are
 removed and queued script events are delivered. Game rules such as
@@ -112,23 +114,38 @@ frames are what a client sends to a multiplayer server.
 
 ## Collision
 
-`physics::CollisionWorld` holds static solids: grids (from solid tilemaps)
-and boxes (solid colliders without a `KinematicBody`). `moveBox` sweeps an
-axis-aligned box along X then Y against every solid in the swept area, so
-fast objects cannot pass through thin walls. Surfaces that touch exactly
-count as contacts; boxes already overlapping a solid can always move out.
-Tile grids are gathered when the session starts and again after scripts
-change tiles; boxes every tick. `raycast` walks the grid cells a segment
-crosses and tests boxes; `physics::findPath` searches a grid laid over the
-world (A*) for a body of a given size ([physics.md](physics.md)).
+There are two worlds in the `physics` module, both filled with what
+`scene/Colliders` says (which shapes an entity has, and where):
 
-Triggers are overlap tests between trigger colliders and moving bodies.
+- **`physics::CollisionWorld`**, for characters. It holds the solids: grids
+  (from solid tilemaps) and shapes (every solid collider without a
+  `KinematicBody`: boxes, and convex shapes for circles, capsules, turned
+  boxes and the pieces of polygons). `moveShape` sweeps a character's shape
+  along X then Y against every solid in the swept area, so fast objects
+  cannot pass through thin walls, and slides it along slopes. Surfaces that
+  touch exactly count as contacts; what already overlaps a solid can always
+  move out. Tile grids are gathered when the session starts and again after
+  scripts change tiles; shapes every tick. `raycast` walks the grid cells a
+  segment crosses and tests the shapes near it; `physics::findPath` searches
+  a grid laid over the world (A*) for a body of a given size
+  ([physics.md](physics.md)).
+- **`physics::RigidWorld`**, for physics bodies: Box2D behind an interface
+  of our own. Before every step it is told all there is (solids, characters,
+  bodies); it works out what changed since the last step
+  ([ADR 0080](adr/0080-rigid-bodies-with-box2d.md)).
+
+`runtime::ScenePhysics` connects the two with the scene, tick by tick.
+Triggers are overlap tests, by their true shapes, between trigger colliders
+and what moves (characters and physics bodies). A player's own device
+predicts its character among the same solids (`SceneSolids`).
 
 ### Big worlds
 
-Boxes are filed in 64-unit buckets, so a move or a query only looks at the
-boxes near it, and triggers find nearby bodies the same way; moving
+Shapes are filed in 64-unit buckets, so a move or a query only looks at
+those near it, and triggers find nearby bodies the same way; moving
 platforms and pushes look things up by entity instead of searching lists.
+Tiles become outlines for physics bodies in squares of 32 x 32 cells, only
+near a body that moves.
 Rendering already skipped off-screen tiles and sprites. Tile maps are sent
 to players as runs of equal tiles.
 

@@ -2,16 +2,19 @@
 
 #include "px/avatar/Avatar.hpp"
 #include "px/render/NormalLighting.hpp"
+#include "px/scene/Colliders.hpp"
 #include "px/scene/Layers.hpp"
 #include "px/scene/Services.hpp"
 #include "px/text/Typing.hpp"
 
 #include <algorithm>
+#include <array>
 #include <climits>
 #include <cmath>
 #include <cstdint>
 #include <functional>
 #include <optional>
+#include <span>
 #include <vector>
 
 #if defined(__APPLE__)
@@ -916,8 +919,14 @@ std::vector<Outline> shadowOutlines(const Scene& scene, Entity e, TextureCache* 
         }
         return out;
     }
-    // A box or a circle: its own size, else the sprite's, else the box collider's.
-    const auto* collider = scene.tryGet<BoxCollider>(e);
+    // A box or a circle: its own size, else the sprite's, else that of its colliders.
+    std::optional<Rect> collider;
+    if (sprite == nullptr && caster->shape == "circle") {
+        for (const ColliderPiece& p : collidersOf(scene, e)) {
+            const Rect r = physics::boundsOf(p.shape);
+            collider = collider ? unite(*collider, r) : r;
+        }
+    }
     const Vec2 scale{std::abs(t.scale.x), std::abs(t.scale.y)};
     const bool circle = caster->shape == "circle";
     const bool ownSize = circle ? caster->size.x > 0.0f : caster->size.x > 0.0f && caster->size.y > 0.0f;
@@ -927,14 +936,14 @@ std::vector<Outline> shadowOutlines(const Scene& scene, Entity e, TextureCache* 
             across = caster->size.x * scale.x;
         } else if (sprite != nullptr) {
             across = sprite->size.x * scale.x;
-        } else if (collider != nullptr) {
-            across = collider->size.x;
+        } else if (collider) {
+            across = collider->w;
         }
         Vec2 centre = t.position + turn(caster->offset, t.rotation);
         if (!ownSize && sprite != nullptr) {
             centre = placeSprite(*sprite, t, caster->offset).at({0.5f, 0.5f});
-        } else if (!ownSize && collider != nullptr) {
-            centre = scene.worldPosition(e) + collider->offset + caster->offset;
+        } else if (!ownSize && collider) {
+            centre = collider->center() + caster->offset;
         }
         const float r = across * 0.5f;
         if (r <= 0.0f) return out;
@@ -963,9 +972,17 @@ std::vector<Outline> shadowOutlines(const Scene& scene, Entity e, TextureCache* 
             box.push_back(placed.at(uv));
         }
     } else {
-        // The box collider as collisions see it: not turned.
-        const Rect r = collider != nullptr ? collider->worldRect(scene.worldPosition(e) + caster->offset)
-                                           : Rect::fromCenter(t.position + caster->offset, {16.0f, 16.0f});
+        // Its colliders as they are; a small box if there are none.
+        for (ColliderOutline& line : colliderOutlines(scene, e)) {
+            Outline loop = std::move(line.points);
+            for (Vec2& p : loop)
+                p += caster->offset;
+            const float area = outlineArea(loop);
+            if (area < 0.0f) std::reverse(loop.begin(), loop.end()); // clockwise on the screen
+            if (area != 0.0f) out.push_back(std::move(loop));
+        }
+        if (!out.empty()) return out;
+        const Rect r = Rect::fromCenter(t.position + caster->offset, {16.0f, 16.0f});
         box = {{r.x, r.y}, {r.right(), r.y}, {r.right(), r.bottom()}, {r.x, r.bottom()}};
     }
     if (outlineArea(box) == 0.0f) return out;
@@ -1843,22 +1860,20 @@ SceneRenderStats renderScene(const Scene& scene, std::span<const Camera2D> camer
 
 namespace {
 
-// A 1-pixel outline of a world rectangle through a turned camera: its four
-// sides as thin turned strips of a white square.
-void turnedOutline(IRenderer2D& renderer, const Camera2D& camera, const Rect& world, Color color, TextureHandle white) {
-    const Vec2 corners[4] = {
-        camera.worldToScreen({world.left(), world.top()}), camera.worldToScreen({world.right(), world.top()}),
-        camera.worldToScreen({world.right(), world.bottom()}), camera.worldToScreen({world.left(), world.bottom()})};
-    for (int i = 0; i < 4; ++i) {
-        const Vec2 a = corners[i];
-        const Vec2 b = corners[(i + 1) % 4];
+// A 1-pixel outline of corners in the world through the camera: its sides as thin
+// turned strips of a white square.
+void outline(IRenderer2D& renderer, const Camera2D& camera, std::span<const Vec2> corners, Color color,
+             TextureHandle white) {
+    for (std::size_t i = 0; i < corners.size(); ++i) {
+        const Vec2 a = camera.worldToScreen(corners[i]);
+        const Vec2 b = camera.worldToScreen(corners[(i + 1) % corners.size()]);
+        const float along = length(b - a);
+        if (along <= 0.0f) continue;
         SpriteDraw side;
         side.texture = white;
         side.tint = color;
-        const float along = length(b - a);
-        // Sides 0 and 2 run along the rectangle's width, 1 and 3 along its height.
-        side.dest = Rect::fromCenter((a + b) * 0.5f, i % 2 == 0 ? Vec2{along, 1.0f} : Vec2{1.0f, along});
-        side.rotation = -camera.rotation;
+        side.dest = Rect::fromCenter((a + b) * 0.5f, {along, 1.0f});
+        side.rotation = angleOf(b.x - a.x, b.y - a.y);
         renderer.drawSprite(side);
     }
 }
@@ -1871,10 +1886,15 @@ void renderCollisionOverlay(const Scene& scene, const Camera2D& camera, IRendere
     const Color solidColor{60, 230, 90, 255};
     const Color triggerColor{255, 220, 40, 255};
     if (camera.turned() && textures == nullptr) return;
-    const TextureHandle white = camera.turned() ? textures->white() : kNoTexture;
+    // Lines that go another way than a box's are drawn with a white square.
+    const TextureHandle white = textures != nullptr ? textures->white() : kNoTexture;
     const auto outlineOf = [&](const Rect& world, Color color) {
         if (camera.turned()) {
-            turnedOutline(renderer, camera, world, color, white);
+            const Vec2 corners[4] = {{world.left(), world.top()},
+                                     {world.right(), world.top()},
+                                     {world.right(), world.bottom()},
+                                     {world.left(), world.bottom()}};
+            outline(renderer, camera, corners, color, white);
         } else {
             renderer.drawRect(snapRect(camera.worldRectToScreen(world)), color);
         }
@@ -1895,9 +1915,14 @@ void renderCollisionOverlay(const Scene& scene, const Camera2D& camera, IRendere
                 }
             }
         }
-        if (const auto* c = scene.tryGet<BoxCollider>(e)) {
-            const Rect world = c->worldRect(position);
-            if (world.intersects(view)) outlineOf(world, c->isTrigger ? triggerColor : solidColor);
+        for (const ColliderOutline& line : colliderOutlines(scene, e)) {
+            const Color color = line.isTrigger ? triggerColor : solidColor;
+            if (line.box) {
+                if (line.box->intersects(view)) outlineOf(*line.box, color);
+            } else if (white != kNoTexture && boundsAround(line.points).intersects(view)) {
+                outline(renderer, camera, line.points, color, white);
+                if (line.middle) outline(renderer, camera, std::array{line.points.front(), *line.middle}, color, white);
+            }
         }
     }
 }

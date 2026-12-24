@@ -1,0 +1,30 @@
+{
+  "format": "px.entities",
+  "formatVersion": 1,
+  "sceneFormatVersion": 6,
+  "entities": [
+    {
+      "id": "a33d1517-fd71-53e0-b165-e2e08c6a5274",
+      "name": "Log",
+      "components": {
+        "Transform": {
+          "position": [0, 0]
+        },
+        "Sprite": {
+          "texture": "1ff46f1b-5e41-5196-b534-211e3f9ddf75",
+          "size": [32, 12],
+          "layer": 2
+        },
+        "CapsuleCollider": {
+          "size": [32, 12],
+          "offset": [0, 0],
+          "isTrigger": false
+        },
+        "PhysicsBody": {
+          "friction": 700,
+          "mass": 2
+        }
+      }
+    }
+  ]
+}

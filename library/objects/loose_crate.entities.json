@@ -1,0 +1,32 @@
+{
+  "format": "px.entities",
+  "formatVersion": 1,
+  "sceneFormatVersion": 6,
+  "entities": [
+    {
+      "id": "48c69c12-6071-579a-b380-b675a0081681",
+      "name": "Loose Crate",
+      "components": {
+        "Transform": {
+          "position": [0, 0]
+        },
+        "Sprite": {
+          "texture": "782c3432-d57a-558a-a29f-2eb189772494",
+          "size": [16, 16],
+          "layer": 2,
+          "source": [48, 0, 16, 16]
+        },
+        "BoxCollider": {
+          "size": [16, 16],
+          "offset": [0, 0],
+          "isTrigger": false
+        },
+        "PhysicsBody": {
+          "friction": 500,
+          "bounce": 0.1,
+          "mass": 0.5
+        }
+      }
+    }
+  ]
+}

@@ -7,6 +7,8 @@
 
 #include "Internal.hpp"
 
+#include "px/physics/RigidWorld.hpp"
+#include "px/scene/Colliders.hpp"
 #include "px/scene/ComponentInfo.hpp"
 #include "px/scene/Services.hpp"
 #include "px/scripting/ApiReference.hpp"
@@ -1415,15 +1417,31 @@ struct Bindings {
     static void setScale(lua_State* L, ScriptSystem& s, scene::Entity e, int idx) {
         need<scene::Transform>(L, s, e, "Transform").scale = checkVec2(L, idx);
     }
+    // The PhysicsBody that moves the entity (nullptr: none, or its KinematicBody does).
+    static scene::PhysicsBody* physicsBody(ScriptSystem& s, scene::Entity e) {
+        return s.m_scene.tryGet<scene::KinematicBody>(e) == nullptr ? s.m_scene.tryGet<scene::PhysicsBody>(e) : nullptr;
+    }
+    static Vec2& velocityOf(lua_State* L, ScriptSystem& s, scene::Entity e) {
+        if (auto* p = physicsBody(s, e)) return p->velocity;
+        return need<scene::KinematicBody>(L, s, e, "KinematicBody or PhysicsBody").velocity;
+    }
     static void getVelocity(lua_State* L, ScriptSystem& s, scene::Entity e) {
-        const Vec2 v = need<scene::KinematicBody>(L, s, e, "KinematicBody").velocity;
+        const Vec2 v = velocityOf(L, s, e);
         lua_pushvector(L, v.x, v.y, 0.0f);
     }
     static void setVelocity(lua_State* L, ScriptSystem& s, scene::Entity e, int idx) {
-        need<scene::KinematicBody>(L, s, e, "KinematicBody").velocity = checkVec2(L, idx);
+        velocityOf(L, s, e) = checkVec2(L, idx);
     }
     static void getOnGround(lua_State* L, ScriptSystem& s, scene::Entity e) {
-        lua_pushboolean(L, need<scene::KinematicBody>(L, s, e, "KinematicBody").onGround);
+        const auto* p = physicsBody(s, e);
+        lua_pushboolean(L, p != nullptr ? p->onGround
+                                        : need<scene::KinematicBody>(L, s, e, "KinematicBody or PhysicsBody").onGround);
+    }
+    static void getSpin(lua_State* L, ScriptSystem& s, scene::Entity e) {
+        lua_pushnumber(L, need<scene::PhysicsBody>(L, s, e, "PhysicsBody").spin);
+    }
+    static void setSpin(lua_State* L, ScriptSystem& s, scene::Entity e, int idx) {
+        need<scene::PhysicsBody>(L, s, e, "PhysicsBody").spin = static_cast<float>(checkFinite(L, idx));
     }
     // The first of Sprite, Text, Panel, Bar and Button the entity has.
     static bool* visibleFlag(ScriptSystem& s, scene::Entity e) {
@@ -1727,6 +1745,16 @@ struct Bindings {
                 }
                 return;
             }
+            case FK::PointList: {
+                const auto& list = f.ref<std::vector<Vec2>>(c);
+                lua_createtable(L, static_cast<int>(list.size()), 0);
+                int n = 0;
+                for (const Vec2 p : list) {
+                    lua_pushvector(L, p.x, p.y, 0.0f);
+                    lua_rawseti(L, -2, ++n);
+                }
+                return;
+            }
             case FK::RectList:
             case FK::TileGrid:
             case FK::ScriptList: break;
@@ -1849,6 +1877,27 @@ struct Bindings {
                     lua_pop(L, 1);
                 }
                 f.ref<std::vector<std::string>>(c) = std::move(list);
+                return;
+            }
+            case FK::PointList: {
+                luaL_checktype(L, idx, LUA_TTABLE);
+                const int n = lua_objlen(L, idx);
+                if (static_cast<std::size_t>(n) > f.maxCount) {
+                    luaL_errorL(L, "%s holds at most %d points", name.c_str(), static_cast<int>(f.maxCount));
+                }
+                std::vector<Vec2> points;
+                points.reserve(static_cast<std::size_t>(n));
+                for (int i = 1; i <= n; ++i) {
+                    lua_rawgeti(L, idx, i);
+                    const float* v = lua_tovector(L, -1);
+                    if (v == nullptr) luaL_errorL(L, "%s: point %d is not a vector", name.c_str(), i);
+                    points.push_back({v[0], v[1]});
+                    lua_pop(L, 1);
+                }
+                if (const std::string why = scene::pointsProblem(f, points); !why.empty()) {
+                    luaL_errorL(L, "%s: %s", name.c_str(), why.c_str());
+                }
+                f.ref<std::vector<Vec2>>(c) = std::move(points);
                 return;
             }
             case FK::RectList:
@@ -1985,14 +2034,27 @@ struct Bindings {
         ScriptSystem& s = system(L);
         lua_createtable(L, 0, 0);
         int n = 0;
+        std::vector<scene::ColliderPiece> pieces;
         for (const scene::Entity e : s.m_scene.entities()) {
-            const auto* c = s.m_scene.tryGet<scene::BoxCollider>(e);
-            if (c == nullptr || s.m_scene.tryGet<scene::Transform>(e) == nullptr) continue;
-            if (!c->worldRect(s.m_scene.worldPosition(e)).intersects(area)) continue;
+            pieces.clear();
+            scene::appendColliders(s.m_scene, e, pieces);
+            const bool there = std::any_of(pieces.begin(), pieces.end(), [&](const scene::ColliderPiece& p) {
+                if (!physics::boundsOf(p.shape).intersects(area)) return false;
+                return physics::uprightBox(p.shape) || physics::overlaps(p.shape, areaShape(area));
+            });
+            if (!there) continue;
             s.pushEntity(L, e);
             lua_rawseti(L, -2, ++n);
         }
         return 1;
+    }
+    // `area` as a shape: also one without a width or a height (a line, a point).
+    static physics::Convex areaShape(const Rect& area) {
+        if (area.w > 0.0f && area.h > 0.0f) return physics::boxShape(area);
+        physics::Convex line = physics::circleShape({area.left(), area.top()}, 0.0f);
+        if (area.w > 0.0f || area.h > 0.0f)
+            line.points[static_cast<std::size_t>(line.count++)] = {area.right(), area.bottom()};
+        return line;
     }
 
     static int physicsFindPath(lua_State* L) {
@@ -2129,14 +2191,26 @@ struct Bindings {
         return 1;
     }
 
+    // How much faster a body turns (degrees per second) after a push at a point in the world.
+    static float spinFrom(ScriptSystem& s, scene::Entity e, const scene::PhysicsBody& body, Vec2 impulse, Vec2 at) {
+        const scene::BodyShape shape = scene::bodyShape(s.m_scene, e);
+        if (!body.turns || shape.upright || shape.pieces.empty()) return 0.0f;
+        const physics::RigidMass mass = physics::massOf(shape.pieces);
+        const scene::Transform world = s.m_scene.worldTransform(e);
+        const Vec2 middle = world.position + turnOf(static_cast<double>(world.rotation)).apply(mass.centre);
+        constexpr float kDegrees = 57.29577951f;
+        return mass.inertia > 0.0f ? cross(at - middle, impulse) / (body.mass * mass.inertia) * kDegrees : 0.0f;
+    }
+
     static int entityApplyImpulse(lua_State* L) {
         requireAuthority(L, "Entity:applyImpulse");
         const scene::Entity e = checkLiveEntity(L, 1);
         const Vec2 impulse = checkVec2(L, 2);
         ScriptSystem& s = system(L);
-        if (auto* p = s.m_scene.tryGet<scene::PhysicsBody>(e); p != nullptr && s.m_scene.tryGet<scene::KinematicBody>(e) == nullptr) {
+        if (auto* p = physicsBody(s, e)) {
             p->velocity = p->velocity + impulse * (1.0f / p->mass);
             p->onGround = false;
+            if (!lua_isnoneornil(L, 3)) p->spin += spinFrom(s, e, *p, impulse, checkVec2(L, 3));
             return 0;
         }
         if (auto* k = s.m_scene.tryGet<scene::KinematicBody>(e)) {
@@ -2444,14 +2518,14 @@ const Binding kBindings[] = {
     // Physics: queries and pushes.
     {{"Physics", "raycast", K::Function, A::Everywhere,
       "Physics.raycast(from: vector, to: vector, options: table?): table?",
-      "The first thing on the line from `from` to `to`: solid tiles, solid boxes and, unless options.solidsOnly, "
-      "moving bodies (characters). nil if nothing. The answer has position, normal (the side hit), distance and "
+      "The first thing on the line from `from` to `to`: solid tiles, solid things of any shape (physics bodies "
+      "too) and, unless options.solidsOnly, characters. nil if nothing. The answer has position, normal (the side hit), distance and "
       "entity (nil for tiles). options.ignore: an entity to see through (usually the one looking). One-way "
       "platforms and triggers never stop it.", false, true},
      &Bindings::physicsRaycast},
     {{"Physics", "overlap", K::Function, A::Everywhere, "Physics.overlap(position: vector, size: vector): {Entity}",
-      "Every entity whose BoxCollider (solid or trigger) overlaps the box of `size` centred on `position`.", false,
-      true},
+      "Every entity with a collider (solid or trigger, of any shape) that overlaps the box of `size` centred on "
+      "`position`.", false, true},
      &Bindings::physicsOverlap},
     {{"Physics", "findPath", K::Function, A::Everywhere,
       "Physics.findPath(from: vector, to: vector, options: table?): {vector}?",
@@ -2487,7 +2561,8 @@ const Binding kBindings[] = {
       "Runs every simulation tick (60 per second by default). dt is the fixed tick length in seconds. Only "
       "behaviours that define Tick cost anything per tick."}},
     {{"Lifecycle", "TriggerEnter", K::Event, A::Everywhere, "function Behaviour:TriggerEnter(other: Entity)",
-      "A moving body (KinematicBody) started overlapping a trigger collider. Both entities receive it."}},
+      "A character (KinematicBody) or a physics body started overlapping a trigger collider. Both entities "
+      "receive it."}},
     {{"Lifecycle", "TriggerExit", K::Event, A::Everywhere, "function Behaviour:TriggerExit(other: Entity)",
       "The overlap ended, or the other entity was destroyed."}},
     {{"Lifecycle", "Destroy", K::Event, A::Everywhere, "function Behaviour:Destroy()",
@@ -2848,11 +2923,15 @@ const Binding kBindings[] = {
       "The parent entity, or nil for top-level entities. Change it with setParent.", false, true},
      nullptr, &Bindings::getParent},
     {{"Entity", "velocity", K::Property, A::Everywhere, "entity.velocity: vector",
-      "Velocity in units per second (KinematicBody).", true, true},
+      "Velocity in units per second (KinematicBody or PhysicsBody). Players' devices are not told how fast "
+      "physics bodies move: there it is 0 for them.", true, true},
      nullptr, &Bindings::getVelocity, &Bindings::setVelocity},
     {{"Entity", "onGround", K::Property, A::Everywhere, "entity.onGround: boolean",
-      "True if the body is standing on something (KinematicBody).", false, true},
+      "True if the body is standing or lying on something (KinematicBody or PhysicsBody).", false, true},
      nullptr, &Bindings::getOnGround},
+    {{"Entity", "spin", K::Property, A::Everywhere, "entity.spin: number",
+      "How fast a PhysicsBody turns, in degrees per second, clockwise.", true, true},
+     nullptr, &Bindings::getSpin, &Bindings::setSpin},
     {{"Entity", "visible", K::Property, A::Everywhere, "entity.visible: boolean",
       "Whether the entity is drawn (its Sprite, Text, Panel, Bar or Button).",
       true, true}, nullptr, &Bindings::getVisible, &Bindings::setVisible},
@@ -2928,9 +3007,10 @@ const Binding kBindings[] = {
       "The sprite's shader setting with this name: a number, or the setting's text (\"#ff8800\", \"1, 0.5\"); "
       "nil when the sprite does not set it (its shader's starting value is used).", false, true},
      &Bindings::entityGetShaderParam},
-    {{"Entity", "applyImpulse", K::Method, A::AuthorityOnly, "entity:applyImpulse(impulse: vector)",
+    {{"Entity", "applyImpulse", K::Method, A::AuthorityOnly, "entity:applyImpulse(impulse: vector, at: vector?)",
       "Pushes a PhysicsBody (its velocity changes by impulse / mass) or a character's KinematicBody (by impulse: "
-      "knock-back, launch pads). Y points down: Vec2(0, -300) throws it up."},
+      "knock-back, launch pads). Y points down: Vec2(0, -300) throws it up. With `at`, a point in the world, the "
+      "push lands there: beside its middle, it also makes the body spin."},
      &Bindings::entityApplyImpulse},
     {{"Entity", "get", K::Method, A::Everywhere, "entity:get(component: string, field: string): any",
       "Reads any field of a component by name, as in docs/components.md: numbers, booleans, text, vectors, "
