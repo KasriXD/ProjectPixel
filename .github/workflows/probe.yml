@@ -1,4 +1,4 @@
-# Temporary: Studio's smoke test alone on Windows, to see where it stops.
+# Temporary: what px/core/Crash.hpp prints on Windows for each kind of problem.
 name: Windows probe
 
 on:
@@ -14,13 +14,43 @@ concurrency:
 
 jobs:
   probe:
-    name: Studio on Windows
+    name: Crash reports on Windows
     runs-on: windows-2022
     steps:
       - uses: actions/checkout@v4
-      - name: Configure
-        run: cmake --preset windows
-      - name: Build
-        run: cmake --build --preset windows-debug --target px_studio px_player --parallel
-      - name: Studio's smoke test
-        run: ctest --preset windows-debug -R "studio_" --timeout 280
+      - name: Each kind of problem
+        shell: cmd
+        run: |
+          call "C:\Program Files\Microsoft Visual Studio\2022\Enterprise\VC\Auxiliary\Build\vcvars64.bat"
+          mkdir probe
+          (
+          echo #include "px/core/Crash.hpp"
+          echo #include ^<cassert^>
+          echo #include ^<cstdlib^>
+          echo #include ^<stdexcept^>
+          echo #include ^<string^>
+          echo #include ^<vector^>
+          echo int badIndex^(std::vector^<int^>^& v^) { return v[7]; }
+          echo void hang^(^) { for ^(;;^) std::this_thread::sleep_for^(std::chrono::milliseconds^(100^)^); }
+          echo int main^(int, char** argv^) {
+          echo     px::reportCrashesOnConsole^(^);
+          echo     const std::string what = argv[1];
+          echo     px::Watchdog dog^(std::chrono::seconds^(2^), "A test that hangs"^);
+          echo     std::vector^<int^> v^(3^);
+          echo     if ^(what == "index"^) return badIndex^(v^);
+          echo     if ^(what == "assert"^) assert^(v.empty^(^)^);
+          echo     if ^(what == "abort"^) std::abort^(^);
+          echo     if ^(what == "null"^) *reinterpret_cast^<volatile int*^>^(8^) = 1;
+          echo     if ^(what == "throw"^) throw std::runtime_error^("thrown"^);
+          echo     if ^(what == "hang"^) hang^(^);
+          echo     return 0;
+          echo }
+          ) > probe\t.cpp
+          type probe\t.cpp
+          cl /nologo /std:c++20 /EHsc /MTd /Zi /RTC1 /W4 /I engine\core\include probe\t.cpp engine\core\src\Crash.cpp /Fe:probe\t.exe || exit /b 1
+          for %%w in (index assert abort null throw hang fine) do (
+            echo ==== %%w
+            probe\t.exe %%w 2>&1
+            call echo exit %%errorlevel%%
+          )
+          exit /b 0
