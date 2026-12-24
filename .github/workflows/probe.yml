@@ -1,0 +1,26 @@
+# Temporary: Studio's smoke test alone on Windows, to see where it stops.
+name: Windows probe
+
+on:
+  push:
+    branches: ['claude/**']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: probe-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  probe:
+    name: Studio on Windows
+    runs-on: windows-2022
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake --preset windows
+      - name: Build
+        run: cmake --build --preset windows-debug --target px_studio px_player --parallel
+      - name: Studio's smoke test
+        run: ctest --preset windows-debug -R "studio_" --timeout 280
