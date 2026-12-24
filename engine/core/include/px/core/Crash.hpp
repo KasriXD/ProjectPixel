@@ -35,7 +35,7 @@ private:
     std::chrono::seconds m_limit;
     std::string m_doing;
     std::atomic<unsigned> m_beats{0};
-    void* m_watched = nullptr; // the thread that made it (Windows debug builds)
+    [[maybe_unused]] void* m_watched = nullptr; // the thread that made it (Windows debug builds)
     std::mutex m_mutex;
     std::condition_variable m_wake;
     bool m_done = false;
