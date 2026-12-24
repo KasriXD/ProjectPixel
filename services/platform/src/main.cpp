@@ -11,6 +11,7 @@
 //   A website on one computer (docs/website.md): --first-account-admin --examples DIR
 #include "Certificates.hpp"
 #include "PlatformService.hpp"
+#include "px/core/Crash.hpp"
 #include "px/core/Log.hpp"
 #include "px/core/Version.hpp"
 
@@ -122,6 +123,7 @@ std::filesystem::path findTool(const std::filesystem::path& self, const char* na
 } // namespace
 
 int main(int argc, char** argv) {
+    reportCrashesOnConsole();
     platform::ServiceConfig config;
     config.dataDir = "platform-data";
     std::string makeAdmin;

@@ -6,6 +6,7 @@
 
 #include "StudioApp.hpp"
 
+#include "px/core/Crash.hpp"
 #include "px/core/Log.hpp"
 
 #include <cstdio>
@@ -24,6 +25,7 @@ SDL_AppResult toSdl(px::studio::StudioApp::Status status) {
 } // namespace
 
 SDL_AppResult SDL_AppInit(void** appstate, int argc, char* argv[]) {
+    px::reportCrashesOnConsole();
     std::string error;
     auto options = px::studio::parseStudioArgs(argc, argv, error);
     if (!options) {

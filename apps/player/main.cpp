@@ -11,6 +11,7 @@
 #include "Launcher.hpp"
 #endif
 
+#include "px/core/Crash.hpp"
 #include "px/core/Log.hpp"
 
 #include <cstdio>
@@ -71,6 +72,7 @@ struct Shell {
 } // namespace
 
 SDL_AppResult SDL_AppInit(void** appstate, int argc, char* argv[]) {
+    px::reportCrashesOnConsole();
 #if defined(SDL_PLATFORM_ANDROID)
     // Android has no console: the log goes where SDL's does (adb logcat).
     px::log::setConsoleOutput(false);

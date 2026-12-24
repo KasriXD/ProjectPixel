@@ -3,6 +3,7 @@ configure_file(Version.hpp.in "${CMAKE_CURRENT_BINARY_DIR}/generated/px/core/Ver
 px_add_module(core
     SOURCES
         src/Color.cpp
+        src/Crash.cpp
         src/FileSystem.cpp
         src/Guid.cpp
         src/Keys.cpp

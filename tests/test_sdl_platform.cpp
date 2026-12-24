@@ -4,6 +4,7 @@
 #define DOCTEST_CONFIG_IMPLEMENT
 #include <doctest.h>
 
+#include "px/core/Crash.hpp"
 #include "px/core/Log.hpp"
 #include "px/core/Version.hpp"
 #include "px/platform_sdl/SdlPlatform.hpp"
@@ -319,6 +320,7 @@ TEST_CASE("SDL platform: a smooth picture drawn at an eighth of its size comes f
 }
 
 int main(int argc, char** argv) {
+    px::reportCrashesOnConsole();
     px::log::setMinLevel(px::log::Level::Warn);
     doctest::Context context;
     context.applyCommandLine(argc, argv);

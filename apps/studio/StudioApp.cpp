@@ -1495,6 +1495,8 @@ StudioApp::Status StudioApp::iterate() {
     double elapsed = now - m_lastTime;
     m_lastTime = now;
     if (m_options.smokeTest) {
+        if (!m_watchdog) m_watchdog.emplace(std::chrono::seconds(100), "Studio's smoke test");
+        m_watchdog->beat();
         elapsed = 1.0 / 60.0; // deterministic: one tick per frame
         // The smooth movement step (frames 58-62) needs a picture half way
         // between ticks: frame 60 runs 1.5 ticks' time and frame 62 half a

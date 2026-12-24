@@ -22,6 +22,7 @@
 #include "px/assets/NormalMaps.hpp"
 #include "px/audio/GameAudio.hpp"
 #include "px/audio/Mixer.hpp"
+#include "px/core/Crash.hpp"
 #include "px/core/FileSystem.hpp"
 #include "px/core/Log.hpp"
 #include "px/core/Sandbox.hpp"
@@ -1120,6 +1121,7 @@ int makeNormalMapCommand(const Options& o) {
 } // namespace
 
 int main(int argc, char** argv) {
+    reportCrashesOnConsole();
     const auto options = parseArgs(argc, argv);
     if (!options) {
         printUsage();

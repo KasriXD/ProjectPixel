@@ -23,6 +23,7 @@
 //
 // Exit codes: 0 stopped normally, 1 could not start, 2 bad arguments.
 
+#include "px/core/Crash.hpp"
 #include "px/core/FileSystem.hpp"
 #include "px/core/Log.hpp"
 #include "px/core/Sandbox.hpp"
@@ -302,6 +303,7 @@ std::optional<Options> parseArgs(int argc, char** argv) {
 } // namespace
 
 int main(int argc, char** argv) {
+    reportCrashesOnConsole();
     const auto options = parseArgs(argc, argv);
     if (!options) {
         printUsage();

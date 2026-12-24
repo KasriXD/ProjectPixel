@@ -13,6 +13,7 @@
 
 #include "px/audio/GameAudio.hpp"
 #include "px/audio/Mixer.hpp"
+#include "px/core/Crash.hpp"
 #include "px/core/FileSystem.hpp"
 #include "px/core/Keys.hpp"
 #include "px/core/Result.hpp"
@@ -436,6 +437,7 @@ private:
     float m_playProgress = 1.0f;    // how far the picture is from the last tick to the next
     float m_smokeProgress = 1.0f;   // the smoke test: m_playProgress seen with smooth movement
     SharedIds m_sharedIds;          // the smoke test: things Dear ImGui would take for one
+    std::optional<Watchdog> m_watchdog; // the smoke test: a frame that never ends
     std::size_t m_clearedErrors = 0; // the smoke test: errors Output showed before a game began and cleared it
     assets::AssetId m_smokeShader;  // the smoke test: a shader that exists in memory only
     scene::Entity m_smokeRichText;  // the smoke test: a rich text (docs/text.md#rich-text)
