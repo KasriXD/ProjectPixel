@@ -44,7 +44,10 @@ struct Tile {
 
 // One clickable, draggable tile: icon above the name. Returns true when clicked.
 bool drawTile(StudioApp& app, const Tile& tile, float size, bool enabled) {
-    ImGui::PushID(tile.name.c_str());
+    // By what it is, not by its name: a thing, its picture and its script often share one.
+    const std::string id =
+        std::format("{} {} {}", static_cast<int>(tile.payload.kind), tile.payload.object, tile.payload.asset.toString());
+    ImGui::PushID(id.c_str());
     ImGui::BeginGroup();
     const ImVec2 cursor = ImGui::GetCursorScreenPos();
     // A click inserts on release, so pressing a tile to drag it does not insert it as well.

@@ -6,6 +6,7 @@
 #include "MultiplayerTest.hpp"
 #include "RendererCompare.hpp"
 #include "Ribbon.hpp"
+#include "SharedIds.hpp"
 #include "StartPage.hpp"
 #include "Theme.hpp"
 #include "StudioSettings.hpp"
@@ -434,6 +435,8 @@ private:
     runtime::TickBlend m_playBlend; // smooth movement: the scene before the last tick
     float m_playProgress = 1.0f;    // how far the picture is from the last tick to the next
     float m_smokeProgress = 1.0f;   // the smoke test: m_playProgress seen with smooth movement
+    SharedIds m_sharedIds;          // the smoke test: things Dear ImGui would take for one
+    std::size_t m_clearedErrors = 0; // the smoke test: errors Output showed before a game began and cleared it
     assets::AssetId m_smokeShader;  // the smoke test: a shader that exists in memory only
     scene::Entity m_smokeRichText;  // the smoke test: a rich text (docs/text.md#rich-text)
     runtime::KeyBindings m_bindings;

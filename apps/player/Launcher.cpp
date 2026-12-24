@@ -313,6 +313,9 @@ px::Status Launcher::initialize() {
     ImGuiIO& io = ImGui::GetIO();
     io.IniFilename = nullptr;
     io.LogFilename = nullptr;
+#ifdef NDEBUG
+    io.ConfigDebugHighlightIdConflicts = false; // a box for programmers
+#endif
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_NavEnableGamepad;
     m_touch = m_window->handheld() || m_base.touch;
     applyStyle(m_scale, m_pointScale, m_touch);

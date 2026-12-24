@@ -151,10 +151,10 @@ to players as runs of equal tiles.
 
 Measured (unoptimised debug build, Linux): a world of 1024 x 256 tiles with
 about 2,900 entities (2,000 coin triggers, 600 solid blocks, 300 physics
-crates, 40 walkers and a player) went from 19.5 to about 4 ms per tick (a
-tick has 16.7 ms); the first snapshot a joining player receives went from
-611 to 363 KiB. A test keeps it under 16 ms per tick and 2 MiB. Optimised
-builds are several times faster.
+crates, 40 walkers and a player) takes about 4.5 ms per tick (a tick has
+16.7 ms; it was 19.5 ms before things were filed this way); the first
+snapshot a joining player receives is 484 KiB. A test keeps it under 16 ms
+per tick and 2 MiB. Optimised builds are several times faster: about 0.5 ms.
 
 Limits: tile maps up to 4096 x 4096 tiles, 100,000 entities per scene. Every
 player still receives the whole world (there is no "only what is near you"

@@ -166,6 +166,10 @@ changing; never claim a result that was not tested** (say "untested" or
     `StudioApp::addComponent/fitCollider`, corner list in the Inspector,
     outlines in the viewport, Ribbon "Physics", Toolbox category Physics +
     Ramp + Hill (library 61 assets, 54 objects), template Crate Climb.
+    Studio's smoke test watches every item Dear ImGui adds (`SharedIds`):
+    two things with one id are an error (Toolbox tiles are now known by
+    kind + index + asset, not by name), and it counts errors from before
+    Play too (`m_clearedErrors`; Play clears Output).
     Test games: shooter bunker gap + barrels/crates (`bullet.luau` pushes),
     puzzle ball rolls; their routes were recorded again. After
     `tools/generate_test_games.py hd-platformer` restore

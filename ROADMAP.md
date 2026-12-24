@@ -3328,7 +3328,9 @@ scene format moves to version 6 by itself).
       in the Scene view, picking and selection boxes that follow turned
       things, the *Physics* button, a **Physics** category in the Toolbox
       (Pushable Crate and Block, Loose Crate, Ball, Barrel, Boulder, Plank,
-      Log), a Ramp and a Hill.
+      Log), a Ramp and a Hill. Two things of the same name in the Toolbox are
+      no longer taken for one (Studio's smoke test now looks for that in
+      every window).
 - [x] **Examples**: the template *Crate Climb* (a boulder into towers of
       crates, a ball over a hill); the platformer example's ball and crates;
       the test games: the shooter's tank collider turns, barrels and crates

@@ -516,6 +516,12 @@ struct Chunk {
 };
 
 struct TileGrid {
+    TileGrid() = default;
+    // Only moved. (Said in so many words: a list of them that grows would copy them on
+    // MSVC, whose maps do not promise to move without an exception.)
+    TileGrid(TileGrid&&) = default;
+    TileGrid& operator=(TileGrid&&) = default;
+
     Vec2 origin{};
     Vec2 cellSize{};
     int width = 0;

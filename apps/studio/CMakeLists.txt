@@ -33,6 +33,7 @@ add_executable(px_studio
     ToolboxPanel.cpp
     MultiplayerTest.cpp
     RendererCompare.cpp
+    SharedIds.cpp
     PlatformPanel.cpp
     Icons.cpp
     StartPage.cpp

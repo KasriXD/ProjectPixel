@@ -217,6 +217,12 @@ public:
     void draw(StudioApp& app);
     // Shows only one category of objects ("Enemies"); empty: all of them.
     void showCategory(std::string category) { m_category = std::move(category); m_filter.clear(); }
+    // Shows what matches; allTypes: also what suits another kind of game.
+    void search(std::string text, bool allTypes) {
+        m_category.clear();
+        m_filter = std::move(text);
+        m_allTypes = allTypes;
+    }
 
 private:
     std::string m_filter;

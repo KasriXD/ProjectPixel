@@ -353,6 +353,9 @@ StudioApp::Status StudioApp::initWindowAndUi() {
     IMGUI_CHECKVERSION();
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
+#ifdef NDEBUG
+    io.ConfigDebugHighlightIdConflicts = false; // a box for programmers (the smoke test looks for what it is about)
+#endif
     io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard | ImGuiConfigFlags_DockingEnable;
     io.ConfigWindowsMoveFromTitleBarOnly = true;
     io.IniFilename = m_iniPath.empty() ? nullptr : m_iniPath.c_str();
@@ -765,7 +768,10 @@ void StudioApp::runAfterSaveCheck(std::string actionLabel, std::function<void()>
 
 void StudioApp::startPlay() {
     if (!m_project || !m_document || m_play) return;
-    if (m_settings.clearConsoleOnPlay) m_log.clear();
+    if (m_settings.clearConsoleOnPlay) {
+        m_clearedErrors += m_log.count(log::Level::Error);
+        m_log.clear();
+    }
     // Saved player data (Data.get / Data.set) lasts between plays until the
     // project is closed, so creators can test saving.
     if (!m_playerData) m_playerData = std::make_shared<runtime::PlayerData>();
@@ -1538,7 +1544,13 @@ StudioApp::Status StudioApp::iterate() {
     ImGui_ImplSDLRenderer3_NewFrame();
     ImGui_ImplSDL3_NewFrame();
     ImGui::NewFrame();
+    if (m_options.smokeTest) m_sharedIds.beginFrame();
     drawUi();
+    if (m_options.smokeTest) {
+        for (const std::string& shared : m_sharedIds.endFrame()) {
+            log::error("Smoke test: two things share an id, a click on one may count for the other: {}", shared);
+        }
+    }
     if (m_options.smokeTest && !m_options.picturePath.empty() && m_frame == 2) {
         const std::vector<std::uint8_t> png = PlatformPanel::capturePicture(*this);
         std::ofstream out(m_options.picturePath, std::ios::binary);
@@ -1570,7 +1582,7 @@ StudioApp::Status StudioApp::iterate() {
     updateTitle();
 
     if (m_options.smokeTest && m_smokeStep == -1) {
-        const std::size_t errors = m_log.count(log::Level::Error);
+        const std::size_t errors = m_clearedErrors + m_log.count(log::Level::Error);
         if (errors > 0) {
             log::error("Smoke test: {} error(s) were logged", errors);
             return Status::Failure;
@@ -2747,6 +2759,10 @@ void StudioApp::runSmokeTest() {
             if (player.isNull()) return fail("the example scene has no Player");
             m_document->select(player);
             startTutorial(); // the example already has a hero and ground
+            // The Toolbox with everything in it and every section open (each description has a
+            // space): things, their pictures and their scripts often have the same name.
+            m_toolbox->search(" ", true);
+            ImGui::SetWindowFocus(kToolboxWindow);
             break;
         }
         case 4:
@@ -2760,6 +2776,7 @@ void StudioApp::runSmokeTest() {
             showTouchControls = true; // drawn from the next frame: the preview and the list
             m_ribbon.show(Ribbon::Tab::Insert);
             m_settings.fieldDescriptions = true; // Properties explains every field
+            m_toolbox->search({}, false);
             m_settings.showToolbox = false;      // a panel closed (View opens it again)
             openGuide("studio#the-toolbar");     // the guide reader, at a section
             setTheme(ui::Theme::Light);           // every panel drawn in each theme
