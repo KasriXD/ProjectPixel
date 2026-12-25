@@ -269,7 +269,7 @@ void Ribbon::drawHome(StudioApp& app) {
         if (smallButton(app, nullptr, "Group", "Put the selected entities into a new group (a folder in the "
                                                "Explorer); they stay where they are",
                         w, "Ctrl+G", hasSelection)) {
-            doc->groupSelection();
+            app.groupSelection();
         }
     }
     {

@@ -250,8 +250,7 @@ TEST_CASE("Editor: grouping and ungrouping keep places on screen and are one und
 
     // The inner one is under a selected entity, so only the top-most move.
     doc.setSelection({last, inner, first, holder});
-    const Entity group = doc.groupSelection();
-    REQUIRE_FALSE(group.isNull());
+    const Entity group = must(doc.groupSelection());
     CHECK(doc.undoSteps() == undoBefore + 1);
     CHECK(doc.primarySelection() == group);
     CHECK(doc.scene().parent(group).isNull());
@@ -274,7 +273,7 @@ TEST_CASE("Editor: grouping and ungrouping keep places on screen and are one und
     CHECK(names(doc.scene(), doc.scene().children(kNullEntity)) ==
           std::vector<std::string>{"First", "Holder", "Last"});
     doc.clearSelection();
-    CHECK(doc.groupSelection().isNull());
+    CHECK_FALSE(doc.groupSelection().ok());
 }
 
 TEST_CASE("Editor: components bring their requirements; removing a needed one is refused") {

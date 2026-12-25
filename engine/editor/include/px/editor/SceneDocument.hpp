@@ -119,7 +119,7 @@ public:
     // Puts the selected entities (the top-most of them) into a new group where the
     // first of them was, keeping where they are on screen; one undo step. The group
     // is selected and returned (null when nothing is selected).
-    scene::Entity groupSelection(std::string name = "Group");
+    Result<scene::Entity> groupSelection(std::string name = "Group");
     // Moves a group's children to where the group is and removes the group (an
     // entity without components); one undo step.
     [[nodiscard]] Status ungroup(scene::Entity group);

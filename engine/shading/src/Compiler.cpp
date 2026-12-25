@@ -1956,8 +1956,9 @@ std::optional<std::array<float, 4>> parseValue(std::string_view text, int width)
         if (part.empty() || n >= 4) return std::nullopt;
         char* end = nullptr;
         const double v = std::strtod(part.c_str(), &end);
-        if (end == part.c_str() || *end != '\0' || !(v >= -static_cast<double>(kLargest)) ||
-            !(v <= static_cast<double>(kLargest))) {
+        // (compared as the numbers a program keeps: 1e18 itself is a hair more than the nearest of them)
+        if (end == part.c_str() || *end != '\0' || !(std::abs(v) <= 2.0 * static_cast<double>(kLargest)) ||
+            std::abs(static_cast<float>(v)) > kLargest) {
             return std::nullopt;
         }
         out[static_cast<std::size_t>(n++)] = static_cast<float>(v);
@@ -1979,7 +1980,9 @@ std::string formatSetting(std::string_view name, std::span<const float> values) 
     std::string s = std::format("{}=", name);
     for (std::size_t i = 0; i < values.size(); ++i) {
         if (i > 0) s += ",";
-        s += std::format("{}", values[i]);
+        // What parseValue reads again: numbers the shader language knows.
+        const float v = std::isnan(values[i]) ? 0.0f : std::clamp(values[i], -kLargest, kLargest);
+        s += std::format("{}", v);
     }
     return s;
 }

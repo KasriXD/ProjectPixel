@@ -526,7 +526,7 @@ void PlatformPanel::drawMyGames(StudioApp& app) {
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 9.0f);
         ImGui::Combo("Visibility##edit", &m_editVisibility, kVisibilities, 3);
         ImGui::SetNextItemWidth(ImGui::GetFontSize() * 9.0f);
-        ImGui::SliderInt("Players per server", &m_editMaxPlayers, 1, 64);
+        ImGui::SliderInt("Players per server", &m_editMaxPlayers, 1, 64, "%d", ImGuiSliderFlags_AlwaysClamp);
         if (m_editMayMove) {
             groupCombo("Group##edit", m_editGroup);
             ui::tooltip("A group's game belongs to the group's owner (earnings go to them), and members whose role has "

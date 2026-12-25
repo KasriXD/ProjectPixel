@@ -301,6 +301,8 @@ public:
     // Adds a component and what it needs, as one undo step; new colliders are as large as
     // the entity's picture. False (and says why) if it cannot.
     bool addComponent(scene::Entity entity, const scene::ComponentInfo& component);
+    // The selected things into a new group; says why when their service holds no groups.
+    void groupSelection();
     // Gives a collider the shape of the entity's picture (docs/physics.md#fitting-a-shape-to-its-picture).
     void fitCollider(scene::Entity entity, std::string_view component);
     void applyLibraryShader(const assets::AssetId& shader, scene::Entity entity);

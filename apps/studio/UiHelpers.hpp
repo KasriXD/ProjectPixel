@@ -10,6 +10,9 @@
 
 #include <imgui.h>
 
+#include <algorithm>
+#include <cmath>
+#include <span>
 #include <string>
 #include <string_view>
 
@@ -79,6 +82,12 @@ private:
     editor::SceneDocument* m_doc = nullptr;
     bool m_open = false;
 };
+
+// Whether a number field changed to numbers a game can keep: 1e999 typed into one is more than any number here, so
+// it does not count and the field shows its old value again.
+[[nodiscard]] inline bool finite(bool changed, std::span<const float> values) {
+    return changed && std::ranges::all_of(values, [](float v) { return std::isfinite(v); });
+}
 
 void helpMarker(std::string_view text);
 // A collapsing section header in the colour of its category (Theme.hpp's categoryColor).

@@ -11,6 +11,8 @@
 #include "px/scene/Services.hpp"
 
 #include <algorithm>
+#include <format>
+#include <limits>
 #include <string>
 #include <variant>
 #include <vector>
@@ -248,6 +250,14 @@ TEST_CASE("Manifest validation errors are specific") {
     auto huge = parseProjectManifest(minimalProject(R"(, "input2": 1e999)"), "p.json");
     REQUIRE_FALSE(huge.ok());
     CHECK(contains(huge.error().message, "p.json: invalid JSON: number overflow parsing '1e999'"));
+    // A whole number that is too large for its field is said to be, not cut to another one.
+    for (const char* scale : {"18446744073709551615", "4294967297", "-9000000000"}) {
+        auto wide = parseProjectManifest(
+            minimalProject(std::format(R"(, "settings": {{ "display": {{ "windowScale": {} }} }})", scale)), "p.json");
+        CAPTURE(scale);
+        REQUIRE_FALSE(wide.ok());
+        CHECK(contains(wide.error().message, "settings.display.windowScale: number is out of range"));
+    }
 
     auto wrongKind = parseProjectManifest(R"({"format": "px.scene", "formatVersion": 1})", "p.json");
     CHECK(contains(wrongKind.error().message, "expected \"format\": \"px.project\""));
@@ -563,8 +573,39 @@ TEST_CASE("Descriptors: names, labels and requirements") {
         for (const FieldInfo& f : c.fields) {
             CHECK_MESSAGE(!f.description.empty(), c.name, ".", f.name);
             CHECK(f.access != nullptr);
+            // What Studio lets a number field hold, a file may hold too: a level can always be saved.
+            if (!f.range.bounded()) continue;
+            CAPTURE(c.name);
+            CAPTURE(f.name);
+            if (f.kind == FieldKind::Int) {
+                CHECK(f.range.contains(f.range.leastInt()));
+                CHECK(f.range.contains(f.range.mostInt()));
+                CHECK(f.range.leastInt() < f.range.mostInt());
+            } else {
+                CHECK(f.range.contains(f.range.least(f.step)));
+                CHECK(f.range.contains(f.range.most()));
+                CHECK(f.range.least(f.step) < f.range.most());
+            }
         }
     }
+    const NumberRange positive{0.0, kUnbounded, true};
+    CHECK(positive.least(1.0f) == 0.01f);
+    CHECK(positive.least(0.05f) == 0.001f);
+    CHECK(positive.leastInt() == 1);
+    CHECK(positive.most() == std::numeric_limits<float>::max());
+    CHECK(positive.mostInt() == std::numeric_limits<int>::max());
+    const NumberRange atMostTen{-kUnbounded, 10.0};
+    CHECK(atMostTen.least(1.0f) == std::numeric_limits<float>::lowest());
+    CHECK(atMostTen.leastInt() == std::numeric_limits<int>::min());
+    CHECK(atMostTen.most() == 10.0f);
+    // A limit that no float is exactly (0.99 becomes a hair more) can be reached and saved.
+    const NumberRange threshold{0.01, 0.99};
+    CHECK(threshold.contains(0.99f));
+    CHECK(threshold.contains(0.01f));
+    CHECK_FALSE(threshold.contains(0.9901));
+    CHECK_FALSE(threshold.contains(0.0099));
+    CHECK_FALSE(threshold.contains(std::numeric_limits<double>::quiet_NaN()));
+    CHECK_FALSE(NumberRange{0.0, 1.0, true}.contains(0.0));
     CHECK(findComponentType("PlatformerController")->findField("jumpCutMultiplier")->displayLabel() ==
           "Jump Cut Multiplier");
     CHECK(findComponentType("Sprite")->findField("flipX")->displayLabel() == "Flip X");

@@ -59,13 +59,10 @@ void fieldLabel(const std::string& label, std::string_view description, bool ove
     ImGui::SetNextItemWidth(-FLT_MIN);
 }
 
-float rangeLow(const NumberRange& r, float step) {
-    if (r.min == -kUnbounded) return 0.0f;
-    const auto lo = static_cast<float>(r.min);
-    return r.minExclusive ? lo + std::max(step * 0.01f, 0.001f) : lo;
-}
-
-float rangeHigh(const NumberRange& r) { return r.max == kUnbounded ? 0.0f : static_cast<float>(r.max); }
+// Dear ImGui reads "no limits" from 0 and 0. A number with one limit has two here (NumberRange::least and most):
+// with a least that is not below the most, it would not keep even the one.
+float rangeLow(const NumberRange& r, float step) { return r.bounded() ? r.least(step) : 0.0f; }
+float rangeHigh(const NumberRange& r) { return r.bounded() ? r.most() : 0.0f; }
 
 ImGuiSliderFlags clampFlags(const NumberRange& r) {
     return r.bounded() ? ImGuiSliderFlags_AlwaysClamp : ImGuiSliderFlags_None;
@@ -86,7 +83,8 @@ bool scriptValueWidget(ScriptValue& value) {
     switch (value.index()) {
         case 0: {
             double v = std::get<double>(value);
-            if (ImGui::DragScalar("##v", ImGuiDataType_Double, &v, 0.1f, nullptr, nullptr, "%.4g")) {
+            if (ImGui::DragScalar("##v", ImGuiDataType_Double, &v, 0.1f, nullptr, nullptr, "%.4g") &&
+                std::isfinite(v)) {
                 value = v;
                 return true;
             }
@@ -111,7 +109,7 @@ bool scriptValueWidget(ScriptValue& value) {
         case 3: {
             Vec2 v = std::get<Vec2>(value);
             float xy[2] = {v.x, v.y};
-            if (ImGui::DragFloat2("##v", xy, 0.5f)) {
+            if (ui::finite(ImGui::DragFloat2("##v", xy, 0.5f), xy)) {
                 value = Vec2{xy[0], xy[1]};
                 return true;
             }
@@ -265,7 +263,7 @@ void InspectorPanel::drawService(StudioApp& app, Scene& scene, Entity entity, Se
                     ImGui::SameLine();
                     ImGui::SetNextItemWidth(-FLT_MIN);
                     float y = *scene.settings().killPlaneY;
-                    m_edit.commit(ImGui::DragFloat("##killY", &y, 1.0f), "Kill Plane",
+                    m_edit.commit(ui::finite(ImGui::DragFloat("##killY", &y, 1.0f), {&y, 1}), "Kill Plane",
                                   [&] { scene.settings().killPlaneY = y; });
                 }
                 ImGui::EndTable();
@@ -320,8 +318,9 @@ void InspectorPanel::drawService(StudioApp& app, Scene& scene, Entity entity, Se
                     fieldLabel("Volume", "How loud the music is, from 0 to 1.");
                     float volume = scene.settings().musicVolume;
                     ImGui::SetNextItemWidth(-FLT_MIN);
-                    m_edit.commit(ImGui::SliderFloat("##musicVolume", &volume, 0.0f, 1.0f, "%.2f"), "Music Volume",
-                                  [&] { scene.settings().musicVolume = volume; });
+                    m_edit.commit(
+                        ImGui::SliderFloat("##musicVolume", &volume, 0.0f, 1.0f, "%.2f", ImGuiSliderFlags_AlwaysClamp),
+                        "Music Volume", [&] { scene.settings().musicVolume = volume; });
                 }
                 ImGui::EndTable();
             }
@@ -775,15 +774,15 @@ bool InspectorPanel::drawField(StudioApp& app, Scene& scene, const ComponentInfo
     switch (f.kind) {
         case FieldKind::Float: {
             float v = f.ref<float>(data);
-            changed = m_edit.commit(ImGui::DragFloat("##v", &v, f.step, rangeLow(f.range, f.step), rangeHigh(f.range),
-                                                     "%.4g", clampFlags(f.range)),
-                                    undoLabel, [&] { f.ref<float>(data) = v; });
+            const bool edited = ImGui::DragFloat("##v", &v, f.step, rangeLow(f.range, f.step), rangeHigh(f.range),
+                                                 "%.4g", clampFlags(f.range));
+            changed = m_edit.commit(ui::finite(edited, {&v, 1}), undoLabel, [&] { f.ref<float>(data) = v; });
             break;
         }
         case FieldKind::Int: {
             int v = f.ref<int>(data);
-            const int lo = f.range.min == -kUnbounded ? 0 : static_cast<int>(f.range.min) + (f.range.minExclusive ? 1 : 0);
-            const int hi = f.range.max == kUnbounded ? 0 : static_cast<int>(f.range.max);
+            const int lo = f.range.bounded() ? f.range.leastInt() : 0;
+            const int hi = f.range.bounded() ? f.range.mostInt() : 0;
             if (f.name == "layer" && info.name != "Button") {
                 // A drawing layer: its number with its name, and the named layers to pick from (docs/layers.md).
                 const auto looks = scene::layerLooks(scene);
@@ -898,15 +897,15 @@ bool InspectorPanel::drawField(StudioApp& app, Scene& scene, const ComponentInfo
         case FieldKind::Vec2: {
             const Vec2 current = f.ref<Vec2>(data);
             float xy[2] = {current.x, current.y};
-            changed = m_edit.commit(ImGui::DragFloat2("##v", xy, f.step, rangeLow(f.range, f.step), rangeHigh(f.range),
-                                                      "%.4g", clampFlags(f.range)),
-                                    undoLabel, [&] { f.ref<Vec2>(data) = {xy[0], xy[1]}; });
+            const bool edited = ImGui::DragFloat2("##v", xy, f.step, rangeLow(f.range, f.step), rangeHigh(f.range),
+                                                  "%.4g", clampFlags(f.range));
+            changed = m_edit.commit(ui::finite(edited, xy), undoLabel, [&] { f.ref<Vec2>(data) = {xy[0], xy[1]}; });
             break;
         }
         case FieldKind::Rect: {
             const Rect current = f.ref<Rect>(data);
             float r[4] = {current.x, current.y, current.w, current.h};
-            changed = m_edit.commit(ImGui::DragFloat4("##v", r, 0.5f, 0.0f, 0.0f, "%g"), undoLabel, [&] {
+            changed = m_edit.commit(ui::finite(ImGui::DragFloat4("##v", r, 0.5f, 0.0f, 0.0f, "%g"), r), undoLabel, [&] {
                 f.ref<Rect>(data) = {r[0], r[1], std::max(0.0f, r[2]), std::max(0.0f, r[3])};
             });
             break;
@@ -1050,9 +1049,9 @@ bool InspectorPanel::drawField(StudioApp& app, Scene& scene, const ComponentInfo
                 ImGui::PushID(static_cast<int>(i));
                 float r[4] = {list[i].x, list[i].y, list[i].w, list[i].h};
                 ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - ImGui::GetFontSize() * 1.8f);
-                changed |= m_edit.commit(ImGui::DragFloat4("##frame", r, 0.5f, 0.0f, 0.0f, "%g"), undoLabel, [&] {
-                    list[i] = {r[0], r[1], std::max(0.0f, r[2]), std::max(0.0f, r[3])};
-                });
+                const bool edited = ImGui::DragFloat4("##frame", r, 0.5f, 0.0f, 0.0f, "%g");
+                changed |= m_edit.commit(ui::finite(edited, r), undoLabel,
+                                         [&] { list[i] = {r[0], r[1], std::max(0.0f, r[2]), std::max(0.0f, r[3])}; });
                 ImGui::SameLine();
                 if (ImGui::SmallButton("x")) removeIndex = static_cast<int>(i);
                 ImGui::PopID();
@@ -1082,13 +1081,13 @@ bool InspectorPanel::drawField(StudioApp& app, Scene& scene, const ComponentInfo
                 ImGui::PushID(static_cast<int>(i));
                 float xy[2] = {list[i].x, list[i].y};
                 ImGui::SetNextItemWidth(ImGui::GetContentRegionAvail().x - ImGui::GetFontSize() * 1.8f);
-                changed |= m_edit.commit(ImGui::DragFloat2("##point", xy, f.step, rangeLow(f.range, f.step),
-                                                           rangeHigh(f.range), "%.4g", clampFlags(f.range)),
-                                         undoLabel, [&] {
-                                             std::vector<Vec2> next = list;
-                                             next[i] = {xy[0], xy[1]};
-                                             put(std::move(next));
-                                         });
+                const bool edited = ImGui::DragFloat2("##point", xy, f.step, rangeLow(f.range, f.step),
+                                                      rangeHigh(f.range), "%.4g", clampFlags(f.range));
+                changed |= m_edit.commit(ui::finite(edited, xy), undoLabel, [&] {
+                    std::vector<Vec2> next = list;
+                    next[i] = {xy[0], xy[1]};
+                    put(std::move(next));
+                });
                 ImGui::SameLine();
                 ImGui::BeginDisabled(list.size() <= f.minCount);
                 if (ImGui::SmallButton("x")) removeIndex = static_cast<int>(i);

@@ -60,11 +60,21 @@ struct NumberRange {
     bool minExclusive = false;
 
     [[nodiscard]] constexpr bool bounded() const { return min != -kUnbounded || max != kUnbounded; }
+    // A limit itself is allowed as the nearest number a field can hold: 0.99 is kept as 0.9900000095.
     [[nodiscard]] constexpr bool contains(double v) const {
-        return (minExclusive ? v > min : v >= min) && v <= max;
+        const bool fromMin = minExclusive ? v > min : v >= min || v == static_cast<double>(static_cast<float>(min));
+        return fromMin && (v <= max || v == static_cast<double>(static_cast<float>(max)));
     }
     // "must be positive", "must be between 0 and 1", ...
     [[nodiscard]] std::string describe() const;
+
+    // The least and the most a number field of an editor may take: values that `contains` allows. A side
+    // without a limit goes as far as the numbers do; above a limit that is not itself allowed, `least`
+    // stays a hundredth of the drag speed away from it.
+    [[nodiscard]] float least(float step) const;
+    [[nodiscard]] float most() const;
+    [[nodiscard]] int leastInt() const;
+    [[nodiscard]] int mostInt() const;
 };
 
 struct FieldInfo {

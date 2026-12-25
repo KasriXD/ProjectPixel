@@ -48,12 +48,13 @@ bool shaderParamWidget(const shading::Param& param, std::array<float, 4>& values
     case 1:
         if (param.ranged) {
             const float step = (param.to - param.from) / 200.0f;
-            return ImGui::SliderFloat("##param", values.data(), param.from, param.to,
-                                      std::abs(step) < 0.01f ? "%.3f" : "%.2f");
+            return ui::finite(ImGui::SliderFloat("##param", values.data(), param.from, param.to,
+                                                 std::abs(step) < 0.01f ? "%.3f" : "%.2f"),
+                              values);
         }
-        return ImGui::DragFloat("##param", values.data(), 0.01f, 0.0f, 0.0f, "%.3g");
-    case 2: return ImGui::DragFloat2("##param", values.data(), 0.01f, 0.0f, 0.0f, "%.3g");
-    case 3: return ImGui::DragFloat3("##param", values.data(), 0.01f, 0.0f, 0.0f, "%.3g");
+        return ui::finite(ImGui::DragFloat("##param", values.data(), 0.01f, 0.0f, 0.0f, "%.3g"), values);
+    case 2: return ui::finite(ImGui::DragFloat2("##param", values.data(), 0.01f, 0.0f, 0.0f, "%.3g"), values);
+    case 3: return ui::finite(ImGui::DragFloat3("##param", values.data(), 0.01f, 0.0f, 0.0f, "%.3g"), values);
     default:
         return ImGui::ColorEdit4("##param", values.data(),
                                  ImGuiColorEditFlags_AlphaPreviewHalf | ImGuiColorEditFlags_AlphaBar);

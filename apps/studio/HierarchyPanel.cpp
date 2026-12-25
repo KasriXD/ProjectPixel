@@ -285,7 +285,7 @@ void HierarchyPanel::drawEntityMenu(StudioApp& app, Entity entity) {
     }
     if (ImGui::MenuItem("Duplicate", "Ctrl+D", false, editable)) doc->duplicateSelection();
     const std::size_t selected = doc->selection().size();
-    if (ImGui::MenuItem(selected > 1 ? "Group Selected" : "Group", "Ctrl+G", false, editable)) doc->groupSelection();
+    if (ImGui::MenuItem(selected > 1 ? "Group Selected" : "Group", "Ctrl+G", false, editable)) app.groupSelection();
     ui::tooltip("Put the selected entities into a new group (a folder in the Explorer); they stay where they are");
     if (isGroup(scene, entity) && !scene.children(entity).empty()) {
         if (ImGui::MenuItem("Ungroup", "Ctrl+Shift+G", false, editable)) {

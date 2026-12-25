@@ -169,7 +169,15 @@ changing; never claim a result that was not tested** (say "untested" or
     Studio's smoke test watches every item Dear ImGui adds (`SharedIds`):
     two things with one id are an error (Toolbox tiles are now known by
     kind + index + asset, not by name), and it counts errors from before
-    Play too (`m_clearedErrors`; Play clears Output). `px/core/Crash.hpp`:
+    Play too (`m_clearedErrors`; Play clears Output).
+    `SharedIds::press("Duplicate")` presses a button by its name from the
+    smoke test (also one scrolled out of view). Number fields take only what
+    a file may hold: `NumberRange::least/most` (values `contains` allows, one
+    limit or two), `ui::finite` (1e999 does not count). `SceneDocument`
+    refuses what the game tree cannot hold (`canAddComponent`,
+    `removeComponent`, `groupSelection` returns a Result; all through
+    `refusedWith`), and test_services.cpp tries every component on
+    everything. `px/core/Crash.hpp`:
     `reportCrashesOnConsole()` (first in every `main`: Windows debug builds
     print `CRASH: ...` with the functions, files and lines instead of
     opening a box that nobody clicks away) and `Watchdog` (Studio's smoke
@@ -1490,6 +1498,20 @@ Regenerated references (tests fail when stale):
   them all at once: a copy of the repository (`git worktree`) with
   `shrink_to_fit()` around the `push_back` in `AssetRegistry::add` and
   `ComponentPool::set`, built with the `asan` preset.
+- After a button in a Studio panel did something, what was read before it
+  (the selection, `tilesetFor()`, a component) may be gone: read it again.
+- nlohmann's JSON throws more than `parse_error`: `out_of_range` for `1e999`
+  when reading, and `type_error` from `dump()` on half a letter (a text cut
+  in the middle of one). Catch `json::exception`, cut texts with
+  `utf8::truncate`, write with `error_handler_t::replace` (the `written()`
+  helpers). It would have ended a whole game server.
+- A robot that pressed, dragged and typed at random in Studio (seeds; one
+  action every few frames through `ImGui::ActivateItemByID` and mouse events
+  on what `SharedIds`' hook reports; only what a person could reach; drawing
+  every tenth frame; the build with moving lists above, with ASan) found
+  eight mistakes in an hour that no test had, also by what Studio's log
+  complained about ("was not saved because it would not load"): build it in
+  with Milestone 138.
 - What shows only on Windows: put a small temporary workflow on the claude
   branch (`runs-on: windows-2022`, one target, one test: 6 minutes instead
   of 35) and take it out again before `main`.

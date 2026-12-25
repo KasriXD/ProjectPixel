@@ -1218,6 +1218,23 @@ std::string NumberRange::describe() const {
     return {};
 }
 
+float NumberRange::least(float step) const {
+    if (min == -kUnbounded) return std::numeric_limits<float>::lowest();
+    const auto lo = static_cast<float>(min);
+    return minExclusive ? lo + std::max(step * 0.01f, 0.001f) : lo;
+}
+
+float NumberRange::most() const {
+    return max == kUnbounded ? std::numeric_limits<float>::max() : static_cast<float>(max);
+}
+
+int NumberRange::leastInt() const {
+    if (min == -kUnbounded) return std::numeric_limits<int>::min();
+    return static_cast<int>(min) + (minExclusive ? 1 : 0);
+}
+
+int NumberRange::mostInt() const { return max == kUnbounded ? std::numeric_limits<int>::max() : static_cast<int>(max); }
+
 std::string FieldInfo::displayLabel() const {
     if (!label.empty()) return std::string(label);
     std::string out;

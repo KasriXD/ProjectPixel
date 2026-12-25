@@ -789,8 +789,8 @@ void GraphEditorPanel::drawSidePanel(StudioApp& app) {
             switch (shown) {
                 case PinType::Number: {
                     double v = std::holds_alternative<double>(value) ? std::get<double>(value) : 0.0;
-                    edited = ImGui::InputDouble(p.name.c_str(), &v, 0.0, 0.0, "%.4g");
-                    value = v;
+                    edited = ImGui::InputDouble(p.name.c_str(), &v, 0.0, 0.0, "%.4g") && std::isfinite(v);
+                    if (edited) value = v;
                     break;
                 }
                 case PinType::Boolean: {
@@ -808,8 +808,9 @@ void GraphEditorPanel::drawSidePanel(StudioApp& app) {
                 case PinType::Vector: {
                     Vec2 v = std::holds_alternative<Vec2>(value) ? std::get<Vec2>(value) : Vec2{};
                     float xy[2] = {v.x, v.y};
-                    edited = ImGui::InputFloat2(p.name.c_str(), xy, "%.3g");
-                    value = Vec2{xy[0], xy[1]};
+                    edited = ui::finite(ImGui::InputFloat2(p.name.c_str(), xy, "%.3g"), xy);
+                    if (edited) v = {xy[0], xy[1]};
+                    value = v;
                     break;
                 }
                 default: break;
@@ -883,13 +884,17 @@ void GraphEditorPanel::drawSidePanel(StudioApp& app) {
         std::visit(
             [&](auto& v) {
                 using T = std::decay_t<decltype(v)>;
-                if constexpr (std::is_same_v<T, double>) edited = ImGui::InputDouble("##v", &v, 0.0, 0.0, "%.4g");
-                else if constexpr (std::is_same_v<T, bool>) edited = ImGui::Checkbox("default##v", &v);
+                if constexpr (std::is_same_v<T, double>) {
+                    double typed = v;
+                    edited = ImGui::InputDouble("##v", &typed, 0.0, 0.0, "%.4g") && std::isfinite(typed);
+                    if (edited) v = typed;
+                } else if constexpr (std::is_same_v<T, bool>)
+                    edited = ImGui::Checkbox("default##v", &v);
                 else if constexpr (std::is_same_v<T, std::string>) edited = ImGui::InputText("##v", &v);
                 else {
                     float xy[2] = {v.x, v.y};
-                    edited = ImGui::InputFloat2("##v", xy, "%.3g");
-                    v = Vec2{xy[0], xy[1]};
+                    edited = ui::finite(ImGui::InputFloat2("##v", xy, "%.3g"), xy);
+                    if (edited) v = Vec2{xy[0], xy[1]};
                 }
             },
             prop.value);

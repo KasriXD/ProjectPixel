@@ -217,7 +217,7 @@ void ProjectSettingsPanel::draw(StudioApp& app, bool& open) {
         m_edit.settings.display.scaling = scaling == 0 ? project::ScalingMode::Integer : project::ScalingMode::Letterbox;
     }
     ImGui::SetNextItemWidth(em * 12.0f);
-    ImGui::SliderInt("Window scale", &m_edit.settings.display.windowScale, 1, 16);
+    ImGui::SliderInt("Window scale", &m_edit.settings.display.windowScale, 1, 16, "%d", ImGuiSliderFlags_AlwaysClamp);
     ui::helpMarker("Initial desktop window size = resolution x window scale.");
     int orientation = static_cast<int>(m_edit.settings.display.orientation);
     ImGui::SetNextItemWidth(em * 12.0f);
@@ -349,7 +349,7 @@ void ProjectSettingsPanel::draw(StudioApp& app, bool& open) {
 
     ImGui::SeparatorText("Simulation");
     ImGui::SetNextItemWidth(em * 12.0f);
-    ImGui::SliderInt("Ticks per second", &m_edit.settings.tickRate, 1, 240);
+    ImGui::SliderInt("Ticks per second", &m_edit.settings.tickRate, 1, 240, "%d", ImGuiSliderFlags_AlwaysClamp);
     ui::helpMarker("Fixed simulation steps per second. 60 is a good default.");
     ImGui::TextDisabled("Scripting API version %d", m_edit.settings.scripting.apiVersion);
 

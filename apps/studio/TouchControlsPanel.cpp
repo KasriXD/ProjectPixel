@@ -229,9 +229,11 @@ void TouchControlsPanel::draw(StudioApp& app, bool& open) {
                 ImGui::SameLine();
                 ImGui::SetNextItemWidth(em * 10.0f);
                 if (isStick) {
-                    ImGui::SliderFloat("Width (mm)", mm, project::kMinTouchStickMm, project::kMaxTouchStickMm, "%.0f mm");
+                    ImGui::SliderFloat("Width (mm)", mm, project::kMinTouchStickMm, project::kMaxTouchStickMm,
+                                       "%.0f mm", ImGuiSliderFlags_AlwaysClamp);
                 } else {
-                    ImGui::SliderFloat("Width (mm)", mm, project::kMinTouchButtonMm, project::kMaxTouchButtonMm, "%.0f mm");
+                    ImGui::SliderFloat("Width (mm)", mm, project::kMinTouchButtonMm, project::kMaxTouchButtonMm,
+                                       "%.0f mm", ImGuiSliderFlags_AlwaysClamp);
                 }
             }
             ui::helpMarker("A fingertip is about 10 mm wide. The same size on every phone and tablet; players can "

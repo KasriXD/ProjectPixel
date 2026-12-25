@@ -91,6 +91,18 @@ scene::ServiceKind serviceUnder(const Scene& scene, Entity parent) {
     return parent.isNull() ? scene::ServiceKind::World : scene::serviceOf(scene, parent);
 }
 
+// Why a service would not take a thing with these components ("" when it would): a level with such a thing would not
+// load again.
+std::string refusedWith(scene::ServiceKind where, const std::string& name,
+                        std::span<const ComponentInfo* const> components) {
+    Scene trial;
+    const Entity e = trial.createEntity(name);
+    for (const ComponentInfo* c : components)
+        c->add(trial, e);
+    std::string why;
+    return scene::canHold(trial, where, e, &why) ? std::string() : why;
+}
+
 std::string capitalized(std::string text) {
     if (!text.empty()) text[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(text[0])));
     return text;
@@ -691,17 +703,21 @@ std::vector<Entity> SceneDocument::duplicateSelection() {
     return copies;
 }
 
-Entity SceneDocument::groupSelection(std::string name) {
+Result<Entity> SceneDocument::groupSelection(std::string name) {
     const auto roots = topLevel(m_scene, selection());
-    if (roots.empty()) return kNullEntity;
-    AutoEdit edit(*this, "Group");
+    if (roots.empty()) return makeError(ErrorCode::NotFound, "Nothing is selected");
     const Entity first = roots.front();
     const Entity parent = m_scene.parent(first);
-    const Entity group = m_scene.createEntity(uniqueName(name.empty() ? std::string("Group") : name), parent);
-    if (group.isNull()) return group;
+    const auto where = serviceUnder(m_scene, parent);
+    if (name.empty()) name = "Group";
+    if (const std::string why = refusedWith(where, name, {}); !why.empty()) {
+        return makeError(ErrorCode::InvalidArgument, "No group can be made there: {}", why);
+    }
+    AutoEdit edit(*this, "Group");
+    const Entity group = m_scene.createEntity(uniqueName(name), parent);
+    if (group.isNull()) return makeError(ErrorCode::LimitExceeded, "The level is full");
     (void)m_scene.setParent(group, parent, first);
     // Only what the group's service can hold goes into it (it is where the first one is).
-    const auto where = serviceUnder(m_scene, parent);
     for (const Entity root : roots) {
         if (scene::canHold(m_scene, where, root)) (void)m_scene.setParent(root, group, kNullEntity, true);
     }
@@ -824,6 +840,13 @@ Status SceneDocument::canAddComponent(Entity entity, const ComponentInfo& compon
     if (component.name == "Team") {
         return makeError(ErrorCode::InvalidArgument, "Teams are made in the Teams service (right-click it: Create > Team)");
     }
+    // Whatever else the game tree does not take there (a sprite on a layer, a glow in the World).
+    std::vector<const ComponentInfo*> after = missingRequirements(m_scene, entity, component);
+    scene::forEachComponent(m_scene, entity, [&](const ComponentInfo& c, const void*) { after.push_back(&c); });
+    after.push_back(&component);
+    if (std::string why = refusedWith(where, m_scene.get<EntityInfo>(entity).name, after); !why.empty()) {
+        return makeError(ErrorCode::InvalidArgument, "{}", why);
+    }
     return {};
 }
 
@@ -834,6 +857,15 @@ Status SceneDocument::removeComponent(Entity entity, const ComponentInfo& compon
     if (!users.empty()) {
         return makeError(ErrorCode::InvalidArgument, "{} is needed by {}; remove that first", component.name,
                          users.front()->name);
+    }
+    std::vector<const ComponentInfo*> after;
+    scene::forEachComponent(m_scene, entity, [&](const ComponentInfo& c, const void*) {
+        if (&c != &component) after.push_back(&c);
+    });
+    const auto where = scene::serviceOf(m_scene, entity);
+    if (std::string why = refusedWith(where, m_scene.get<EntityInfo>(entity).name, after); !why.empty()) {
+        return makeError(ErrorCode::InvalidArgument, "{} stays (delete the whole thing instead): {}", component.name,
+                         why);
     }
     AutoEdit edit(*this, std::format("Remove {}", component.name));
     component.remove(m_scene, entity);

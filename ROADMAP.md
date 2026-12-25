@@ -3343,6 +3343,22 @@ scene format moves to version 6 by itself).
       print the message and the functions that led there instead of opening a
       box that nobody clicks away in CI, and Studio's smoke test ends itself
       when it hangs (`px/core/Crash.hpp`).
+- [x] **Studio no longer ends itself**: a robot that pressed, dragged and
+      typed at random in Studio found older mistakes, fixed now: *Edit Tile
+      Properties* read a tileset that was gone; *Delete* and *Duplicate* in
+      Properties with several things selected, and pasting a text that starts
+      like a huge number (`2e723`), ended Studio (its smoke test presses
+      these buttons now). The same mistake waited in game servers: half a
+      letter in a chat report or in a player's saved data would have ended
+      the server for everyone.
+- [x] **What Studio lets you make, it can save**: a level that would not
+      load again is not saved, and older versions let one be made by a radius
+      or a mass of 0, a glow's threshold or a particle's lifetime pulled all
+      the way to its limit, a new animation (it had no frames; now it starts
+      with the sprite's picture), a component added to a layer, a team or an
+      effect or taken from it, and a group made among them. Now a field keeps
+      to its limits, and a button that cannot do it says why; a test tries
+      every component on everything in the game tree.
 - [x] Tests: `test_shapes.cpp`, `test_mover.cpp`, `test_rigid_world.cpp` (with
       a fingerprint of 80 tumbling things that every CI platform must
       match), `test_colliders.cpp`, `test_scene_physics.cpp`,
@@ -3732,6 +3748,9 @@ engine ones.
      send), recovery after a Studio crash.
 138. **Safe saving and fuzzing**: safe saving everywhere, fuzz tests for
      files and network messages.
+     *From M50:* a robot in Studio that presses, drags and types at random
+     (each window the same chance, only what a person could reach) found
+     eight mistakes in an hour: build it in as a permanent check.
 139. **Translations: apps**: the apps, Studio and website in more languages,
      starting with Swedish.
 140. **Translations: games**: string tables so games can be translated.

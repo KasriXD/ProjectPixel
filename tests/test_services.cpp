@@ -780,3 +780,67 @@ TEST_CASE("Client services in Studio: new items, teams and client scripts go whe
     CHECK_FALSE(doc.canAddComponent(folder, *findComponentType("Transform")).ok());
     CHECK(doc.canAddComponent(folder, *findComponentType("Scripts")).ok());
 }
+
+TEST_CASE("Editor: whatever is added, taken away or grouped, the game tree can hold it") {
+    // A level with a thing its service does not take is not saved (it would not load again), so no button may make one.
+    Place place;
+    editor::SceneDocument doc(assets::AssetId{Guid(1, 2)}, std::move(place.scene));
+    const Scene& scene = doc.scene();
+    for (std::size_t kind = 0; kind < kServiceCount; ++kind) {
+        const auto where = static_cast<ServiceKind>(kind);
+        const Entity service = findService(scene, where);
+        REQUIRE_FALSE(service.isNull());
+        for (int preset = 0; preset <= static_cast<int>(editor::EntityPreset::ScreenShader); ++preset) {
+            const Entity e = doc.createEntity(static_cast<editor::EntityPreset>(preset), {}, service);
+            if (serviceOf(scene, e) != where) doc.undo(); // it went where it belongs, and there is one there already
+        }
+    }
+    REQUIRE(placeProblems(scene).empty());
+
+    int added = 0;
+    int removed = 0;
+    int grouped = 0;
+    const std::vector<Entity> all = scene.entities();
+    for (const Entity e : all) {
+        CAPTURE(scene.get<EntityInfo>(e).name);
+        CAPTURE(serviceInfo(serviceOf(scene, e)).label);
+        for (const ComponentInfo& c : componentTypes()) {
+            CAPTURE(c.name);
+            if (c.has(scene, e)) {
+                if (!doc.removeComponent(e, c)) continue;
+                ++removed;
+            } else {
+                // Properties lists only what can be added.
+                if (!doc.canAddComponent(e, c)) continue;
+                CHECK(doc.addComponent(e, c).ok());
+                ++added;
+            }
+            const auto problems = placeProblems(scene);
+            CHECK_MESSAGE(problems.empty(), (problems.empty() ? std::string() : problems.front().message));
+            doc.undo();
+        }
+        doc.setSelection({e});
+        if (doc.groupSelection()) {
+            ++grouped;
+            const auto problems = placeProblems(scene);
+            CHECK_MESSAGE(problems.empty(), (problems.empty() ? std::string() : problems.front().message));
+            doc.undo();
+        }
+    }
+    // (Most of it can be done.)
+    CHECK(added > 1000);
+    CHECK(removed > 50);
+    CHECK(grouped > 40);
+
+    // What cannot says why.
+    const Entity layer = scene.children(findService(scene, ServiceKind::Layers)).front();
+    doc.setSelection({layer});
+    const auto group = doc.groupSelection();
+    REQUIRE_FALSE(group.ok());
+    CHECK(group.error().message == "No group can be made there: Layers holds layers (an item with a Layer and nothing "
+                                   "else): 'Group' has no Layer");
+    const auto kept = doc.removeComponent(layer, *findComponentType("Layer"));
+    REQUIRE_FALSE(kept.ok());
+    CHECK(kept.error().message.starts_with("Layer stays (delete the whole thing instead): Layers holds layers"));
+    CHECK_FALSE(doc.canAddComponent(layer, *findComponentType("Sprite")).ok());
+}

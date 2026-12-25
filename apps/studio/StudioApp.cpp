@@ -1295,11 +1295,32 @@ bool StudioApp::addComponent(scene::Entity entity, const scene::ComponentInfo& c
                 m_document->scene().tryGet<scene::Sprite>(entity) != nullptr) {
                 fitCollider(entity, c.name);
             }
+            if (isNew && c.name == "SpriteAnimation") {
+                // It starts with the picture as it is for its one frame: a level with an animation of none would not
+                // load again.
+                scene::Scene& scene = m_document->sceneForEdit();
+                Rect frame{0, 0, 16, 16};
+                if (const auto* sprite = scene.tryGet<scene::Sprite>(entity); sprite != nullptr && m_textures) {
+                    const Vec2i size = m_renderer2d->textureSize(m_textures->get(sprite->texture));
+                    if (sprite->source.w > 0.0f && sprite->source.h > 0.0f) {
+                        frame = sprite->source;
+                    } else if (!sprite->texture.isNil() && size.x > 0 && size.y > 0) {
+                        frame = {0, 0, static_cast<float>(size.x), static_cast<float>(size.y)};
+                    }
+                }
+                scene.get<scene::SpriteAnimation>(entity).frames = {frame};
+                m_document->markChanged();
+            }
         }
     }
     m_document->endEdit();
     if (!added) notify(added.error().message, true);
     return added.ok();
+}
+
+void StudioApp::groupSelection() {
+    if (!m_document || m_play || m_document->selection().empty()) return;
+    if (auto group = m_document->groupSelection(); !group) notify(group.error().message, true);
 }
 
 void StudioApp::fitCollider(scene::Entity entity, std::string_view component) {
@@ -1760,7 +1781,7 @@ void StudioApp::drawMenuBar() {
             }
         }
         if (ImGui::MenuItem("Duplicate", "Ctrl+D", false, editable && hasSelection)) m_document->duplicateSelection();
-        if (ImGui::MenuItem("Group", "Ctrl+G", false, editable && hasSelection)) m_document->groupSelection();
+        if (ImGui::MenuItem("Group", "Ctrl+G", false, editable && hasSelection)) groupSelection();
         if (ImGui::MenuItem("Delete", "Del", false, editable && hasSelection)) m_document->deleteSelection();
         ImGui::Separator();
         if (ImGui::MenuItem("Select All", "Ctrl+A", false, haveDoc)) {
@@ -2164,7 +2185,7 @@ void StudioApp::handleShortcuts() {
     // Entity shortcuts only while the hierarchy or the scene view has focus.
     if (!entityShortcuts) return;
     if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_D, ImGuiInputFlags_RouteGlobal)) m_document->duplicateSelection();
-    if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_G, ImGuiInputFlags_RouteGlobal)) m_document->groupSelection();
+    if (ImGui::Shortcut(ImGuiMod_Ctrl | ImGuiKey_G, ImGuiInputFlags_RouteGlobal)) groupSelection();
     // Draw order on its layer (docs/layers.md#draw-order).
     using Move = editor::SceneDocument::OrderMove;
     const scene::Entity ordered = m_document->primarySelection();
@@ -2865,6 +2886,15 @@ void StudioApp::runSmokeTest() {
                 }
                 log::info("Smoke test: a box of {:g} x {:g} and a shape with {} corners fitted to a picture",
                           box->size.x, box->size.y, shape->points.size());
+                // A new animation shows the picture as it is (without a frame the level would not load).
+                if (!addComponent(rock, *scene::findComponentType("SpriteAnimation"))) {
+                    return fail("an animation could not be added to a sprite");
+                }
+                const auto* animation = m_document->scene().tryGet<scene::SpriteAnimation>(rock);
+                if (animation == nullptr || animation->frames.size() != 1 || animation->frames[0].w <= 0.0f ||
+                    (sprite.source.w > 0.0f && animation->frames[0] != sprite.source)) {
+                    return fail("a new animation does not start with its sprite's picture");
+                }
                 break;
             }
             // The Normal Map window for a sprite's picture (docs/lighting.md#making-a-normal-map),
@@ -2926,7 +2956,7 @@ void StudioApp::runSmokeTest() {
             if (code->text().text() != before) return fail("undoing the typing did not restore the script");
 
             m_document->duplicateSelection();
-            if (m_document->groupSelection().isNull()) return fail("grouping the selection did nothing");
+            if (!m_document->groupSelection()) return fail("grouping the selection did nothing");
             if (auto ungrouped = m_document->ungroup(m_document->primarySelection()); !ungrouped) {
                 return fail(ungrouped.error().message);
             }

@@ -7,6 +7,7 @@
 #include <cmath>
 #include <cstdint>
 #include <format>
+#include <limits>
 #include <ostream>
 #include <string>
 #include <string_view>
@@ -99,6 +100,12 @@ color.rgb = mix(color.rgb, flash.rgb, amount)
     setSetting(edited, "amount", std::vector<float>{0.25f});
     CHECK(edited[0] == "amount=0.25");
     setSetting(edited, "extra", std::vector<float>{1.0f, 2.0f});
+    // Whatever is set can be read again.
+    constexpr float kInfinite = std::numeric_limits<float>::infinity();
+    for (const float v : {1e30f, -kInfinite, kInfinite, std::numeric_limits<float>::quiet_NaN()}) {
+        const std::string text = formatSetting("amount", std::vector<float>{v, 0.5f});
+        CHECK_MESSAGE(checkSetting(text).empty(), text);
+    }
     CHECK(edited.back() == "extra=1,2");
     CHECK(findSetting(edited, "flash") == "#ff0000");
     s.params = paramValues(p, edited);
