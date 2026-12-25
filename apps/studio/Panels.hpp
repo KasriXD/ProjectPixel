@@ -420,6 +420,7 @@ public:
     void draw(StudioApp& app);
     void open(StudioApp& app, assets::AssetId tileset);
     void close();
+    [[nodiscard]] bool isOpen() const { return m_open; }
     [[nodiscard]] static const char* windowId() { return "###tileset-editor"; }
 
 private:

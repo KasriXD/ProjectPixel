@@ -1549,9 +1549,8 @@ StudioApp::Status StudioApp::iterate() {
     if (m_options.smokeTest) m_sharedIds.beginFrame();
     drawUi();
     if (m_options.smokeTest) {
-        for (const std::string& shared : m_sharedIds.endFrame()) {
-            log::error("Smoke test: two things share an id, a click on one may count for the other: {}", shared);
-        }
+        for (const std::string& wrong : m_sharedIds.endFrame())
+            log::error("Smoke test: {}", wrong);
     }
     if (m_options.smokeTest && !m_options.picturePath.empty() && m_frame == 2) {
         const std::vector<std::uint8_t> png = PlatformPanel::capturePicture(*this);
@@ -3390,7 +3389,18 @@ void StudioApp::runSmokeTest() {
         log::info("Smoke test: played {} ticks, score {}", m_play->session().tickCount(), state.score);
         requestStopPlay(); // the same path as the Stop button and F5
     }
-    if (m_frame == 137 && m_play) return fail("play mode did not stop");
+    if (m_frame == 137) {
+        if (m_play) return fail("play mode did not stop");
+        // A button that reads the tilesets again while the palette is drawn from them.
+        m_document->select(m_document->scene().findByName("Level"));
+        m_sharedIds.press("Edit Tile Properties");
+    }
+    if (m_frame == 139) {
+        if (!m_tilesetEditor->isOpen()) return fail("Edit Tile Properties did not open the tile editor");
+        log::info("Smoke test: pressed Edit Tile Properties, the tile editor opened");
+        m_tilesetEditor->close();
+        m_document->select(m_document->scene().findByName("Player"));
+    }
     if (m_frame == 140) {
         if (m_document->isDirty()) return fail("playing changed the edited scene");
         // Playing counted, and the example's coins and rules were found: next is winning.

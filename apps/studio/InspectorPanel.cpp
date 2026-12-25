@@ -1421,6 +1421,7 @@ void InspectorPanel::drawTilemapTools(StudioApp& app, Scene& scene, Entity entit
         const project::Tileset* tileset = app.tilesetFor(map->tileset, map->tileSize);
         if (ImGui::SmallButton(tileset != nullptr ? "Edit Tile Properties" : "Set Up Tile Properties")) {
             app.editTileProperties(map->tileset, map->tileSize);
+            tileset = app.tilesetFor(map->tileset, map->tileSize); // (the one from before is gone)
         }
         ui::tooltip("Say which tiles are solid, one-way floors, slopes or not blocking, and give them tags. They "
                     "apply to every tilemap painted with this image.");

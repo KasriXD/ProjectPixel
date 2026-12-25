@@ -3,6 +3,7 @@
 #include <imgui.h>
 
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -17,9 +18,15 @@ public:
     ~SharedIds();
     // After ImGui::NewFrame(): what is drawn from now on is watched.
     void beginFrame();
-    // After everything was drawn: what shares an id and was not told before
-    // ("'icon' in Toolbox/items, at 28,290 and at 28,426").
+    // After everything was drawn: what is wrong and was not told before ("two things share an
+    // id, a click on one may count for the other: 'icon' in Toolbox/items, at 28,290 and at
+    // 28,426").
     std::vector<std::string> endFrame();
+
+    // Presses the one button, box or menu item with this name, as its user would: it is looked
+    // for in the next frame, also where it is scrolled out of view, and pressed in the one
+    // after that. endFrame() tells when there is none or more than one.
+    void press(std::string_view name) { m_toPress = name; }
 
 private:
     struct Shared {
@@ -33,6 +40,7 @@ private:
     std::unordered_map<ImGuiID, std::string> m_labels;
     std::vector<Shared> m_shared;
     std::unordered_set<ImGuiID> m_told;
+    std::string m_toPress;
 };
 
 } // namespace px::studio
