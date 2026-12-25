@@ -17,6 +17,11 @@ namespace px::online {
 using nlohmann::json;
 
 namespace {
+// The text to send. Players and scripts write some of it: half a character in a chat message or
+// in saved data becomes the sign for "not a character" instead of a throw, which would end the
+// game server for everyone.
+std::string written(const json& j) { return j.dump(-1, ' ', false, json::error_handler_t::replace); }
+
 std::string encodeQuery(std::string_view text) {
     std::string out;
     for (const char c : text) {
@@ -138,7 +143,7 @@ Result<PlatformInfo> PlatformClient::info() {
 }
 
 Result<AuthResult> PlatformClient::registerAccount(const std::string& username, const std::string& password) {
-    auto body = call("POST", "/accounts", json{{"username", username}, {"password", password}}.dump(), Auth::None);
+    auto body = call("POST", "/accounts", written(json{{"username", username}, {"password", password}}), Auth::None);
     if (!body) return body.error();
     auto user = parseAs<UserInfo>(body.value(), "user");
     auto token = parseAs<std::string>(body.value(), "token");
@@ -149,7 +154,7 @@ Result<AuthResult> PlatformClient::registerAccount(const std::string& username, 
 }
 
 Result<AuthResult> PlatformClient::login(const std::string& username, const std::string& password) {
-    auto body = call("POST", "/sessions", json{{"username", username}, {"password", password}}.dump(), Auth::None);
+    auto body = call("POST", "/sessions", written(json{{"username", username}, {"password", password}}), Auth::None);
     if (!body) return body.error();
     auto user = parseAs<UserInfo>(body.value(), "user");
     auto token = parseAs<std::string>(body.value(), "token");
@@ -181,7 +186,7 @@ Result<AccountSettings> PlatformClient::account() {
 }
 
 Status PlatformClient::setEmail(const std::string& email, const std::string& password) {
-    auto body = call("PUT", "/me/email", json{{"email", email}, {"password", password}}.dump());
+    auto body = call("PUT", "/me/email", written(json{{"email", email}, {"password", password}}));
     if (!body) return body.error();
     return {};
 }
@@ -193,31 +198,32 @@ Status PlatformClient::resendVerification() {
 }
 
 Result<std::string> PlatformClient::verifyEmail(const std::string& token) {
-    auto body = call("POST", "/email-verifications", json{{"token", token}}.dump(), Auth::None);
+    auto body = call("POST", "/email-verifications", written(json{{"token", token}}), Auth::None);
     if (!body) return body.error();
     return parseAs<std::string>(body.value(), "username");
 }
 
 Status PlatformClient::requestPasswordReset(const std::string& nameOrEmail) {
-    auto body = call("POST", "/password-resets", json{{"name", nameOrEmail}}.dump(), Auth::None);
+    auto body = call("POST", "/password-resets", written(json{{"name", nameOrEmail}}), Auth::None);
     if (!body) return body.error();
     return {};
 }
 
 Result<std::string> PlatformClient::completePasswordReset(const std::string& token, const std::string& password) {
-    auto body = call("POST", "/password-resets/complete", json{{"token", token}, {"password", password}}.dump(), Auth::None);
+    auto body =
+        call("POST", "/password-resets/complete", written(json{{"token", token}, {"password", password}}), Auth::None);
     if (!body) return body.error();
     return parseAs<std::string>(body.value(), "username");
 }
 
 Status PlatformClient::changePassword(const std::string& current, const std::string& password) {
-    auto body = call("PUT", "/me/password", json{{"current", current}, {"password", password}}.dump());
+    auto body = call("PUT", "/me/password", written(json{{"current", current}, {"password", password}}));
     if (!body) return body.error();
     return {};
 }
 
 Status PlatformClient::deleteAccount(const std::string& password) {
-    auto body = call("DELETE", "/me", json{{"password", password}}.dump());
+    auto body = call("DELETE", "/me", written(json{{"password", password}}));
     if (!body) return body.error();
     m_token.clear();
     return {};
@@ -276,7 +282,7 @@ Result<GameInfo> PlatformClient::createGame(const std::string& title, const std:
                                             Visibility visibility, std::int64_t groupId) {
     json request{{"title", title}, {"description", description}, {"visibility", visibilityName(visibility)}};
     if (groupId != 0) request["group"] = groupId;
-    auto body = call("POST", "/games", request.dump());
+    auto body = call("POST", "/games", written(request));
     if (!body) return body.error();
     return parseAs<GameInfo>(body.value(), "game");
 }
@@ -288,7 +294,7 @@ Result<GameInfo> PlatformClient::updateGame(std::int64_t id, const GameUpdate& u
     if (update.visibility) j["visibility"] = visibilityName(*update.visibility);
     if (update.maxPlayers) j["maxPlayers"] = *update.maxPlayers;
     if (update.groupId) j["group"] = *update.groupId;
-    auto body = call("PATCH", std::format("/games/{}", id), j.dump());
+    auto body = call("PATCH", std::format("/games/{}", id), written(j));
     if (!body) return body.error();
     return parseAs<GameInfo>(body.value(), "game");
 }
@@ -352,7 +358,7 @@ Result<JoinTicket> PlatformClient::rejoin() {
 }
 
 Status PlatformClient::report(std::int64_t gameId, const std::string& reason) {
-    auto body = call("POST", std::format("/games/{}/reports", gameId), json{{"reason", reason}}.dump());
+    auto body = call("POST", std::format("/games/{}/reports", gameId), written(json{{"reason", reason}}));
     if (!body) return body.error();
     return {};
 }
@@ -364,7 +370,7 @@ Result<std::string> PlatformClient::avatar() {
 }
 
 Result<std::string> PlatformClient::setAvatar(const std::string& look) {
-    auto body = call("PUT", "/me/avatar", json{{"look", look}}.dump());
+    auto body = call("PUT", "/me/avatar", written(json{{"look", look}}));
     if (!body) return body.error();
     return parseAs<std::string>(body.value(), "look");
 }
@@ -398,7 +404,7 @@ Result<Profile> PlatformClient::updateProfile(const ProfileUpdate& update) {
     if (update.bio) j["bio"] = *update.bio;
     if (update.avatar) j["avatar"] = *update.avatar;
     if (update.joinPolicy) j["joinPolicy"] = joinPolicyName(*update.joinPolicy);
-    auto body = call("PATCH", "/me", j.dump());
+    auto body = call("PATCH", "/me", written(j));
     if (!body) return body.error();
     return parseAs<Profile>(body.value(), "profile");
 }
@@ -416,7 +422,7 @@ Result<SocialSummary> PlatformClient::social() {
 }
 
 Result<std::string> PlatformClient::requestFriend(const std::string& username) {
-    auto body = call("POST", "/friends/requests", json{{"username", username}}.dump());
+    auto body = call("POST", "/friends/requests", written(json{{"username", username}}));
     if (!body) return body.error();
     return parseAs<std::string>(body.value(), "status");
 }
@@ -464,7 +470,7 @@ Result<std::vector<PersonInfo>> PlatformClient::blocked() {
 }
 
 Status PlatformClient::block(const std::string& username) {
-    auto body = call("POST", "/blocks", json{{"username", username}}.dump());
+    auto body = call("POST", "/blocks", written(json{{"username", username}}));
     if (!body) return body.error();
     return {};
 }
@@ -476,7 +482,7 @@ Status PlatformClient::unblock(const std::string& username) {
 }
 
 Status PlatformClient::reportUser(const std::string& username, const std::string& reason) {
-    auto body = call("POST", "/users/" + encodeQuery(username) + "/reports", json{{"reason", reason}}.dump());
+    auto body = call("POST", "/users/" + encodeQuery(username) + "/reports", written(json{{"reason", reason}}));
     if (!body) return body.error();
     return {};
 }
@@ -524,20 +530,21 @@ Result<std::vector<ReportInfo>> PlatformClient::reports(bool openOnly) {
 
 Status PlatformClient::resolveReport(std::int64_t reportId, const std::string& action, const std::string& note) {
     auto body = call("POST", std::format("/admin/reports/{}/resolve", reportId),
-                     json{{"action", action}, {"note", note}}.dump());
+                     written(json{{"action", action}, {"note", note}}));
     if (!body) return body.error();
     return {};
 }
 
 Status PlatformClient::setGameHidden(std::int64_t gameId, bool hidden, const std::string& note) {
-    auto body = call("POST", std::format("/admin/games/{}/hide", gameId), json{{"hidden", hidden}, {"note", note}}.dump());
+    auto body =
+        call("POST", std::format("/admin/games/{}/hide", gameId), written(json{{"hidden", hidden}, {"note", note}}));
     if (!body) return body.error();
     return {};
 }
 
 Status PlatformClient::setUserBanned(const std::string& username, bool banned, const std::string& note) {
     auto body = call("POST", std::format("/admin/users/{}/ban", encodeQuery(username)),
-                     json{{"banned", banned}, {"note", note}}.dump());
+                     written(json{{"banned", banned}, {"note", note}}));
     if (!body) return body.error();
     return {};
 }
@@ -556,7 +563,7 @@ Result<std::vector<UserReportInfo>> PlatformClient::userReports(bool openOnly) {
 
 Status PlatformClient::resolveUserReport(std::int64_t reportId, const std::string& action, const std::string& note) {
     auto body = call("POST", std::format("/admin/user-reports/{}/resolve", reportId),
-                     json{{"action", action}, {"note", note}}.dump());
+                     written(json{{"action", action}, {"note", note}}));
     if (!body) return body.error();
     return {};
 }
@@ -564,7 +571,7 @@ Status PlatformClient::resolveUserReport(std::int64_t reportId, const std::strin
 Status PlatformClient::serverSubmitScores(const std::vector<ScoreSubmission>& scores) {
     json list = json::array();
     for (const auto& s : scores) list.push_back({{"userId", s.userId}, {"board", s.board}, {"value", s.value}});
-    auto body = call("POST", "/server/leaderboards", json{{"scores", list}}.dump(), Auth::Server);
+    auto body = call("POST", "/server/leaderboards", written(json{{"scores", list}}), Auth::Server);
     if (!body) return body.error();
     return {};
 }
@@ -591,7 +598,7 @@ Result<PlatformClient::ServerLeaderboards> PlatformClient::serverLeaderboards(in
 }
 
 Status PlatformClient::serverReady(std::uint16_t port) {
-    auto body = call("POST", "/server/ready", json{{"port", port}}.dump(), Auth::Server);
+    auto body = call("POST", "/server/ready", written(json{{"port", port}}), Auth::Server);
     if (!body) return body.error();
     return {};
 }
@@ -601,13 +608,13 @@ Status PlatformClient::serverReportChat(const runtime::ChatReport& report) {
                        {"reported", report.reportedAccount},
                        {"reason", report.reason},
                        {"said", report.said}};
-    auto body = call("POST", "/server/chat-report", payload.dump(), Auth::Server);
+    auto body = call("POST", "/server/chat-report", written(payload), Auth::Server);
     if (!body) return body.error();
     return {};
 }
 
 Result<bool> PlatformClient::serverHeartbeat(const std::vector<std::string>& userIds) {
-    auto body = call("POST", "/server/heartbeat", json{{"players", userIds}}.dump(), Auth::Server);
+    auto body = call("POST", "/server/heartbeat", written(json{{"players", userIds}}), Auth::Server);
     if (!body) return body.error();
     return parseAs<bool>(body.value(), "stop");
 }
@@ -656,7 +663,7 @@ Result<std::vector<std::string>> PlatformClient::serverPasses(const std::string&
 }
 
 Result<std::int64_t> PlatformClient::serverBuy(const std::string& userId, const std::string& product) {
-    auto body = call("POST", "/server/store/" + encodeQuery(userId), json{{"product", product}}.dump(), Auth::Server);
+    auto body = call("POST", "/server/store/" + encodeQuery(userId), written(json{{"product", product}}), Auth::Server);
     if (!body) return body.error();
     try {
         return json::parse(body.value()).at("paid").get<std::int64_t>();
@@ -688,7 +695,7 @@ std::string playerDataToJson(const runtime::PlayerData& data) {
             },
             entry.second);
     }
-    return j.dump();
+    return written(j);
 }
 
 Result<runtime::PlayerData> playerDataFromJson(std::string_view text) {

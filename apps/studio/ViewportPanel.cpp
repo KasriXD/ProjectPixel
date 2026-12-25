@@ -695,13 +695,15 @@ void ViewportPanel::handleDrop(StudioApp& app, ImVec2 origin) {
             const Vec2 world = app.placeOnGrid(screenToWorld(ImGui::GetMousePos(), origin));
             switch (entry->type) {
                 case assets::AssetType::Texture: {
-                    // One undo step: create, then size the sprite like the image.
+                    // One undo step: create, then size the sprite like the image (in game
+                    // pixels: a picture with more detail is drawn smaller).
                     doc->beginEdit("Create Sprite");
                     const Entity e = doc->createEntity(editor::EntityPreset::Sprite, entry->name, kNullEntity, world, id);
                     const Vec2i texSize = app.renderer().textureSize(app.textures()->get(id));
                     if (texSize.x > 0 && texSize.y > 0) {
-                        doc->sceneForEdit().get<Sprite>(e).size = {static_cast<float>(texSize.x),
-                                                                       static_cast<float>(texSize.y)};
+                        const auto detail = static_cast<float>(project->assets().detailOf(id));
+                        doc->sceneForEdit().get<Sprite>(e).size = {static_cast<float>(texSize.x) / detail,
+                                                                   static_cast<float>(texSize.y) / detail};
                         doc->markChanged();
                     }
                     doc->endEdit();

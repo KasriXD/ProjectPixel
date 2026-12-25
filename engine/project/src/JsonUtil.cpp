@@ -4,6 +4,7 @@
 #include <cctype>
 #include <charconv>
 #include <cmath>
+#include <cstdint>
 #include <format>
 #include <limits>
 
@@ -86,6 +87,10 @@ void readValue(const Json& j, const std::string& path, float& out) { out = numbe
 
 void readValue(const Json& j, const std::string& path, int& out) {
     if (!j.is_number_integer()) fail(path, std::format("expected a whole number, found {}", typeName(j)));
+    // (one past what a signed number holds would come out negative)
+    if (j.is_number_unsigned() && j.get<std::uint64_t>() > std::uint64_t{std::numeric_limits<int>::max()}) {
+        fail(path, "number is out of range");
+    }
     const auto v = j.get<long long>();
     if (v < std::numeric_limits<int>::min() || v > std::numeric_limits<int>::max()) {
         fail(path, "number is out of range");
@@ -159,6 +164,10 @@ Json toJson(float f) {
 
 namespace {
 
+// Half a character (a text that was cut in the middle of one) is written as the sign for
+// "not a character": a throw here would end the program with the work unsaved.
+std::string written(const Json& j) { return j.dump(-1, ' ', false, Json::error_handler_t::replace); }
+
 bool isInlineArray(const Json& j) {
     if (!j.is_array() || j.empty()) return j.is_array();
     return std::all_of(j.begin(), j.end(), [](const Json& e) { return e.is_number() || e.is_boolean() || e.is_null(); });
@@ -178,7 +187,7 @@ void dumpPrettyImpl(const Json& j, int indent, std::string& out) {
             if (!first) out += ",\n";
             first = false;
             out += innerPad;
-            out += Json(key).dump();
+            out += written(Json(key));
             out += ": ";
             dumpPrettyImpl(value, indent + 1, out);
         }
@@ -188,7 +197,7 @@ void dumpPrettyImpl(const Json& j, int indent, std::string& out) {
             out += "[";
             for (std::size_t i = 0; i < j.size(); ++i) {
                 if (i > 0) out += ", ";
-                out += j[i].dump();
+                out += written(j[i]);
             }
             out += "]";
             return;
@@ -201,7 +210,7 @@ void dumpPrettyImpl(const Json& j, int indent, std::string& out) {
         }
         out += "\n" + pad + "]";
     } else {
-        out += j.dump();
+        out += written(j);
     }
 }
 
@@ -241,7 +250,8 @@ void ObjectReader::finish() const {
 Json parseJsonText(std::string_view text) {
     try {
         return Json::parse(text.begin(), text.end());
-    } catch (const nlohmann::json::parse_error& e) {
+    } catch (const nlohmann::json::exception& e) {
+        // Not only parse_error: a number too large for the computer (1e999) is an out_of_range.
         // e.what() looks like "[json.exception.parse_error.101] parse error at line 3, column 5: ..."
         std::string message = e.what();
         if (const auto pos = message.find("] "); pos != std::string::npos) message = message.substr(pos + 2);

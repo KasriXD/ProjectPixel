@@ -2,6 +2,7 @@
 #include "px/net/Secure.hpp"
 
 #include "px/core/Log.hpp"
+#include "px/core/Utf8.hpp"
 #include "px/core/Version.hpp"
 #include "px/runtime/TextTyping.hpp"
 
@@ -75,7 +76,7 @@ GameClient::~GameClient() {
 void GameClient::say(std::string_view text) {
     if (m_status != Status::Playing || text.empty()) return;
     ChatSayMessage m;
-    m.text = std::string(text.substr(0, kMaxChatTypedBytes));
+    m.text = std::string(utf8::truncate(text, kMaxChatTypedBytes));
     (void)m_endpoint->send(m_server, Delivery::Reliable, encode(m));
     m_endpoint->flush();
 }
@@ -84,7 +85,7 @@ void GameClient::reportChat(runtime::PlayerId player, std::string_view reason) {
     if (m_status != Status::Playing) return;
     ChatReportMessage m;
     m.player = player;
-    m.reason = std::string(reason.substr(0, kMaxChatReasonBytes));
+    m.reason = std::string(utf8::truncate(reason, kMaxChatReasonBytes));
     (void)m_endpoint->send(m_server, Delivery::Reliable, encode(m));
     m_endpoint->flush();
 }

@@ -416,9 +416,18 @@ TEST_CASE("Social: chat on a platform's server; tickets carry blocks; reports re
         },
         {&adaPlays, &bobPlays, &cydPlays}));
     CHECK(adaHeard.front() == "Cyd: hello everyone, ####");
+    // Half a letter (a changed player can send anything) goes round like the rest.
+    cydPlays.client->say("and half a letter: \xC3");
+    REQUIRE(eventually(
+        [&] {
+            for (const auto& line : adaPlays.client->takeChat())
+                adaHeard.push_back(line.name + ": " + line.text);
+            return adaHeard.size() >= 2;
+        },
+        {&adaPlays, &bobPlays, &cydPlays}));
 
     // Bob reports Cyd: the moderators get what Cyd said, as the server heard it.
-    bobPlays.client->reportChat(cydPlays.client->player(), "rude");
+    bobPlays.client->reportChat(cydPlays.client->player(), "rude \xC3");
     std::vector<UserReportInfo> reports;
     REQUIRE(eventually(
         [&] {
@@ -430,4 +439,5 @@ TEST_CASE("Social: chat on a platform's server; tickets carry blocks; reports re
     CHECK(reports[0].reporter == "Bob");
     CHECK(contains(reports[0].reason, "Chat in 'Boards': rude"));
     CHECK(contains(reports[0].reason, "- hello everyone, ####"));
+    CHECK(contains(reports[0].reason, "- and half a letter: \xEF\xBF\xBD")); // the sign for "not a character"
 }

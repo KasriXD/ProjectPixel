@@ -244,6 +244,11 @@ TEST_CASE("Manifest validation errors are specific") {
     REQUIRE_FALSE(syntax.ok());
     CHECK(contains(syntax.error().message, "p.json: invalid JSON"));
 
+    // Numbers no computer holds are mistakes like any other, not the end of the program.
+    auto huge = parseProjectManifest(minimalProject(R"(, "input2": 1e999)"), "p.json");
+    REQUIRE_FALSE(huge.ok());
+    CHECK(contains(huge.error().message, "p.json: invalid JSON: number overflow parsing '1e999'"));
+
     auto wrongKind = parseProjectManifest(R"({"format": "px.scene", "formatVersion": 1})", "p.json");
     CHECK(contains(wrongKind.error().message, "expected \"format\": \"px.project\""));
 

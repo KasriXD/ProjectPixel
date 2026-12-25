@@ -3399,9 +3399,27 @@ void StudioApp::runSmokeTest() {
         if (!m_tilesetEditor->isOpen()) return fail("Edit Tile Properties did not open the tile editor");
         log::info("Smoke test: pressed Edit Tile Properties, the tile editor opened");
         m_tilesetEditor->close();
+        // Two things at once have buttons of their own, which change what is selected.
+        m_smokeThings = m_document->scene().entityCount();
+        m_document->setSelection({m_document->scene().findByName("Player"), m_document->scene().findByName("Level")});
+        m_sharedIds.press("Duplicate");
+    }
+    if (m_frame == 141) {
+        if (m_document->selection().size() != 2 || m_document->scene().entityCount() != m_smokeThings + 2) {
+            return fail("Duplicate in Properties did not copy the two selected things");
+        }
+        m_sharedIds.press("Delete");
+    }
+    if (m_frame == 143) {
+        if (!m_document->selection().empty() || m_document->scene().entityCount() != m_smokeThings) {
+            return fail("Delete in Properties did not take the two copies away");
+        }
+        log::info("Smoke test: pressed Duplicate and Delete in Properties for two things");
+        while (m_document->canUndo())
+            m_document->undo();
         m_document->select(m_document->scene().findByName("Player"));
     }
-    if (m_frame == 140) {
+    if (m_frame == 144) {
         if (m_document->isDirty()) return fail("playing changed the edited scene");
         // Playing counted, and the example's coins and rules were found: next is winning.
         if (m_tutorial.step().id != editor::TutorialStepId::Win) {
@@ -3429,7 +3447,7 @@ void StudioApp::runSmokeTest() {
     // --explorer-screenshot: the game tree, World closed, the rules in Server Scripts and a module in Shared.
     if (!m_options.explorerScreenshotPath.empty() && m_document) {
         const scene::Scene& tree = m_document->scene();
-        if (m_frame == 142) {
+        if (m_frame == 146) {
             m_tutorial.stop();
             const scene::Entity rules = tree.findByName("Level Rules");
             if (rules.isNull()) return fail("the example has no Level Rules");
@@ -3440,16 +3458,16 @@ void StudioApp::runSmokeTest() {
             revealInExplorer(rules);
             revealInExplorer(utils);
             m_document->select(scene::findService(tree, scene::ServiceKind::ServerScripts));
-        } else if (m_frame == 146) {
+        } else if (m_frame == 150) {
             m_scriptShotFrame = m_frame;
-        } else if (m_frame == 147) {
+        } else if (m_frame == 151) {
             while (m_document->canUndo()) m_document->undo();
             m_smokeStep = -1;
         }
         return;
     }
     // --script-screenshot: a script in front, suggestions open while typing in a handler.
-    if (m_frame == 142) {
+    if (m_frame == 146) {
         m_tutorial.stop();
         for (const auto& entry : m_project->assets().entries()) {
             if (entry.type != assets::AssetType::Script) continue;
@@ -3462,13 +3480,13 @@ void StudioApp::runSmokeTest() {
         }
         if (m_scriptShotEntry.isNil()) return fail("no script with a function to show");
     }
-    if (m_frame == 143 && m_document) {
+    if (m_frame == 147 && m_document) {
         // The Explorer shows the game tree with the rules in Server Scripts.
         if (const scene::Entity rules = m_document->scene().findByName("Level Rules"); !rules.isNull()) {
             revealInExplorer(rules);
         }
     }
-    if (m_frame == 146) {
+    if (m_frame == 150) {
         CodeEditorView* code = m_scripts->editor(m_scriptShotEntry);
         if (code == nullptr) return fail("the script did not open");
         code->closeFind();

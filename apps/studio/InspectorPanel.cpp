@@ -103,8 +103,7 @@ bool scriptValueWidget(ScriptValue& value) {
         case 2: {
             std::string v = std::get<std::string>(value);
             if (ImGui::InputText("##v", &v)) {
-                if (v.size() > kMaxScriptStringLength) v.resize(kMaxScriptStringLength);
-                value = v;
+                value = std::string(utf8::truncate(v, kMaxScriptStringLength));
                 return true;
             }
             return false;
@@ -150,7 +149,9 @@ void InspectorPanel::draw(StudioApp& app) {
         if (ImGui::Button("Delete")) app.document()->deleteSelection();
         ImGui::EndDisabled();
         ImGui::Separator();
-        for (const Entity e : selected) ImGui::BulletText("%s", scene->get<EntityInfo>(e).name.c_str());
+        // (read again: the buttons change what is selected, and what was may be gone)
+        for (const Entity e : app.selection())
+            ImGui::BulletText("%s", scene->get<EntityInfo>(e).name.c_str());
     } else {
         drawEntity(app, *scene, selected.front());
     }

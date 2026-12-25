@@ -441,6 +441,16 @@ TEST_CASE("Platform: joining starts a game server; players play there and their 
     CHECK(bobPlays.client->status() == net::GameClient::Status::Disconnected);
 }
 
+TEST_CASE("Platform: a text that a script cut in the middle of a letter is still saved") {
+    runtime::PlayerData data;
+    REQUIRE(data.set("name", scene::ScriptValue{std::string("\xC3\x85ke \xC3")}).ok());
+    auto back = playerDataFromJson(playerDataToJson(data));
+    REQUIRE(back.ok());
+    const auto* name = back->get("name");
+    REQUIRE(name != nullptr);
+    CHECK(std::get<std::string>(*name) == "\xC3\x85ke \xEF\xBF\xBD"); // the sign for "not a character"
+}
+
 TEST_CASE("Platform: the server list; joining a server from it; tickets name the address players used") {
     TestPlatform p;
     auto ada = p.account("Ada");

@@ -436,6 +436,7 @@ private:
     runtime::TickBlend m_playBlend; // smooth movement: the scene before the last tick
     float m_playProgress = 1.0f;    // how far the picture is from the last tick to the next
     float m_smokeProgress = 1.0f;   // the smoke test: m_playProgress seen with smooth movement
+    std::size_t m_smokeThings = 0;  // the smoke test: how many things the scene had
     SharedIds m_sharedIds;          // the smoke test: things Dear ImGui would take for one
     std::optional<Watchdog> m_watchdog; // the smoke test: a frame that never ends
     std::size_t m_clearedErrors = 0; // the smoke test: errors Output showed before a game began and cleared it

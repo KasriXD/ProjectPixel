@@ -418,8 +418,10 @@ Result<Graph> parseGraph(std::string_view text, std::string_view sourceName) {
 std::string serializeGraph(const Graph& g) {
     // Written by hand (not Json::dump) so files are compact and diff well:
     // one line per node and per link.
-    const auto str = [](const std::string& s) { return Json(s).dump(); };
-    const auto value = [](const GraphValue& v) { return writeValue(v).dump(); };
+    // (Half a character, from a text cut in the middle of one, becomes the sign for "not a character".)
+    const auto written = [](const Json& j) { return j.dump(-1, ' ', false, Json::error_handler_t::replace); };
+    const auto str = [&](const std::string& s) { return written(Json(s)); };
+    const auto value = [&](const GraphValue& v) { return written(writeValue(v)); };
     const auto num = [](float f) { return Json(f).dump(); };
     std::string out = "{\n  \"format\": \"px.graph\",\n  \"formatVersion\": 1,\n  \"properties\": [";
     for (std::size_t i = 0; i < g.properties.size(); ++i) {

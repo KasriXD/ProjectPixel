@@ -229,7 +229,9 @@ TEST_CASE("Editor: delete, duplicate, copy and paste keep references sensible") 
     REQUIRE(pasted->size() == 1);
     CHECK(doc.scene().get<EntityInfo>((*pasted)[0]).name == "Coins 2");
     CHECK(doc.scene().children((*pasted)[0]).size() == 2);
-    CHECK_FALSE(doc.paste("not json", nullptr).ok());
+    // Whatever was copied somewhere else: words, or the start of an id that looks like a huge number.
+    for (const char* other : {"not json", "2e723", "[1e999]", "{\"format\": 1e999}", "-", "\"", "\xff\xfe"})
+        CHECK_FALSE(doc.paste(other, nullptr).ok());
 
     // Deleting the player clears the camera's reference, so the scene still saves.
     doc.select(player);
