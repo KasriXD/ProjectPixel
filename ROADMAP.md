@@ -3365,7 +3365,28 @@ scene format moves to version 6 by itself).
       `test_collider_fit.cpp`, and new cases for the scene format, the
       network, scripts, Studio's editing and picking.
 
-Verified: all 49 tests pass (581 unit tests among them).
+Verified: all 49 tests pass, also under ASan+UBSan (584 unit tests among
+them); the Windows build (MinGW) compiles. The eighty tumbling things of the
+fingerprint test end in the same places to the last digit with GCC, Clang
+and MSVC, on x86 and ARM and in WebAssembly. Played with real keys
+under Xvfb: Crate Climb (crates pushed and climbed, over the bridge, the
+boulder into the towers), also in a phone's shape with a finger, and the
+four test games' routes. In Studio, with real clicks: a boulder from the
+Toolbox put into a level, played (it falls, rolls and lies still) and
+stopped; a radius typed as 0 became the smallest there is and the level was
+saved. Over a simulated network the shooter and the puzzle were finished
+with 16 of 16 seeds (about 83 and 42 corrections: pushed bodies are not
+predicted yet, Milestone 56). Speed (Release, a tick): the unit tests' big
+world 0.48 ms (0.41 before), a heap of 200 crates 0.12 ms, 10,000 blocks
+1.5 ms; on CI's low-end phone a frame's work is 0.3 to 0.5 ms on average
+(95% within 1.2 ms) and the app takes 134 to 145 MiB. Lists that move with every thing added and
+the random robot (about 30,000 presses, clicks and drags in the six games)
+found no memory error in the end. CI found three mistakes that only show
+elsewhere (a list MSVC cannot copy, an asset entry the smoke test kept, a
+member Clang calls unused). Not tried: a real phone.
+CI: branch runs 51694795784 and 51701222136 passed all 15 jobs (the iPhone
+job of the second was cancelled before it started, with no runner, and
+passed when re-run).
 
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
 
