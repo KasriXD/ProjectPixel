@@ -1474,7 +1474,8 @@ Regenerated references (tests fail when stale):
   macOS waiting 15 minutes for a runner and then "cancelled" with no
   steps): re-run only those jobs once the run ends,
   `gh api -X POST repos/KasriXD/ProjectPixel/actions/runs/<id>/rerun-failed-jobs`
-  (M37's main run needed two re-runs).
+  (M37's main run needed two re-runs; M50: three of the last four runs lost
+  an Apple job this way, and those that were re-run passed).
 - To try CI changes without making a release, push to the claude branch
   first (`git push origin HEAD:claude/...`): the release only happens on
   `main`. Then push to `main`.

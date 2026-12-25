@@ -3379,14 +3379,15 @@ with 16 of 16 seeds (about 83 and 42 corrections: pushed bodies are not
 predicted yet, Milestone 56). Speed (Release, a tick): the unit tests' big
 world 0.48 ms (0.41 before), a heap of 200 crates 0.12 ms, 10,000 blocks
 1.5 ms; on CI's low-end phone a frame's work is 0.3 to 0.5 ms on average
-(95% within 1.2 ms) and the app takes 134 to 145 MiB. Lists that move with every thing added and
-the random robot (about 30,000 presses, clicks and drags in the six games)
-found no memory error in the end. CI found three mistakes that only show
-elsewhere (a list MSVC cannot copy, an asset entry the smoke test kept, a
-member Clang calls unused). Not tried: a real phone.
-CI: branch runs 51694795784 and 51701222136 passed all 15 jobs (the iPhone
-job of the second was cancelled before it started, with no runner, and
-passed when re-run).
+(95% within 1.2 ms) and the app takes 134 to 145 MiB. Lists that move with
+every thing added and the random robot (about 30,000 presses, clicks and
+drags in the six games) found no memory error in the end. CI found three
+mistakes that only show elsewhere (a list MSVC cannot copy, an asset entry
+the smoke test kept, a member Clang calls unused). Not tried: a real phone.
+CI: branch runs 51694795784 and 51701222136 passed all 15 jobs; main run
+51710283721 passed all 15 and released v0.50.0 (the iPhone job of the second
+branch run and both Apple jobs of the main run were cancelled before they
+started, with no runner, and passed when re-run).
 
 ## Next milestones: the ultimate 2D platform (agreed 2026-12-05)
 
